@@ -14,7 +14,11 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'newColony', label: '新天地にわくわく', mood: 0.1, days: 3 },
   { key: 'petted', label: 'もふもふした', mood: 0.05, days: 0.5 },
   { key: 'healingLight', label: '癒しの光でぐっすり', mood: 0.05, days: 1 },
+  { key: 'lostFriend', label: '仲間を失った…', mood: -0.2, days: 5 },
+  { key: 'victory', label: '襲撃を撃退した！', mood: 0.08, days: 1 },
+  { key: 'rescued', label: '助けてもらった', mood: 0.05, days: 2 },
   // 状況系
+  { key: 'injured', label: 'けがが痛い', mood: -0.06 },
   { key: 'cold', label: 'さむい', mood: -0.07 },
   { key: 'freezing', label: 'こごえる', mood: -0.15 },
   { key: 'hot', label: 'あつい', mood: -0.07 },

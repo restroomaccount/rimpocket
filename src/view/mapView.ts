@@ -10,6 +10,10 @@ import { attachInput } from './input';
 import { drawAnimal, drawDesignation, drawField, drawItem, drawPasture, drawThing } from './art';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import type { Animal } from '../sim/animals';
+import type { Enemy } from '../sim/enemies';
+import { ENEMY_BY_KEY } from '../data/enemies';
+import { orderMove } from '../sim/colonist';
+import { hpOf, maxHpOf } from '../sim/combat';
 import { THING_BY_KEY } from '../data/things';
 
 export const TILE = 32;
@@ -32,6 +36,16 @@ interface ColonistSprite {
   body: Container;
   carry: Graphics;
   emote: Text;
+  hp: Graphics;
+  flag: Text;
+}
+
+interface EnemySprite {
+  root: Container;
+  body: Container;
+  emote: Text;
+  hp: Graphics;
+  tag: Text;
 }
 
 /** マップ描画。world を読むだけ（カメラ・塗りプレビューのみ自前の状態） */
@@ -44,12 +58,15 @@ export class MapView {
   private units = new Container();
   private night = new Graphics();
   private lights = new Graphics();
+  private enemySprites = new Map<number, EnemySprite>();
+  private fx = new Graphics();
   private animalSprites = new Map<number, { root: Container; body: Graphics; label: Text; tame: boolean }>();
   private overlay = new Graphics();
   private sprites = new Map<number, ColonistSprite>();
   private drawnVersion = -1;
   private drawnTerrain = -1;
   private paintFrom: [number, number] | null = null;
+  private moveMark: { x: number; y: number; until: number } | null = null;
   private paintTiles: [number, number][] = [];
 
   constructor(private game: Game, private el: HTMLElement) {}
@@ -64,7 +81,7 @@ export class MapView {
     });
     this.el.appendChild(this.app.canvas);
     this.lights.blendMode = 'add';
-    this.root.addChild(this.terrain, this.objects, this.units, this.night, this.lights, this.overlay);
+    this.root.addChild(this.terrain, this.objects, this.units, this.night, this.lights, this.fx, this.overlay);
     this.app.stage.addChild(this.root);
 
     this.resetWorld();
@@ -127,6 +144,8 @@ export class MapView {
     this.sprites.clear();
     for (const s of this.animalSprites.values()) s.root.destroy({ children: true });
     this.animalSprites.clear();
+    for (const s of this.enemySprites.values()) s.root.destroy({ children: true });
+    this.enemySprites.clear();
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     const w = this.game.world;
@@ -206,9 +225,53 @@ export class MapView {
     });
     emote.anchor.set(0.5, 1);
     emote.y = -r * 1.5;
-    root.addChild(body, carry, label, emote);
+    const hp = new Graphics();
+    const flag = new Text({ text: '⚑', style: { fontSize: 12, fill: 0xff5a4a, stroke: { color: 0xffffff, width: 3 } }, resolution: 3 });
+    flag.anchor.set(0.5, 1);
+    flag.position.set(r * 1.1, -r * 0.6);
+    root.addChild(body, carry, label, hp, flag, emote);
     this.units.addChild(root);
-    return { root, body, carry, emote };
+    return { root, body, carry, emote, hp, flag };
+  }
+
+  private makeEnemySprite(e: Enemy): EnemySprite {
+    const d = ENEMY_BY_KEY[e.def];
+    const root = new Container();
+    const body = new Container();
+    const g = new Graphics();
+    const r = TILE * 0.32;
+    if (e.def === 'slime') {
+      g.ellipse(0, r * 0.2, r * 1.05, r * 0.8).fill({ color: d.color, alpha: 0.9 }).stroke({ width: 2, color: 0x2f6b2e });
+      g.circle(-r * 0.3, 0, r * 0.12).fill(0x1a1a1a);
+      g.circle(r * 0.3, 0, r * 0.12).fill(0x1a1a1a);
+    } else if (e.def === 'wolf') {
+      g.ellipse(0, 0, r * 1.2, r * 0.7).fill(d.color).stroke({ width: 2, color: 0x3a3440 });
+      g.circle(r * 1.0, -r * 0.35, r * 0.5).fill(d.color);
+      g.poly([r * 0.8, -r * 0.8, r * 0.95, -r * 1.3, r * 1.15, -r * 0.8]).fill(0x5a5460);
+      g.circle(r * 1.2, -r * 0.4, r * 0.1).fill(0xffd84a);
+    } else {
+      g.circle(0, 0, r).fill(0xe8c8a8).stroke({ width: 2.5, color: d.color });
+      g.rect(-r, -r * 0.95, r * 2, r * 0.5).fill(d.color); // 頭巾
+    }
+    body.addChild(g);
+    const tag = new Text({ text: e.name, style: { fontSize: 10, fill: 0xffb0a0, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' }, resolution: 3 });
+    tag.anchor.set(0.5, 0);
+    tag.y = r + 1;
+    const emote = new Text({ text: '', style: { fontSize: 12, fill: 0xd0302a, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } }, resolution: 3 });
+    emote.anchor.set(0.5, 1);
+    emote.y = -r * 1.3;
+    const hp = new Graphics();
+    root.addChild(body, tag, hp, emote);
+    this.units.addChild(root);
+    return { root, body, emote, hp, tag };
+  }
+
+  private drawHp(g: Graphics, hp: number, max: number, color: number): void {
+    g.clear();
+    if (hp >= max) return;
+    const w = TILE * 0.8, y = -TILE * 0.62;
+    g.rect(-w / 2, y, w, 4).fill(0x2a2018);
+    g.rect(-w / 2, y, (w * Math.max(0, hp)) / max, 4).fill(color);
   }
 
   private animalSprite(a: Animal) {
@@ -235,7 +298,7 @@ export class MapView {
     return s;
   }
 
-  private colonistPos(c: Colonist | Animal): [number, number] {
+  private colonistPos(c: Colonist | Animal | Enemy): [number, number] {
     const p = c.moveProgress;
     return [(c.fromX + (c.x - c.fromX) * p + 0.5) * TILE, (c.fromY + (c.y - c.fromY) * p + 0.5) * TILE];
   }
@@ -250,6 +313,32 @@ export class MapView {
     const [wx, wy] = this.cam.screenToWorld(sx, sy);
     const world = game.world;
     const hitR = Math.max(TILE * 0.7, 22 / this.cam.scale);
+    // 敵
+    let bestE: Enemy | undefined, bestED = Infinity;
+    for (const e of world.enemies) {
+      const [ex, ey] = this.colonistPos(e);
+      const d = Math.hypot(ex - wx, ey - wy);
+      if (d < hitR && d < bestED) (bestE = e), (bestED = d);
+    }
+    // 命令モードの住人を選んでいるとき: 敵タップ=攻撃、地面タップ=移動
+    const sel = game.selection;
+    const drafted = sel?.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id && c.drafted) : undefined;
+    if (drafted) {
+      if (bestE && bestE.state === 'raid') {
+        drafted.order = { kind: 'attack', id: bestE.id };
+        drafted.path = [];
+        game.changed.emit();
+        return;
+      }
+      const onColonist = world.colonists.find((c) => c !== drafted && Math.hypot(this.colonistPos(c)[0] - wx, this.colonistPos(c)[1] - wy) < hitR);
+      if (!onColonist && world.inBounds(tx, ty) && world.walkable(world.idx(tx, ty))) {
+        orderMove(drafted, world, tx, ty);
+        this.moveMark = { x: tx, y: ty, until: performance.now() + 600 };
+        game.changed.emit();
+        return;
+      }
+    }
+    if (bestE) return game.select({ kind: 'enemy', id: bestE.id });
     let best: Colonist | undefined, bestD = Infinity;
     for (const c of world.colonists) {
       const [cx, cy] = this.colonistPos(c);
@@ -294,12 +383,39 @@ export class MapView {
       if (!s) this.sprites.set(c.id, (s = this.makeSprite(c)));
       const [px, py] = this.colonistPos(c);
       s.root.position.set(px, py);
-      s.body.rotation = c.asleep ? Math.PI / 2 : 0;
-      s.body.alpha = c.asleep ? 0.8 : 1;
+      s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
+      s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
+      s.flag.visible = c.drafted;
+      this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a);
       const em = c.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
       s.carry.clear();
       if (c.carry) s.carry.roundRect(TILE * 0.12, -TILE * 0.05, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
+    }
+
+    const liveE = new Set<number>();
+    for (const e of world.enemies) {
+      liveE.add(e.id);
+      let s = this.enemySprites.get(e.id);
+      if (!s) this.enemySprites.set(e.id, (s = this.makeEnemySprite(e)));
+      const [px, py] = this.colonistPos(e);
+      s.root.position.set(px, py);
+      const down = e.state === 'downed' || e.state === 'prisoner';
+      s.body.rotation = down ? Math.PI / 2 : 0;
+      s.body.alpha = down ? 0.6 : 1;
+      const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : '');
+      if (s.emote.text !== em) s.emote.text = em;
+      this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a);
+    }
+    for (const [id, s] of this.enemySprites) if (!liveE.has(id)) (s.root.destroy({ children: true }), this.enemySprites.delete(id));
+
+    // 攻撃エフェクト
+    const fx = this.fx.clear();
+    for (const f of world.effects) {
+      const x1 = (f.x1 + 0.5) * TILE, y1 = (f.y1 + 0.5) * TILE, x2 = (f.x2 + 0.5) * TILE, y2 = (f.y2 + 0.5) * TILE;
+      if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
+      else if (f.kind === 'ranged') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.5, color: 0xf0e0a0, alpha: 0.9 });
+      else fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 4, color: 0xb48cff, alpha: 0.8 }).circle(x2, y2, 8).fill({ color: 0xd0b0ff, alpha: 0.7 });
     }
 
     const alive = new Set<number>();
@@ -329,12 +445,33 @@ export class MapView {
     const sel = this.game.selection;
     if (sel?.kind === 'tile') {
       og.rect(sel.x * TILE, sel.y * TILE, TILE, TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
-    } else if (sel?.kind === 'colonist' || sel?.kind === 'animal') {
-      const c = sel.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id) : world.animals.find((a) => a.id === sel.id);
+    } else if (sel?.kind === 'colonist' || sel?.kind === 'animal' || sel?.kind === 'enemy') {
+      const c =
+        sel.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id)
+        : sel.kind === 'animal' ? world.animals.find((a) => a.id === sel.id)
+        : world.enemies.find((e) => e.id === sel.id);
       if (c) {
         const [px, py] = this.colonistPos(c);
         og.circle(px, py, TILE * 0.55).stroke({ width: lw * 1.5, color: 0xffe066 });
       }
+    }
+    // 命令モード: 移動先と攻撃対象を表示
+    for (const c of world.colonists) {
+      if (!c.drafted) continue;
+      if (c.order?.kind === 'move') {
+        const [mx, my] = world.xy(c.order.target);
+        og.circle((mx + 0.5) * TILE, (my + 0.5) * TILE, TILE * 0.25).stroke({ width: lw, color: 0x7cf29a });
+      } else if (c.order?.kind === 'attack') {
+        const o = c.order;
+        const e = world.enemies.find((x) => x.id === o.id);
+        if (e) {
+          const [ex, ey] = this.colonistPos(e);
+          og.circle(ex, ey, TILE * 0.5).stroke({ width: lw * 1.5, color: 0xff5a4a });
+        }
+      }
+    }
+    if (this.moveMark && this.moveMark.until > performance.now()) {
+      og.circle((this.moveMark.x + 0.5) * TILE, (this.moveMark.y + 0.5) * TILE, TILE * 0.4).stroke({ width: lw * 1.5, color: 0x7cf29a });
     }
     for (const [x, y] of this.paintTiles) {
       og.rect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4).fill({ color: 0x7cf29a, alpha: 0.35 });

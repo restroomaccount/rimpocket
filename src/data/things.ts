@@ -18,7 +18,7 @@ export interface ThingDef {
   regrowDays?: number; // 収穫後に再成長する日数
   paint?: 'path' | 'rect'; // ドラッグ時の塗り方
   crop?: string; // 作物なら CropDef の key
-  workbench?: boolean; // 料理などの作業台
+  workbench?: 'stove' | 'craft'; // 作業台（どのレシピを作るか）
   researchBench?: boolean;
   trough?: boolean; // 家畜の餌箱
   research?: string; // 建てるのに必要な研究
@@ -37,7 +37,11 @@ export const THINGS: ThingDef[] = [
   { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 420, paint: 'path' },
   {
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 30, stone: 10 }, work: 500, paint: 'path', workbench: true,
+    cost: { wood: 30, stone: 10 }, work: 500, paint: 'path', workbench: 'stove',
+  },
+  {
+    key: 'craftbench', name: '工作台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 40, stone: 10 }, work: 500, paint: 'path', workbench: 'craft',
   },
   {
     key: 'researchbench', name: '研究机', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

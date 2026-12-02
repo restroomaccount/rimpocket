@@ -12,6 +12,8 @@ import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
 import { tameAnimal, type Animal } from './animals';
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
 import { darkness } from '../core/time';
+import { GEAR_BY_KEY } from '../data/gear';
+import { attack, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import type { World } from './world';
 
@@ -54,6 +56,7 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   if (c.needs.food < 0.05) add('starving');
   else if (c.needs.food < 0.25) add('hungry');
   if (c.needs.rest < 0.2) add('tired');
+  if (c.needs.hp < 50 && !c.downed) add('injured');
   if (c.env) {
     const t = c.env.temp;
     if (t < FREEZING) add('freezing');
@@ -91,11 +94,26 @@ function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
 }
 
 // ---------- メイン ----------
+const ENGAGE_RANGE = 12;
+const FLEE_HP = 35;
+
 export function tickColonist(c: Colonist, w: World): void {
+  if (c.downed) return tickDowned(c, w);
   updateNeeds(c, w);
+  if (c.cooldown > 0) c.cooldown--;
+  syncCarried(c, w);
+
+  // 敵が近づいたら自分の判断で戦う/逃げる（命令モード中はプレイヤーの指示）
+  if (!c.drafted && w.enemies.length && w.tick % 30 === c.id % 30) {
+    const r = combatReaction(c, w);
+    if (r) {
+      releaseJob(c, w);
+      c.job = r;
+    }
+  }
 
   if (c.moveProgress < 1) {
-    const sp = SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1;
+    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult;
     c.moveProgress = Math.min(1, c.moveProgress + sp / c.stepTicks);
     return;
   }
@@ -114,9 +132,12 @@ export function tickColonist(c: Colonist, w: World): void {
       c.x = nx;
       c.y = ny;
       c.moveProgress = 0;
+      syncCarried(c, w);
       return;
     }
   }
+  if (c.order?.kind === 'move') c.order = null;
+  if (c.drafted) return tickDrafted(c, w);
 
   // 緊急の欲求で仕事を中断（定期チェック）
   if (c.job && w.tick % 120 === c.id % 120 && shouldInterrupt(c, w)) releaseJob(c, w);
@@ -137,6 +158,132 @@ export function tickColonist(c: Colonist, w: World): void {
   if (!c.job) c.thinkCooldown = 40 + w.rng.int(40);
 }
 
+// ---------- 戦闘・ダウン ----------
+function nearestRaider(c: Colonist, w: World, range: number) {
+  let best = null, bestD = range;
+  for (const e of w.enemies) {
+    if (e.state !== 'raid') continue;
+    const d = dist(c, e);
+    if (d <= bestD) (bestD = d), (best = e);
+  }
+  return best;
+}
+
+function combatReaction(c: Colonist, w: World): Job | null {
+  const k = c.job?.kind;
+  if (k === 'fight' || k === 'flee' || k === 'rescue' || k === 'tend') return null;
+  const e = nearestRaider(c, w, ENGAGE_RANGE);
+  if (!e) return null;
+  if (c.needs.hp < FLEE_HP) {
+    const [hx, hy] = w.home();
+    const bed = [...w.things.values()].find((t) => t.def === 'bed' && t.ownerId === c.id && !t.bp);
+    const target = bed ? w.idx(bed.x, bed.y) : w.idx(hx, hy);
+    emote(c, w, 'こわい！');
+    return makeJob('flee', target);
+  }
+  emote(c, w, '！');
+  return makeJob('fight', w.idx(e.x, e.y), { targetId: e.id });
+}
+
+/** 敵へ近づき、射程に入ったら攻撃。倒したら近くの次の敵へ */
+function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean): number | null {
+  let e = w.enemies.find((x) => x.id === targetId && x.state === 'raid');
+  if (!e && retarget) e = nearestRaider(c, w, ENGAGE_RANGE) ?? undefined;
+  if (!e) return null;
+  const s = statsOf(c);
+  if (dist(c, e) <= s.range) {
+    c.path = [];
+    if (c.cooldown <= 0) attack(w, c, e);
+    return e.id;
+  }
+  const p = w.path(w.idx(c.x, c.y), w.idx(e.x, e.y), true);
+  if (!p) return null;
+  c.path = p.slice(0, 3);
+  return e.id;
+}
+
+function tickDrafted(c: Colonist, w: World): void {
+  const o = c.order;
+  if (o?.kind === 'attack') {
+    const id = fightStep(c, w, o.id, false);
+    if (id === null) c.order = null;
+    return;
+  }
+  // 待機中は射程内の敵を自動で攻撃
+  const e = nearestRaider(c, w, statsOf(c).range);
+  if (e && c.cooldown <= 0) attack(w, c, e);
+}
+
+function tickDowned(c: Colonist, w: World): void {
+  const n = c.needs;
+  n.food = Math.max(0, n.food - FOOD_PER_TICK * 0.5);
+  if (c.emote && c.emote.until <= w.tick) c.emote = null;
+  if (c.carriedBy) return;
+  if (!c.tended && w.tick >= c.bleedAt) return w.killColonist(c);
+  if (!c.tended) return;
+  const bed = c.bedId ? w.things.get(c.bedId) : undefined;
+  n.hp = Math.min(100, n.hp + (bed ? 70 : 25) / TICKS_PER_DAY);
+  if (bed) n.rest = Math.min(1, n.rest + REST_GAIN_BED);
+  if (n.hp >= 25) {
+    c.downed = false;
+    c.bedId = 0;
+    c.moveProgress = 1;
+    emote(c, w, 'もう平気！', 200);
+    w.onLog(`${c.name}が回復して起き上がった`);
+  }
+}
+
+/** 運んでいる相手を自分の位置に合わせる */
+function syncCarried(c: Colonist, w: World): void {
+  const j = c.job;
+  if (!j || (j.kind !== 'rescue' && j.kind !== 'capture') || j.stage !== 1) return;
+  const u = findUnit(w, j.targetId!);
+  if (!u || u.carriedBy !== c.id) return;
+  u.x = c.x;
+  u.y = c.y;
+  u.fromX = c.fromX;
+  u.fromY = c.fromY;
+  u.moveProgress = c.moveProgress;
+}
+
+function findUnit(w: World, id: number): Unit | undefined {
+  return w.colonists.find((o) => o.id === id) ?? w.enemies.find((e) => e.id === id);
+}
+
+/** 命令モードでの移動指示 */
+export function orderMove(c: Colonist, w: World, x: number, y: number): boolean {
+  const p = w.path(w.idx(c.x, c.y), w.idx(x, y), false);
+  if (!p) return false;
+  c.path = p;
+  c.order = { kind: 'move', target: w.idx(x, y) };
+  return true;
+}
+
+export function setDrafted(c: Colonist, w: World, on: boolean): void {
+  if (c.downed) return;
+  releaseJob(c, w);
+  c.drafted = on;
+  c.order = null;
+  emote(c, w, on ? '了解！' : 'ふぅ');
+}
+
+/** 装備を取りに行く（プレイヤーの指示） */
+export function orderEquip(c: Colonist, w: World, itemIdx: number): void {
+  const s = w.items.get(itemIdx);
+  if (!s || !GEAR_BY_KEY[s.def] || c.downed) return;
+  releaseJob(c, w);
+  c.drafted = false;
+  c.job = makeJob('equip', itemIdx, { def: s.def, reserve: [`item:${itemIdx}`] });
+  w.reservations.set(`item:${itemIdx}`, c.id);
+}
+
+export function unequip(c: Colonist, w: World, slot: keyof Colonist['gear']): void {
+  const g = c.gear[slot];
+  if (!g) return;
+  c.gear[slot] = null;
+  w.dropItem(c.x, c.y, g.def, 1, g.q);
+}
+
 function updateEnv(c: Colonist, w: World): void {
   const i = w.idx(c.x, c.y);
   const night = darkness((w.tick % TICKS_PER_DAY) / TICKS_PER_DAY) > 0.5;
@@ -145,6 +292,8 @@ function updateEnv(c: Colonist, w: World): void {
 
 function updateNeeds(c: Colonist, w: World): void {
   const n = c.needs;
+  // けがは時間で治る（ベッドで寝ると早い）
+  if (n.hp < 100) n.hp = Math.min(100, n.hp + (c.asleep ? 40 : 15) / TICKS_PER_DAY);
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
   n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1));
   if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
@@ -215,6 +364,16 @@ function wanderJob(c: Colonist, w: World): Job | null {
 /** 仕事を終える（予約解除・持ち物を置く） */
 export function releaseJob(c: Colonist, w: World): void {
   if (c.job) for (const r of c.job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
+  // 運んでいた相手はその場に降ろす
+  if (c.job && (c.job.kind === 'rescue' || c.job.kind === 'capture')) {
+    const u = findUnit(w, c.job.targetId!);
+    if (u && u.carriedBy === c.id) {
+      u.carriedBy = 0;
+      u.x = u.fromX = c.x;
+      u.y = u.fromY = c.y;
+      u.moveProgress = 1;
+    }
+  }
   if (c.carry) {
     w.dropItem(c.x, c.y, c.carry.def, c.carry.count, c.carry.q ?? 0);
     c.carry = null;
@@ -426,17 +585,105 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 1;
       }
       const r = RECIPE_BY_KEY[th.craft.recipe];
-      if (!work(c, w, job, r.work, 'cooking')) {
+      const skill = THING_BY_KEY[th.def].workbench === 'craft' ? 'crafting' : 'cooking';
+      if (!work(c, w, job, r.work, skill)) {
         th.craft.progress = job.work / r.work;
         return 'continue';
       }
-      const [good, best] = qualityChance(c.skills.cooking.level);
+      const [good, best] = qualityChance(c.skills[skill].level);
       const roll = w.rng.next();
       const q = roll < best ? 2 : roll < best + good ? 1 : 0;
       th.craft = undefined;
       w.dropItem(th.x, th.y, r.key, 1, q);
       if (q === 2) w.onLog(`${c.name}が${itemName(r.key, q)}を作った！`);
       emote(c, w, q ? '✨' : '♪');
+      return 'done';
+    }
+
+    case 'fight': {
+      const id = fightStep(c, w, job.targetId!, true);
+      if (id === null) return 'done';
+      job.targetId = id;
+      if (c.needs.hp < FLEE_HP) return 'done'; // 次の判断で逃げる
+      return 'continue';
+    }
+
+    case 'flee': {
+      const g = goto(c, w, job, job.target, false);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      // 敵がいなくなるまで隠れている
+      return nearestRaider(c, w, ENGAGE_RANGE + 4) && ++job.work < 2000 ? 'continue' : 'done';
+    }
+
+    case 'rescue':
+    case 'capture': {
+      const u = findUnit(w, job.targetId!);
+      const bed = w.things.get(job.dest!);
+      if (!u || !bed || bed.bp) return 'fail';
+      if (job.stage === 0) {
+        const ok = job.kind === 'rescue' ? 'needs' in u && u.downed : !('needs' in u) && u.state === 'downed';
+        if (!ok || u.carriedBy) return 'fail';
+        const g = goto(c, w, job, w.idx(u.x, u.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        u.carriedBy = c.id;
+        job.stage = 1;
+        job.fails = 0;
+      }
+      const g = goto(c, w, job, w.idx(bed.x, bed.y), false);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      u.carriedBy = 0;
+      u.x = u.fromX = bed.x;
+      u.y = u.fromY = bed.y;
+      u.moveProgress = 1;
+      u.bedId = bed.id;
+      if ('needs' in u) {
+        emote(c, w, '大丈夫？');
+      } else {
+        u.state = 'prisoner';
+        u.captureWanted = false;
+        w.onLog(`${c.name}が${u.name}を捕縛した`);
+      }
+      w.version++;
+      return 'done';
+    }
+
+    case 'tend': {
+      const u = findUnit(w, job.targetId!);
+      if (!u || u.tended || u.carriedBy) return 'fail';
+      if ('needs' in u ? !u.downed : u.state !== 'prisoner') return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, w.idx(u.x, u.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      if (!work(c, w, job, 180, 'medicine')) return 'continue';
+      u.tended = true;
+      if ('needs' in u) {
+        u.needs.hp = Math.min(100, u.needs.hp + 5 + c.skills.medicine.level);
+        addThought(u, w, 'rescued');
+      } else {
+        u.hp = Math.min(u.maxHp, u.hp + 5 + c.skills.medicine.level);
+      }
+      emote(c, w, '手当てした');
+      return 'done';
+    }
+
+    case 'equip': {
+      const s = w.items.get(job.target);
+      if (!s || s.def !== job.def) return 'fail';
+      const g = goto(c, w, job, job.target, false);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      const got = w.takeItem(job.target, 1)!;
+      const slot = GEAR_BY_KEY[got.def].slot;
+      const old = c.gear[slot];
+      c.gear[slot] = { def: got.def, q: got.q ?? 0 };
+      if (old) w.dropItem(c.x, c.y, old.def, 1, old.q);
+      emote(c, w, '装備した！');
       return 'done';
     }
 
@@ -606,11 +853,14 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
 
 /** UI表示用: 今していること */
 export function activityLabel(c: Colonist): string {
+  if (c.downed) return c.carriedBy ? '運ばれている' : c.tended ? (c.bedId ? 'ベッドで療養中' : '手当て済み・療養中') : 'ダウン（出血中）';
+  if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : '命令モード待機';
   if (!c.job) return 'ひと休み';
   const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
     deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
-    fillTrough: '餌やり中' }[c.job.kind];
+    fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
+    equip: '装備を取りに行く' }[c.job.kind];
   return base;
 }

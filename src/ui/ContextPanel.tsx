@@ -13,6 +13,74 @@ import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
 import { ANIMAL_BY_KEY, HUNGRY, TROUGH_CAPACITY } from '../data/animals';
 import { animalStatus } from './animalStatus';
+import { ENEMY_BY_KEY } from '../data/enemies';
+import { GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
+import { setDrafted, unequip } from '../sim/colonist';
+import { statsOf } from '../sim/combat';
+import type { Enemy } from '../sim/enemies';
+
+const ENEMY_STATE = { raid: '襲撃中', downed: 'ダウン', flee: '逃走中', prisoner: '捕虜' };
+
+function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
+  const d = ENEMY_BY_KEY[e.def];
+  const w = game.world;
+  const st = statsOf(e);
+  const hasPrisonBed = !!w.freeBed(true, e.id);
+  return (
+    <>
+      <h2>
+        {e.name} <span class="muted small">{d.humanoid ? d.name : '魔物'}・{ENEMY_STATE[e.state]}</span>
+      </h2>
+      <div class="bars">
+        <Bar label="体力" value={e.hp / e.maxHp} color="#d0644a" />
+      </div>
+      <p class="muted small">
+        {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${GEAR_BY_KEY[e.armor].name}`}
+      </p>
+      {e.state === 'downed' && (
+        <p class="small neg">{e.tended ? '' : 'このまま放っておくと力尽きるか、起き上がって逃げていきます'}</p>
+      )}
+      {e.state === 'downed' && d.humanoid && (
+        <div class="btn-row">
+          {!e.captureWanted ? (
+            <button class="btn" onClick={() => ((e.captureWanted = true), game.changed.emit())}>捕縛する</button>
+          ) : (
+            <button class="btn danger" onClick={() => ((e.captureWanted = false), game.changed.emit())}>捕縛指定を取消</button>
+          )}
+        </div>
+      )}
+      {e.state === 'downed' && d.humanoid && !hasPrisonBed && (
+        <p class="small muted">捕縛には空いている「捕虜用ベッド」が必要です（ベッドをタップして切り替え）</p>
+      )}
+      {e.captureWanted && hasPrisonBed && <p class="small muted">看守の仕事をする住人が運びます</p>}
+      {e.state === 'prisoner' && <p class="small muted">捕虜として収容中。{e.tended ? '手当て済み' : '医療係の手当て待ち'}（勧誘はM4bで）</p>}
+    </>
+  );
+}
+
+function GearRow({ game, c, slot }: { game: Game; c: Colonist; slot: Slot }) {
+  const g = c.gear[slot];
+  return (
+    <div class="gear-row">
+      <span class="muted small">{SLOT_NAME[slot]}</span>
+      <span class="grow small">{g ? itemName(g.def, g.q) : 'なし'}</span>
+      <button
+        class="step mini"
+        onClick={() => {
+          game.equipTarget = { colonistId: c.id, slot };
+          game.openModal('equip');
+        }}
+      >
+        変更
+      </button>
+      {g && (
+        <button class="step mini" onClick={() => (unequip(c, game.world, slot), game.changed.emit())}>
+          外す
+        </button>
+      )}
+    </div>
+  );
+}
 import type { Animal } from '../sim/animals';
 
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
@@ -62,6 +130,10 @@ export function ContextPanel({ game }: { game: Game }) {
     const a = world.animals.find((a) => a.id === sel.id);
     if (!a) return null;
     body = <AnimalInfo game={game} a={a} />;
+  } else if (sel.kind === 'enemy') {
+    const e = world.enemies.find((e) => e.id === sel.id);
+    if (!e) return null;
+    body = <EnemyInfo game={game} e={e} />;
   } else {
     body = <TileInfo game={game} x={sel.x} y={sel.y} />;
   }
@@ -84,6 +156,16 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c)}
         {c.carry && <span class="muted"> ・ {itemName(c.carry.def, c.carry.q)}×{c.carry.count} を運搬中</span>}
       </p>
+      <div class="btn-row">
+        {!c.downed && (
+          <button class={`btn small-btn ${c.drafted ? 'danger' : ''}`} onClick={() => (setDrafted(c, game.world, !c.drafted), game.changed.emit())}>
+            {c.drafted ? '命令モード解除' : '命令モード'}
+          </button>
+        )}
+        <button class="btn small-btn" onClick={() => game.openModal('priorities')}>仕事の優先度</button>
+      </div>
+      {c.drafted && <p class="small hint">マップをタップで移動・敵をタップで攻撃。命令モード中は食事も睡眠もとりません</p>}
+      {c.downed && !c.tended && <p class="small neg">出血中！ 医療係が手当てしないと力尽きます</p>}
       <div class="bars">
         <Bar label="満腹" value={n.food} color="#e0954a" />
         <Bar label="睡眠" value={n.rest} color="#6c8fd8" />
@@ -111,7 +193,10 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           {activeThoughts(c).length === 0 && <div class="small muted">ふつう</div>}
         </div>
       </div>
-      <button class="btn small-btn" onClick={() => game.openModal('priorities')}>仕事の優先度</button>
+      <h3>
+        装備 <span class="muted small">（{ROLE_NAME[statsOf(c).role]}・攻撃{Math.round(statsOf(c).damage)}・射程{statsOf(c).range}）</span>
+      </h3>
+      {(['weapon', 'armor', 'accessory'] as Slot[]).map((s) => <GearRow game={game} c={c} slot={s} />)}
     </>
   );
 }
@@ -141,6 +226,10 @@ function thingStatus(w: World, th: Thing): string {
   }
   if (th.def === 'bush') return (th.growth ?? 0) >= 1 ? '実がなっている（自動で採集）' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (th.def === 'bed') {
+    if (th.prisoner) {
+      const p = w.enemies.find((e) => e.bedId === th.id);
+      return `捕虜用ベッド${p ? `（${p.name}）` : '（空き）'}`;
+    }
     const o = w.colonists.find((c) => c.id === th.ownerId);
     return o ? `${o.name}のベッド` : '持ち主なし';
   }
@@ -183,6 +272,17 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           <button class="btn" onClick={act(() => w.designate('deconstruct', x, y))}>撤去する</button>
         )}
         {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
+        {main?.def === 'bed' && !main.bp && (
+          <button
+            class="btn"
+            onClick={act(() => {
+              main.prisoner = !main.prisoner;
+              main.ownerId = undefined;
+            })}
+          >
+            {main.prisoner ? '住人用に戻す' : '捕虜用にする'}
+          </button>
+        )}
         {c && <button class="btn" onClick={() => game.select({ kind: 'colonist', id: c.id })}>{c.name} を選択</button>}
       </div>
     </>

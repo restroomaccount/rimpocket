@@ -16,8 +16,12 @@ import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
 import { spawnStray, tickAnimal, type Animal } from './animals';
+import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
+import { ENEMY_BY_KEY } from '../data/enemies';
+import { addThought } from './colonist';
+import type { Role } from '../data/gear';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface SaveData {
   version: number;
@@ -39,6 +43,19 @@ export interface SaveData {
   pasture?: number[];
   nextStrayAt?: number;
   roomTemps?: [number, number][]; // [タイル, 温度]（部屋ごとの代表タイル）
+  enemies?: Enemy[];
+  raidGroups?: Record<number, RaidGroup>;
+  nextRaidAt?: number;
+}
+
+/** 攻撃の見た目（保存しない） */
+export interface Effect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  kind: Role;
+  until: number;
 }
 
 export interface ResearchState {
@@ -81,6 +98,13 @@ export class World implements PathGrid {
   roomTemps = new Map<number, number>();
   /** 稼働中の魔法設備（60tickごとに更新） */
   activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [] };
+  // ---- 戦闘 ----
+  enemies: Enemy[] = [];
+  raidGroups: Record<number, RaidGroup> = {};
+  nextRaidAt = 4.5 * TICKS_PER_DAY;
+  effects: Effect[] = [];
+  /** 襲撃開始の通知（ゲーム速度を落とすなど） */
+  onRaid: () => void = () => {};
   /** 描画用の変更カウンタ */
   version = 0;
   terrainVersion = 0;
@@ -319,6 +343,108 @@ export class World implements PathGrid {
       this.animals = this.animals.filter((a) => !a.gone);
       this.version++;
     }
+    if (this.tick >= this.nextRaidAt) {
+      this.nextRaidAt = this.tick + (5 + this.rng.next() * 3) * TICKS_PER_DAY;
+      spawnRaid(this, this.tick < 8 * TICKS_PER_DAY ? 'monsters' : undefined);
+    }
+    for (const e of this.enemies) tickEnemy(e, this);
+    if (this.enemies.some((e) => e.gone)) {
+      this.enemies = this.enemies.filter((e) => !e.gone);
+      this.version++;
+    }
+    if (this.tick % 60 === 0) {
+      this.checkRaids();
+      if (this.effects.length) this.effects = this.effects.filter((f) => f.until > this.tick);
+    }
+  }
+
+  // ---------- 戦闘 ----------
+  /** 半数以上が倒れた襲撃団は撤退。全員いなくなったら撃退 */
+  private checkRaids(): void {
+    for (const [gid, g] of Object.entries(this.raidGroups)) {
+      if (!g.active) continue;
+      const members = this.enemies.filter((e) => e.group === +gid);
+      const fighting = members.filter((e) => e.state === 'raid');
+      const out = g.total - fighting.length - members.filter((e) => e.state === 'flee').length;
+      if (fighting.length && out * 2 >= g.total) {
+        for (const e of fighting) e.state = 'flee';
+        this.onLog(`${g.name}は撤退していった！`);
+      }
+      if (!members.some((e) => e.state === 'raid' || e.state === 'flee')) {
+        g.active = false;
+        this.onLog(`${g.name}を撃退した！`);
+        for (const c of this.colonists) addThought(c, this, 'victory');
+      }
+    }
+  }
+  activeRaid(): number {
+    return this.enemies.filter((e) => e.state === 'raid').length;
+  }
+  downColonist(c: Colonist): void {
+    if (c.downed) return;
+    releaseJob(c, this);
+    c.downed = true;
+    c.tended = false;
+    c.bleedAt = this.tick + TICKS_PER_DAY;
+    c.path = [];
+    c.order = null;
+    c.asleep = false;
+    this.onLog(`${c.name}がダウンした！ 医療係が手当てしないと危険です`);
+  }
+  downEnemy(e: Enemy): void {
+    if (e.state === 'downed' || e.state === 'prisoner') return;
+    e.state = 'downed';
+    e.path = [];
+    e.tended = false;
+    e.bleedAt = this.tick + (0.5 + this.rng.next() * 0.5) * TICKS_PER_DAY;
+    e.recoverAt = this.tick + (0.25 + this.rng.next() * 0.35) * TICKS_PER_DAY;
+    if (e.weapon) {
+      this.dropItem(e.x, e.y, e.weapon, 1);
+      e.weapon = null;
+    }
+    this.onLog(`${e.name}をダウンさせた${ENEMY_BY_KEY[e.def].humanoid ? '（タップで捕縛指定できます）' : ''}`);
+  }
+  killColonist(c: Colonist): void {
+    releaseJob(c, this);
+    for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
+    this.colonists = this.colonists.filter((o) => o !== c);
+    for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
+    for (const o of this.colonists) addThought(o, this, 'lostFriend');
+    this.onLog(`${c.name}は力尽きてしまった…`);
+    this.version++;
+  }
+  edgeTile(side: number): number | null {
+    for (let k = 0; k < 40; k++) {
+      const r = this.rng.int(side < 2 ? this.width : this.height);
+      const [x, y] = side === 0 ? [r, 0] : side === 1 ? [r, this.height - 1] : side === 2 ? [0, r] : [this.width - 1, r];
+      const i = this.idx(x, y);
+      if (this.walkable(i)) return i;
+    }
+    return null;
+  }
+  nearestEdge(x: number, y: number): number | null {
+    const cands: [number, number][] = [[x, 0], [x, this.height - 1], [0, y], [this.width - 1, y]];
+    cands.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+    for (const [cx, cy] of cands) {
+      for (let d = 0; d < 20; d++) {
+        for (const s of [1, -1]) {
+          const ex = cx === x ? Math.min(this.width - 1, Math.max(0, cx + d * s)) : cx;
+          const ey = cy === y ? Math.min(this.height - 1, Math.max(0, cy + d * s)) : cy;
+          if (this.walkable(this.idx(ex, ey))) return this.idx(ex, ey);
+        }
+      }
+    }
+    return null;
+  }
+  /** 誰も寝ていない捕虜用ベッド */
+  freeBed(prisoner: boolean, forId?: number): Thing | undefined {
+    for (const th of this.things.values()) {
+      if (th.def !== 'bed' || th.bp || !!th.prisoner !== prisoner) continue;
+      if (this.isReserved(`thing:${th.id}`, forId)) continue;
+      if (this.colonists.some((c) => c.bedId === th.id && c.id !== forId) || this.enemies.some((e) => e.bedId === th.id && e.id !== forId)) continue;
+      return th;
+    }
+    return undefined;
   }
 
   // ---------- 研究 ----------
@@ -635,6 +761,9 @@ export class World implements PathGrid {
       pasture: [...this.pasture.keys()].filter((i) => this.pasture[i]),
       nextStrayAt: this.nextStrayAt,
       roomTemps: this.roomTempSamples(),
+      enemies: structuredClone(this.enemies),
+      raidGroups: structuredClone(this.raidGroups),
+      nextRaidAt: this.nextRaidAt,
     };
   }
 
@@ -671,6 +800,10 @@ export class World implements PathGrid {
     if (d.research) w.research = d.research;
     for (const i of d.pasture ?? []) w.pasture[i] = 1;
     if (d.nextStrayAt !== undefined) w.nextStrayAt = d.nextStrayAt;
+    w.enemies = d.enemies ?? [];
+    w.raidGroups = d.raidGroups ?? {};
+    if (d.nextRaidAt !== undefined) w.nextRaidAt = d.nextRaidAt;
+    else w.nextRaidAt = Math.max(w.nextRaidAt, w.tick + 2 * TICKS_PER_DAY); // 古いセーブはすぐ襲われないように
     for (const [i, t] of d.roomTemps ?? []) {
       const r = w.roomAt(i);
       if (r) w.roomTemps.set(r, t);
@@ -701,6 +834,15 @@ export function newColonist(w: World, name: string, species: string, x: number, 
     id: w.nextId++, name, species, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
     needs: { food: 0.8 + w.rng.next() * 0.2, rest: 0.8 + w.rng.next() * 0.2, mood: 0.6, hp: 100 },
     skills, priorities, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
+    ...combatDefaults(),
+    gear: { weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 }, armor: null, accessory: null },
+  };
+}
+
+function combatDefaults(): Pick<Colonist, 'gear' | 'drafted' | 'order' | 'cooldown' | 'downed' | 'bleedAt' | 'tended' | 'carriedBy' | 'bedId'> {
+  return {
+    gear: { weapon: { def: 'woodsword', q: 0 }, armor: null, accessory: null },
+    drafted: false, order: null, cooldown: 0, downed: false, bleedAt: 0, tended: false, carriedBy: 0, bedId: 0,
   };
 }
 
@@ -710,6 +852,7 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
     fromX: raw.x, fromY: raw.y, moveProgress: 1, stepTicks: 1, path: [],
     needs: { food: 0.8, rest: 0.8, mood: 0.6, hp: 100 },
     skills: {}, priorities: {}, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
+    ...combatDefaults(),
     ...raw,
   } as Colonist;
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };

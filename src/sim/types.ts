@@ -19,6 +19,7 @@ export interface Thing {
   craft?: { recipe: string; delivered: Record<string, number>; progress: number };
   fuel?: number; // 魔法設備の魔石残量
   feed?: number; // 餌箱の中身（満腹何回分か）
+  prisoner?: boolean; // 捕虜用ベッド
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct';
@@ -26,7 +27,8 @@ export type Designation = 'cut' | 'mine' | 'deconstruct';
 export type JobKind =
   | 'wander' | 'idle' | 'eat' | 'sleep'
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
-  | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough';
+  | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
+  | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -71,6 +73,21 @@ export interface Colonist {
   emote: { text: string; until: number } | null;
   /** 環境（60tickごとに更新）: 体感温度・屋内か・明かりがあるか */
   env?: { temp: number; indoor: boolean; dark: boolean };
+  // ---- 戦闘（M4a） ----
+  gear: { weapon: Gear | null; armor: Gear | null; accessory: Gear | null };
+  drafted: boolean; // 命令モード
+  order: { kind: 'move'; target: number } | { kind: 'attack'; id: number } | null;
+  cooldown: number; // 次の攻撃までのtick
+  downed: boolean;
+  bleedAt: number; // ダウン中、手当てされないとこの時刻に力尽きる
+  tended: boolean;
+  carriedBy: number; // 運ばれている（住人ID）
+  bedId: number; // ダウン中に寝かされているベッド
+}
+
+export interface Gear {
+  def: string;
+  q: number;
 }
 
 /** 思い。label/mood があれば定義より優先（料理の品質など動的なもの） */

@@ -8,6 +8,7 @@ import type { Designation } from './sim/types';
 export type Selection =
   | { kind: 'colonist'; id: number }
   | { kind: 'animal'; id: number }
+  | { kind: 'enemy'; id: number }
   | { kind: 'tile'; x: number; y: number }
   | null;
 
@@ -44,7 +45,9 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
-  modal: 'priorities' | 'research' | null = null;
+  modal: 'priorities' | 'research' | 'equip' | null = null;
+  /** 装備モーダル: 対象の住人と枠 */
+  equipTarget: { colonistId: number; slot: 'weapon' | 'armor' | 'accessory' } | null = null;
   log: LogEntry[] = [];
   readonly changed = new Emitter();
   readonly worldReplaced = new Emitter();
@@ -63,6 +66,10 @@ export class Game {
   private attach(w: World): void {
     this.world = w;
     w.onLog = (t) => this.addLog(t);
+    // 襲撃が来たら速度を通常に戻す（見逃し防止）
+    w.onRaid = () => {
+      if (this.speed > 1) this.setSpeed(1);
+    };
   }
 
   update(dtSec: number): number {

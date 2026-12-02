@@ -1,11 +1,14 @@
 /** 仕事の種類とスキル */
 export const WORK_TYPES = [
+  { key: 'doctor', name: '医療', skill: 'medicine' },
+  { key: 'warden', name: '看守', skill: 'social' },
   { key: 'cooking', name: '料理', skill: 'cooking' },
   { key: 'animals', name: '飼育', skill: 'animals' },
   { key: 'construct', name: '建設', skill: 'construction' },
   { key: 'growing', name: '栽培', skill: 'plants' },
   { key: 'plants', name: '伐採採集', skill: 'plants' },
   { key: 'mining', name: '採掘', skill: 'mining' },
+  { key: 'crafting', name: '製作', skill: 'crafting' },
   { key: 'research', name: '研究', skill: 'intellect' },
   { key: 'hauling', name: '運搬', skill: null },
 ] as const;
@@ -18,6 +21,12 @@ export const SKILLS = [
   { key: 'cooking', name: '料理' },
   { key: 'animals', name: '飼育' },
   { key: 'intellect', name: '知識' },
+  { key: 'crafting', name: '製作' },
+  { key: 'medicine', name: '医術' },
+  { key: 'social', name: '社交' },
+  { key: 'melee', name: '格闘' },
+  { key: 'shooting', name: '射撃' },
+  { key: 'magic', name: '魔法' },
 ] as const;
 export type SkillKey = (typeof SKILLS)[number]['key'];
 

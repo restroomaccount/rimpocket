@@ -5,6 +5,8 @@ import { SKILLS, MAX_SKILL } from '../data/work';
 import { RESEARCH } from '../data/research';
 import { spawnStray } from '../sim/animals';
 import { ANIMALS } from '../data/animals';
+import { spawnRaid } from '../sim/enemies';
+import { RAID_TYPES } from '../data/enemies';
 
 /** 開発・調整用の機能。リリース時は非表示にする想定 */
 export function DebugTab({ game }: { game: Game }) {
@@ -71,6 +73,21 @@ export function DebugTab({ game }: { game: Game }) {
             {a.name}を呼ぶ
           </button>
         ))}
+      </div>
+      <h3>戦闘</h3>
+      <div class="tools">
+        {RAID_TYPES.map((r) => (
+          <button class="tool" onClick={() => (spawnRaid(w, r.key), w.version++)}>{r.name}を呼ぶ</button>
+        ))}
+        <button class="tool" onClick={act(() => w.enemies.filter((e) => e.state === 'raid').forEach((e) => w.downEnemy(e)), '敵を全員ダウンさせました')}>
+          敵を全員ダウン
+        </button>
+        <button class="tool" onClick={act(() => w.colonists[0] && w.downColonist(w.colonists[0]), '住人1人をダウンさせました')}>
+          住人をダウン
+        </button>
+        <button class="tool" onClick={() => give({ woodsword: 1, shortbow: 1, staff: 1, woodarmor: 1, charm: 1 }, '装備セット')}>
+          装備セット
+        </button>
       </div>
       <h3>状態をいじる</h3>
       <div class="tools">

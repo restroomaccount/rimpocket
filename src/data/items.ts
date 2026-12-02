@@ -1,5 +1,6 @@
 /** アイテム（資源）定義。データ追加で増やせる */
-export type ItemGroup = 'material' | 'ingredient' | 'meal';
+export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear';
+import { GEAR } from './gear';
 
 export interface ItemDef {
   key: string;
@@ -30,6 +31,8 @@ export const ITEMS: ItemDef[] = [
   { key: 'omelette', name: 'ふわふわオムレツ', group: 'meal', color: 0xf2d35a, stackMax: 20, nutrition: 0.5, mealMood: 0.1 },
   { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 20, nutrition: 0.5, mealMood: 0.08 },
   { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 20, nutrition: 0.9, mealMood: 0.22 },
+  // 装備（1マス1個）
+  ...GEAR.map((g): ItemDef => ({ key: g.key, name: g.name, group: 'gear', color: g.color, stackMax: 1 })),
 ];
 
 export const ITEM_BY_KEY = Object.fromEntries(ITEMS.map((i) => [i.key, i])) as Record<string, ItemDef>;
@@ -38,6 +41,7 @@ export const ITEM_GROUPS: { key: ItemGroup; name: string }[] = [
   { key: 'material', name: '資材' },
   { key: 'ingredient', name: '食材' },
   { key: 'meal', name: '料理' },
+  { key: 'gear', name: '装備' },
 ];
 
 /** 品質: 0 普通 / 1 良い / 2 最高 */

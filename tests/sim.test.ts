@@ -318,3 +318,91 @@ describe('家畜の餌', () => {
     expect(grazeRate(w)).toBeLessThan(spring / 5);
   });
 });
+
+import { spawnRaid } from '../src/sim/enemies';
+import { orderEquip, setDrafted } from '../src/sim/colonist';
+import { statsOf } from '../src/sim/combat';
+
+describe('M4a 戦闘・ダウン・捕縛', () => {
+  it('襲撃が来ると交戦し、いずれ決着する', () => {
+    const w = World.create(11);
+    w.tick = TICKS_PER_DAY * 2;
+    expect(spawnRaid(w, 'monsters', 2)).toBe(2);
+    expect(w.activeRaid()).toBe(2);
+    run(w, TICKS_PER_DAY / 2);
+    const fought = w.enemies.some((e) => e.hp < e.maxHp) || w.colonists.some((c) => c.needs.hp < 100);
+    expect(fought).toBe(true);
+    run(w, TICKS_PER_DAY);
+    expect(w.activeRaid()).toBe(0);
+  });
+
+  it('放置したダウン中の敵は起き上がって逃げ去る', () => {
+    const w = World.create(12);
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    w.downEnemy(e);
+    e.bleedAt = w.tick + TICKS_PER_DAY * 5; // 出血死はさせない
+    expect(e.state).toBe('downed');
+    run(w, TICKS_PER_DAY * 0.6 + 10);
+    expect(e.state === 'flee' || e.gone || !w.enemies.includes(e)).toBe(true);
+  });
+
+  it('捕縛指定した敵は捕虜用ベッドに運ばれる', () => {
+    const w = World.create(13);
+    const c = w.colonists[0];
+    const bed = w.addThing('bed', c.x + 1, c.y, { prisoner: true });
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    w.downEnemy(e);
+    e.x = c.x + 4; e.y = c.y; e.fromX = e.x; e.fromY = e.y;
+    e.bleedAt = w.tick + TICKS_PER_DAY * 5;
+    e.recoverAt = w.tick + TICKS_PER_DAY * 5;
+    e.captureWanted = true;
+    for (const k of w.colonists) k.priorities.warden = 1;
+    run(w, 6000);
+    expect(e.state).toBe('prisoner');
+    expect(e.bedId).toBe(bed.id);
+  });
+
+  it('ダウンした住人は手当てされれば助かり、放置すると力尽きる', () => {
+    const a = World.create(14);
+    const v = a.colonists[0];
+    for (const k of a.colonists) k.priorities.doctor = 1;
+    a.downColonist(v);
+    run(a, 8000);
+    expect(v.tended).toBe(true);
+    expect(a.colonists).toContain(v);
+
+    const b = World.create(14);
+    for (const k of b.colonists) k.priorities.doctor = 0;
+    const u = b.colonists[0];
+    b.downColonist(u);
+    run(b, TICKS_PER_DAY + 100);
+    expect(b.colonists).not.toContain(u);
+  });
+
+  it('命令モードで移動し、装備を拾って持ち替える', () => {
+    const w = World.create(15);
+    const c = w.colonists[0];
+    setDrafted(c, w, true);
+    expect(c.drafted).toBe(true);
+    setDrafted(c, w, false);
+    w.dropItem(c.x + 2, c.y, 'longbow', 1, 2);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'longbow')![0];
+    orderEquip(c, w, i);
+    run(w, 1500);
+    expect(c.gear.weapon?.def).toBe('longbow');
+    expect(statsOf(c).range).toBeGreaterThan(5);
+  });
+
+  it('襲撃中でもセーブ→ロードで同じように進む', () => {
+    const a = World.create(16);
+    spawnRaid(a, 'bandits', 3);
+    run(a, 2000);
+    const b = World.deserialize(JSON.parse(JSON.stringify(a.serialize())));
+    run(a, 3000);
+    run(b, 3000);
+    expect(b.colonists).toEqual(a.colonists);
+    expect(b.serialize().enemies).toEqual(a.serialize().enemies);
+  });
+});

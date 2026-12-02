@@ -1,0 +1,98 @@
+import { FISTS, GEAR_BY_KEY, QUALITY_POWER, type GearDef, type Role } from '../data/gear';
+import { ENEMY_BY_KEY } from '../data/enemies';
+import type { Colonist } from './types';
+import type { Enemy } from './enemies';
+import type { World } from './world';
+
+export type Unit = Colonist | Enemy;
+export const isColonist = (u: Unit): u is Colonist => 'needs' in u;
+
+export interface CombatStats {
+  role: Role;
+  weaponName: string;
+  damage: number;
+  range: number;
+  cooldown: number;
+  accuracy: number;
+  armor: number;
+  evasion: number;
+  moveMult: number;
+}
+
+const ROLE_SKILL = { melee: 'melee', ranged: 'shooting', magic: 'magic' } as const;
+
+/** 装備とスキルから戦闘能力を計算 */
+export function statsOf(u: Unit): CombatStats {
+  if (isColonist(u)) {
+    const wq = u.gear.weapon;
+    const wd: GearDef = wq ? GEAR_BY_KEY[wq.def] : FISTS;
+    const ad = u.gear.armor ? GEAR_BY_KEY[u.gear.armor.def] : null;
+    const xd = u.gear.accessory ? GEAR_BY_KEY[u.gear.accessory.def] : null;
+    const role = wd.role ?? 'melee';
+    const lv = u.skills[ROLE_SKILL[role]].level;
+    const wp = QUALITY_POWER[wq?.q ?? 0];
+    const magic = role === 'magic' ? xd?.magicMult ?? 1 : 1;
+    return {
+      role,
+      weaponName: wd.name,
+      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic,
+      range: wd.range!,
+      cooldown: wd.cooldown!,
+      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025)),
+      armor: (ad?.armor ?? 0) * QUALITY_POWER[u.gear.armor?.q ?? 0],
+      evasion: xd?.evasion ?? 0,
+      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1),
+    };
+  }
+  const d = ENEMY_BY_KEY[u.def];
+  const wd = u.weapon ? GEAR_BY_KEY[u.weapon] : null;
+  const atk = wd ? { damage: wd.damage!, range: wd.range!, cooldown: wd.cooldown!, accuracy: wd.accuracy! * 0.85 } : d.attack!;
+  return {
+    role: wd?.role ?? 'melee',
+    weaponName: wd?.name ?? 'きば・体当たり',
+    ...atk,
+    armor: u.armor ? GEAR_BY_KEY[u.armor].armor ?? 0 : 0,
+    evasion: 0,
+    moveMult: 1,
+  };
+}
+
+export function hpOf(u: Unit): number {
+  return isColonist(u) ? u.needs.hp : u.hp;
+}
+export function maxHpOf(u: Unit): number {
+  return isColonist(u) ? 100 : u.maxHp;
+}
+export function isDown(u: Unit): boolean {
+  return isColonist(u) ? u.downed : u.state === 'downed' || u.state === 'prisoner';
+}
+export function dist(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** 攻撃1回。命中判定 → ダメージ → HP0でダウン */
+export function attack(w: World, a: Unit, t: Unit): void {
+  const sa = statsOf(a), st = statsOf(t);
+  a.cooldown = sa.cooldown;
+  w.effects.push({ x1: a.x, y1: a.y, x2: t.x, y2: t.y, kind: sa.role, until: w.tick + 14 });
+  if (isColonist(a)) {
+    const sk = ROLE_SKILL[sa.role];
+    const s = a.skills[sk];
+    s.xp += 25;
+    if (s.xp >= 1500 && s.level < 20) (s.xp -= 1500), s.level++;
+  }
+  if (w.rng.next() > sa.accuracy * (1 - st.evasion)) {
+    t.emote = { text: 'ミス', until: w.tick + 40 };
+    return;
+  }
+  const armor = sa.role === 'magic' ? st.armor * 0.5 : st.armor;
+  const dmg = Math.max(1, Math.round(sa.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
+  t.emote = { text: `-${dmg}`, until: w.tick + 40 };
+  if (isColonist(t)) {
+    t.needs.hp = Math.max(0, t.needs.hp - dmg);
+    if (t.needs.hp <= 0) w.downColonist(t);
+  } else {
+    t.hp = Math.max(0, t.hp - dmg);
+    if (t.hp <= 0) w.downEnemy(t);
+  }
+}

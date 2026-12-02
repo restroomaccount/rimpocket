@@ -11,6 +11,8 @@ import { PolicyTab } from './PolicyTab';
 import { PriorityModal } from './PriorityModal';
 import { DebugTab } from './DebugTab';
 import { ResearchModal } from './ResearchModal';
+import { EquipModal } from './EquipModal';
+import { setDrafted } from '../sim/colonist';
 import { outdoorTemp } from '../sim/climate';
 
 /** HUDに出す備蓄（備蓄所ゾーン上のみ）。詳細は管理タブ */
@@ -20,6 +22,26 @@ const HUD_RES = [
   { name: '食材', color: '#c8304a', match: (d: string) => ITEM_BY_KEY[d].group === 'ingredient' },
   { name: '料理', color: '#e08a3c', match: (d: string) => ITEM_BY_KEY[d].group === 'meal' },
 ];
+
+function RaidAlert({ game }: { game: Game }) {
+  const w = game.world;
+  const n = w.activeRaid();
+  const downed = w.colonists.filter((c) => c.downed).length;
+  if (!n && !downed) return null;
+  const able = w.colonists.filter((c) => !c.downed);
+  const allDrafted = able.length > 0 && able.every((c) => c.drafted);
+  return (
+    <div class="raid-alert">
+      {n > 0 && <span>⚔ 襲撃中 {n}体</span>}
+      {downed > 0 && <span>✚ ダウン {downed}人</span>}
+      {n > 0 && (
+        <button onClick={() => (able.forEach((c) => setDrafted(c, w, !allDrafted)), game.changed.emit())}>
+          {allDrafted ? '全員解除' : '全員命令'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 const SPEED_LABEL: Record<Speed, string> = { 0: '❚❚', 1: '▶', 2: '▶▶', 4: '▶▶▶' };
 const isDebugSpeed = (s: Speed) => !SPEEDS.includes(s);
@@ -37,6 +59,7 @@ export function Hud({ game }: { game: Game }) {
             <span class="hud-temp">{Math.round(outdoorTemp(game.world.tick))}℃</span>
           </div>
         </div>
+        <RaidAlert game={game} />
         <div class="hud-res">
           {HUD_RES.map((r) => (
             <span>
@@ -111,5 +134,6 @@ export function Modals({ game }: { game: Game }) {
   useGameTick(game);
   if (game.modal === 'priorities') return <PriorityModal game={game} />;
   if (game.modal === 'research') return <ResearchModal game={game} />;
+  if (game.modal === 'equip') return <EquipModal game={game} />;
   return null;
 }

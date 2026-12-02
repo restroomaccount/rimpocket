@@ -67,8 +67,19 @@ export function PolicyTab({ game }: { game: Game }) {
       </ul>
       <h3>料理の目標数</h3>
       <p class="muted small">調理台で「常にこの数だけ用意」します。0で作りません。</p>
+      <Targets game={game} bench="stove" />
+      <h3>製作の目標数（工作台）</h3>
+      <p class="muted small">装備を作ります。装備中の分は数えません。</p>
+      <Targets game={game} bench="craft" />
+    </div>
+  );
+}
+
+function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
+  const w = game.world;
+  return (
       <ul class="recipes">
-        {RECIPES.filter((r) => w.isResearched(r.research)).map((r) => {
+        {RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === bench).map((r) => {
           const t = w.cookTargets[r.key] ?? 0;
           const set = (v: number) => {
             w.cookTargets[r.key] = Math.max(0, Math.min(99, v));
@@ -89,6 +100,5 @@ export function PolicyTab({ game }: { game: Game }) {
           );
         })}
       </ul>
-    </div>
   );
 }

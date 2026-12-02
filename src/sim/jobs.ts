@@ -13,6 +13,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
+  fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -200,8 +201,9 @@ function findGrowing(c: Colonist, w: World): Job | null {
 }
 
 /** 今作るべきレシピ（目標数に足りず、材料がそろっているもの） */
-function pickRecipe(w: World): string | null {
+function pickRecipe(w: World, bench: 'stove' | 'craft'): string | null {
   for (const r of RECIPES) {
+    if ((r.bench ?? 'stove') !== bench) continue;
     const target = w.cookTargets[r.key] ?? 0;
     if (target <= 0 || !w.isResearched(r.research) || w.countItem(r.key) >= target) continue;
     // 作業台で作りかけの分も数える
@@ -213,13 +215,13 @@ function pickRecipe(w: World): string | null {
   return null;
 }
 
-function findCooking(c: Colonist, w: World): Job | null {
+function findBenchWork(c: Colonist, w: World, bench: 'stove' | 'craft'): Job | null {
   const cands: Candidate[] = [];
   const stacks = [...w.items.entries()];
   for (const th of w.things.values()) {
-    if (th.bp || !THING_BY_KEY[th.def].workbench || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    if (th.bp || THING_BY_KEY[th.def].workbench !== bench || w.isReserved(`thing:${th.id}`, c.id)) continue;
     if (!th.craft) {
-      const r = pickRecipe(w);
+      const r = pickRecipe(w, bench);
       if (!r) continue;
       th.craft = { recipe: r, delivered: {}, progress: 0 };
       w.version++;
@@ -289,8 +291,47 @@ export function findPet(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, [{ i, adjacent: true, make: () => makeJob('pet', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) }]);
 }
 
+/** 医療: ダウンした仲間をベッドへ運ぶ・手当てする（捕虜の手当ても） */
+function findDoctor(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const p of w.colonists) {
+    if (p === c || !p.downed || p.carriedBy || w.isReserved(`pawn:${p.id}`, c.id)) continue;
+    const i = w.idx(p.x, p.y);
+    if (!p.bedId) {
+      const bed = w.freeBed(false, p.id);
+      if (bed) {
+        cands.push({ i, adjacent: true, bonus: 20, make: () => makeJob('rescue', i, { targetId: p.id, dest: bed.id, reserve: [`pawn:${p.id}`, `thing:${bed.id}`] }) });
+        continue;
+      }
+    }
+    if (!p.tended) cands.push({ i, adjacent: true, bonus: 30, make: () => makeJob('tend', i, { targetId: p.id, reserve: [`pawn:${p.id}`] }) });
+  }
+  for (const e of w.enemies) {
+    if (e.state !== 'prisoner' || e.tended || w.isReserved(`pawn:${e.id}`, c.id)) continue;
+    const i = w.idx(e.x, e.y);
+    cands.push({ i, adjacent: true, make: () => makeJob('tend', i, { targetId: e.id, reserve: [`pawn:${e.id}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+
+/** 看守: 捕縛指定された敵を捕虜用ベッドへ */
+function findWarden(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const e of w.enemies) {
+    if (e.state !== 'downed' || !e.captureWanted || e.carriedBy || w.isReserved(`pawn:${e.id}`, c.id)) continue;
+    const bed = w.freeBed(true, e.id);
+    if (!bed) continue;
+    const i = w.idx(e.x, e.y);
+    cands.push({ i, adjacent: true, make: () => makeJob('capture', i, { targetId: e.id, dest: bed.id, reserve: [`pawn:${e.id}`, `thing:${bed.id}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+
 export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | null> = {
-  cooking: findCooking,
+  doctor: findDoctor,
+  warden: findWarden,
+  crafting: (c, w) => findBenchWork(c, w, 'craft'),
+  cooking: (c, w) => findBenchWork(c, w, 'stove'),
   animals: findAnimals,
   research: findResearch,
   growing: findGrowing,
@@ -316,7 +357,8 @@ export function findFood(c: Colonist, w: World): Job | null {
 export function findBed(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const th of w.things.values()) {
-    if (th.def !== 'bed' || th.bp) continue;
+    if (th.def !== 'bed' || th.bp || th.prisoner) continue;
+    if (w.colonists.some((o) => o.bedId === th.id) || w.enemies.some((e) => e.bedId === th.id)) continue;
     if (th.ownerId !== undefined && th.ownerId !== c.id && w.colonists.some((o) => o.id === th.ownerId)) continue;
     const i = w.idx(th.x, th.y);
     const mine = th.ownerId === c.id;

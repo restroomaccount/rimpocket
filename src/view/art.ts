@@ -63,6 +63,14 @@ export function drawThing(g: Graphics, th: Thing, px: number, py: number, T: num
       g.circle(px + T * 0.65, py + T * 0.4, T * 0.12).fill({ color: tint(0x2b2b30), alpha: a });
       if (th.craft) g.circle(px + T * 0.5, py + T * 0.72, T * 0.1).fill(0xff9a3c);
       break;
+    case 'craftbench':
+      g.roundRect(px + 2, py + 4, T - 4, T - 8, 3).fill({ color: tint(0x9a6b3f), alpha: a });
+      g.rect(px + 4, py + T * 0.62, T - 8, 2).fill({ color: tint(0x6b4a2b), alpha: a });
+      g.rect(px + T * 0.25, py + T * 0.28, T * 0.08, T * 0.26).fill({ color: tint(0x8a8d96), alpha: a });
+      g.rect(px + T * 0.18, py + T * 0.24, T * 0.22, T * 0.08).fill({ color: tint(0x8a8d96), alpha: a });
+      g.roundRect(px + T * 0.52, py + T * 0.3, T * 0.3, T * 0.2, 2).fill({ color: tint(0xd8c39a), alpha: a });
+      if (th.craft) g.circle(px + T * 0.8, py + T * 0.75, T * 0.08).fill(0xffd34d);
+      break;
     case 'tree':
       g.rect(px + T * 0.44, py + T * 0.55, T * 0.12, T * 0.35).fill(0x6b4a2b);
       g.circle(px + T / 2, py + T * 0.42, T * 0.34).fill(0x2f6b2e);

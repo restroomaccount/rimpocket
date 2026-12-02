@@ -1,0 +1,46 @@
+/**
+ * 装備（武器・防具・装飾品）。アイテムとしても ITEMS に登録される。
+ * role: 近接 melee / 遠距離 ranged / 魔法 magic（武器のみ）
+ */
+export type Slot = 'weapon' | 'armor' | 'accessory';
+export type Role = 'melee' | 'ranged' | 'magic';
+
+export interface GearDef {
+  key: string;
+  name: string;
+  slot: Slot;
+  color: number;
+  role?: Role;
+  damage?: number;
+  range?: number; // マス
+  cooldown?: number; // 攻撃間隔 tick
+  accuracy?: number; // 0..1
+  armor?: number; // 被ダメージ軽減 0..1
+  evasion?: number; // 回避 0..1
+  moveMult?: number; // 移動速度倍率
+  magicMult?: number; // 魔法ダメージ倍率
+}
+
+export const GEAR: GearDef[] = [
+  { key: 'woodsword', name: '木の剣', slot: 'weapon', color: 0xb08850, role: 'melee', damage: 10, range: 1.5, cooldown: 70, accuracy: 0.85 },
+  { key: 'stonehammer', name: '石の大槌', slot: 'weapon', color: 0x8a8a92, role: 'melee', damage: 17, range: 1.5, cooldown: 110, accuracy: 0.75 },
+  { key: 'shortbow', name: '短弓', slot: 'weapon', color: 0x9a6a3a, role: 'ranged', damage: 8, range: 7, cooldown: 90, accuracy: 0.7 },
+  { key: 'longbow', name: 'ふわ毛の長弓', slot: 'weapon', color: 0xc9a46a, role: 'ranged', damage: 11, range: 9, cooldown: 110, accuracy: 0.72 },
+  { key: 'staff', name: '魔晶の杖', slot: 'weapon', color: 0x9b6cf0, role: 'magic', damage: 13, range: 6, cooldown: 120, accuracy: 0.9 },
+  { key: 'woolcoat', name: 'ふわ毛の服', slot: 'armor', color: 0xf0ece0, armor: 0.15 },
+  { key: 'woodarmor', name: '木の鎧', slot: 'armor', color: 0x9a6a3a, armor: 0.28, moveMult: 0.9 },
+  { key: 'charm', name: '守りのお守り', slot: 'accessory', color: 0xff9ad0, evasion: 0.12 },
+  { key: 'feather', name: '疾風の羽', slot: 'accessory', color: 0x9fe0ff, moveMult: 1.15 },
+  { key: 'ring', name: '魔力の指輪', slot: 'accessory', color: 0xb48cff, magicMult: 1.3 },
+];
+
+export const GEAR_BY_KEY = Object.fromEntries(GEAR.map((g) => [g.key, g])) as Record<string, GearDef>;
+
+/** 素手 */
+export const FISTS: GearDef = { key: 'fists', name: '素手', slot: 'weapon', color: 0, role: 'melee', damage: 5, range: 1.5, cooldown: 70, accuracy: 0.8 };
+
+export const ROLE_NAME: Record<Role, string> = { melee: '近接', ranged: '遠距離', magic: '魔法' };
+export const SLOT_NAME: Record<Slot, string> = { weapon: '武器', armor: '防具', accessory: '装飾品' };
+
+/** 品質による性能倍率 */
+export const QUALITY_POWER = [1, 1.15, 1.3];
