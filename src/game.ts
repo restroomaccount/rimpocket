@@ -5,14 +5,18 @@ import { THING_BY_KEY } from './data/things';
 import { World } from './sim/world';
 import type { Designation } from './sim/types';
 
-export type Selection = { kind: 'colonist'; id: number } | { kind: 'tile'; x: number; y: number } | null;
+export type Selection =
+  | { kind: 'colonist'; id: number }
+  | { kind: 'animal'; id: number }
+  | { kind: 'tile'; x: number; y: number }
+  | null;
 
 /** 建築タブで選ぶ道具 */
 export type Tool =
   | { kind: 'build'; def: string }
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
-  | { kind: 'zone'; zone: 'stockpile' | 'field' | 'clear'; crop?: string }
+  | { kind: 'zone'; zone: 'stockpile' | 'field' | 'pasture' | 'clear'; crop?: string }
   | { kind: 'template'; key: string };
 
 export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
@@ -40,7 +44,7 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
-  modal: 'priorities' | null = null;
+  modal: 'priorities' | 'research' | null = null;
   log: LogEntry[] = [];
   readonly changed = new Emitter();
   readonly worldReplaced = new Emitter();
@@ -124,7 +128,7 @@ export class Game {
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
         case 'zone':
-          n += +(t.zone === 'stockpile' ? w.setStockpile(x, y, true) : t.zone === 'field' ? w.setField(x, y, t.crop!) : w.clearZone(x, y));
+          n += +(t.zone === 'stockpile' ? w.setStockpile(x, y, true) : t.zone === 'field' ? w.setField(x, y, t.crop!) : t.zone === 'pasture' ? w.setPasture(x, y, true) : w.clearZone(x, y));
           break;
         case 'template': n += w.placeTemplate(t.key, x, y); break;
       }

@@ -7,7 +7,9 @@ import { toolShape, type Game } from '../game';
 import type { Colonist } from '../sim/types';
 import { Camera } from './camera';
 import { attachInput } from './input';
-import { drawDesignation, drawField, drawItem, drawThing } from './art';
+import { drawAnimal, drawDesignation, drawField, drawItem, drawPasture, drawThing } from './art';
+import { ANIMAL_BY_KEY } from '../data/animals';
+import type { Animal } from '../sim/animals';
 import { THING_BY_KEY } from '../data/things';
 
 export const TILE = 32;
@@ -41,6 +43,8 @@ export class MapView {
   private objects = new Graphics();
   private units = new Container();
   private night = new Graphics();
+  private lights = new Graphics();
+  private animalSprites = new Map<number, { root: Container; body: Graphics; label: Text; tame: boolean }>();
   private overlay = new Graphics();
   private sprites = new Map<number, ColonistSprite>();
   private drawnVersion = -1;
@@ -59,7 +63,8 @@ export class MapView {
       autoDensity: true,
     });
     this.el.appendChild(this.app.canvas);
-    this.root.addChild(this.terrain, this.objects, this.units, this.night, this.overlay);
+    this.lights.blendMode = 'add';
+    this.root.addChild(this.terrain, this.objects, this.units, this.night, this.lights, this.overlay);
     this.app.stage.addChild(this.root);
 
     this.resetWorld();
@@ -120,6 +125,8 @@ export class MapView {
   private resetWorld(): void {
     for (const s of this.sprites.values()) s.root.destroy({ children: true });
     this.sprites.clear();
+    for (const s of this.animalSprites.values()) s.root.destroy({ children: true });
+    this.animalSprites.clear();
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     const w = this.game.world;
@@ -152,6 +159,11 @@ export class MapView {
     for (const i of w.fields.keys()) {
       const [x, y] = w.xy(i);
       drawField(g, x * TILE, y * TILE, TILE);
+    }
+    for (let i = 0; i < w.pasture.length; i++) {
+      if (!w.pasture[i]) continue;
+      const [x, y] = w.xy(i);
+      drawPasture(g, x * TILE, y * TILE, TILE);
     }
     for (let i = 0; i < w.stockpile.length; i++) {
       if (!w.stockpile[i]) continue;
@@ -199,7 +211,31 @@ export class MapView {
     return { root, body, carry, emote };
   }
 
-  private colonistPos(c: Colonist): [number, number] {
+  private animalSprite(a: Animal) {
+    let s = this.animalSprites.get(a.id);
+    if (!s || s.tame !== a.tame) {
+      s?.root.destroy({ children: true });
+      const d = ANIMAL_BY_KEY[a.def];
+      const root = new Container();
+      const body = new Graphics();
+      drawAnimal(body, a.def, d.color, d.size, a.tame, TILE);
+      const label = new Text({
+        text: a.tame ? a.name : d.name,
+        style: { fontSize: 10, fill: a.tame ? 0xffe0ee : 0xffffff, stroke: { color: 0x000000, width: 3 } },
+        resolution: 3,
+      });
+      label.anchor.set(0.5, 0);
+      label.y = TILE * d.size + 2;
+      label.alpha = 0.9;
+      root.addChild(body, label);
+      this.units.addChildAt(root, 0);
+      s = { root, body, label, tame: a.tame };
+      this.animalSprites.set(a.id, s);
+    }
+    return s;
+  }
+
+  private colonistPos(c: Colonist | Animal): [number, number] {
     const p = c.moveProgress;
     return [(c.fromX + (c.x - c.fromX) * p + 0.5) * TILE, (c.fromY + (c.y - c.fromY) * p + 0.5) * TILE];
   }
@@ -221,6 +257,13 @@ export class MapView {
       if (d < hitR && d < bestD) (best = c), (bestD = d);
     }
     if (best) return game.select({ kind: 'colonist', id: best.id });
+    let bestA: Animal | undefined;
+    for (const a of world.animals) {
+      const [ax, ay] = this.colonistPos(a);
+      const d = Math.hypot(ax - wx, ay - wy);
+      if (d < hitR && d < bestD) (bestA = a), (bestD = d);
+    }
+    if (bestA) return game.select({ kind: 'animal', id: bestA.id });
     if (world.inBounds(tx, ty)) game.select({ kind: 'tile', x: tx, y: ty });
     else game.select(null);
   }
@@ -259,16 +302,35 @@ export class MapView {
       if (c.carry) s.carry.roundRect(TILE * 0.12, -TILE * 0.05, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
     }
 
+    const alive = new Set<number>();
+    for (const a of world.animals) {
+      alive.add(a.id);
+      const s = this.animalSprite(a);
+      const [px, py] = this.colonistPos(a);
+      s.root.position.set(px, py);
+      s.body.scale.x = a.x < a.fromX ? -1 : a.x > a.fromX ? 1 : s.body.scale.x;
+    }
+    for (const [id, s] of this.animalSprites) if (!alive.has(id)) (s.root.destroy({ children: true }), this.animalSprites.delete(id));
+
     const dark = darkness((world.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
     this.night.clear().rect(0, 0, cam.boundsW, cam.boundsH).fill({ color: 0x0b1030, alpha: dark * 0.5 });
+    const lg = this.lights.clear();
+    if (dark > 0.05) {
+      for (const th of world.activeMagic.light) {
+        const r = THING_BY_KEY[th.def].magic!.radius * TILE;
+        const cx = (th.x + 0.5) * TILE, cy = (th.y + 0.5) * TILE;
+        // 外側ほど薄い光（加算合成で夜の暗さを打ち消す）
+        for (let k = 4; k >= 1; k--) lg.circle(cx, cy, (r * k) / 4).fill({ color: 0x3a3010, alpha: dark * 0.18 });
+      }
+    }
 
     const og = this.overlay.clear();
     const lw = 2 / cam.scale;
     const sel = this.game.selection;
     if (sel?.kind === 'tile') {
       og.rect(sel.x * TILE, sel.y * TILE, TILE, TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
-    } else if (sel?.kind === 'colonist') {
-      const c = world.colonists.find((c) => c.id === sel.id);
+    } else if (sel?.kind === 'colonist' || sel?.kind === 'animal') {
+      const c = sel.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id) : world.animals.find((a) => a.id === sel.id);
       if (c) {
         const [px, py] = this.colonistPos(c);
         og.circle(px, py, TILE * 0.55).stroke({ width: lw * 1.5, color: 0xffe066 });

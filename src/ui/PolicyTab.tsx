@@ -4,6 +4,7 @@ import { activityLabel } from '../sim/colonist';
 import { moodColor } from './Bar';
 import { RECIPES } from '../data/recipes';
 import { ITEM_BY_KEY } from '../data/items';
+import { RESEARCH_BY_KEY } from '../data/research';
 
 export function PolicyTab({ game }: { game: Game }) {
   const w = game.world;
@@ -11,8 +12,15 @@ export function PolicyTab({ game }: { game: Game }) {
     <div class="pad">
       <div class="row-between">
         <h2>住人 {w.colonists.length}人</h2>
-        <button class="btn small-btn" onClick={() => game.openModal('priorities')}>仕事の優先度</button>
+        <div class="btn-row tight">
+          <button class="btn small-btn" onClick={() => game.openModal('priorities')}>仕事の優先度</button>
+          <button class="btn small-btn" onClick={() => game.openModal('research')}>研究</button>
+        </div>
       </div>
+      <p class="muted small">
+        研究：{w.research.current ? `${RESEARCH_BY_KEY[w.research.current].name} ${Math.floor(((w.research.progress[w.research.current] ?? 0) / RESEARCH_BY_KEY[w.research.current].cost) * 100)}%` : '未選択'}
+        {!w.research.current && '（研究机を建てて、テーマを選ぼう）'}
+      </p>
       <ul class="people">
         {w.colonists.map((c) => (
           <li
@@ -32,7 +40,7 @@ export function PolicyTab({ game }: { game: Game }) {
       <h3>料理の目標数</h3>
       <p class="muted small">調理台で「常にこの数だけ用意」します。0で作りません。</p>
       <ul class="recipes">
-        {RECIPES.map((r) => {
+        {RECIPES.filter((r) => w.isResearched(r.research)).map((r) => {
           const t = w.cookTargets[r.key] ?? 0;
           const set = (v: number) => {
             w.cookTargets[r.key] = Math.max(0, Math.min(99, v));

@@ -19,6 +19,10 @@ export interface ThingDef {
   paint?: 'path' | 'rect'; // ドラッグ時の塗り方
   crop?: string; // 作物なら CropDef の key
   workbench?: boolean; // 料理などの作業台
+  researchBench?: boolean;
+  research?: string; // 建てるのに必要な研究
+  /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
+  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal'; max: number; perDay: number; radius: number };
 }
 
 export const THINGS: ThingDef[] = [
@@ -34,6 +38,35 @@ export const THINGS: ThingDef[] = [
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 30, stone: 10 }, work: 500, paint: 'path', workbench: true,
   },
+  {
+    key: 'researchbench', name: '研究机', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 40 }, work: 600, paint: 'path', researchBench: true,
+  },
+  {
+    key: 'lamp', name: '魔法灯', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 10, manastone: 2 }, work: 250, paint: 'path', research: 'manastone',
+    magic: { effect: 'light', max: 10, perDay: 0.6, radius: 6 },
+  },
+  {
+    key: 'climate', name: '温調の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 20, manastone: 4 }, work: 500, paint: 'path', research: 'climate',
+    magic: { effect: 'climate', max: 12, perDay: 1.5, radius: 0 },
+  },
+  {
+    key: 'growth', name: '豊穣の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 20, manastone: 5 }, work: 500, paint: 'path', research: 'growth',
+    magic: { effect: 'growth', max: 12, perDay: 1, radius: 4 },
+  },
+  {
+    key: 'healing', name: '癒しの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 20, manastone: 5 }, work: 500, paint: 'path', research: 'healing',
+    magic: { effect: 'heal', max: 12, perDay: 1, radius: 4 },
+  },
+  {
+    key: 'stonewall', name: '石の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1,
+    cost: { stone: 5 }, work: 300, paint: 'path', research: 'masonry',
+  },
+  { key: 'stonefloor', name: '石畳', layer: 'floor', category: 'floor', blocks: false, passCost: 0.75, cost: { stone: 2 }, work: 90, paint: 'rect', research: 'masonry' },
   { key: 'woodfloor', name: '木の床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { wood: 2 }, work: 60, paint: 'rect' },
   ...CROPS.map((c): ThingDef => ({
     key: cropThingKey(c.key), name: c.name, layer: 'main', category: 'crop', blocks: false, passCost: 1.2,

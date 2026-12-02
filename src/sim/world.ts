@@ -1,5 +1,5 @@
 import { Rng } from '../core/rng';
-import { TICKS_PER_HOUR } from '../core/time';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
 import { THING_BY_KEY, type ThingDef } from '../data/things';
@@ -12,8 +12,12 @@ import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
 import { tickColonist, releaseJob } from './colonist';
 import type { Colonist, Designation, ItemStack, Thing } from './types';
+import { RESEARCH_BY_KEY } from '../data/research';
+import { computeRooms } from './rooms';
+import { CLIMATE_TARGET, outdoorTemp } from './climate';
+import { spawnStray, tickAnimal, type Animal } from './animals';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface SaveData {
   version: number;
@@ -30,9 +34,23 @@ export interface SaveData {
   stockpile?: number[];
   fields?: [number, string][];
   cookTargets?: Record<string, number>;
+  animals?: Animal[];
+  research?: ResearchState;
+  pasture?: number[];
+  nextStrayAt?: number;
+  roomTemps?: [number, number][]; // [タイル, 温度]（部屋ごとの代表タイル）
 }
 
+export interface ResearchState {
+  done: string[];
+  current: string | null;
+  progress: Record<string, number>;
+}
+
+type MagicEffect = NonNullable<ThingDef['magic']>['effect'];
+
 const PLANT_INTERVAL = 60;
+const ROOM_INTERVAL = 250;
 
 /** ゲーム状態（描画に依存しない純粋データ＋ルール） */
 export class World implements PathGrid {
@@ -51,6 +69,18 @@ export class World implements PathGrid {
   cookTargets: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, r.defaultTarget]));
   /** 予約: キー → 住人ID（ジョブから再構築できるので保存しない） */
   reservations = new Map<string, number>();
+  animals: Animal[] = [];
+  research: ResearchState = { done: [], current: null, progress: {} };
+  pasture: Uint8Array;
+  nextStrayAt = 1.5 * TICKS_PER_DAY;
+  /** 部屋（壁などの変化で再計算） */
+  structureVersion = 0;
+  private roomsVersion = -1;
+  private roomOf: Int32Array = new Int32Array(0);
+  roomSizes = new Map<number, number>();
+  roomTemps = new Map<number, number>();
+  /** 稼働中の魔法設備（60tickごとに更新） */
+  activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [] };
   /** 描画用の変更カウンタ */
   version = 0;
   terrainVersion = 0;
@@ -66,6 +96,7 @@ export class World implements PathGrid {
     this.mainGrid = new Int32Array(n);
     this.floorGrid = new Int32Array(n);
     this.stockpile = new Uint8Array(n);
+    this.pasture = new Uint8Array(n);
   }
 
   // ---------- 生成 ----------
@@ -84,6 +115,7 @@ export class World implements PathGrid {
     w.dropItem(cx + 2, cy, 'wood', 80);
     w.dropItem(cx + 2, cy + 2, 'stone', 20);
     w.dropItem(cx - 2, cy, 'berry', 40);
+    w.dropItem(cx - 2, cy + 2, 'manastone', 10);
     return w;
   }
 
@@ -166,6 +198,7 @@ export class World implements PathGrid {
     if (g[i] === id) g[i] = 0;
     this.things.delete(id);
     this.designations.delete(i);
+    if (!th.bp && d.category === 'structure') this.structureVersion++;
     this.version++;
   }
   private grid(d: ThingDef): Int32Array {
@@ -271,8 +304,144 @@ export class World implements PathGrid {
   // ---------- 進行 ----------
   step(): void {
     this.tick++;
-    if (this.tick % PLANT_INTERVAL === 0) this.growPlants();
+    if (this.tick % PLANT_INTERVAL === 0) {
+      this.updateMagic();
+      this.growPlants();
+    }
+    if (this.tick % ROOM_INTERVAL === 0) this.updateRoomTemps();
+    if (this.tick >= this.nextStrayAt) {
+      this.nextStrayAt = this.tick + (2 + this.rng.next() * 2) * TICKS_PER_DAY;
+      if (this.animals.filter((a) => !a.tame).length < 3) spawnStray(this);
+    }
     for (const c of this.colonists) tickColonist(c, this);
+    for (const a of this.animals) tickAnimal(a, this);
+    if (this.animals.some((a) => a.gone)) {
+      this.animals = this.animals.filter((a) => !a.gone);
+      this.version++;
+    }
+  }
+
+  // ---------- 研究 ----------
+  isResearched(key?: string): boolean {
+    return !key || this.research.done.includes(key);
+  }
+  canResearch(key: string): boolean {
+    return !this.isResearched(key) && RESEARCH_BY_KEY[key].requires.every((r) => this.isResearched(r));
+  }
+  addResearch(points: number): void {
+    const k = this.research.current;
+    if (!k) return;
+    const p = (this.research.progress[k] ?? 0) + points;
+    this.research.progress[k] = p;
+    if (p >= RESEARCH_BY_KEY[k].cost) {
+      this.research.done.push(k);
+      this.research.current = null;
+      this.onLog(`研究「${RESEARCH_BY_KEY[k].name}」が完了した！ ${RESEARCH_BY_KEY[k].desc}`);
+      this.version++;
+    }
+  }
+  canBuild(def: string): boolean {
+    return this.isResearched(THING_BY_KEY[def].research);
+  }
+
+  // ---------- 部屋と気温 ----------
+  private ensureRooms(): void {
+    if (this.roomsVersion === this.structureVersion && this.roomOf.length) return;
+    const old = this.roomOf, oldTemps = this.roomTemps;
+    const { roomOf, sizes } = computeRooms(this);
+    const temps = new Map<number, number>();
+    const out = outdoorTemp(this.tick);
+    for (const id of sizes.keys()) temps.set(id, out);
+    // 以前の部屋の温度を引き継ぐ（壁を1枚足しただけでリセットされないように）
+    if (old.length) {
+      const acc = new Map<number, [number, number]>();
+      for (let i = 0; i < roomOf.length; i++) {
+        const r = roomOf[i], o = old[i];
+        if (!r) continue;
+        const t = o ? oldTemps.get(o) ?? out : out;
+        const a = acc.get(r) ?? [0, 0];
+        a[0] += t;
+        a[1]++;
+        acc.set(r, a);
+      }
+      for (const [r, [sum, n]] of acc) temps.set(r, sum / n);
+    }
+    this.roomOf = roomOf;
+    this.roomSizes = sizes;
+    this.roomTemps = temps;
+    this.roomsVersion = this.structureVersion;
+  }
+  roomAt(i: number): number {
+    this.ensureRooms();
+    return this.roomOf[i];
+  }
+  tempAt(i: number): number {
+    const r = this.roomAt(i);
+    return r ? this.roomTemps.get(r)! : outdoorTemp(this.tick);
+  }
+  private updateRoomTemps(): void {
+    this.ensureRooms();
+    const out = outdoorTemp(this.tick);
+    for (const [r, t] of this.roomTemps) {
+      let nt = t + (out - t) * 0.03; // 壁の断熱（ゆっくり外気に近づく）
+      const size = this.roomSizes.get(r) ?? 1;
+      for (const th of this.activeMagic.climate) {
+        if (this.roomOf[this.idx(th.x, th.y)] !== r) continue;
+        const diff = CLIMATE_TARGET - nt;
+        nt += Math.sign(diff) * Math.min(Math.abs(diff), 40 / size);
+      }
+      this.roomTemps.set(r, nt);
+    }
+  }
+
+  // ---------- 魔法設備 ----------
+  private updateMagic(): void {
+    const dark = darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
+    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [] };
+    for (const th of this.things.values()) {
+      const m = THING_BY_KEY[th.def].magic;
+      if (!m || th.bp) continue;
+      if (th.fuel === undefined) th.fuel = 0;
+      if (th.fuel <= 0) continue;
+      const active = m.effect === 'light' ? dark > 0.2 : m.effect === 'climate' ? this.roomAt(this.idx(th.x, th.y)) !== 0 : true;
+      if (!active) continue;
+      const before = th.fuel;
+      th.fuel = Math.max(0, th.fuel - (m.perDay * PLANT_INTERVAL) / TICKS_PER_DAY);
+      if (before > 0 && th.fuel <= 0) this.version++;
+      next[m.effect].push(th);
+    }
+    const changed = (Object.keys(next) as MagicEffect[]).some((k) => next[k].length !== this.activeMagic[k].length);
+    this.activeMagic = next;
+    if (changed) this.version++;
+  }
+  /** (x,y) が稼働中の設備の範囲内か */
+  nearMagic(effect: MagicEffect, x: number, y: number): boolean {
+    for (const th of this.activeMagic[effect]) {
+      const r = THING_BY_KEY[th.def].magic!.radius;
+      if (Math.hypot(th.x - x, th.y - y) <= r) return true;
+    }
+    return false;
+  }
+
+  // ---------- 家畜 ----------
+  /** 拠点の中心（最初の住人の位置。いなければマップ中央） */
+  home(): [number, number] {
+    const c = this.colonists[0];
+    return c ? [c.x, c.y] : [this.width >> 1, this.height >> 1];
+  }
+  pastureTiles(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.pasture.length; i++) if (this.pasture[i]) out.push(i);
+    return out;
+  }
+  setPasture(x: number, y: number, on: boolean): boolean {
+    if (!this.inBounds(x, y)) return false;
+    const i = this.idx(x, y);
+    if (on && !TERRAINS[this.map.tiles[i]].passable) return false;
+    if (!!this.pasture[i] === on) return false;
+    this.pasture[i] = on ? 1 : 0;
+    this.version++;
+    return true;
   }
 
   private growPlants(): void {
@@ -281,7 +450,8 @@ export class World implements PathGrid {
       if (d.crop) {
         const before = th.growth ?? 0;
         if (before >= 1) continue;
-        const fert = TERRAINS[this.map.tiles[this.idx(th.x, th.y)]].fertility ?? 0;
+        const boost = this.nearMagic('growth', th.x, th.y) ? 1.5 : 1;
+        const fert = (TERRAINS[this.map.tiles[this.idx(th.x, th.y)]].fertility ?? 0) * boost;
         th.growth = Math.min(1, before + (PLANT_INTERVAL * fert) / (CROP_BY_KEY[d.crop].growDays * 60000));
         // 見た目が変わる段階（4段階）でだけ再描画
         if (Math.floor(th.growth * 4) !== Math.floor(before * 4)) this.version++;
@@ -320,7 +490,7 @@ export class World implements PathGrid {
 
   // ---------- プレイヤー指示 ----------
   canPlace(def: string, x: number, y: number): boolean {
-    if (!this.inBounds(x, y)) return false;
+    if (!this.inBounds(x, y) || !this.canBuild(def)) return false;
     const d = THING_BY_KEY[def];
     const i = this.idx(x, y);
     const t = TERRAINS[this.map.get(x, y)];
@@ -394,7 +564,8 @@ export class World implements PathGrid {
   clearZone(x: number, y: number): boolean {
     const a = this.setStockpile(x, y, false);
     const b = this.setField(x, y, null);
-    return a || b;
+    const c = this.setPasture(x, y, false);
+    return a || b || c;
   }
 
   placeTemplate(key: string, cx: number, cy: number): number {
@@ -416,6 +587,8 @@ export class World implements PathGrid {
   // ---------- 結果系（ジョブ完了時） ----------
   finishBlueprint(th: Thing): void {
     th.bp = undefined;
+    if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
+    if (THING_BY_KEY[th.def].magic) th.fuel = 0;
     const i = this.idx(th.x, th.y);
     if (THING_BY_KEY[th.def].blocks) this.displaceFrom(i);
     this.version++;
@@ -434,6 +607,7 @@ export class World implements PathGrid {
     const [x, y] = this.xy(i);
     this.map.tiles[i] = TERRAIN_BY_KEY.rockfloor.id;
     this.designations.delete(i);
+    this.structureVersion++;
     this.terrainVersion++;
     this.version++;
     for (const [k, n] of Object.entries(t.minable ?? {})) this.dropItem(x, y, k, n);
@@ -456,7 +630,26 @@ export class World implements PathGrid {
       stockpile: [...this.stockpile.keys()].filter((i) => this.stockpile[i]),
       fields: [...this.fields.entries()],
       cookTargets: { ...this.cookTargets },
+      animals: structuredClone(this.animals),
+      research: structuredClone(this.research),
+      pasture: [...this.pasture.keys()].filter((i) => this.pasture[i]),
+      nextStrayAt: this.nextStrayAt,
+      roomTemps: this.roomTempSamples(),
     };
+  }
+
+  /** 部屋温度を「部屋の中のどれか1タイル → 温度」で保存（部屋番号は再計算で変わるため） */
+  private roomTempSamples(): [number, number][] {
+    this.ensureRooms();
+    const seen = new Set<number>();
+    const out: [number, number][] = [];
+    for (let i = 0; i < this.roomOf.length; i++) {
+      const r = this.roomOf[i];
+      if (!r || seen.has(r)) continue;
+      seen.add(r);
+      out.push([i, this.roomTemps.get(r)!]);
+    }
+    return out;
   }
 
   static deserialize(raw: unknown): World {
@@ -474,6 +667,14 @@ export class World implements PathGrid {
     for (const i of d.stockpile ?? []) w.stockpile[i] = 1;
     for (const [i, c] of d.fields ?? []) w.fields.set(i, c);
     Object.assign(w.cookTargets, d.cookTargets ?? {});
+    w.animals = d.animals ?? [];
+    if (d.research) w.research = d.research;
+    for (const i of d.pasture ?? []) w.pasture[i] = 1;
+    if (d.nextStrayAt !== undefined) w.nextStrayAt = d.nextStrayAt;
+    for (const [i, t] of d.roomTemps ?? []) {
+      const r = w.roomAt(i);
+      if (r) w.roomTemps.set(r, t);
+    }
     w.colonists = d.colonists.map((c) => normalizeColonist(c));
     for (const c of w.colonists) for (const k of c.job?.reserve ?? []) w.reservations.set(k, c.id);
     if (d.version < 2) {

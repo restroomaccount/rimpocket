@@ -10,6 +10,8 @@ import { BuildTab } from './BuildTab';
 import { PolicyTab } from './PolicyTab';
 import { PriorityModal } from './PriorityModal';
 import { DebugTab } from './DebugTab';
+import { ResearchModal } from './ResearchModal';
+import { outdoorTemp } from '../sim/climate';
 
 /** HUDに出す備蓄（備蓄所ゾーン上のみ）。詳細は管理タブ */
 const HUD_RES = [
@@ -32,6 +34,7 @@ export function Hud({ game }: { game: Game }) {
           <div class="hud-date">{formatDate(cal)}</div>
           <div class="hud-clock">
             <span class={`tod tod-${timeOfDay(cal.hour)}`}>{timeOfDay(cal.hour)}</span> {formatClock(cal)}
+            <span class="hud-temp">{Math.round(outdoorTemp(game.world.tick))}℃</span>
           </div>
         </div>
         <div class="hud-res">
@@ -107,5 +110,6 @@ export function Panel({ game }: { game: Game }) {
 export function Modals({ game }: { game: Game }) {
   useGameTick(game);
   if (game.modal === 'priorities') return <PriorityModal game={game} />;
+  if (game.modal === 'research') return <ResearchModal game={game} />;
   return null;
 }

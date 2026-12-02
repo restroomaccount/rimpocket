@@ -2,6 +2,9 @@ import type { Game } from '../game';
 import { DEBUG_SPEEDS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { THING_BY_KEY } from '../data/things';
 import { SKILLS, MAX_SKILL } from '../data/work';
+import { RESEARCH } from '../data/research';
+import { spawnStray } from '../sim/animals';
+import { ANIMALS } from '../data/animals';
 
 /** 開発・調整用の機能。リリース時は非表示にする想定 */
 export function DebugTab({ game }: { game: Game }) {
@@ -41,6 +44,7 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => skip(TICKS_PER_HOUR * 6, '6時間')}>+6時間</button>
         <button class="tool" onClick={() => skip(TICKS_PER_DAY, '1日')}>+1日</button>
         <button class="tool" onClick={() => skip(TICKS_PER_DAY * 3, '3日')}>+3日</button>
+        <button class="tool" onClick={() => skip(TICKS_PER_DAY * 15, '15日（1季節）')}>+15日</button>
       </div>
       <h3>資源を出す</h3>
       <div class="tools">
@@ -48,6 +52,25 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => give({ stone: 100 }, '石材100')}>石材+100</button>
         <button class="tool" onClick={() => give({ potato: 30, wheat: 30, herb: 30, berry: 30 }, '食材各30')}>食材 各+30</button>
         <button class="tool" onClick={() => give({ soup: 10 }, '野菜スープ10')}>料理+10</button>
+        <button class="tool" onClick={() => give({ manastone: 30 }, '魔石30')}>魔石+30</button>
+        <button class="tool" onClick={() => give({ egg: 20, milk: 20 }, '卵・ミルク各20')}>卵・ミルク+20</button>
+      </div>
+      <h3>研究・家畜</h3>
+      <div class="tools">
+        <button
+          class="tool"
+          onClick={act(() => {
+            w.research.done = RESEARCH.map((r) => r.key);
+            w.research.current = null;
+          }, '研究をすべて完了しました')}
+        >
+          研究を全部完了
+        </button>
+        {ANIMALS.map((a) => (
+          <button class="tool" onClick={() => (spawnStray(w, a.key), w.version++)}>
+            {a.name}を呼ぶ
+          </button>
+        ))}
       </div>
       <h3>状態をいじる</h3>
       <div class="tools">

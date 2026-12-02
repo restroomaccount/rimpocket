@@ -7,7 +7,11 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey 
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, findBed, findFood, makeJob } from './jobs';
+import { WORK_FINDERS, findBed, findFood, findPet, makeJob } from './jobs';
+import { ANIMAL_BY_KEY } from '../data/animals';
+import { tameAnimal, type Animal } from './animals';
+import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
+import { darkness } from '../core/time';
 import type { Colonist, Job } from './types';
 import type { World } from './world';
 
@@ -50,6 +54,13 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   if (c.needs.food < 0.05) add('starving');
   else if (c.needs.food < 0.25) add('hungry');
   if (c.needs.rest < 0.2) add('tired');
+  if (c.env) {
+    const t = c.env.temp;
+    if (t < FREEZING) add('freezing');
+    else if (t < COMFORT_MIN) add('cold');
+    else if (t > COMFORT_MAX) add('hot');
+    else if (c.env.indoor && t >= 18 && t <= 24) add('comfyRoom');
+  }
   return list;
 }
 
@@ -63,7 +74,8 @@ export function moodTarget(c: Colonist): number {
 export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const mood = 0.8 + c.needs.mood * 0.4;
   const food = c.needs.food < 0.05 ? 0.7 : 1;
-  return mood * food * (skill ? skillSpeed(c.skills[skill].level) : 1);
+  const dark = c.env?.dark ? 0.85 : 1; // 夜に明かりがないと少し遅い
+  return mood * food * dark * (skill ? skillSpeed(c.skills[skill].level) : 1);
 }
 
 function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
@@ -110,7 +122,8 @@ export function tickColonist(c: Colonist, w: World): void {
   if (c.job && w.tick % 120 === c.id % 120 && shouldInterrupt(c, w)) releaseJob(c, w);
 
   if (c.job) {
-    if (c.job.fails > 3) return releaseJob(c, w);
+    const animalJob = ['tame', 'gather', 'pet'].includes(c.job.kind);
+    if (c.job.fails > (animalJob ? 40 : 3)) return releaseJob(c, w);
     const r = runJob(c, w, c.job);
     if (r !== 'continue') releaseJob(c, w);
     return;
@@ -124,8 +137,15 @@ export function tickColonist(c: Colonist, w: World): void {
   if (!c.job) c.thinkCooldown = 40 + w.rng.int(40);
 }
 
+function updateEnv(c: Colonist, w: World): void {
+  const i = w.idx(c.x, c.y);
+  const night = darkness((w.tick % TICKS_PER_DAY) / TICKS_PER_DAY) > 0.5;
+  c.env = { temp: w.tempAt(i), indoor: w.roomAt(i) !== 0, dark: night && !w.nearMagic('light', c.x, c.y) };
+}
+
 function updateNeeds(c: Colonist, w: World): void {
   const n = c.needs;
+  if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
   n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1));
   if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
   const target = moodTarget(c);
@@ -170,6 +190,10 @@ function think(c: Colonist, w: World): Job | null {
       const j = WORK_FINDERS[wt.key](c, w);
       if (j) return j;
     }
+  }
+  if (w.rng.next() < 0.15) {
+    const pet = findPet(c, w);
+    if (pet) return pet;
   }
   return wanderJob(c, w);
 }
@@ -273,11 +297,14 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         c.asleep = true;
       }
       const inBed = !!job.targetId && w.mainAt(w.idx(c.x, c.y))?.id === job.targetId;
-      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED : REST_GAIN_GROUND));
+      const healed = inBed && w.nearMagic('heal', c.x, c.y);
+      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED : REST_GAIN_GROUND) * (healed ? 1.3 : 1));
+      if (healed) c.needs.hp = Math.min(100, c.needs.hp + 0.01);
       if (w.tick % 300 === 0 && !c.emote) emote(c, w, 'Zz', 200);
       const wake = c.needs.rest >= 1 && !(isNight(w) && c.needs.rest < 1) || (c.needs.food < 0.08 && hasFood(w));
       if (!wake) return 'continue';
       addThought(c, w, inBed ? 'sleptInBed' : 'sleptOnGround');
+      if (inBed && w.nearMagic('heal', c.x, c.y)) addThought(c, w, 'healingLight');
       emote(c, w, 'ふぁ〜');
       return 'done';
     }
@@ -413,6 +440,72 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
+    case 'research': {
+      const th = w.things.get(job.targetId!);
+      if (!th || th.bp || !w.research.current) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      w.addResearch(workSpeed(c, 'intellect') / skillSpeed(5));
+      gainXp(c, w, 'intellect', 1);
+      // 1時間ごとに区切って欲求を見直す
+      return ++job.work >= TICKS_PER_HOUR ? 'done' : 'continue';
+    }
+
+    case 'refuel': {
+      const th = w.things.get(job.targetId!);
+      const m = th && THING_BY_KEY[th.def].magic;
+      if (!th || !m || th.bp) return 'fail';
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (!s || s.def !== 'manastone') return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        c.carry = w.takeItem(job.target, Math.ceil(m.max - (th.fuel ?? 0)));
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+        job.fails = 0;
+      }
+      const g = goto(c, w, job, w.idx(th.x, th.y), true);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      if (c.carry) {
+        const n = Math.min(c.carry.count, Math.ceil(m.max - (th.fuel ?? 0)));
+        th.fuel = Math.min(m.max, (th.fuel ?? 0) + n);
+        c.carry.count -= n;
+        if (c.carry.count <= 0) c.carry = null;
+        w.version++;
+      }
+      return 'done';
+    }
+
+    case 'tame':
+    case 'gather':
+    case 'pet': {
+      const a = w.animals.find((x) => x.id === job.targetId);
+      if (!a || a.gone) return 'fail';
+      if (job.kind === 'tame' && (a.tame || !a.tameWanted)) return 'fail';
+      if (job.kind === 'gather' && a.produce < 1) return 'fail';
+      if (job.stage === 0) {
+        // 動く相手なので、着くたびに今の位置へ経路を引き直す
+        if (Math.max(Math.abs(a.x - c.x), Math.abs(a.y - c.y)) > 1) {
+          const p = w.path(w.idx(c.x, c.y), w.idx(a.x, a.y), true);
+          if (!p) return 'fail';
+          c.path = p.slice(0, 4);
+          job.fails++;
+          return 'continue';
+        }
+        a.heldBy = c.id;
+        a.path = [];
+        job.stage = 1;
+      }
+      return animalWork(c, w, job, a);
+    }
+
     case 'deconstruct': {
       const th = w.things.get(job.targetId!);
       if (!th || th.bp || w.designations.get(job.target) !== 'deconstruct') return 'fail';
@@ -454,11 +547,40 @@ function runJob(c: Colonist, w: World, job: Job): Status {
   }
 }
 
+function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
+  const d = ANIMAL_BY_KEY[a.def];
+  if (job.kind === 'pet') {
+    if (++job.work < 150) return 'continue';
+    addThought(c, w, 'petted');
+    emote(c, w, '♡');
+    return 'done';
+  }
+  const amount = job.kind === 'tame' ? 250 : 200;
+  if (!work(c, w, job, amount, 'animals')) return 'continue';
+  if (job.kind === 'gather') {
+    const n = Math.max(1, Math.round(d.produce.count * (0.8 + c.skills.animals.level * 0.03)));
+    w.dropItem(a.x, a.y, d.produce.item, n);
+    a.produce = 0;
+    emote(c, w, '♪');
+    return 'done';
+  }
+  const chance = Math.min(0.95, Math.max(0.1, 0.35 + c.skills.animals.level * 0.05 - d.tameDifficulty));
+  if (w.rng.next() < chance) {
+    tameAnimal(w, a);
+    w.onLog(`${c.name}が${d.name}を手なずけた！ 名前は「${a.name}」`);
+    emote(c, w, '♡', 240);
+  } else {
+    emote(c, w, 'むむ…');
+  }
+  return 'done';
+}
+
 /** UI表示用: 今していること */
 export function activityLabel(c: Colonist): string {
   if (!c.job) return 'ひと休み';
   const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
-    deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中' }[c.job.kind];
+    deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
+    research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中' }[c.job.kind];
   return base;
 }

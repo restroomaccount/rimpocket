@@ -165,3 +165,106 @@ describe('M3a 農業・料理', () => {
     expect(meal?.label).toContain('最高の');
   });
 });
+
+import { outdoorTemp } from '../src/sim/climate';
+import { spawnStray } from '../src/sim/animals';
+
+/** (cx,cy) を中心に完成済みの壁で囲った部屋を作る（内寸 size×size） */
+function buildRoom(w: World, cx: number, cy: number, size = 3) {
+  const h = Math.floor(size / 2) + 1;
+  for (let y = cy - h; y <= cy + h; y++)
+    for (let x = cx - h; x <= cx + h; x++) {
+      const i = w.idx(x, y);
+      const m = w.mainAt(i);
+      if (m) w.removeThing(m.id);
+      w.map.tiles[i] = 3; // 草地にならす
+      if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) === h) w.addThing('wall', x, y);
+    }
+  w.structureVersion++;
+}
+
+describe('M3b 気温・部屋・魔法設備', () => {
+  it('夏は冬より暑い', () => {
+    const summer = outdoorTemp(TICKS_PER_DAY * 18 + TICKS_PER_HOUR * 14);
+    const winter = outdoorTemp(TICKS_PER_DAY * 48 + TICKS_PER_HOUR * 14);
+    expect(summer).toBeGreaterThan(25);
+    expect(winter).toBeLessThan(5);
+  });
+
+  it('壁で囲むと部屋になり、温調の魔晶で冬でも暖かい', () => {
+    const w = World.create(8);
+    w.tick = TICKS_PER_DAY * 48; // 冬
+    const [cx, cy] = [20, 20];
+    buildRoom(w, cx, cy, 3);
+    expect(w.roomAt(w.idx(cx, cy))).not.toBe(0);
+    expect(w.roomAt(w.idx(cx + 5, cy))).toBe(0);
+    const dev = w.addThing('climate', cx, cy);
+    dev.fuel = 12;
+    for (let i = 0; i < 4000; i++) w.step();
+    expect(w.tempAt(w.idx(cx + 1, cy))).toBeGreaterThan(18);
+    expect(w.tempAt(w.idx(cx + 5, cy))).toBeLessThan(10);
+    expect(dev.fuel!).toBeLessThan(12);
+  });
+
+  it('魔石が減った設備に住人が補充する', () => {
+    const w = World.create(12);
+    const c = w.colonists[0];
+    const [x, y] = fertileNear(w, 1)[0];
+    const lamp = w.addThing('lamp', x, y);
+    lamp.fuel = 0;
+    w.dropItem(c.x, c.y, 'manastone', 20);
+    run(w, TICKS_PER_DAY / 4);
+    expect(lamp.fuel!).toBeGreaterThan(5);
+  });
+});
+
+describe('M3b 研究', () => {
+  it('研究机で研究が進み、完了すると建てられるものが増える', () => {
+    const w = World.create(14);
+    const [x, y] = fertileNear(w, 1)[0];
+    w.addThing('researchbench', x, y);
+    expect(w.canBuild('lamp')).toBe(false);
+    w.research.current = 'manastone';
+    run(w, TICKS_PER_DAY);
+    expect(w.isResearched('manastone')).toBe(true);
+    expect(w.canBuild('lamp')).toBe(true);
+    expect(w.canResearch('climate')).toBe(true);
+  });
+});
+
+describe('M3b 家畜', () => {
+  it('野良家畜は手なずけ指定で仲間になり、ぴよ鳥は卵を産む', () => {
+    const w = World.create(16);
+    w.research.done.push('husbandry');
+    const a = spawnStray(w, 'piyo')!;
+    expect(a).toBeTruthy();
+    a.tameWanted = true;
+    for (const c of w.colonists) c.priorities.animals = 1;
+    run(w, TICKS_PER_DAY);
+    expect(a.tame).toBe(true);
+    expect(a.name).not.toBe('');
+    const before = w.countItem('egg');
+    run(w, TICKS_PER_DAY + 100);
+    expect(w.countItem('egg') + w.colonists.length * 0).toBeGreaterThan(before);
+  });
+
+  it('手なずけなかった野良は去っていく', () => {
+    const w = World.create(18);
+    spawnStray(w, 'moongoat');
+    run(w, TICKS_PER_DAY * 2.5);
+    expect(w.animals.filter((a) => !a.tame).length).toBeLessThanOrEqual(1); // 新しく来た分はありうる
+  });
+
+  it('家畜を含めてセーブ→ロードしても同じように進む', () => {
+    const a = World.create(19);
+    a.research.done.push('husbandry');
+    const an = spawnStray(a, 'cloudsheep')!;
+    an.tameWanted = true;
+    run(a, 3000);
+    const b = World.deserialize(JSON.parse(JSON.stringify(a.serialize())));
+    run(a, 5000);
+    run(b, 5000);
+    expect(b.animals).toEqual(a.animals);
+    expect(b.colonists).toEqual(a.colonists);
+  });
+});

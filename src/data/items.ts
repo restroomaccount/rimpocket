@@ -15,14 +15,21 @@ export interface ItemDef {
 export const ITEMS: ItemDef[] = [
   { key: 'wood', name: '木材', group: 'material', color: 0xa0703c, stackMax: 75 },
   { key: 'stone', name: '石材', group: 'material', color: 0xa9a9b0, stackMax: 75 },
+  { key: 'manastone', name: '魔石', group: 'material', color: 0x9b6cf0, stackMax: 50 },
+  { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 75 },
   { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry' },
   { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 75, nutrition: 0.06, eatThought: 'ateRaw' },
   { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 75 },
   { key: 'herb', name: '香草', group: 'ingredient', color: 0x62b35a, stackMax: 75 },
+  { key: 'egg', name: 'ぴよ卵', group: 'ingredient', color: 0xfff3c4, stackMax: 50 },
+  { key: 'milk', name: '月光ミルク', group: 'ingredient', color: 0xe8f0ff, stackMax: 50 },
   { key: 'soup', name: '野菜スープ', group: 'meal', color: 0xe08a3c, stackMax: 20, nutrition: 0.5, mealMood: 0.06 },
   { key: 'bread', name: 'パン', group: 'meal', color: 0xd9a35e, stackMax: 20, nutrition: 0.45, mealMood: 0.06 },
   { key: 'herbstew', name: '香草シチュー', group: 'meal', color: 0x8fbf5a, stackMax: 20, nutrition: 0.6, mealMood: 0.12 },
   { key: 'pie', name: 'ベリーパイ', group: 'meal', color: 0xb8456a, stackMax: 20, nutrition: 0.55, mealMood: 0.14 },
+  { key: 'omelette', name: 'ふわふわオムレツ', group: 'meal', color: 0xf2d35a, stackMax: 20, nutrition: 0.5, mealMood: 0.1 },
+  { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 20, nutrition: 0.5, mealMood: 0.08 },
+  { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 20, nutrition: 0.9, mealMood: 0.22 },
 ];
 
 export const ITEM_BY_KEY = Object.fromEntries(ITEMS.map((i) => [i.key, i])) as Record<string, ItemDef>;

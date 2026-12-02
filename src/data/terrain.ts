@@ -22,6 +22,7 @@ export const TERRAINS: TerrainDef[] = [
   { id: 5, key: 'forest', name: '森', color: 0x3f7a3c, passable: true, moveCost: 1.5, fertility: 1 },
   { id: 6, key: 'rock', name: '岩山', color: 0x7b7b80, passable: false, moveCost: 0, minable: { stone: 6 } },
   { id: 7, key: 'rockfloor', name: '岩の地面', color: 0x8f8a80, passable: true, moveCost: 1 },
+  { id: 8, key: 'manavein', name: '魔石の鉱脈', color: 0x6f5a9a, passable: false, moveCost: 0, minable: { manastone: 3, stone: 2 } },
 ];
 
 export const TERRAIN_BY_KEY = Object.fromEntries(TERRAINS.map((t) => [t.key, t])) as Record<string, TerrainDef>;

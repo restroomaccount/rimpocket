@@ -17,6 +17,7 @@ export interface Thing {
   bp?: { delivered: Record<string, number>; progress: number };
   /** 作業台で作っているもの（材料を運び込んでから調理） */
   craft?: { recipe: string; delivered: Record<string, number>; progress: number };
+  fuel?: number; // 魔法設備の魔石残量
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct';
@@ -24,7 +25,7 @@ export type Designation = 'cut' | 'mine' | 'deconstruct';
 export type JobKind =
   | 'wander' | 'idle' | 'eat' | 'sleep'
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
-  | 'sow' | 'cook';
+  | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -67,6 +68,8 @@ export interface Colonist {
   thinkCooldown: number;
   asleep: boolean;
   emote: { text: string; until: number } | null;
+  /** 環境（60tickごとに更新）: 体感温度・屋内か・明かりがあるか */
+  env?: { temp: number; indoor: boolean; dark: boolean };
 }
 
 /** 思い。label/mood があれば定義より優先（料理の品質など動的なもの） */

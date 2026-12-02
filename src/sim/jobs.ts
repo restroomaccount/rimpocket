@@ -4,6 +4,7 @@ import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { CROP_BY_KEY, cropThingKey } from '../data/crops';
 import { RECIPES } from '../data/recipes';
+import { ANIMAL_BY_KEY } from '../data/animals';
 import type { Colonist, ItemStack, Job, JobKind, Thing } from './types';
 import type { World } from './world';
 
@@ -11,6 +12,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
+  research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -127,7 +129,33 @@ function findMining(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+/** 魔法設備に魔石を補充（運搬の仕事。半分を切ったら） */
+function findRefuel(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  const stones = [...w.items.entries()].filter(([i, s]) => s.def === 'manastone' && !w.isReserved(`item:${i}`, c.id));
+  if (!stones.length) return null;
+  for (const th of w.things.values()) {
+    const m = THING_BY_KEY[th.def].magic;
+    if (!m || th.bp || (th.fuel ?? 0) > m.max * 0.5 || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    const ti = w.idx(th.x, th.y);
+    let best = -1, bestD = Infinity;
+    for (const [si] of stones) {
+      const d = octile(w, si, ti);
+      if (d < bestD) (bestD = d), (best = si);
+    }
+    const si = best;
+    const need = Math.ceil(m.max - (th.fuel ?? 0));
+    cands.push({
+      i: si, adjacent: false,
+      make: () => makeJob('refuel', si, { targetId: th.id, def: 'manastone', count: need, reserve: [`item:${si}`, `thing:${th.id}`] }),
+    });
+  }
+  return pickReachable(c, w, cands);
+}
+
 function findHauling(c: Colonist, w: World): Job | null {
+  const r = findRefuel(c, w);
+  if (r) return r;
   const zone: number[] = [];
   for (let i = 0; i < w.stockpile.length; i++) if (w.stockpile[i]) zone.push(i);
   if (!zone.length) return null;
@@ -175,7 +203,7 @@ function findGrowing(c: Colonist, w: World): Job | null {
 function pickRecipe(w: World): string | null {
   for (const r of RECIPES) {
     const target = w.cookTargets[r.key] ?? 0;
-    if (target <= 0 || w.countItem(r.key) >= target) continue;
+    if (target <= 0 || !w.isResearched(r.research) || w.countItem(r.key) >= target) continue;
     // 作業台で作りかけの分も数える
     let pending = 0;
     for (const th of w.things.values()) if (th.craft?.recipe === r.key) pending++;
@@ -207,8 +235,46 @@ function findCooking(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+function findResearch(c: Colonist, w: World): Job | null {
+  if (!w.research.current) return null;
+  const cands: Candidate[] = [];
+  for (const th of w.things.values()) {
+    if (th.bp || !THING_BY_KEY[th.def].researchBench || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    const ti = w.idx(th.x, th.y);
+    cands.push({ i: ti, adjacent: true, make: () => makeJob('research', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+
+/** 飼育: 手なずけ指定・乳しぼり/毛刈り */
+function findAnimals(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const a of w.animals) {
+    if (a.gone || w.isReserved(`animal:${a.id}`, c.id)) continue;
+    const i = w.idx(a.x, a.y);
+    const d = ANIMAL_BY_KEY[a.def];
+    if (!a.tame && a.tameWanted && w.isResearched('husbandry')) {
+      cands.push({ i, adjacent: true, make: () => makeJob('tame', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
+    } else if (a.tame && d.produce.mode === 'gather' && a.produce >= 1) {
+      cands.push({ i, adjacent: true, make: () => makeJob('gather', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
+    }
+  }
+  return pickReachable(c, w, cands);
+}
+
+/** ひまなときに近くの家畜をなでる */
+export function findPet(c: Colonist, w: World): Job | null {
+  const near = w.animals.filter((a) => a.tame && !a.gone && Math.hypot(a.x - c.x, a.y - c.y) < 10 && !w.isReserved(`animal:${a.id}`, c.id));
+  if (!near.length) return null;
+  const a = w.rng.pick(near);
+  const i = w.idx(a.x, a.y);
+  return pickReachable(c, w, [{ i, adjacent: true, make: () => makeJob('pet', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) }]);
+}
+
 export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | null> = {
   cooking: findCooking,
+  animals: findAnimals,
+  research: findResearch,
   growing: findGrowing,
   construct: findConstruct,
   plants: findPlants,

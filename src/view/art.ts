@@ -23,6 +23,34 @@ export function drawThing(g: Graphics, th: Thing, px: number, py: number, T: num
     return;
   }
   switch (th.def) {
+    case 'researchbench':
+      g.roundRect(px + 1, py + 4, T - 2, T - 8, 3).fill({ color: tint(0x8a6a48), alpha: a });
+      g.rect(px + T * 0.2, py + T * 0.28, T * 0.3, T * 0.22).fill({ color: tint(0xf4f0e6), alpha: a });
+      g.circle(px + T * 0.72, py + T * 0.42, T * 0.09).fill({ color: tint(0x5a8ad8), alpha: a });
+      break;
+    case 'lamp':
+    case 'climate':
+    case 'growth':
+    case 'healing': {
+      const col = { lamp: 0xffe27a, climate: 0x7ad8ff, growth: 0x8ef07a, healing: 0xff9ad0 }[th.def]!;
+      const lit = !bp && (th.fuel ?? 0) > 0;
+      g.rect(px + T * 0.3, py + T * 0.62, T * 0.4, T * 0.28).fill({ color: tint(0x5a5a66), alpha: a });
+      g.poly([px + T / 2, py + T * 0.1, px + T * 0.72, py + T * 0.42, px + T / 2, py + T * 0.68, px + T * 0.28, py + T * 0.42])
+        .fill({ color: bp ? 0x6aa8ff : lit ? col : 0x7a7480, alpha: a });
+      if (!bp && !lit) g.circle(px + T * 0.8, py + T * 0.2, T * 0.12).fill(0xd0544a); // 魔石切れ
+      break;
+    }
+    case 'stonewall':
+      g.rect(px, py, T, T).fill({ color: tint(0x9a9aa2), alpha: a });
+      if (!bp) {
+        g.rect(px, py + T / 2, T, 1.5).fill(0x6e6e76);
+        g.rect(px + T / 2, py, 1.5, T / 2).fill(0x6e6e76);
+      }
+      break;
+    case 'stonefloor':
+      g.rect(px, py, T, T).fill({ color: tint(0xb4b0a6), alpha: bp ? 0.35 : 1 });
+      if (!bp) g.rect(px + 1, py + 1, T - 2, T - 2).stroke({ width: 1, color: 0x8f8b82 });
+      break;
     case 'stove':
       g.roundRect(px + 2, py + 2, T - 4, T - 4, 4).fill({ color: tint(0x6d6f78), alpha: a });
       g.circle(px + T * 0.35, py + T * 0.4, T * 0.12).fill({ color: tint(0x2b2b30), alpha: a });
@@ -75,6 +103,28 @@ export function drawItem(g: Graphics, def: string, count: number, px: number, py
     return;
   }
   g.roundRect(px + (T - s) / 2, py + (T - s) / 2, s, s, 3).fill(d.color).stroke({ width: 1.5, color: 0x2a2018 });
+}
+
+export function drawAnimal(g: Graphics, def: string, color: number, size: number, tame: boolean, T: number): void {
+  const r = T * size;
+  g.clear();
+  if (def === 'cloudsheep') {
+    for (const [ox, oy] of [[-0.5, 0], [0.5, 0], [0, -0.45], [0, 0.35]]) g.circle(ox * r, oy * r, r * 0.7).fill(color);
+    g.circle(r * 0.9, -r * 0.2, r * 0.4).fill(0x6a5f58);
+  } else if (def === 'moongoat') {
+    g.ellipse(0, 0, r * 1.1, r * 0.75).fill(color).stroke({ width: 1.5, color: 0x6a6f80 });
+    g.circle(r * 0.95, -r * 0.45, r * 0.45).fill(color).stroke({ width: 1.5, color: 0x6a6f80 });
+    g.poly([r * 0.8, -r * 0.8, r * 0.7, -r * 1.4, r * 1.0, -r * 0.85]).fill(0xc9b57a);
+  } else {
+    g.circle(0, 0, r).fill(color).stroke({ width: 1.5, color: 0x8a6a20 });
+    g.poly([r * 0.9, -r * 0.1, r * 1.5, r * 0.1, r * 0.9, r * 0.3]).fill(0xf0902a);
+    g.circle(r * 0.35, -r * 0.3, r * 0.15).fill(0x2a2018);
+  }
+  if (tame) g.circle(-r * 0.9, -r * 0.9, T * 0.08).fill(0xff7aa8);
+}
+
+export function drawPasture(g: Graphics, px: number, py: number, T: number): void {
+  g.rect(px + 1, py + 1, T - 2, T - 2).fill({ color: 0xbfe88a, alpha: 0.2 });
 }
 
 export function drawField(g: Graphics, px: number, py: number, T: number): void {

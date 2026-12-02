@@ -5,11 +5,46 @@ import { THING_BY_KEY } from '../data/things';
 import { ITEM_BY_KEY, itemName } from '../data/items';
 import { CROP_BY_KEY } from '../data/crops';
 import { RECIPE_BY_KEY } from '../data/recipes';
+import { RESEARCH_BY_KEY } from '../data/research';
 import { SKILLS } from '../data/work';
 import { activeThoughts, activityLabel } from '../sim/colonist';
 import type { Colonist, Thing } from '../sim/types';
 import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
+import { ANIMAL_BY_KEY } from '../data/animals';
+import type { Animal } from '../sim/animals';
+
+function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
+  const d = ANIMAL_BY_KEY[a.def];
+  const w = game.world;
+  const canTame = w.isResearched('husbandry');
+  return (
+    <>
+      <h2>
+        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜` : '野生'}</span>
+      </h2>
+      <div class="bars">
+        <Bar label="満腹" value={a.food} color="#e0954a" />
+        {a.tame && <Bar label={ITEM_BY_KEY[d.produce.item].name.slice(0, 2)} value={a.produce} color="#c9a0f0" />}
+      </div>
+      <p class="muted small">
+        産物：{ITEM_BY_KEY[d.produce.item].name}×{d.produce.count}（{d.produce.days}日ごと・{d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）
+      </p>
+      {!a.tame && (
+        <div class="btn-row">
+          {!canTame && <p class="small muted">研究「牧畜」で手なずけられます</p>}
+          {canTame && !a.tameWanted && (
+            <button class="btn" onClick={() => ((a.tameWanted = true), game.changed.emit())}>手なずける</button>
+          )}
+          {a.tameWanted && (
+            <button class="btn danger" onClick={() => ((a.tameWanted = false), game.changed.emit())}>手なずけ指定を取消</button>
+          )}
+        </div>
+      )}
+      {!a.tame && <p class="small muted">しばらくすると去っていきます（手なずけ指定中は留まります）</p>}
+    </>
+  );
+}
 
 export function ContextPanel({ game }: { game: Game }) {
   const sel = game.selection!;
@@ -19,6 +54,10 @@ export function ContextPanel({ game }: { game: Game }) {
     const c = world.colonists.find((c) => c.id === sel.id);
     if (!c) return null;
     body = <ColonistInfo game={game} c={c} />;
+  } else if (sel.kind === 'animal') {
+    const a = world.animals.find((a) => a.id === sel.id);
+    if (!a) return null;
+    body = <AnimalInfo game={game} a={a} />;
   } else {
     body = <TileInfo game={game} x={sel.x} y={sel.y} />;
   }
@@ -80,6 +119,15 @@ function thingStatus(w: World, th: Thing): string {
     return `設計図（${mats}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
   }
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
+  if (d.magic) {
+    const active = w.activeMagic[d.magic.effect].includes(th);
+    const note = { light: '夜に周りを照らす', climate: '部屋の温度を21℃に近づける（壁で囲んだ部屋の中に置く）', growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる' }[d.magic.effect];
+    return `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? '魔石切れ' : '待機中'}（${note}）`;
+  }
+  if (d.researchBench) {
+    const cur = w.research.current;
+    return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（方針タブ→研究）';
+  }
   if (d.workbench) {
     if (!th.craft) return '待機中（方針タブの「料理の目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
@@ -112,6 +160,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       <h2>{title}</h2>
       <p class="muted small">
         {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''} ・ ({x}, {y}){w.stockpile[i] ? ' ・ 備蓄所' : ''}
+        {w.pasture[i] ? ' ・ 放牧地' : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃
       </p>
       {[main, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);

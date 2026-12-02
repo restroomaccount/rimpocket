@@ -49,6 +49,7 @@ export function generateMap(seed: number, width = 100, height = 100): GridMap {
   const rng = new Rng(seed);
   const elev = makeNoise(rng);
   const moist = makeNoise(rng);
+  const mana = makeNoise(rng);
   const map = new GridMap(width, height);
   const T = TERRAIN_BY_KEY;
   const cx = width / 2, cy = height / 2;
@@ -63,7 +64,7 @@ export function generateMap(seed: number, width = 100, height = 100): GridMap {
       if (e < 0.3) t = T.water.id;
       else if (e < 0.34) t = T.shallow.id;
       else if (e < 0.38) t = T.sand.id;
-      else if (e > 0.72) t = T.rock.id;
+      else if (e > 0.72) t = mana(x + 900, y + 900, 6, 2) > 0.66 ? T.manavein.id : T.rock.id;
       else if (m > 0.62) t = T.forest.id;
       else if (m < 0.36) t = T.soil.id;
       else t = T.grass.id;

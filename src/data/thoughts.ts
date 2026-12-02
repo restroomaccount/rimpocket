@@ -12,7 +12,13 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'ateBerry', label: 'ベリーおいしい', mood: 0.03, days: 0.5 },
   { key: 'ateRaw', label: '生のまま食べた', mood: -0.04, days: 0.5 },
   { key: 'newColony', label: '新天地にわくわく', mood: 0.1, days: 3 },
+  { key: 'petted', label: 'もふもふした', mood: 0.05, days: 0.5 },
+  { key: 'healingLight', label: '癒しの光でぐっすり', mood: 0.05, days: 1 },
   // 状況系
+  { key: 'cold', label: 'さむい', mood: -0.07 },
+  { key: 'freezing', label: 'こごえる', mood: -0.15 },
+  { key: 'hot', label: 'あつい', mood: -0.07 },
+  { key: 'comfyRoom', label: 'ちょうどいい室温', mood: 0.04 },
   { key: 'hungry', label: 'おなかすいた', mood: -0.12 },
   { key: 'starving', label: 'おなかぺこぺこ', mood: -0.25 },
   { key: 'tired', label: 'ねむい', mood: -0.08 },
