@@ -18,6 +18,7 @@ export interface Thing {
   /** 作業台で作っているもの（材料を運び込んでから調理） */
   craft?: { recipe: string; delivered: Record<string, number>; progress: number };
   fuel?: number; // 魔法設備の魔石残量
+  feed?: number; // 餌箱の中身（満腹何回分か）
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct';
@@ -25,7 +26,7 @@ export type Designation = 'cut' | 'mine' | 'deconstruct';
 export type JobKind =
   | 'wander' | 'idle' | 'eat' | 'sleep'
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
-  | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet';
+  | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {

@@ -1,6 +1,7 @@
-import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES } from '../data/animals';
+import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES, GRAZE_PER_DAY, HUNGRY } from '../data/animals';
 import { TERRAINS } from '../data/terrain';
-import { TICKS_PER_DAY } from '../core/time';
+import { THING_BY_KEY } from '../data/things';
+import { TICKS_PER_DAY, toCalendar } from '../core/time';
 import type { World } from './world';
 
 export interface Animal {
@@ -22,7 +23,29 @@ export interface Animal {
   exit: number; // 野生: 去る先のタイル
   heldBy: number; // 作業中の住人ID（0 = なし）
   tameWanted: boolean; // 手なずけ指定
+  trough?: number; // 食べに向かっている餌箱のID
   gone?: boolean;
+}
+
+/** 草を食べられる場所か（家畜は放牧地の中だけ。野生はどこでも） */
+export function canGraze(w: World, a: Animal): boolean {
+  const i = w.idx(a.x, a.y);
+  if ((TERRAINS[w.map.tiles[i]].fertility ?? 0) <= 0) return false;
+  return !a.tame || !!w.pasture[i];
+}
+
+export function grazeRate(w: World): number {
+  return GRAZE_PER_DAY[toCalendar(w.tick).season] / TICKS_PER_DAY;
+}
+
+function nearestTrough(w: World, a: Animal) {
+  let best = null, bestD = Infinity;
+  for (const th of w.things.values()) {
+    if (th.bp || !THING_BY_KEY[th.def].trough || (th.feed ?? 0) <= 0.05) continue;
+    const d = Math.hypot(th.x - a.x, th.y - a.y);
+    if (d < bestD) (bestD = d), (best = th);
+  }
+  return best;
 }
 
 const TICKS_PER_TILE = 22;
@@ -69,7 +92,8 @@ export function tameAnimal(w: World, a: Animal): void {
 export function tickAnimal(a: Animal, w: World): void {
   const def = ANIMAL_BY_KEY[a.def];
   a.food = Math.max(0, a.food - 1 / TICKS_PER_DAY);
-  if (a.tame) {
+  // おなかがすいていると産物は育たない（死にはしない）
+  if (a.tame && a.food >= HUNGRY) {
     a.produce = Math.min(1, a.produce + 1 / (def.produce.days * TICKS_PER_DAY));
     if (a.produce >= 1 && def.produce.mode === 'auto') {
       w.dropItem(a.x, a.y, def.produce.item, def.produce.count);
@@ -102,9 +126,34 @@ export function tickAnimal(a: Animal, w: World): void {
     a.moveProgress = 0;
     return;
   }
-  // 草を食む
-  const fert = TERRAINS[w.map.get(a.x, a.y)].fertility ?? 0;
-  if (fert > 0) a.food = Math.min(1, a.food + 3 / TICKS_PER_DAY);
+  // 餌箱に着いたら食べる
+  if (a.trough !== undefined) {
+    const th = w.things.get(a.trough);
+    a.trough = undefined;
+    if (th && Math.max(Math.abs(th.x - a.x), Math.abs(th.y - a.y)) <= 1 && (th.feed ?? 0) > 0) {
+      const eat = Math.min(1 - a.food, th.feed!);
+      th.feed! -= eat;
+      a.food += eat;
+      w.version++;
+      a.idle = 60;
+      return;
+    }
+  }
+  // 草を食む（放牧地の中・季節で量が変わる）
+  if (canGraze(w, a)) a.food = Math.min(1, a.food + grazeRate(w));
+
+  // 家畜はおなかがすいたら餌箱へ
+  if (a.tame && a.food < 0.5 && w.tick % 60 === a.id % 60) {
+    const th = nearestTrough(w, a);
+    if (th) {
+      const p = w.path(w.idx(a.x, a.y), w.idx(th.x, th.y), true);
+      if (p) {
+        a.path = p;
+        a.trough = th.id;
+        return;
+      }
+    }
+  }
 
   if (!a.tame && w.tick >= a.leaveAt && !a.tameWanted) {
     if (w.idx(a.x, a.y) === a.exit || a.x === 0 || a.y === 0 || a.x === w.width - 1 || a.y === w.height - 1) {

@@ -243,6 +243,10 @@ describe('M3b 家畜', () => {
     run(w, TICKS_PER_DAY);
     expect(a.tame).toBe(true);
     expect(a.name).not.toBe('');
+    // 放牧地を用意（家畜は放牧地の草で食事）
+    const [hx, hy] = w.home();
+    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) w.setPasture(hx + x, hy + y, true);
+    a.food = 1;
     const before = w.countItem('egg');
     run(w, TICKS_PER_DAY + 100);
     expect(w.countItem('egg') + w.colonists.length * 0).toBeGreaterThan(before);
@@ -266,5 +270,51 @@ describe('M3b 家畜', () => {
     run(b, 5000);
     expect(b.animals).toEqual(a.animals);
     expect(b.colonists).toEqual(a.colonists);
+  });
+});
+
+describe('家畜の餌', () => {
+  function tamed(w: World, key = 'moongoat') {
+    const a = spawnStray(w, key)!;
+    a.tame = true;
+    a.name = 'テスト';
+    a.food = 0.6;
+    a.path = [];
+    const [hx, hy] = w.home();
+    a.x = a.fromX = hx + 2;
+    a.y = a.fromY = hy + 2;
+    return a;
+  }
+
+  it('放牧地も餌箱もないと、おなかがすいて産物が止まる', () => {
+    const w = World.create(30);
+    const a = tamed(w);
+    run(w, TICKS_PER_DAY);
+    expect(a.food).toBeLessThan(0.3);
+    const p = a.produce;
+    run(w, TICKS_PER_DAY / 4);
+    expect(a.produce).toBe(p);
+  });
+
+  it('住人が餌箱に食材を補充し、家畜はそこで食べる', () => {
+    const w = World.create(31);
+    w.research.done.push('husbandry');
+    const a = tamed(w);
+    const [x, y] = fertileNear(w, 1)[0];
+    const trough = w.addThing('trough', x, y);
+    trough.feed = 0;
+    const c = w.colonists[0];
+    w.dropItem(c.x, c.y, 'wheat', 60);
+    run(w, TICKS_PER_DAY * 2);
+    expect(a.food).toBeGreaterThan(0.3);
+    expect(trough.feed! + 0).toBeGreaterThan(0);
+  });
+
+  it('冬の放牧は春より回復が少ない', async () => {
+    const { grazeRate } = await import('../src/sim/animals');
+    const w = World.create(32);
+    const spring = grazeRate(w);
+    w.tick = TICKS_PER_DAY * 50;
+    expect(grazeRate(w)).toBeLessThan(spring / 5);
   });
 });

@@ -1,0 +1,13 @@
+import { HUNGRY } from '../data/animals';
+import type { Animal } from '../sim/animals';
+import type { World } from '../sim/world';
+
+/** 一覧・詳細に出す家畜の様子 */
+export function animalStatus(w: World, a: Animal): string {
+  if (!a.tame) return a.tameWanted ? '手なずけ待ち' : '野生（そのうち去る）';
+  if (a.heldBy) return 'お世話されている';
+  if (a.trough !== undefined) return '餌箱へ向かっている';
+  if (a.food < HUNGRY) return 'おなかぺこぺこ';
+  if (a.path.length) return 'おさんぽ中';
+  return w.pasture[w.idx(a.x, a.y)] ? '草をもぐもぐ' : 'のんびり';
+}

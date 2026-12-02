@@ -20,6 +20,7 @@ export interface ThingDef {
   crop?: string; // 作物なら CropDef の key
   workbench?: boolean; // 料理などの作業台
   researchBench?: boolean;
+  trough?: boolean; // 家畜の餌箱
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
   magic?: { effect: 'light' | 'climate' | 'growth' | 'heal'; max: number; perDay: number; radius: number };
@@ -41,6 +42,10 @@ export const THINGS: ThingDef[] = [
   {
     key: 'researchbench', name: '研究机', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 40 }, work: 600, paint: 'path', researchBench: true,
+  },
+  {
+    key: 'trough', name: '餌箱', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 20 }, work: 200, paint: 'path', research: 'husbandry', trough: true,
   },
   {
     key: 'lamp', name: '魔法灯', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

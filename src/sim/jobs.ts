@@ -4,7 +4,7 @@ import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { CROP_BY_KEY, cropThingKey } from '../data/crops';
 import { RECIPES } from '../data/recipes';
-import { ANIMAL_BY_KEY } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
 import type { Colonist, ItemStack, Job, JobKind, Thing } from './types';
 import type { World } from './world';
 
@@ -12,7 +12,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
-  research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ',
+  research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -249,6 +249,24 @@ function findResearch(c: Colonist, w: World): Job | null {
 /** 飼育: 手なずけ指定・乳しぼり/毛刈り */
 function findAnimals(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
+  // 餌箱が半分を切ったら補充（小麦・じゃがいも・ベリー）
+  const feeds = [...w.items.entries()].filter(([i, s]) => FEED_VALUE[s.def] && !w.isReserved(`item:${i}`, c.id));
+  for (const th of w.things.values()) {
+    if (th.bp || !THING_BY_KEY[th.def].trough || (th.feed ?? 0) > TROUGH_CAPACITY / 2 || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    const ti = w.idx(th.x, th.y);
+    let best = -1, bestD = Infinity;
+    for (const [si] of feeds) {
+      const d = octile(w, si, ti);
+      if (d < bestD) (bestD = d), (best = si);
+    }
+    if (best < 0) continue;
+    const si = best, def = w.items.get(si)!.def;
+    const count = Math.ceil((TROUGH_CAPACITY - (th.feed ?? 0)) / FEED_VALUE[def]);
+    cands.push({
+      i: si, adjacent: false,
+      make: () => makeJob('fillTrough', si, { targetId: th.id, def, count, reserve: [`item:${si}`, `thing:${th.id}`] }),
+    });
+  }
   for (const a of w.animals) {
     if (a.gone || w.isReserved(`animal:${a.id}`, c.id)) continue;
     const i = w.idx(a.x, a.y);

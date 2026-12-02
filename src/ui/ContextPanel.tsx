@@ -11,7 +11,8 @@ import { activeThoughts, activityLabel } from '../sim/colonist';
 import type { Colonist, Thing } from '../sim/types';
 import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
-import { ANIMAL_BY_KEY } from '../data/animals';
+import { ANIMAL_BY_KEY, HUNGRY, TROUGH_CAPACITY } from '../data/animals';
+import { animalStatus } from './animalStatus';
 import type { Animal } from '../sim/animals';
 
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
@@ -23,9 +24,10 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       <h2>
         {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜` : '野生'}</span>
       </h2>
+      <p class="small activity">{animalStatus(w, a)}</p>
       <div class="bars">
         <Bar label="満腹" value={a.food} color="#e0954a" />
-        {a.tame && <Bar label={ITEM_BY_KEY[d.produce.item].name.slice(0, 2)} value={a.produce} color="#c9a0f0" />}
+        {a.tame && <Bar label="産物" value={a.produce} color="#c9a0f0" />}
       </div>
       <p class="muted small">
         産物：{ITEM_BY_KEY[d.produce.item].name}×{d.produce.count}（{d.produce.days}日ごと・{d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）
@@ -42,6 +44,8 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
         </div>
       )}
       {!a.tame && <p class="small muted">しばらくすると去っていきます（手なずけ指定中は留まります）</p>}
+      {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。放牧地や餌箱を用意しよう</p>}
+      {a.tame && <p class="small muted">放牧地の草（春夏は多め・冬はほぼなし）と、餌箱の中身を食べます</p>}
     </>
   );
 }
@@ -124,6 +128,7 @@ function thingStatus(w: World, th: Thing): string {
     const note = { light: '夜に周りを照らす', climate: '部屋の温度を21℃に近づける（壁で囲んだ部屋の中に置く）', growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる' }[d.magic.effect];
     return `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? '魔石切れ' : '待機中'}（${note}）`;
   }
+  if (d.trough) return `餌 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（小麦・じゃがいも・ベリーを飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;
     return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（方針タブ→研究）';

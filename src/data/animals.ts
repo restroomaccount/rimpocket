@@ -21,4 +21,12 @@ export const ANIMALS: AnimalDef[] = [
 
 export const ANIMAL_BY_KEY = Object.fromEntries(ANIMALS.map((a) => [a.key, a])) as Record<string, AnimalDef>;
 
+/** 餌箱に入れられる食材と、1個あたりの餌の量（1 = 満腹1回分） */
+export const FEED_VALUE: Record<string, number> = { wheat: 0.2, potato: 0.2, berry: 0.15 };
+export const TROUGH_CAPACITY = 6;
+/** 放牧で草を食べたときの回復量（1日あたり・立ち止まっている間）。季節順: 春夏秋冬 */
+export const GRAZE_PER_DAY = [1.8, 2.2, 0.9, 0.15];
+/** これ未満だと空腹で産物が止まる */
+export const HUNGRY = 0.3;
+
 export const ANIMAL_NAMES = ['ころん', 'ぷに', 'もこ', 'わた', 'ぴぴ', 'めぇこ', 'ふわり', 'まる', 'しろ', 'ちゃちゃ'];

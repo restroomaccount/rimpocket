@@ -23,6 +23,12 @@ export function drawThing(g: Graphics, th: Thing, px: number, py: number, T: num
     return;
   }
   switch (th.def) {
+    case 'trough': {
+      g.roundRect(px + 2, py + T * 0.25, T - 4, T * 0.5, 4).fill({ color: tint(0x8a5a32), alpha: a });
+      const f = Math.min(1, (th.feed ?? 0) / 6);
+      if (!bp && f > 0) g.rect(px + 5, py + T * 0.32 + (1 - f) * T * 0.3, T - 10, f * T * 0.3).fill(0xe6cf6a);
+      break;
+    }
     case 'researchbench':
       g.roundRect(px + 1, py + 4, T - 2, T - 8, 3).fill({ color: tint(0x8a6a48), alpha: a });
       g.rect(px + T * 0.2, py + T * 0.28, T * 0.3, T * 0.22).fill({ color: tint(0xf4f0e6), alpha: a });

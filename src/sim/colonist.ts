@@ -8,7 +8,7 @@ import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, findBed, findFood, findPet, makeJob } from './jobs';
-import { ANIMAL_BY_KEY } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
 import { tameAnimal, type Animal } from './animals';
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
 import { darkness } from '../core/time';
@@ -483,6 +483,35 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
+    case 'fillTrough': {
+      const th = w.things.get(job.targetId!);
+      if (!th || th.bp) return 'fail';
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (!s || s.def !== job.def) return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        c.carry = w.takeItem(job.target, job.count!);
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+        job.fails = 0;
+      }
+      const g = goto(c, w, job, w.idx(th.x, th.y), true);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      if (c.carry) {
+        const v = FEED_VALUE[c.carry.def] ?? 0;
+        const n = Math.min(c.carry.count, Math.floor((TROUGH_CAPACITY - (th.feed ?? 0)) / v + 1e-9));
+        th.feed = (th.feed ?? 0) + n * v;
+        c.carry.count -= n;
+        if (c.carry.count <= 0) c.carry = null;
+        w.version++;
+        gainXp(c, w, 'animals', 30);
+      }
+      return 'done';
+    }
+
     case 'tame':
     case 'gather':
     case 'pet': {
@@ -581,6 +610,7 @@ export function activityLabel(c: Colonist): string {
   const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
     deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
-    research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中' }[c.job.kind];
+    research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
+    fillTrough: '餌やり中' }[c.job.kind];
   return base;
 }
