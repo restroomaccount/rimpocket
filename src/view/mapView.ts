@@ -7,7 +7,7 @@ import { toolShape, type Game } from '../game';
 import type { Colonist } from '../sim/types';
 import { Camera } from './camera';
 import { attachInput } from './input';
-import { drawDesignation, drawItem, drawThing } from './art';
+import { drawDesignation, drawField, drawItem, drawThing } from './art';
 import { THING_BY_KEY } from '../data/things';
 
 export const TILE = 32;
@@ -149,6 +149,10 @@ export class MapView {
     const g = this.objects.clear();
     // 床 → ゾーン → 物 → アイテム → 指定
     for (const th of w.things.values()) if (THING_BY_KEY[th.def].layer === 'floor') drawThing(g, th, th.x * TILE, th.y * TILE, TILE);
+    for (const i of w.fields.keys()) {
+      const [x, y] = w.xy(i);
+      drawField(g, x * TILE, y * TILE, TILE);
+    }
     for (let i = 0; i < w.stockpile.length; i++) {
       if (!w.stockpile[i]) continue;
       const [x, y] = w.xy(i);

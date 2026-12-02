@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
+import { ITEMS, ITEM_GROUPS } from '../data/items';
 
 export function ManageTab({ game }: { game: Game }) {
   const [io, setIo] = useState<'none' | 'export' | 'import'>('none');
@@ -29,7 +30,22 @@ export function ManageTab({ game }: { game: Game }) {
 
   return (
     <div class="pad">
-      <h2>管理 / データ</h2>
+      <h2>備蓄</h2>
+      <p class="muted small">備蓄所ゾーン上の数（カッコ内はマップ全体）</p>
+      <div class="stock">
+        {ITEM_GROUPS.map((g) => (
+          <div>
+            <h3>{g.name}</h3>
+            {ITEMS.filter((it) => it.group === g.key).map((it) => (
+              <div class="small">
+                {it.name} <b>{game.world.countStored(it.key)}</b>
+                <span class="muted">（{game.world.countItem(it.key)}）</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <h2>データ</h2>
       <div class="btn-row">
         <button class="btn" onClick={() => game.save()}>セーブ</button>
         <button class="btn" onClick={() => game.load().then((ok) => setMsg(ok ? 'ロードしました' : 'セーブがありません'))}>

@@ -6,12 +6,14 @@ import { THING_BY_KEY, type ThingDef } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
+import { CROP_BY_KEY } from '../data/crops';
+import { RECIPES, RECIPE_BY_KEY } from '../data/recipes';
 import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
 import { tickColonist, releaseJob } from './colonist';
 import type { Colonist, Designation, ItemStack, Thing } from './types';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface SaveData {
   version: number;
@@ -26,6 +28,8 @@ export interface SaveData {
   items?: [number, ItemStack][];
   designations?: [number, Designation][];
   stockpile?: number[];
+  fields?: [number, string][];
+  cookTargets?: Record<string, number>;
 }
 
 const PLANT_INTERVAL = 60;
@@ -41,6 +45,10 @@ export class World implements PathGrid {
   items = new Map<number, ItemStack>();
   designations = new Map<number, Designation>();
   stockpile: Uint8Array;
+  /** 畑: タイル → 作物key */
+  fields = new Map<number, string>();
+  /** 料理の目標数（常にこの数だけ用意する） */
+  cookTargets: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, r.defaultTarget]));
   /** 予約: キー → 住人ID（ジョブから再構築できるので保存しない） */
   reservations = new Map<string, number>();
   /** 描画用の変更カウンタ */
@@ -74,6 +82,7 @@ export class World implements PathGrid {
       w.colonists.push(c);
     }
     w.dropItem(cx + 2, cy, 'wood', 80);
+    w.dropItem(cx + 2, cy + 2, 'stone', 20);
     w.dropItem(cx - 2, cy, 'berry', 40);
     return w;
   }
@@ -173,31 +182,31 @@ export class World implements PathGrid {
 
   // ---------- アイテム ----------
   /** 置けるマス: 通行可能 かつ 空 or 同種で空きあり */
-  private canHold(i: number, def: string): number {
+  private canHold(i: number, def: string, q = 0): number {
     if (!this.walkable(i)) return 0;
     const s = this.items.get(i);
     const max = ITEM_BY_KEY[def].stackMax;
     if (!s) return max;
-    return s.def === def ? max - s.count : 0;
+    return s.def === def && (s.q ?? 0) === q ? max - s.count : 0;
   }
-  addItemAt(i: number, def: string, count: number): number {
-    const room = Math.min(count, this.canHold(i, def));
+  addItemAt(i: number, def: string, count: number, q = 0): number {
+    const room = Math.min(count, this.canHold(i, def, q));
     if (room <= 0) return count;
     const s = this.items.get(i);
     if (s) s.count += room;
-    else this.items.set(i, { def, count: room });
+    else this.items.set(i, q ? { def, count: room, q } : { def, count: room });
     this.version++;
     return count - room;
   }
   /** (x,y) 付近に広げて置く */
-  dropItem(x: number, y: number, def: string, count: number): void {
+  dropItem(x: number, y: number, def: string, count: number, q = 0): void {
     let left = count;
     const seen = new Set<number>();
     const queue = [this.idx(x, y)];
     seen.add(queue[0]);
     while (queue.length && left > 0) {
       const i = queue.shift()!;
-      left = this.addItemAt(i, def, left);
+      left = this.addItemAt(i, def, left, q);
       const [cx, cy] = this.xy(i);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx, ny = cy + dy;
@@ -214,7 +223,7 @@ export class World implements PathGrid {
     s.count -= n;
     if (s.count <= 0) this.items.delete(i);
     this.version++;
-    return { def: s.def, count: n };
+    return s.q ? { def: s.def, count: n, q: s.q } : { def: s.def, count: n };
   }
   countItem(def: string): number {
     let n = 0;
@@ -222,15 +231,29 @@ export class World implements PathGrid {
     for (const c of this.colonists) if (c.carry?.def === def) n += c.carry.count;
     return n;
   }
-  /** 備蓄所ゾーン上にある数（HUD表示用） */
-  countStored(def: string): number {
+  /** 備蓄所ゾーン上にある数（HUD表示用）。filter でまとめて数える */
+  countStored(filter: string | ((def: string) => boolean)): number {
+    const f = typeof filter === 'string' ? (d: string) => d === filter : filter;
     let n = 0;
-    for (const [i, s] of this.items) if (s.def === def && this.stockpile[i]) n += s.count;
+    for (const [i, s] of this.items) if (this.stockpile[i] && f(s.def)) n += s.count;
     return n;
   }
   /** 備蓄所でこのアイテムを受け入れられる量 */
-  stockpileRoom(i: number, def: string): number {
-    return this.stockpile[i] ? this.canHold(i, def) : 0;
+  stockpileRoom(i: number, def: string, q = 0): number {
+    return this.stockpile[i] ? this.canHold(i, def, q) : 0;
+  }
+  /** マップ上の食べ物の満腹度合計 */
+  totalNutrition(): number {
+    let n = 0;
+    for (const s of this.items.values()) n += (ITEM_BY_KEY[s.def].nutrition ?? 0) * s.count;
+    return n;
+  }
+
+  /** 設計図・作業台に足りない材料 */
+  materialNeeds(th: Thing): [string, number][] {
+    const cost = th.bp ? THING_BY_KEY[th.def].cost ?? {} : th.craft ? RECIPE_BY_KEY[th.craft.recipe].ingredients : {};
+    const got = th.bp?.delivered ?? th.craft?.delivered ?? {};
+    return Object.entries(cost).map(([k, n]) => [k, n - (got[k] ?? 0)] as [string, number]).filter(([, n]) => n > 0);
   }
 
   // ---------- 予約 ----------
@@ -255,6 +278,15 @@ export class World implements PathGrid {
   private growPlants(): void {
     for (const th of this.things.values()) {
       const d = THING_BY_KEY[th.def];
+      if (d.crop) {
+        const before = th.growth ?? 0;
+        if (before >= 1) continue;
+        const fert = TERRAINS[this.map.tiles[this.idx(th.x, th.y)]].fertility ?? 0;
+        th.growth = Math.min(1, before + (PLANT_INTERVAL * fert) / (CROP_BY_KEY[d.crop].growDays * 60000));
+        // 見た目が変わる段階（4段階）でだけ再描画
+        if (Math.floor(th.growth * 4) !== Math.floor(before * 4)) this.version++;
+        continue;
+      }
       if (d.regrowDays && th.growth !== undefined && th.growth < 1) {
         const before = th.growth;
         th.growth = Math.min(1, th.growth + PLANT_INTERVAL / (d.regrowDays * 60000));
@@ -306,14 +338,14 @@ export class World implements PathGrid {
     const i = this.idx(x, y);
     if (type === 'cut') {
       const m = this.mainAt(i);
-      if (!m || THING_BY_KEY[m.def].category !== 'plant') return false;
+      if (!m || !['plant', 'crop'].includes(THING_BY_KEY[m.def].category)) return false;
     } else if (type === 'mine') {
       if (!TERRAINS[this.map.get(x, y)].minable) return false;
     } else {
       const m = this.mainAt(i) ?? this.floorAt(i);
       if (!m) return false;
       if (m.bp) return this.cancelBlueprint(m), true;
-      if (THING_BY_KEY[m.def].category === 'plant') return false;
+      if (['plant', 'crop'].includes(THING_BY_KEY[m.def].category)) return false;
     }
     this.designations.set(i, type);
     this.version++;
@@ -336,12 +368,35 @@ export class World implements PathGrid {
   setStockpile(x: number, y: number, on: boolean): boolean {
     if (!this.inBounds(x, y)) return false;
     const i = this.idx(x, y);
-    if (on && !TERRAINS[this.map.get(x, y)].passable) return false;
+    if (on && (!TERRAINS[this.map.get(x, y)].passable || this.fields.has(i))) return false;
     if (!!this.stockpile[i] === on) return false;
     this.stockpile[i] = on ? 1 : 0;
     this.version++;
     return true;
   }
+  canFarm(x: number, y: number): boolean {
+    return this.inBounds(x, y) && (TERRAINS[this.map.get(x, y)].fertility ?? 0) > 0;
+  }
+  setField(x: number, y: number, crop: string | null): boolean {
+    if (!this.inBounds(x, y)) return false;
+    const i = this.idx(x, y);
+    if (crop === null) {
+      if (!this.fields.delete(i)) return false;
+      this.version++;
+      return true;
+    }
+    if (!this.canFarm(x, y) || this.stockpile[i] || this.fields.get(i) === crop) return false;
+    this.fields.set(i, crop);
+    this.version++;
+    return true;
+  }
+  /** ゾーン（備蓄所・畑）を消す */
+  clearZone(x: number, y: number): boolean {
+    const a = this.setStockpile(x, y, false);
+    const b = this.setField(x, y, null);
+    return a || b;
+  }
+
   placeTemplate(key: string, cx: number, cy: number): number {
     const t = TEMPLATE_BY_KEY[key];
     const ox = cx - Math.floor(t.rows[0].length / 2), oy = cy - Math.floor(t.rows.length / 2);
@@ -368,6 +423,7 @@ export class World implements PathGrid {
   deconstruct(th: Thing): void {
     const d = THING_BY_KEY[th.def];
     this.removeThing(th.id);
+    for (const [k, n] of Object.entries(th.craft?.delivered ?? {})) if (n > 0) this.dropItem(th.x, th.y, k, n);
     for (const [k, n] of Object.entries(d.cost ?? {})) {
       const back = Math.floor(n * 0.5);
       if (back > 0) this.dropItem(th.x, th.y, k, back);
@@ -398,6 +454,8 @@ export class World implements PathGrid {
       items: [...this.items.entries()].map(([i, s]) => [i, { ...s }]),
       designations: [...this.designations.entries()],
       stockpile: [...this.stockpile.keys()].filter((i) => this.stockpile[i]),
+      fields: [...this.fields.entries()],
+      cookTargets: { ...this.cookTargets },
     };
   }
 
@@ -414,6 +472,8 @@ export class World implements PathGrid {
     for (const [i, s] of d.items ?? []) w.items.set(i, s);
     for (const [i, t] of d.designations ?? []) w.designations.set(i, t);
     for (const i of d.stockpile ?? []) w.stockpile[i] = 1;
+    for (const [i, c] of d.fields ?? []) w.fields.set(i, c);
+    Object.assign(w.cookTargets, d.cookTargets ?? {});
     w.colonists = d.colonists.map((c) => normalizeColonist(c));
     for (const c of w.colonists) for (const k of c.job?.reserve ?? []) w.reservations.set(k, c.id);
     if (d.version < 2) {

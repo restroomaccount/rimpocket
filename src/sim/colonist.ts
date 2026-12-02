@@ -1,7 +1,9 @@
-import { ITEM_BY_KEY } from '../data/items';
+import { ITEM_BY_KEY, QUALITY_MOOD, itemName } from '../data/items';
+import { CROP_HARVEST_WORK, SOW_WORK } from '../data/crops';
+import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
 import { THING_BY_KEY } from '../data/things';
 import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
-import { MAX_SKILL, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey } from '../data/work';
+import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
@@ -25,24 +27,35 @@ export function emote(c: Colonist, w: World, text: string, ticks = 150): void {
   c.emote = { text, until: w.tick + ticks };
 }
 
-export function addThought(c: Colonist, w: World, key: string): void {
+export function addThought(c: Colonist, w: World, key: string, override: { label?: string; mood?: number } = {}): void {
   const d = THOUGHT_BY_KEY[key];
   c.thoughts = c.thoughts.filter((t) => t.key !== key);
-  c.thoughts.push({ key, until: w.tick + (d.days ?? 1) * TICKS_PER_DAY });
+  c.thoughts.push({ key, until: w.tick + (d?.days ?? 1) * TICKS_PER_DAY, ...override });
+}
+
+export interface ActiveThought {
+  key: string;
+  label: string;
+  mood: number;
 }
 
 /** 今の状況から出る「思い」を含めた一覧 */
-export function activeThoughts(c: Colonist): string[] {
-  const keys = c.thoughts.map((t) => t.key);
-  if (c.needs.food < 0.05) keys.push('starving');
-  else if (c.needs.food < 0.25) keys.push('hungry');
-  if (c.needs.rest < 0.2) keys.push('tired');
-  return keys;
+export function activeThoughts(c: Colonist): ActiveThought[] {
+  const list: ActiveThought[] = c.thoughts.map((t) => ({
+    key: t.key,
+    label: t.label ?? THOUGHT_BY_KEY[t.key]?.label ?? t.key,
+    mood: t.mood ?? THOUGHT_BY_KEY[t.key]?.mood ?? 0,
+  }));
+  const add = (k: string) => list.push({ key: k, label: THOUGHT_BY_KEY[k].label, mood: THOUGHT_BY_KEY[k].mood });
+  if (c.needs.food < 0.05) add('starving');
+  else if (c.needs.food < 0.25) add('hungry');
+  if (c.needs.rest < 0.2) add('tired');
+  return list;
 }
 
 export function moodTarget(c: Colonist): number {
   let m = BASE_MOOD;
-  for (const k of activeThoughts(c)) m += THOUGHT_BY_KEY[k]?.mood ?? 0;
+  for (const t of activeThoughts(c)) m += t.mood;
   return Math.min(1, Math.max(0, m));
 }
 
@@ -60,7 +73,7 @@ function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
   if (s.xp >= XP_PER_LEVEL) {
     s.xp -= XP_PER_LEVEL;
     s.level++;
-    w.onLog(`${c.name}の${{ construction: '建設', plants: '植物', mining: '採掘' }[skill]}スキルが Lv${s.level} に上がった！`);
+    w.onLog(`${c.name}の${SKILLS.find((k) => k.key === skill)?.name}スキルが Lv${s.level} に上がった！`);
     emote(c, w, '✨', 200);
   }
 }
@@ -179,7 +192,7 @@ function wanderJob(c: Colonist, w: World): Job | null {
 export function releaseJob(c: Colonist, w: World): void {
   if (c.job) for (const r of c.job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
   if (c.carry) {
-    w.dropItem(c.x, c.y, c.carry.def, c.carry.count);
+    w.dropItem(c.x, c.y, c.carry.def, c.carry.count, c.carry.q ?? 0);
     c.carry = null;
   }
   if (c.asleep) c.asleep = false;
@@ -232,11 +245,17 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (++job.work < 90) return 'continue';
       const def = ITEM_BY_KEY[s.def];
       const n = Math.max(1, Math.ceil((0.98 - c.needs.food) / def.nutrition!));
-      const got = w.takeItem(job.target, n);
+      const got = w.takeItem(job.target, def.mealMood ? 1 : n);
       if (got) {
         c.needs.food = Math.min(1, c.needs.food + got.count * def.nutrition!);
-        if (def.eatThought) addThought(c, w, def.eatThought);
-        emote(c, w, 'もぐもぐ');
+        if (def.mealMood) {
+          const q = got.q ?? 0;
+          addThought(c, w, 'meal', { label: `${itemName(got.def, q)}を食べた`, mood: def.mealMood * QUALITY_MOOD[q] });
+          emote(c, w, q >= 2 ? 'おいしい〜！' : q === 1 ? 'おいしい♪' : 'もぐもぐ', 200);
+        } else {
+          if (def.eatThought) addThought(c, w, def.eatThought);
+          emote(c, w, 'もぐもぐ');
+        }
       }
       return 'done';
     }
@@ -269,21 +288,23 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!th) return 'fail';
       const d = THING_BY_KEY[th.def];
       if (job.kind === 'harvest' && (th.growth ?? 0) < 1) return 'fail';
+      const isCrop = !!d.crop;
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
       }
-      if (!work(c, w, job, d.work ?? 100, 'plants')) return 'continue';
+      if (!work(c, w, job, isCrop ? CROP_HARVEST_WORK : d.work ?? 100, 'plants')) return 'continue';
+      // 植物スキルで収穫量アップ（Lv0: 0.8倍, Lv10: 1.1倍, Lv20: 1.4倍）
       const bonus = 0.8 + c.skills.plants.level * 0.03;
       const cut = job.kind === 'cut';
       for (const [k, n] of Object.entries(d.yields ?? {})) {
-        // 木は伐採で木材。茂みを伐採した場合は何も出ない（収穫は採集で）
-        if (cut && d.regrowDays) continue;
+        // 木は伐採で木材。茂み・作物を伐採した場合は何も出ない（収穫は採集で）
+        if (cut && (d.regrowDays || isCrop)) continue;
         w.dropItem(th.x, th.y, k, Math.max(1, Math.round(n * bonus)));
       }
-      if (cut) w.removeThing(th.id);
+      if (cut || isCrop) w.removeThing(th.id);
       else {
         th.growth = 0;
         w.version++;
@@ -306,7 +327,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
 
     case 'deliver': {
       const th = w.things.get(job.targetId!);
-      if (!th?.bp) return 'fail';
+      const box = th?.bp?.delivered ?? th?.craft?.delivered;
+      if (!th || !box) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
         if (!s || s.def !== job.def) return 'fail';
@@ -323,9 +345,9 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         if (c.carry) {
-          const need = (THING_BY_KEY[th.def].cost?.[c.carry.def] ?? 0) - (th.bp.delivered[c.carry.def] ?? 0);
+          const need = w.materialNeeds(th).find(([k]) => k === c.carry!.def)?.[1] ?? 0;
           const n = Math.min(need, c.carry.count);
-          th.bp.delivered[c.carry.def] = (th.bp.delivered[c.carry.def] ?? 0) + n;
+          box[c.carry.def] = (box[c.carry.def] ?? 0) + n;
           c.carry.count -= n;
           if (c.carry.count <= 0) c.carry = null;
           w.version++;
@@ -349,6 +371,45 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         return 'continue';
       }
       w.finishBlueprint(th);
+      return 'done';
+    }
+
+    case 'sow': {
+      if (w.mainAt(job.target) || !w.fields.has(job.target)) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      if (!work(c, w, job, SOW_WORK, 'plants')) return 'continue';
+      if (w.mainAt(job.target)) return 'fail';
+      const [x, y] = w.xy(job.target);
+      w.addThing(job.def!, x, y, { growth: 0 });
+      return 'done';
+    }
+
+    case 'cook': {
+      const th = w.things.get(job.targetId!);
+      if (!th?.craft || w.materialNeeds(th).length) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      const r = RECIPE_BY_KEY[th.craft.recipe];
+      if (!work(c, w, job, r.work, 'cooking')) {
+        th.craft.progress = job.work / r.work;
+        return 'continue';
+      }
+      const [good, best] = qualityChance(c.skills.cooking.level);
+      const roll = w.rng.next();
+      const q = roll < best ? 2 : roll < best + good ? 1 : 0;
+      th.craft = undefined;
+      w.dropItem(th.x, th.y, r.key, 1, q);
+      if (q === 2) w.onLog(`${c.name}が${itemName(r.key, q)}を作った！`);
+      emote(c, w, q ? '✨' : '♪');
       return 'done';
     }
 
@@ -384,7 +445,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (g === 'fail') return 'fail';
       if (!g) return 'continue';
       if (c.carry) {
-        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count);
+        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count, c.carry.q ?? 0);
         c.carry.count = left;
         if (left <= 0) c.carry = null;
       }
@@ -398,6 +459,6 @@ export function activityLabel(c: Colonist): string {
   if (!c.job) return 'ひと休み';
   const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
-    deconstruct: '撤去中', haul: '運搬中' }[c.job.kind];
+    deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中' }[c.job.kind];
   return base;
 }

@@ -2,13 +2,14 @@ import type { Game, Tool } from '../game';
 import { BUILDABLE } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { TEMPLATES } from '../data/templates';
+import { CROPS, CROP_BY_KEY } from '../data/crops';
 
 function toolName(t: Tool): string {
   switch (t.kind) {
     case 'build': return BUILDABLE.find((b) => b.key === t.def)?.name ?? '';
     case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '撤去指定' }[t.type];
     case 'cancel': return '指定の取り消し';
-    case 'zone': return t.on ? '備蓄所ゾーン' : 'ゾーン削除';
+    case 'zone': return t.zone === 'stockpile' ? '備蓄所ゾーン' : t.zone === 'field' ? `畑（${CROP_BY_KEY[t.crop!].name}）` : 'ゾーン削除';
     case 'template': return TEMPLATES.find((x) => x.key === t.key)?.name ?? '';
   }
 }
@@ -55,8 +56,9 @@ export function BuildTab({ game }: { game: Game }) {
       </div>
       <h3>ゾーン</h3>
       <div class="tools">
-        <Btn t={{ kind: 'zone', on: true }} label="備蓄所" />
-        <Btn t={{ kind: 'zone', on: false }} label="ゾーン削除" />
+        <Btn t={{ kind: 'zone', zone: 'stockpile' }} label="備蓄所" />
+        {CROPS.map((c) => <Btn t={{ kind: 'zone', zone: 'field', crop: c.key }} label={`畑：${c.name}`} sub={`約${c.growDays}日`} />)}
+        <Btn t={{ kind: 'zone', zone: 'clear' }} label="ゾーン削除" />
       </div>
       <h3>テンプレート</h3>
       <div class="tools">

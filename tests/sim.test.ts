@@ -113,3 +113,55 @@ describe('備蓄表示', () => {
     expect(w.countItem('wood')).toBe(27);
   });
 });
+
+/** 住人の近くの畑にできるマスを n 個探す */
+function fertileNear(w: World, n: number): [number, number][] {
+  const c = w.colonists[0];
+  const out: [number, number][] = [];
+  for (let r = 2; r < 20 && out.length < n; r++)
+    for (let dy = -r; dy <= r && out.length < n; dy++)
+      for (let dx = -r; dx <= r && out.length < n; dx++) {
+        const x = c.x + dx, y = c.y + dy;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (w.canFarm(x, y) && !w.mainAt(w.idx(x, y)) && !w.items.has(w.idx(x, y))) out.push([x, y]);
+      }
+  return out;
+}
+
+describe('M3a 農業・料理', () => {
+  it('畑は元手なしで種まき→成長→収穫できる', () => {
+    const w = World.create(21);
+    const tiles = fertileNear(w, 6);
+    for (const [x, y] of tiles) expect(w.setField(x, y, 'potato')).toBe(true);
+    run(w, TICKS_PER_DAY * 4);
+    expect(w.countItem('potato')).toBeGreaterThan(0);
+  });
+
+  it('調理台で料理の目標数まで料理を作り、品質がつくこともある', () => {
+    const w = World.create(33);
+    const c = w.colonists[0];
+    const [sx, sy] = fertileNear(w, 1)[0];
+    w.addThing('stove', sx, sy);
+    w.dropItem(c.x, c.y, 'potato', 60);
+    w.cookTargets = { soup: 6, bread: 0, herbstew: 0, pie: 0 };
+    for (const col of w.colonists) col.skills.cooking.level = 15;
+    run(w, TICKS_PER_DAY / 2);
+    const soups = [...w.items.values()].filter((s) => s.def === 'soup');
+    const eaten = w.colonists.some((col) => col.thoughts.some((t) => t.key === 'meal'));
+    expect(soups.reduce((n, s) => n + s.count, 0) + (eaten ? 1 : 0)).toBeGreaterThanOrEqual(5);
+    expect(w.countItem('soup')).toBeLessThanOrEqual(6);
+  });
+
+  it('料理は生の食材より優先して食べられ、気分が上がる', () => {
+    const w = World.create(44);
+    const c = w.colonists[0];
+    w.items.clear();
+    w.dropItem(c.x + 1, c.y, 'potato', 20);
+    w.dropItem(c.x + 6, c.y, 'herbstew', 3, 2);
+    c.needs.food = 0.2;
+    run(w, 1500);
+    const meal = c.thoughts.find((t) => t.key === 'meal');
+    expect(meal?.mood).toBeCloseTo(0.24);
+    expect(meal?.label).toContain('最高の');
+  });
+});

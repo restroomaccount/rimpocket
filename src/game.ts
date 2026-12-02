@@ -12,7 +12,7 @@ export type Tool =
   | { kind: 'build'; def: string }
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
-  | { kind: 'zone'; on: boolean }
+  | { kind: 'zone'; zone: 'stockpile' | 'field' | 'clear'; crop?: string }
   | { kind: 'template'; key: string };
 
 export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
@@ -113,7 +113,9 @@ export class Game {
         case 'build': n += +w.placeBlueprint(t.def, x, y); break;
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
-        case 'zone': n += +w.setStockpile(x, y, t.on); break;
+        case 'zone':
+          n += +(t.zone === 'stockpile' ? w.setStockpile(x, y, true) : t.zone === 'field' ? w.setField(x, y, t.crop!) : w.clearZone(x, y));
+          break;
         case 'template': n += w.placeTemplate(t.key, x, y); break;
       }
     }

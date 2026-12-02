@@ -3,6 +3,7 @@ import type { Priority, SkillKey, WorkType } from '../data/work';
 export interface ItemStack {
   def: string;
   count: number;
+  q?: number; // 品質 0..2（料理など）
 }
 
 /** マップ上の物体。bp があれば未完成の設計図 */
@@ -14,13 +15,16 @@ export interface Thing {
   growth?: number; // 植物の成長 0..1
   ownerId?: number; // ベッドの持ち主
   bp?: { delivered: Record<string, number>; progress: number };
+  /** 作業台で作っているもの（材料を運び込んでから調理） */
+  craft?: { recipe: string; delivered: Record<string, number>; progress: number };
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct';
 
 export type JobKind =
   | 'wander' | 'idle' | 'eat' | 'sleep'
-  | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul';
+  | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
+  | 'sow' | 'cook';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -57,10 +61,18 @@ export interface Colonist {
   needs: Needs;
   skills: Record<SkillKey, { level: number; xp: number }>;
   priorities: Record<WorkType, Priority>;
-  thoughts: { key: string; until: number }[];
+  thoughts: ThoughtEntry[];
   job: Job | null;
   carry: ItemStack | null;
   thinkCooldown: number;
   asleep: boolean;
   emote: { text: string; until: number } | null;
+}
+
+/** 思い。label/mood があれば定義より優先（料理の品質など動的なもの） */
+export interface ThoughtEntry {
+  key: string;
+  until: number;
+  label?: string;
+  mood?: number;
 }

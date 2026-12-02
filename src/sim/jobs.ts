@@ -2,26 +2,29 @@ import { THING_BY_KEY } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
-import type { Colonist, Job, JobKind } from './types';
+import { CROP_BY_KEY, cropThingKey } from '../data/crops';
+import { RECIPES } from '../data/recipes';
+import type { Colonist, ItemStack, Job, JobKind, Thing } from './types';
 import type { World } from './world';
 
 export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
-  deconstruct: '撤去', haul: '運搬',
+  deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
   return { kind, stage: 0, target, work: 0, reserve: [], fails: 0, ...extra };
 }
 
-/** 自動採集をやめる食料備蓄の目安（1人あたり個数。ベリー約2日分） */
-export const FOOD_STOCK_PER_COLONIST = 25;
+/** 自動採集をやめる食料備蓄の目安（1人あたり満腹度。約2日分） */
+export const FOOD_STOCK_PER_COLONIST = 2.5;
 
 interface Candidate {
   i: number; // 目標タイル
   adjacent: boolean;
   make: () => Job | null;
+  bonus?: number; // 距離から差し引く優先度（マス換算）
 }
 
 function octile(w: World, a: number, b: number): number {
@@ -34,7 +37,7 @@ function octile(w: World, a: number, b: number): number {
 function pickReachable(c: Colonist, w: World, cands: Candidate[], tries = 6): Job | null {
   if (!cands.length) return null;
   const from = w.idx(c.x, c.y);
-  cands.sort((a, b) => octile(w, from, a.i) - octile(w, from, b.i));
+  cands.sort((a, b) => octile(w, from, a.i) - (a.bonus ?? 0) - (octile(w, from, b.i) - (b.bonus ?? 0)));
   for (let k = 0; k < Math.min(tries, cands.length); k++) {
     const cd = cands[k];
     const p = w.path(from, cd.i, cd.adjacent);
@@ -52,38 +55,38 @@ function pickReachable(c: Colonist, w: World, cands: Candidate[], tries = 6): Jo
 }
 
 // ---------- 仕事ごとの探索 ----------
-function findConstruct(c: Colonist, w: World): Job | null {
-  const cands: Candidate[] = [];
-  // 材料の在庫（予約されていない山）
-  const stacks = [...w.items.entries()].filter(([i]) => !w.isReserved(`item:${i}`, c.id));
-  for (const th of w.things.values()) {
-    if (!th.bp || w.isReserved(`thing:${th.id}`, c.id)) continue;
-    const d = THING_BY_KEY[th.def];
-    const ti = w.idx(th.x, th.y);
-    let missing: [string, number] | null = null;
-    for (const [k, n] of Object.entries(d.cost ?? {})) {
-      const left = n - (th.bp.delivered[k] ?? 0);
-      if (left > 0) (missing = [k, left]);
-      if (missing) break;
-    }
-    if (!missing) {
-      cands.push({ i: ti, adjacent: true, make: () => makeJob('build', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
-      continue;
-    }
-    const [def, need] = missing;
-    // 一番近い材料の山
+/** 材料が足りない Thing（設計図・作業台）への運び込み候補 */
+function deliveryCandidate(c: Colonist, w: World, th: Thing, stacks: [number, ItemStack][]): Candidate | null {
+  const ti = w.idx(th.x, th.y);
+  for (const [def, need] of w.materialNeeds(th)) {
     let best = -1, bestD = Infinity;
     for (const [si, s] of stacks) {
-      if (s.def !== def) continue;
+      if (s.def !== def || w.isReserved(`item:${si}`, c.id)) continue;
       const dd = octile(w, si, ti);
       if (dd < bestD) (bestD = dd), (best = si);
     }
     if (best < 0) continue;
     const si = best;
-    cands.push({
+    return {
       i: si, adjacent: false,
       make: () => makeJob('deliver', si, { targetId: th.id, def, count: need, reserve: [`item:${si}`, `thing:${th.id}`] }),
-    });
+    };
+  }
+  return null;
+}
+
+function findConstruct(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  const stacks = [...w.items.entries()];
+  for (const th of w.things.values()) {
+    if (!th.bp || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    const ti = w.idx(th.x, th.y);
+    if (w.materialNeeds(th).length === 0) {
+      cands.push({ i: ti, adjacent: true, make: () => makeJob('build', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+      continue;
+    }
+    const d = deliveryCandidate(c, w, th, stacks);
+    if (d) cands.push(d);
   }
   for (const [i, t] of w.designations) {
     if (t !== 'deconstruct' || w.isReserved(`tile:${i}`, c.id)) continue;
@@ -103,8 +106,7 @@ function findPlants(c: Colonist, w: World): Job | null {
     cands.push({ i, adjacent: true, make: () => makeJob('cut', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
   }
   // 実ったベリーは自動で採集（元手なし・序盤の食料）。食料が十分あれば採りすぎない
-  const food = [...w.items.values()].reduce((n, s) => n + (ITEM_BY_KEY[s.def].nutrition ? s.count : 0), 0);
-  const enough = food >= w.colonists.length * FOOD_STOCK_PER_COLONIST;
+  const enough = w.totalNutrition() >= w.colonists.length * FOOD_STOCK_PER_COLONIST;
   for (const th of w.things.values()) {
     if (enough) break;
     if (th.def !== 'bush' || (th.growth ?? 0) < 1) continue;
@@ -138,7 +140,7 @@ function findHauling(c: Colonist, w: World): Job | null {
         // 置き場所: 同じ種類の山を優先、なければ空きマス
         let best = -1, bestScore = Infinity;
         for (const z of zone) {
-          if (w.isReserved(`drop:${z}`, c.id) || w.stockpileRoom(z, s.def) <= 0) continue;
+          if (w.isReserved(`drop:${z}`, c.id) || w.stockpileRoom(z, s.def, s.q) <= 0) continue;
           const same = w.items.get(z)?.def === s.def ? -1000 : 0;
           const sc = octile(w, i, z) + same;
           if (sc < bestScore) (bestScore = sc), (best = z);
@@ -151,7 +153,63 @@ function findHauling(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+function findGrowing(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const [i, crop] of w.fields) {
+    if (w.isReserved(`tile:${i}`, c.id)) continue;
+    const th = w.mainAt(i);
+    if (th) {
+      // 実った作物を収穫（違う作物に変えた畑でも、今あるものは収穫する）
+      if (THING_BY_KEY[th.def].crop && (th.growth ?? 0) >= 1) {
+        cands.push({ i, adjacent: true, make: () => makeJob('harvest', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
+      }
+      continue;
+    }
+    if (!CROP_BY_KEY[crop] || !w.walkable(i)) continue;
+    cands.push({ i, adjacent: true, make: () => makeJob('sow', i, { def: cropThingKey(crop), reserve: [`tile:${i}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+
+/** 今作るべきレシピ（目標数に足りず、材料がそろっているもの） */
+function pickRecipe(w: World): string | null {
+  for (const r of RECIPES) {
+    const target = w.cookTargets[r.key] ?? 0;
+    if (target <= 0 || w.countItem(r.key) >= target) continue;
+    // 作業台で作りかけの分も数える
+    let pending = 0;
+    for (const th of w.things.values()) if (th.craft?.recipe === r.key) pending++;
+    if (w.countItem(r.key) + pending >= target) continue;
+    if (Object.entries(r.ingredients).every(([k, n]) => w.countItem(k) >= n)) return r.key;
+  }
+  return null;
+}
+
+function findCooking(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  const stacks = [...w.items.entries()];
+  for (const th of w.things.values()) {
+    if (th.bp || !THING_BY_KEY[th.def].workbench || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    if (!th.craft) {
+      const r = pickRecipe(w);
+      if (!r) continue;
+      th.craft = { recipe: r, delivered: {}, progress: 0 };
+      w.version++;
+    }
+    const ti = w.idx(th.x, th.y);
+    if (w.materialNeeds(th).length === 0) {
+      cands.push({ i: ti, adjacent: true, make: () => makeJob('cook', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+      continue;
+    }
+    const d = deliveryCandidate(c, w, th, stacks);
+    if (d) cands.push(d);
+  }
+  return pickReachable(c, w, cands);
+}
+
 export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | null> = {
+  cooking: findCooking,
+  growing: findGrowing,
   construct: findConstruct,
   plants: findPlants,
   mining: findMining,
@@ -163,7 +221,10 @@ export function findFood(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const [i, s] of w.items) {
     if (!ITEM_BY_KEY[s.def].nutrition || w.isReserved(`item:${i}`, c.id)) continue;
-    cands.push({ i, adjacent: false, make: () => makeJob('eat', i, { reserve: [`item:${i}`] }) });
+    const d = ITEM_BY_KEY[s.def];
+    // 料理 > ベリー > 生の野菜。料理なら多少遠くても取りに行く
+    const bonus = d.mealMood ? 40 + d.mealMood * 100 + (s.q ?? 0) * 10 : d.eatThought === 'ateRaw' ? -10 : 5;
+    cands.push({ i, adjacent: false, bonus, make: () => makeJob('eat', i, { reserve: [`item:${i}`] }) });
   }
   return pickReachable(c, w, cands);
 }

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { formatClock, formatDate, SPEEDS, timeOfDay, toCalendar, type Speed } from '../core/time';
-import { ITEMS } from '../data/items';
+import { ITEM_BY_KEY } from '../data/items';
 import { useGameTick } from './useGame';
 import { ContextPanel } from './ContextPanel';
 import { ManageTab } from './ManageTab';
@@ -9,6 +9,14 @@ import { LogTab } from './LogTab';
 import { BuildTab } from './BuildTab';
 import { PolicyTab } from './PolicyTab';
 import { PriorityModal } from './PriorityModal';
+
+/** HUDに出す備蓄（備蓄所ゾーン上のみ）。詳細は管理タブ */
+const HUD_RES = [
+  { name: '木材', color: '#a0703c', match: 'wood' },
+  { name: '石材', color: '#a9a9b0', match: 'stone' },
+  { name: '食材', color: '#c8304a', match: (d: string) => ITEM_BY_KEY[d].group === 'ingredient' },
+  { name: '料理', color: '#e08a3c', match: (d: string) => ITEM_BY_KEY[d].group === 'meal' },
+];
 
 const SPEED_LABEL: Record<Speed, string> = { 0: '❚❚', 1: '▶', 2: '▶▶', 4: '▶▶▶' };
 
@@ -25,10 +33,10 @@ export function Hud({ game }: { game: Game }) {
           </div>
         </div>
         <div class="hud-res">
-          {ITEMS.map((it) => (
+          {HUD_RES.map((r) => (
             <span>
-              <i style={{ background: `#${it.color.toString(16).padStart(6, '0')}` }} />
-              {it.name} {game.world.countStored(it.key)}
+              <i style={{ background: r.color }} />
+              {r.name} {game.world.countStored(r.match)}
             </span>
           ))}
         </div>

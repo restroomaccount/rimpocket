@@ -1,17 +1,42 @@
 /** アイテム（資源）定義。データ追加で増やせる */
+export type ItemGroup = 'material' | 'ingredient' | 'meal';
+
 export interface ItemDef {
   key: string;
   name: string;
+  group: ItemGroup;
   color: number; // プレースホルダー色
   stackMax: number;
-  nutrition?: number; // 食べ物なら1個あたりの満腹度回復
-  eatThought?: string;
+  nutrition?: number; // 食べられるなら1個あたりの満腹度回復
+  eatThought?: string; // 生食時の思い
+  mealMood?: number; // 料理なら食べたときの気分ボーナス（品質で倍率）
 }
 
 export const ITEMS: ItemDef[] = [
-  { key: 'wood', name: '木材', color: 0xa0703c, stackMax: 75 },
-  { key: 'stone', name: '石材', color: 0xa9a9b0, stackMax: 75 },
-  { key: 'berry', name: 'ベリー', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry' },
+  { key: 'wood', name: '木材', group: 'material', color: 0xa0703c, stackMax: 75 },
+  { key: 'stone', name: '石材', group: 'material', color: 0xa9a9b0, stackMax: 75 },
+  { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry' },
+  { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 75, nutrition: 0.06, eatThought: 'ateRaw' },
+  { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 75 },
+  { key: 'herb', name: '香草', group: 'ingredient', color: 0x62b35a, stackMax: 75 },
+  { key: 'soup', name: '野菜スープ', group: 'meal', color: 0xe08a3c, stackMax: 20, nutrition: 0.5, mealMood: 0.06 },
+  { key: 'bread', name: 'パン', group: 'meal', color: 0xd9a35e, stackMax: 20, nutrition: 0.45, mealMood: 0.06 },
+  { key: 'herbstew', name: '香草シチュー', group: 'meal', color: 0x8fbf5a, stackMax: 20, nutrition: 0.6, mealMood: 0.12 },
+  { key: 'pie', name: 'ベリーパイ', group: 'meal', color: 0xb8456a, stackMax: 20, nutrition: 0.55, mealMood: 0.14 },
 ];
 
 export const ITEM_BY_KEY = Object.fromEntries(ITEMS.map((i) => [i.key, i])) as Record<string, ItemDef>;
+
+export const ITEM_GROUPS: { key: ItemGroup; name: string }[] = [
+  { key: 'material', name: '資材' },
+  { key: 'ingredient', name: '食材' },
+  { key: 'meal', name: '料理' },
+];
+
+/** 品質: 0 普通 / 1 良い / 2 最高 */
+export const QUALITY_LABEL = ['', '良い', '最高の'];
+export const QUALITY_MOOD = [1, 1.5, 2];
+
+export function itemName(def: string, q = 0): string {
+  return `${QUALITY_LABEL[q] ?? ''}${ITEM_BY_KEY[def]?.name ?? def}`;
+}

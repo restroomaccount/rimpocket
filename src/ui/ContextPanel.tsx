@@ -2,8 +2,9 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { THING_BY_KEY } from '../data/things';
-import { ITEM_BY_KEY } from '../data/items';
-import { THOUGHT_BY_KEY } from '../data/thoughts';
+import { ITEM_BY_KEY, itemName } from '../data/items';
+import { CROP_BY_KEY } from '../data/crops';
+import { RECIPE_BY_KEY } from '../data/recipes';
 import { SKILLS } from '../data/work';
 import { activeThoughts, activityLabel } from '../sim/colonist';
 import type { Colonist, Thing } from '../sim/types';
@@ -38,7 +39,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
       </h2>
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c)}
-        {c.carry && <span class="muted"> ・ {ITEM_BY_KEY[c.carry.def].name}×{c.carry.count} を運搬中</span>}
+        {c.carry && <span class="muted"> ・ {itemName(c.carry.def, c.carry.q)}×{c.carry.count} を運搬中</span>}
       </p>
       <div class="bars">
         <Bar label="満腹" value={n.food} color="#e0954a" />
@@ -57,8 +58,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         </div>
         <div>
           <h3>気持ち</h3>
-          {activeThoughts(c).map((k) => {
-            const t = THOUGHT_BY_KEY[k];
+          {activeThoughts(c).map((t) => {
             return (
               <div class="small">
                 {t.label} <span class={t.mood >= 0 ? 'pos' : 'neg'}>{t.mood >= 0 ? '+' : ''}{Math.round(t.mood * 100)}</span>
@@ -78,6 +78,13 @@ function thingStatus(w: World, th: Thing): string {
   if (th.bp) {
     const mats = Object.entries(d.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
     return `設計図（${mats}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
+  }
+  if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
+  if (d.workbench) {
+    if (!th.craft) return '待機中（方針タブの「料理の目標数」に足りないものを作る）';
+    const r = RECIPE_BY_KEY[th.craft.recipe];
+    const mats = Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.craft!.delivered[k] ?? 0}/${n}`).join('・');
+    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}）${th.craft.progress > 0 ? ` 調理${Math.round(th.craft.progress * 100)}%` : ''}`;
   }
   if (th.def === 'bush') return (th.growth ?? 0) >= 1 ? '実がなっている（自動で採集）' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (th.def === 'bed') {
@@ -104,20 +111,21 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
     <>
       <h2>{title}</h2>
       <p class="muted small">
-        {t.name} ・ ({x}, {y}){w.stockpile[i] ? ' ・ 備蓄所' : ''}
+        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''} ・ ({x}, {y}){w.stockpile[i] ? ' ・ 備蓄所' : ''}
       </p>
       {[main, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);
         return s ? <p class="small">{THING_BY_KEY[th!.def].name}：{s}</p> : null;
       })}
-      {item && <p class="small">{ITEM_BY_KEY[item.def].name} ×{item.count}</p>}
+      {item && <p class="small">{itemName(item.def, item.q)} ×{item.count}</p>}
+      {w.fields.has(i) && <p class="small">畑：{CROP_BY_KEY[w.fields.get(i)!]?.name}{!main && '（種まき待ち）'}</p>}
       {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '撤去' }[des]}</p>}
       <div class="btn-row">
-        {main && THING_BY_KEY[main.def].category === 'plant' && !des && (
+        {main && ['plant', 'crop'].includes(THING_BY_KEY[main.def].category) && !des && (
           <button class="btn" onClick={act(() => w.designate('cut', x, y))}>伐採する</button>
         )}
         {t.minable && !des && <button class="btn" onClick={act(() => w.designate('mine', x, y))}>採掘する</button>}
-        {((main && !main.bp && THING_BY_KEY[main.def].category !== 'plant') || (floor && !floor.bp)) && !des && (
+        {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (floor && !floor.bp)) && !des && (
           <button class="btn" onClick={act(() => w.designate('deconstruct', x, y))}>撤去する</button>
         )}
         {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
