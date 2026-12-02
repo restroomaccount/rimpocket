@@ -53,7 +53,7 @@ export function ManageTab({ game }: { game: Game }) {
         </button>
         <button
           class="btn danger"
-          onClick={() => confirm('今のコロニーを破棄して新しく始めますか？') && game.newGame()}
+          onClick={() => game.openModal('newgame')}
         >
           新規ゲーム
         </button>

@@ -25,7 +25,17 @@ import { tickVisitor, type Visitor } from './visitors';
 import { tickEvents, type PendingChoice, type Weather } from './events';
 import { decayOpinions, onColonistDied } from './social';
 
-export const SAVE_VERSION = 6;
+import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
+
+export const SAVE_VERSION = 7;
+
+/** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
+export function growthTempFactor(t: number): number {
+  if (t <= 0) return 0;
+  if (t < 10) return t / 10;
+  if (t <= 35) return 1;
+  return Math.max(0.3, 1 - (t - 35) / 10);
+}
 
 export interface SaveData {
   version: number;
@@ -55,6 +65,7 @@ export interface SaveData {
   pendingEvents?: PendingChoice[];
   nextEventAt?: number;
   weather?: Weather | null;
+  biome?: string;
 }
 
 export interface FactionState {
@@ -129,6 +140,8 @@ export class World implements PathGrid {
   pendingEvents: PendingChoice[] = [];
   nextEventAt = 2 * TICKS_PER_DAY;
   weather: Weather | null = null;
+  /** 開拓地のバイオーム */
+  biome = DEFAULT_BIOME;
   /** 目立つお知らせ（画面に一時表示＋ログ） */
   onNotice: (text: string) => void = () => {};
   /** 描画用の変更カウンタ */
@@ -150,8 +163,9 @@ export class World implements PathGrid {
   }
 
   // ---------- 生成 ----------
-  static create(seed: number): World {
-    const w = new World(seed, generateMap(seed), new Rng(seed ^ 0x9e3779b9));
+  static create(seed: number, biome = DEFAULT_BIOME): World {
+    const w = new World(seed, generateMap(seed, 100, 100, biome), new Rng(seed ^ 0x9e3779b9));
+    w.biome = biome;
     const cx = Math.floor(w.width / 2), cy = Math.floor(w.height / 2);
     w.populatePlants(cx, cy);
     const names = [...GIVEN_NAMES];
@@ -167,20 +181,26 @@ export class World implements PathGrid {
     w.dropItem(cx - 2, cy, 'berry', 40);
     w.dropItem(cx - 2, cy + 2, 'manastone', 10);
     w.dropItem(cx + 4, cy + 2, 'silver', 150);
+    let k = 0;
+    for (const [def, n] of Object.entries(BIOME_BY_KEY[biome]?.extra ?? {})) w.dropItem(cx - 4, cy - 2 + 2 * k++, def, n);
     return w;
   }
 
   private populatePlants(cx: number, cy: number): void {
     const T = TERRAIN_BY_KEY;
+    const B = BIOME_BY_KEY[this.biome] ?? BIOME_BY_KEY[DEFAULT_BIOME];
+    const tr = B.trees, bu = B.bushes;
     for (let y = 0; y < this.height; y++) {
       for (let x = 0; x < this.width; x++) {
         if (Math.hypot(x - cx, y - cy) < 5) continue;
         const t = this.map.get(x, y);
         const r = this.rng.next();
-        if (t === T.forest.id && r < 0.7) this.addThing('tree', x, y);
-        else if ((t === T.grass.id || t === T.soil.id) && r < 0.035) this.addThing('tree', x, y);
-        else if (t === T.grass.id && r < 0.06) this.addThing('bush', x, y, { growth: this.rng.next() });
-        else if (t === T.forest.id && r < 0.76) this.addThing('bush', x, y, { growth: this.rng.next() });
+        const open = t === T.grass.id || t === T.soil.id || t === T.snow.id;
+        if (t === T.forest.id && r < 0.7 * Math.min(1, tr + 0.3)) this.addThing('tree', x, y);
+        else if (open && r < 0.035 * tr) this.addThing('tree', x, y);
+        else if (t === T.sand.id && r < 0.004 * tr) this.addThing('tree', x, y);
+        else if ((t === T.grass.id || t === T.snow.id) && r > 0.9 && r < 0.9 + 0.025 * bu) this.addThing('bush', x, y, { growth: this.rng.next() });
+        else if (t === T.forest.id && r > 0.8 && r < 0.8 + 0.06 * bu) this.addThing('bush', x, y, { growth: this.rng.next() });
       }
     }
   }
@@ -491,7 +511,7 @@ export class World implements PathGrid {
   }
   /** 気温（寒波・熱波を含む屋外気温） */
   outdoor(): number {
-    return outdoorTemp(this.tick) + (this.weather?.offset ?? 0);
+    return outdoorTemp(this.tick, this.biome) + (this.weather?.offset ?? 0);
   }
   /** 予約されていないアイテムを数える（storedOnly: 備蓄所の上だけ。q を指定するとその品質だけ） */
   countFree(f: (def: string) => boolean, storedOnly: boolean, q?: number): number {
@@ -656,7 +676,7 @@ export class World implements PathGrid {
         const before = th.growth ?? 0;
         if (before >= 1) continue;
         const boost = this.nearMagic('growth', th.x, th.y) ? 1.5 : 1;
-        const fert = (TERRAINS[this.map.tiles[this.idx(th.x, th.y)]].fertility ?? 0) * boost;
+        const fert = (TERRAINS[this.map.tiles[this.idx(th.x, th.y)]].fertility ?? 0) * boost * growthTempFactor(this.tempAt(this.idx(th.x, th.y)));
         th.growth = Math.min(1, before + (PLANT_INTERVAL * fert) / (CROP_BY_KEY[d.crop].growDays * 60000));
         // 見た目が変わる段階（4段階）でだけ再描画
         if (Math.floor(th.growth * 4) !== Math.floor(before * 4)) this.version++;
@@ -664,7 +684,7 @@ export class World implements PathGrid {
       }
       if (d.regrowDays && th.growth !== undefined && th.growth < 1) {
         const before = th.growth;
-        th.growth = Math.min(1, th.growth + PLANT_INTERVAL / (d.regrowDays * 60000));
+        th.growth = Math.min(1, th.growth + (PLANT_INTERVAL * growthTempFactor(this.tempAt(this.idx(th.x, th.y)))) / (d.regrowDays * 60000));
         if (before < 1 && th.growth >= 1) this.version++;
       }
     }
@@ -848,6 +868,7 @@ export class World implements PathGrid {
       pendingEvents: structuredClone(this.pendingEvents),
       nextEventAt: this.nextEventAt,
       weather: this.weather ? { ...this.weather } : null,
+      biome: this.biome,
     };
   }
 
@@ -869,6 +890,7 @@ export class World implements PathGrid {
     const d = migrate(raw);
     const map = new GridMap(d.map.width, d.map.height, decodeTiles(d.map.tiles));
     const w = new World(d.seed, map, new Rng(d.rngState));
+    w.biome = d.biome && BIOME_BY_KEY[d.biome] ? d.biome : DEFAULT_BIOME;
     w.tick = d.tick;
     w.nextId = d.nextId;
     for (const th of d.things ?? []) {

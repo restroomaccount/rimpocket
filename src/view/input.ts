@@ -10,6 +10,8 @@ export interface InputHandlers {
   paintStart(sx: number, sy: number): void;
   paintMove(sx: number, sy: number): void;
   paintEnd(commit: boolean): void;
+  /** 指でカメラを動かした（追従の解除など） */
+  panned?(): void;
 }
 
 /**
@@ -60,11 +62,15 @@ export function attachInput(el: HTMLElement, cam: Camera, h: InputHandlers): voi
         tapCandidate = null;
       }
       if (paintingNow) h.paintMove(p.x, p.y);
-      else if (!tapCandidate) cam.panByScreen(p.x - prev.x, p.y - prev.y);
+      else if (!tapCandidate) {
+        cam.panByScreen(p.x - prev.x, p.y - prev.y);
+        h.panned?.();
+      }
     } else if (pointers.size === 2) {
       const { dist, mid } = pinchInfo();
       if (pinchDist > 0) cam.zoomAt(mid.x, mid.y, dist / pinchDist);
       cam.panByScreen(mid.x - pinchMid.x, mid.y - pinchMid.y);
+      h.panned?.();
       pinchDist = dist;
       pinchMid = mid;
     }

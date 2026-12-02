@@ -1,3 +1,4 @@
+import { BIOME_BY_KEY } from '../data/biomes';
 import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES, GRAZE_PER_DAY, HUNGRY } from '../data/animals';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
@@ -67,7 +68,7 @@ export function spawnStray(w: World, defKey?: string): Animal | null {
   const entry = edgeTile(w, side);
   const exit = edgeTile(w, side ^ 1);
   if (entry === null || exit === null) return null;
-  const def = defKey ? ANIMAL_BY_KEY[defKey] : w.rng.pick(ANIMALS);
+  const def = defKey ? ANIMAL_BY_KEY[defKey] : ANIMAL_BY_KEY[w.rng.pick(BIOME_BY_KEY[w.biome]?.animals ?? ANIMALS.map((a) => a.key))];
   const [x, y] = w.xy(entry);
   const a: Animal = {
     id: w.nextId++, def: def.key, name: '', x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],

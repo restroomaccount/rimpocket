@@ -1,5 +1,6 @@
 import { Rng } from '../core/rng';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
+import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 
 export class GridMap {
   readonly tiles: Uint8Array;
@@ -44,8 +45,9 @@ function makeNoise(rng: Rng, size = 256) {
   };
 }
 
-/** 簡易シード生成（温帯森林相当）。バイオーム対応は後のマイルストーンで拡張 */
-export function generateMap(seed: number, width = 100, height = 100): GridMap {
+/** シードとバイオームからマップを作る */
+export function generateMap(seed: number, width = 100, height = 100, biome = DEFAULT_BIOME): GridMap {
+  const B = BIOME_BY_KEY[biome] ?? BIOME_BY_KEY[DEFAULT_BIOME];
   const rng = new Rng(seed);
   const elev = makeNoise(rng);
   const moist = makeNoise(rng);
@@ -61,13 +63,15 @@ export function generateMap(seed: number, width = 100, height = 100): GridMap {
       if (dc < 0.3) e += (0.52 - e) * (1 - dc / 0.3) * 0.9;
       const m = moist(x + 500, y + 500, 18);
       let t: number;
-      if (e < 0.3) t = T.water.id;
-      else if (e < 0.34) t = T.shallow.id;
-      else if (e < 0.38) t = T.sand.id;
-      else if (e > 0.72) t = mana(x + 900, y + 900, 6, 2) > 0.66 ? T.manavein.id : T.rock.id;
-      else if (m > 0.62) t = T.forest.id;
-      else if (m < 0.36) t = T.soil.id;
-      else t = T.grass.id;
+      const ground = T[B.ground].id;
+      if (e < B.water) t = T.water.id;
+      else if (e < B.water + 0.04) t = T.shallow.id;
+      else if (e < B.water + 0.08) t = T.sand.id;
+      else if (e > B.rock) t = mana(x + 900, y + 900, 6, 2) > B.mana ? T.manavein.id : T.rock.id;
+      else if (m > B.forestMoist) t = T.forest.id;
+      else if (m < B.soilMoist) t = B.ground === 'sand' ? ground : T.soil.id;
+      else if (B.ground === 'sand' && e < B.water + 0.14) t = T.grass.id; // オアシスのまわりだけ緑
+      else t = ground;
       map.set(x, y, t);
     }
   }

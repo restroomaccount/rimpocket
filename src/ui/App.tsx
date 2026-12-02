@@ -17,6 +17,8 @@ import { traderPresent } from '../sim/visitors';
 import { TradeModal } from './TradeModal';
 import { EventsModal } from './EventsModal';
 import { DiplomacyTab } from './DiplomacyTab';
+import { NewGameModal } from './NewGameModal';
+import { moodColor } from './Bar';
 
 /** HUDに出す備蓄（備蓄所ゾーン上のみ）。詳細は管理タブ */
 const HUD_RES = [
@@ -25,6 +27,35 @@ const HUD_RES = [
   { name: '食材', color: '#c8304a', match: (d: string) => ITEM_BY_KEY[d].group === 'ingredient' },
   { name: '料理', color: '#e08a3c', match: (d: string) => ITEM_BY_KEY[d].group === 'meal' },
 ];
+
+/** 住人のクイック選択（タップで選択＋カメラ移動、もう一度で追従） */
+function ColonistBar({ game }: { game: Game }) {
+  const w = game.world;
+  const sel = game.selection;
+  return (
+    <div class="cbar">
+      {w.colonists.map((c) => {
+        const on = sel?.kind === 'colonist' && sel.id === c.id;
+        const st = c.downed ? '✚' : c.drafted ? '⚑' : c.asleep ? 'z' : '';
+        return (
+          <button
+            class={`cchip ${on ? 'on' : ''} ${c.downed ? 'down' : ''}`}
+            onClick={() => {
+              if (on) game.followId = game.followId === c.id ? 0 : c.id;
+              else game.focus.emit({ x: c.x, y: c.y });
+              game.select({ kind: 'colonist', id: c.id });
+            }}
+          >
+            <i style={{ background: moodColor(c.needs.mood) }} />
+            {c.name}
+            {st && <small>{st}</small>}
+            {game.followId === c.id && <small>📍</small>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** 右下に出るお知らせ（数秒で消える） */
 export function Notices({ game }: { game: Game }) {
@@ -138,6 +169,7 @@ export function Hud({ game }: { game: Game }) {
             </span>
           </div>
         </div>
+        <ColonistBar game={game} />
         <div class="hud-res">
           {HUD_RES.map((r) => (
             <span>
@@ -174,8 +206,28 @@ export function Panel({ game }: { game: Game }) {
   const [tab, setTab] = useState<TabKey>('policy');
   const sel = game.selection;
 
+  const [big, setBig] = useState(() => {
+    try {
+      return localStorage.getItem('panelSmall') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    document.documentElement.style.setProperty('--map-ratio', big ? '70%' : '86%');
+    try {
+      localStorage.setItem('panelSmall', big ? '0' : '1');
+    } catch {
+      /* 保存できなくても動く */
+    }
+    // マップの大きさが変わったので描画サイズを合わせる
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }, [big]);
   return (
     <div class="panel">
+      <button class="panel-grip" onClick={() => setBig(!big)} aria-label={big ? 'パネルを小さく' : 'パネルを大きく'}>
+        <span />
+      </button>
       <div class="panel-body" key={sel ? "ctx" : tab}>
         {sel ? (
           <ContextPanel game={game} />
@@ -218,5 +270,6 @@ export function Modals({ game }: { game: Game }) {
   if (game.modal === 'equip') return <EquipModal game={game} />;
   if (game.modal === 'trade') return <TradeModal game={game} />;
   if (game.modal === 'events') return <EventsModal game={game} />;
+  if (game.modal === 'newgame') return <NewGameModal game={game} />;
   return null;
 }

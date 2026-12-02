@@ -7,11 +7,13 @@ import { ITEM_BY_KEY } from '../data/items';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { ANIMAL_BY_KEY, HUNGRY } from '../data/animals';
 import { animalStatus } from './animalStatus';
+import { Guide } from './Guide';
 
 export function PolicyTab({ game }: { game: Game }) {
   const w = game.world;
   return (
     <div class="pad">
+      <Guide game={game} />
       <div class="row-between">
         <h2>住人 {w.colonists.length}人</h2>
         <div class="btn-row tight">

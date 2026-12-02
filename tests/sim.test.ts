@@ -510,3 +510,41 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
     expect(b.weather).toEqual(a.weather);
   });
 });
+
+import { BIOMES } from '../src/data/biomes';
+import { growthTempFactor } from '../src/sim/world';
+
+describe('M5 バイオーム', () => {
+  it('どのバイオームでも開始地点のまわりは歩けて、住人と資材がそろう', () => {
+    for (const b of BIOMES) {
+      const w = World.create(31, b.key);
+      expect(w.biome).toBe(b.key);
+      const [cx, cy] = [w.width >> 1, w.height >> 1];
+      let ok = 0;
+      for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) ok += +w.walkable(w.idx(cx + x, cy + y));
+      expect(ok).toBeGreaterThan(60);
+      expect(w.colonists.length).toBe(3);
+      // 開始地点からマップの端まで出られる（行商人や襲撃が来られる）
+      expect(w.nearestEdge(cx, cy)).not.toBeNull();
+    }
+  });
+
+  it('雪原は冬が寒く、砂漠は暑い。0℃以下では作物が育たない', () => {
+    const tundra = World.create(32, 'tundra');
+    const desert = World.create(32, 'desert');
+    const temperate = World.create(32, 'temperate');
+    for (const w of [tundra, desert, temperate]) w.tick = TICKS_PER_DAY * 52 + TICKS_PER_HOUR * 14;
+    expect(tundra.outdoor()).toBeLessThan(-5);
+    expect(desert.outdoor()).toBeGreaterThan(15);
+    expect(tundra.outdoor()).toBeLessThan(temperate.outdoor());
+    expect(growthTempFactor(-3)).toBe(0);
+    expect(growthTempFactor(20)).toBe(1);
+  });
+
+  it('バイオームはセーブに残る', () => {
+    const a = World.create(33, 'highland');
+    const b = World.deserialize(JSON.parse(JSON.stringify(a.serialize())));
+    expect(b.biome).toBe('highland');
+    expect(b.map.tiles).toEqual(a.map.tiles);
+  });
+});

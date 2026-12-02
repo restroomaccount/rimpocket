@@ -3,6 +3,7 @@ import { storage } from './core/storage';
 import { minuteStamp, TICKS_PER_SECOND, type Speed } from './core/time';
 import { THING_BY_KEY } from './data/things';
 import { World } from './sim/world';
+import { BIOME_BY_KEY } from './data/biomes';
 import type { Designation } from './sim/types';
 
 export type Selection =
@@ -46,7 +47,11 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
-  modal: 'priorities' | 'research' | 'equip' | 'trade' | 'events' | null = null;
+  modal: 'priorities' | 'research' | 'equip' | 'trade' | 'events' | 'newgame' | null = null;
+  /** カメラが追いかける住人（0 = なし） */
+  followId = 0;
+  /** はじめての起動（開拓地選びが終わるまで） */
+  firstRun = false;
   /** 装備モーダル: 対象の住人と枠 */
   equipTarget: { colonistId: number; slot: 'weapon' | 'armor' | 'accessory' } | null = null;
   /** 取引モーダルの相手 */
@@ -207,9 +212,10 @@ export class Game {
     return true;
   }
 
-  newGame(seed = (Math.random() * 2 ** 32) >>> 0): void {
-    this.replaceWorld(World.create(seed));
-    this.addLog(`新しいコロニーを開拓しました（シード ${seed}）`);
+  newGame(seed = (Math.random() * 2 ** 32) >>> 0, biome = 'temperate'): void {
+    this.replaceWorld(World.create(seed, biome));
+    this.followId = 0;
+    this.addLog(`新しいコロニーを開拓しました（${BIOME_BY_KEY[biome].name}・シード ${seed}）`);
   }
 
   static async boot(): Promise<Game> {
@@ -226,7 +232,14 @@ export class Game {
     }
     const seed = (Math.random() * 2 ** 32) >>> 0;
     const game = new Game(world ?? World.create(seed));
-    game.addLog(note || `新しいコロニーを開拓しました（シード ${seed}）`);
+    if (world) game.addLog(note);
+    else {
+      // はじめての起動: 開拓地選びから
+      if (note) game.addLog(note);
+      game.setSpeed(0);
+      game.firstRun = true;
+      game.modal = 'newgame';
+    }
 
     const flush = () => void game.save(true);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());

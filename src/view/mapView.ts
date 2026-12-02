@@ -104,6 +104,12 @@ export class MapView {
         this.paintTiles = [this.paintFrom];
       },
       paintMove: (sx, sy) => this.paintMove(sx, sy),
+      panned: () => {
+        if (this.game.followId) {
+          this.game.followId = 0;
+          this.game.changed.emit();
+        }
+      },
       paintEnd: (commit) => {
         if (commit && this.paintTiles.length) this.game.applyTool(this.paintTiles);
         this.paintFrom = null;
@@ -408,6 +414,17 @@ export class MapView {
     this.root.position.set(w / 2 - cam.x * cam.scale, h / 2 - cam.y * cam.scale);
 
     const world = this.game.world;
+    // 追従中の住人へカメラを寄せる（なめらかに）
+    if (this.game.followId) {
+      const f = world.colonists.find((c) => c.id === this.game.followId);
+      if (f) {
+        const [fx, fy] = this.colonistPos(f);
+        cam.x += (fx - cam.x) * 0.15;
+        cam.y += (fy - cam.y) * 0.15;
+        cam.clamp();
+        this.root.position.set(w / 2 - cam.x * cam.scale, h / 2 - cam.y * cam.scale);
+      } else this.game.followId = 0;
+    }
     if (world.terrainVersion !== this.drawnTerrain) {
       this.drawnTerrain = world.terrainVersion;
       this.drawTerrain();

@@ -245,6 +245,12 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           </button>
         )}
         <button class="btn small-btn" onClick={() => game.openModal('priorities')}>仕事の優先度</button>
+        <button
+          class={`btn small-btn ${game.followId === c.id ? 'on' : 'ghost'}`}
+          onClick={() => ((game.followId = game.followId === c.id ? 0 : c.id), game.changed.emit())}
+        >
+          {game.followId === c.id ? '📍追従中' : '📍追従'}
+        </button>
       </div>
       {c.drafted && <p class="small hint">マップをタップで移動・敵をタップで攻撃。命令モード中は食事も睡眠もとりません</p>}
       {c.downed && !c.tended && <p class="small neg">出血中！ 医療係が手当てしないと力尽きます</p>}
