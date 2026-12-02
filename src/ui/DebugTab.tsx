@@ -1,0 +1,92 @@
+import type { Game } from '../game';
+import { DEBUG_SPEEDS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
+import { THING_BY_KEY } from '../data/things';
+import { SKILLS, MAX_SKILL } from '../data/work';
+
+/** 開発・調整用の機能。リリース時は非表示にする想定 */
+export function DebugTab({ game }: { game: Game }) {
+  const w = game.world;
+  const anchor = () => {
+    const c = w.colonists[0];
+    return c ? [c.x, c.y] : [Math.floor(w.width / 2), Math.floor(w.height / 2)];
+  };
+  const skip = (ticks: number, label: string) => {
+    const ms = game.skip(ticks);
+    game.addLog(`[デバッグ] ${label}進めました（${Math.round(ms)}ms）`);
+  };
+  const give = (items: Record<string, number>, label: string) => {
+    const [x, y] = anchor();
+    for (const [k, n] of Object.entries(items)) w.dropItem(x, y, k, n);
+    game.addLog(`[デバッグ] ${label}を住人の近くに置きました`);
+  };
+  const act = (fn: () => void, label: string) => () => {
+    fn();
+    w.version++;
+    game.addLog(`[デバッグ] ${label}`);
+  };
+
+  return (
+    <div class="pad">
+      <h2>デバッグ</h2>
+      <h3>超高速</h3>
+      <div class="tools">
+        {DEBUG_SPEEDS.map((s) => (
+          <button class={`tool ${game.speed === s ? 'on' : ''}`} onClick={() => game.setSpeed(s)}>×{s}</button>
+        ))}
+        <button class="tool" onClick={() => game.setSpeed(1)}>通常に戻す</button>
+      </div>
+      <h3>時間を進める（一瞬で計算）</h3>
+      <div class="tools">
+        <button class="tool" onClick={() => skip(TICKS_PER_HOUR, '1時間')}>+1時間</button>
+        <button class="tool" onClick={() => skip(TICKS_PER_HOUR * 6, '6時間')}>+6時間</button>
+        <button class="tool" onClick={() => skip(TICKS_PER_DAY, '1日')}>+1日</button>
+        <button class="tool" onClick={() => skip(TICKS_PER_DAY * 3, '3日')}>+3日</button>
+      </div>
+      <h3>資源を出す</h3>
+      <div class="tools">
+        <button class="tool" onClick={() => give({ wood: 100 }, '木材100')}>木材+100</button>
+        <button class="tool" onClick={() => give({ stone: 100 }, '石材100')}>石材+100</button>
+        <button class="tool" onClick={() => give({ potato: 30, wheat: 30, herb: 30, berry: 30 }, '食材各30')}>食材 各+30</button>
+        <button class="tool" onClick={() => give({ soup: 10 }, '野菜スープ10')}>料理+10</button>
+      </div>
+      <h3>状態をいじる</h3>
+      <div class="tools">
+        <button
+          class="tool"
+          onClick={act(() => {
+            for (const c of w.colonists) Object.assign(c.needs, { food: 1, rest: 1, mood: 0.8, hp: 100 });
+          }, '全員の欲求を回復しました')}
+        >
+          欲求を全回復
+        </button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            for (const c of w.colonists) for (const s of SKILLS) c.skills[s.key].level = Math.min(MAX_SKILL, c.skills[s.key].level + 5);
+          }, '全員のスキルを+5しました')}
+        >
+          全スキル+5
+        </button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            for (const th of w.things.values()) {
+              const d = THING_BY_KEY[th.def];
+              if (d.crop || d.regrowDays) th.growth = 1;
+            }
+          }, '作物と茂みを実らせました')}
+        >
+          作物を全部実らせる
+        </button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            for (const th of [...w.things.values()]) if (th.bp) w.finishBlueprint(th);
+          }, '設計図をすべて完成させました')}
+        >
+          設計図を即完成
+        </button>
+      </div>
+    </div>
+  );
+}

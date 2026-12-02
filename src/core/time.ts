@@ -6,8 +6,10 @@ export const DAYS_PER_SEASON = 15;
 export const SEASONS = ['春', '夏', '秋', '冬'] as const;
 export const DAYS_PER_YEAR = DAYS_PER_SEASON * SEASONS.length;
 
-export type Speed = 0 | 1 | 2 | 4;
+/** ゲーム速度倍率。通常は SPEEDS、デバッグ用に DEBUG_SPEEDS も選べる */
+export type Speed = number;
 export const SPEEDS: Speed[] = [0, 1, 2, 4];
+export const DEBUG_SPEEDS: Speed[] = [10, 30, 60];
 
 export interface Calendar {
   year: number; // 1始まり

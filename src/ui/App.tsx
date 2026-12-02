@@ -9,6 +9,7 @@ import { LogTab } from './LogTab';
 import { BuildTab } from './BuildTab';
 import { PolicyTab } from './PolicyTab';
 import { PriorityModal } from './PriorityModal';
+import { DebugTab } from './DebugTab';
 
 /** HUDに出す備蓄（備蓄所ゾーン上のみ）。詳細は管理タブ */
 const HUD_RES = [
@@ -19,6 +20,7 @@ const HUD_RES = [
 ];
 
 const SPEED_LABEL: Record<Speed, string> = { 0: '❚❚', 1: '▶', 2: '▶▶', 4: '▶▶▶' };
+const isDebugSpeed = (s: Speed) => !SPEEDS.includes(s);
 
 export function Hud({ game }: { game: Game }) {
   useGameTick(game);
@@ -42,6 +44,7 @@ export function Hud({ game }: { game: Game }) {
         </div>
       </div>
       <div class="speed">
+        {isDebugSpeed(game.speed) && <span class="debug-speed">×{game.speed}</span>}
         {SPEEDS.map((s) => (
           <button class={game.speed === s ? 'on' : ''} onClick={() => game.setSpeed(s)} aria-label={`速度${s}`}>
             {SPEED_LABEL[s]}
@@ -57,6 +60,7 @@ const TABS = [
   { key: 'build', label: '建築' },
   { key: 'manage', label: '管理' },
   { key: 'log', label: 'ログ' },
+  { key: 'debug', label: 'デバッグ' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
 
@@ -74,6 +78,8 @@ export function Panel({ game }: { game: Game }) {
           <ManageTab game={game} />
         ) : tab === 'log' ? (
           <LogTab game={game} />
+        ) : tab === 'debug' ? (
+          <DebugTab game={game} />
         ) : tab === 'build' ? (
           <BuildTab game={game} />
         ) : (

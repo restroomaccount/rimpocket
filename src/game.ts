@@ -28,7 +28,7 @@ export interface LogEntry {
 
 const SAVE_KEY = 'main';
 const AUTOSAVE_INTERVAL_MS = 60_000;
-const MAX_STEPS_PER_FRAME = 120;
+const MIN_STEPS_CAP = 120;
 
 /**
  * ゲーム進行の司令塔。シミュレーション(World)を固定tickで進め、
@@ -66,7 +66,9 @@ export class Game {
     this.acc += dt * TICKS_PER_SECOND * this.speed;
     let steps = Math.floor(this.acc);
     this.acc -= steps;
-    if (steps > MAX_STEPS_PER_FRAME) steps = MAX_STEPS_PER_FRAME;
+    // 1フレームで回す上限（0.25秒分）。超高速時も処理落ちで暴走しないように
+    const cap = Math.max(MIN_STEPS_CAP, this.speed * TICKS_PER_SECOND * 0.25);
+    if (steps > cap) steps = cap;
     for (let i = 0; i < steps; i++) this.world.step();
 
     const m = minuteStamp(this.world.tick);
@@ -84,6 +86,14 @@ export class Game {
     if (s !== 0) this.prevSpeed = s;
     this.speed = s;
     this.changed.emit();
+  }
+
+  /** デバッグ: 指定tickを一気に進める。かかった時間(ms)を返す */
+  skip(ticks: number): number {
+    const t0 = performance.now();
+    for (let i = 0; i < ticks; i++) this.world.step();
+    this.changed.emit();
+    return performance.now() - t0;
   }
 
   select(sel: Selection): void {
