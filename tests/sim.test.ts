@@ -101,3 +101,15 @@ describe('world', () => {
     expect(w.placeTemplate('bedroom', c.x, c.y + 6)).toBeGreaterThan(5);
   });
 });
+
+describe('備蓄表示', () => {
+  it('備蓄所ゾーン上のアイテムだけ数える', () => {
+    const w = World.create(3);
+    w.items.clear();
+    w.addItemAt(w.idx(10, 10), 'wood', 20);
+    w.addItemAt(w.idx(11, 10), 'wood', 7);
+    w.setStockpile(10, 10, true);
+    expect(w.countStored('wood')).toBe(20);
+    expect(w.countItem('wood')).toBe(27);
+  });
+});

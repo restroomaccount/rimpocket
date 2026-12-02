@@ -222,6 +222,12 @@ export class World implements PathGrid {
     for (const c of this.colonists) if (c.carry?.def === def) n += c.carry.count;
     return n;
   }
+  /** 備蓄所ゾーン上にある数（HUD表示用） */
+  countStored(def: string): number {
+    let n = 0;
+    for (const [i, s] of this.items) if (s.def === def && this.stockpile[i]) n += s.count;
+    return n;
+  }
   /** 備蓄所でこのアイテムを受け入れられる量 */
   stockpileRoom(i: number, def: string): number {
     return this.stockpile[i] ? this.canHold(i, def) : 0;

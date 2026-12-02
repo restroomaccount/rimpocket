@@ -28,7 +28,7 @@ export function Hud({ game }: { game: Game }) {
           {ITEMS.map((it) => (
             <span>
               <i style={{ background: `#${it.color.toString(16).padStart(6, '0')}` }} />
-              {it.name} {game.world.countItem(it.key)}
+              {it.name} {game.world.countStored(it.key)}
             </span>
           ))}
         </div>
