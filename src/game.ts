@@ -53,6 +53,18 @@ export class Game {
   readonly worldReplaced = new Emitter();
   /** カメラを指定タイルへ寄せる要求 */
   readonly focus = new Emitter<{ x: number; y: number }>();
+  /** 襲撃アラートを押している間 true（マップに敵への矢印を出す） */
+  raidPointer = false;
+  /** 襲撃到来時の一時メッセージ */
+  raidNotice: { text: string; until: number } | null = null;
+  private raidFocusIdx = 0;
+  /** 襲撃者の位置へ順番にカメラを移す */
+  focusNextRaider(): void {
+    const es = this.world.enemies.filter((e) => e.state === 'raid');
+    if (!es.length) return;
+    const e = es[this.raidFocusIdx++ % es.length];
+    this.focus.emit({ x: e.x, y: e.y });
+  }
 
   private acc = 0;
   private lastMinute = -1;
@@ -67,8 +79,9 @@ export class Game {
     this.world = w;
     w.onLog = (t) => this.addLog(t);
     // 襲撃が来たら速度を通常に戻す（見逃し防止）
-    w.onRaid = () => {
+    w.onRaid = (msg) => {
       if (this.speed > 1) this.setSpeed(1);
+      this.raidNotice = { text: msg, until: performance.now() + 5000 };
     };
   }
 

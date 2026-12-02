@@ -62,6 +62,8 @@ export class MapView {
   private fx = new Graphics();
   private animalSprites = new Map<number, { root: Container; body: Graphics; label: Text; tame: boolean }>();
   private overlay = new Graphics();
+  /** 画面座標で描く襲撃者への矢印 */
+  private pointer = new Graphics();
   private sprites = new Map<number, ColonistSprite>();
   private drawnVersion = -1;
   private drawnTerrain = -1;
@@ -82,7 +84,7 @@ export class MapView {
     this.el.appendChild(this.app.canvas);
     this.lights.blendMode = 'add';
     this.root.addChild(this.terrain, this.objects, this.units, this.night, this.lights, this.fx, this.overlay);
-    this.app.stage.addChild(this.root);
+    this.app.stage.addChild(this.root, this.pointer);
 
     this.resetWorld();
     this.game.worldReplaced.on(() => this.resetWorld());
@@ -476,5 +478,73 @@ export class MapView {
     for (const [x, y] of this.paintTiles) {
       og.rect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4).fill({ color: 0x7cf29a, alpha: 0.35 });
     }
+    this.drawRaidPointers(w, h);
+  }
+
+  /** 襲撃アラート長押し中: 画面内の敵には頭上マーカー、画面外の敵には画面端から矢印 */
+  private drawRaidPointers(w: number, h: number): void {
+    const g = this.pointer.clear();
+    if (!this.game.raidPointer) return this.flushPointerLabels();
+    const cam = this.cam;
+    const base = this.el.getBoundingClientRect();
+    const hudEl = document.querySelector('.hud-left');
+    const panelEl = document.querySelector('.panel');
+    const m = 26;
+    const top = Math.max(0, (hudEl ? hudEl.getBoundingClientRect().bottom - base.top : 0)) + m;
+    const bottom = Math.min(h, panelEl ? panelEl.getBoundingClientRect().top - base.top : h) - m;
+    const left = m, right = w - m;
+    const cx = (left + right) / 2, cy = (top + bottom) / 2;
+    const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 150);
+    const color = 0xff3b2f;
+    for (const e of this.game.world.enemies) {
+      if (e.state !== 'raid') continue;
+      const [wx, wy] = this.colonistPos(e);
+      const sx = (wx - cam.x) * cam.scale + w / 2;
+      const sy = (wy - cam.y) * cam.scale + h / 2;
+      if (sx >= left && sx <= right && sy >= top && sy <= bottom) {
+        // 画面内: 頭上に下向き三角＋足元に輪
+        const r = Math.max(10, TILE * cam.scale * 0.6);
+        g.circle(sx, sy, r).stroke({ width: 3, color, alpha: pulse });
+        const ay = sy - r - 6 - pulse * 4;
+        g.poly([sx - 9, ay - 14, sx + 9, ay - 14, sx, ay]).fill(color).stroke({ width: 2, color: 0xffffff });
+        continue;
+      }
+      // 画面外: 中心→敵の方向で内枠にぶつかる位置に矢印
+      const dx = sx - cx, dy = sy - cy;
+      const t = Math.min(
+        dx > 0 ? (right - cx) / dx : dx < 0 ? (left - cx) / dx : Infinity,
+        dy > 0 ? (bottom - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity,
+      );
+      const px = cx + dx * t, py = cy + dy * t;
+      const ang = Math.atan2(dy, dx);
+      const cos = Math.cos(ang), sin = Math.sin(ang);
+      const pt = (f: number, s: number): [number, number] => [px + cos * f - sin * s, py + sin * f + cos * s];
+      const tip = pt(14 + pulse * 4, 0), l = pt(-10, -12), r2 = pt(-10, 12), back = pt(-4, 0);
+      g.poly([...tip, ...l, ...back, ...r2]).fill(color).stroke({ width: 2, color: 0xffffff });
+      const tiles = Math.round(Math.hypot(dx, dy) / (TILE * cam.scale));
+      g.circle(px - cos * 24, py - sin * 24, 11).fill({ color: 0x000000, alpha: 0.55 });
+      this.pointerLabel(px - cos * 24, py - sin * 24, String(tiles));
+    }
+    this.flushPointerLabels();
+  }
+
+  private pointerTexts: Text[] = [];
+  private pointerUsed = 0;
+  private pointerLabel(x: number, y: number, s: string): void {
+    let t = this.pointerTexts[this.pointerUsed];
+    if (!t) {
+      t = new Text({ text: '', style: { fontSize: 11, fill: 0xffffff, fontWeight: '700' } });
+      t.anchor.set(0.5);
+      this.pointerTexts.push(t);
+      this.pointer.addChild(t);
+    }
+    t.text = s;
+    t.position.set(x, y);
+    t.visible = true;
+    this.pointerUsed++;
+  }
+  private flushPointerLabels(): void {
+    for (let i = this.pointerUsed; i < this.pointerTexts.length; i++) this.pointerTexts[i].visible = false;
+    this.pointerUsed = 0;
   }
 }

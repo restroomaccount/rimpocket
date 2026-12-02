@@ -30,9 +30,32 @@ function RaidAlert({ game }: { game: Game }) {
   if (!n && !downed) return null;
   const able = w.colonists.filter((c) => !c.downed);
   const allDrafted = able.length > 0 && able.every((c) => c.drafted);
+  let downAt = 0;
+  const release = (tap: boolean) => {
+    if (!game.raidPointer) return;
+    game.raidPointer = false;
+    if (tap && performance.now() - downAt < 300) game.focusNextRaider();
+  };
+  const notice = game.raidNotice && game.raidNotice.until > performance.now() ? game.raidNotice.text : null;
   return (
     <div class="raid-alert">
-      {n > 0 && <span>⚔ 襲撃中 {n}体</span>}
+      {n > 0 && (
+        <span
+          class="raid-pin"
+          onPointerDown={(ev) => {
+            (ev.currentTarget as HTMLElement).setPointerCapture?.(ev.pointerId);
+            downAt = performance.now();
+            game.raidPointer = true;
+          }}
+          onPointerUp={() => release(true)}
+          onPointerCancel={() => release(false)}
+          onLostPointerCapture={() => release(false)}
+          onContextMenu={(ev) => ev.preventDefault()}
+        >
+          ⚔ 襲撃中 {n}体 <small>長押しで方向</small>
+        </span>
+      )}
+      {notice && <span class="raid-notice">{notice}</span>}
       {downed > 0 && <span>✚ ダウン {downed}人</span>}
       {n > 0 && (
         <button onClick={() => (able.forEach((c) => setDrafted(c, w, !allDrafted)), game.changed.emit())}>

@@ -104,7 +104,7 @@ export class World implements PathGrid {
   nextRaidAt = 4.5 * TICKS_PER_DAY;
   effects: Effect[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
-  onRaid: () => void = () => {};
+  onRaid: (msg: string) => void = () => {};
   /** 描画用の変更カウンタ */
   version = 0;
   terrainVersion = 0;

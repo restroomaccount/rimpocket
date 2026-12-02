@@ -190,3 +190,12 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .step.mini { width: auto; height: 30px; font-size: 12px; padding: 0 10px; }
 .hint { background: #fff1e2; border-radius: 8px; padding: 4px 8px; }
 .prio th.name { position: sticky; left: 0; background: var(--panel); z-index: 1; }
+.raid-alert { animation: raidPulse 1.2s ease-in-out infinite; }
+@keyframes raidPulse { 50% { box-shadow: 0 0 0 4px rgba(255, 80, 60, 0.45); } }
+.raid-pin {
+  background: rgba(255, 255, 255, 0.16); border-radius: 6px; padding: 4px 8px; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; touch-action: none; cursor: pointer;
+}
+.raid-pin small { font-size: 10px; font-weight: 400; opacity: 0.85; margin-left: 2px; }
+.raid-pin:active { background: rgba(255, 255, 255, 0.35); }
+.raid-notice { flex-basis: 100%; font-size: 11px; }

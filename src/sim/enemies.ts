@@ -75,8 +75,9 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
   }
   if (spawned) {
     w.raidGroups[group] = { name: type.name, total: spawned, active: true };
-    w.onLog(`⚔ ${type.name}が襲ってきた！（${spawned}体）`);
-    w.onRaid();
+    const msg = `⚔ ${type.name}が襲ってきた！（${spawned}体）`;
+    w.onLog(msg);
+    w.onRaid(msg);
   }
   return spawned;
 }
