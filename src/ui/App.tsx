@@ -44,6 +44,8 @@ export function Notices({ game }: { game: Game }) {
           {n.text}
         </div>
       ))}
+      <HudNotices game={game} />
+      <RaidAlert game={game} />
     </div>
   );
 }
@@ -136,8 +138,6 @@ export function Hud({ game }: { game: Game }) {
             </span>
           </div>
         </div>
-        <RaidAlert game={game} />
-        <HudNotices game={game} />
         <div class="hud-res">
           {HUD_RES.map((r) => (
             <span>

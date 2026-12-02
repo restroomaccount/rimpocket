@@ -540,7 +540,10 @@ export class MapView {
     const panelEl = document.querySelector('.panel');
     const m = 26;
     const top = Math.max(0, (hudEl ? hudEl.getBoundingClientRect().bottom - base.top : 0)) + m;
-    const bottom = Math.min(h, panelEl ? panelEl.getBoundingClientRect().top - base.top : h) - m;
+    // 右下のアラート類にも隠れないように、それより上に出す
+    let bottomPx = panelEl ? panelEl.getBoundingClientRect().top - base.top : h;
+    for (const el of document.querySelectorAll('.notices .raid-alert, .notices .hud-chips')) bottomPx = Math.min(bottomPx, el.getBoundingClientRect().top - base.top);
+    const bottom = Math.min(h, bottomPx) - m;
     const left = m, right = w - m;
     const cx = (left + right) / 2, cy = (top + bottom) / 2;
     const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 150);
