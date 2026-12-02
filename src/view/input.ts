@@ -3,13 +3,24 @@ import type { Camera } from './camera';
 const TAP_MOVE_PX = 10;
 const TAP_TIME_MS = 350;
 
+export interface InputHandlers {
+  tap(sx: number, sy: number): void;
+  /** true なら1本指ドラッグは「塗り」になる（建築モード） */
+  painting(): boolean;
+  paintStart(sx: number, sy: number): void;
+  paintMove(sx: number, sy: number): void;
+  paintEnd(commit: boolean): void;
+}
+
 /**
- * タッチ/マウス入力: 1本指ドラッグ=パン, 2本指=ピンチズーム+パン, 短いタップ=選択。
- * ブラウザ標準のジェスチャーは canvas 上で無効化している（touch-action: none）。
+ * タッチ/マウス入力:
+ *  通常: 1本指ドラッグ=パン, 2本指=ピンチズーム+パン, 短いタップ=選択
+ *  建築モード: 1本指ドラッグ=塗り / タップ=1マス配置, 2本指=ピンチ（塗りは取り消し）
  */
-export function attachInput(el: HTMLElement, cam: Camera, onTap: (sx: number, sy: number) => void): void {
+export function attachInput(el: HTMLElement, cam: Camera, h: InputHandlers): void {
   const pointers = new Map<number, { x: number; y: number }>();
   let tapCandidate: { id: number; x: number; y: number; t: number } | null = null;
+  let paintingNow = false;
   let pinchDist = 0;
   let pinchMid = { x: 0, y: 0 };
 
@@ -26,9 +37,11 @@ export function attachInput(el: HTMLElement, cam: Camera, onTap: (sx: number, sy
     el.setPointerCapture(e.pointerId);
     const p = local(e);
     pointers.set(e.pointerId, p);
-    if (pointers.size === 1) tapCandidate = { id: e.pointerId, x: p.x, y: p.y, t: performance.now() };
-    else {
+    if (pointers.size === 1) {
+      tapCandidate = { id: e.pointerId, x: p.x, y: p.y, t: performance.now() };
+    } else {
       tapCandidate = null;
+      if (paintingNow) (h.paintEnd(false), (paintingNow = false));
       if (pointers.size === 2) ({ dist: pinchDist, mid: pinchMid } = pinchInfo());
     }
   });
@@ -39,8 +52,15 @@ export function attachInput(el: HTMLElement, cam: Camera, onTap: (sx: number, sy
     const p = local(e);
     pointers.set(e.pointerId, p);
     if (pointers.size === 1) {
-      if (tapCandidate && Math.hypot(p.x - tapCandidate.x, p.y - tapCandidate.y) > TAP_MOVE_PX) tapCandidate = null;
-      if (!tapCandidate) cam.panByScreen(p.x - prev.x, p.y - prev.y);
+      if (tapCandidate && Math.hypot(p.x - tapCandidate.x, p.y - tapCandidate.y) > TAP_MOVE_PX) {
+        if (h.painting()) {
+          paintingNow = true;
+          h.paintStart(tapCandidate.x, tapCandidate.y);
+        }
+        tapCandidate = null;
+      }
+      if (paintingNow) h.paintMove(p.x, p.y);
+      else if (!tapCandidate) cam.panByScreen(p.x - prev.x, p.y - prev.y);
     } else if (pointers.size === 2) {
       const { dist, mid } = pinchInfo();
       if (pinchDist > 0) cam.zoomAt(mid.x, mid.y, dist / pinchDist);
@@ -50,28 +70,27 @@ export function attachInput(el: HTMLElement, cam: Camera, onTap: (sx: number, sy
     }
   });
 
-  const end = (e: PointerEvent) => {
+  const end = (e: PointerEvent, cancelled: boolean) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
-    if (tapCandidate && tapCandidate.id === e.pointerId && performance.now() - tapCandidate.t < TAP_TIME_MS) {
-      onTap(tapCandidate.x, tapCandidate.y);
+    if (!cancelled && tapCandidate && tapCandidate.id === e.pointerId && performance.now() - tapCandidate.t < TAP_TIME_MS) {
+      h.tap(tapCandidate.x, tapCandidate.y);
+    }
+    if (paintingNow && pointers.size === 0) {
+      h.paintEnd(!cancelled);
+      paintingNow = false;
     }
     tapCandidate = null;
     if (pointers.size === 2) ({ dist: pinchDist, mid: pinchMid } = pinchInfo());
   };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', (e) => {
-    tapCandidate = null;
-    end(e);
-  });
+  el.addEventListener('pointerup', (e) => end(e, false));
+  el.addEventListener('pointercancel', (e) => end(e, true));
 
-  // PC確認用: ホイールズーム
   el.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      const p = { x: e.offsetX, y: e.offsetY };
-      cam.zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015));
+      cam.zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015));
     },
     { passive: false },
   );

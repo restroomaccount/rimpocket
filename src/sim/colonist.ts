@@ -1,41 +1,403 @@
+import { ITEM_BY_KEY } from '../data/items';
+import { THING_BY_KEY } from '../data/things';
+import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
+import { MAX_SKILL, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
+import { TERRAINS } from '../data/terrain';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
+import { WORK_FINDERS, findBed, findFood, makeJob } from './jobs';
+import type { Colonist, Job } from './types';
 import type { World } from './world';
 
-/** 住人。M1ではうろうろ歩くだけ（欲求・仕事はM2） */
-export interface Colonist {
-  id: number;
-  name: string;
-  species: string;
-  x: number; // 現在タイル
-  y: number;
-  fromX: number; // 移動元（描画補間用）
-  fromY: number;
-  moveProgress: number; // 0..1。1で到着済み
-  idleTicks: number;
+const TICKS_PER_TILE = 18;
+const FOOD_PER_TICK = 1 / (0.9 * TICKS_PER_DAY);
+const REST_DRAIN = 1 / (0.75 * TICKS_PER_DAY);
+const REST_GAIN_BED = 1 / (7 * TICKS_PER_HOUR);
+const REST_GAIN_GROUND = REST_GAIN_BED * 0.7;
+const MOOD_RATE = 1 / (3 * TICKS_PER_HOUR);
+
+const isNight = (w: World) => {
+  const h = Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
+  return h >= 22 || h < 6;
+};
+
+export function emote(c: Colonist, w: World, text: string, ticks = 150): void {
+  c.emote = { text, until: w.tick + ticks };
 }
 
-const BASE_TICKS_PER_TILE = 30; // 1xで0.5秒/マス
+export function addThought(c: Colonist, w: World, key: string): void {
+  const d = THOUGHT_BY_KEY[key];
+  c.thoughts = c.thoughts.filter((t) => t.key !== key);
+  c.thoughts.push({ key, until: w.tick + (d.days ?? 1) * TICKS_PER_DAY });
+}
 
+/** 今の状況から出る「思い」を含めた一覧 */
+export function activeThoughts(c: Colonist): string[] {
+  const keys = c.thoughts.map((t) => t.key);
+  if (c.needs.food < 0.05) keys.push('starving');
+  else if (c.needs.food < 0.25) keys.push('hungry');
+  if (c.needs.rest < 0.2) keys.push('tired');
+  return keys;
+}
+
+export function moodTarget(c: Colonist): number {
+  let m = BASE_MOOD;
+  for (const k of activeThoughts(c)) m += THOUGHT_BY_KEY[k]?.mood ?? 0;
+  return Math.min(1, Math.max(0, m));
+}
+
+/** 作業速度倍率（気分 0.8〜1.2 × スキル） */
+export function workSpeed(c: Colonist, skill: SkillKey | null): number {
+  const mood = 0.8 + c.needs.mood * 0.4;
+  const food = c.needs.food < 0.05 ? 0.7 : 1;
+  return mood * food * (skill ? skillSpeed(c.skills[skill].level) : 1);
+}
+
+function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
+  const s = c.skills[skill];
+  if (s.level >= MAX_SKILL) return;
+  s.xp += amount;
+  if (s.xp >= XP_PER_LEVEL) {
+    s.xp -= XP_PER_LEVEL;
+    s.level++;
+    w.onLog(`${c.name}の${{ construction: '建設', plants: '植物', mining: '採掘' }[skill]}スキルが Lv${s.level} に上がった！`);
+    emote(c, w, '✨', 200);
+  }
+}
+
+// ---------- メイン ----------
 export function tickColonist(c: Colonist, w: World): void {
+  updateNeeds(c, w);
+
   if (c.moveProgress < 1) {
     const sp = SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1;
-    c.moveProgress = Math.min(1, c.moveProgress + sp / BASE_TICKS_PER_TILE);
+    c.moveProgress = Math.min(1, c.moveProgress + sp / c.stepTicks);
     return;
   }
-  if (c.idleTicks > 0) {
-    c.idleTicks--;
+  if (c.path.length) {
+    const next = c.path[0];
+    if (!w.walkable(next)) {
+      c.path = [];
+      if (c.job) c.job.fails++;
+    } else {
+      c.path.shift();
+      const [nx, ny] = w.xy(next);
+      const diag = nx !== c.x && ny !== c.y ? Math.SQRT2 : 1;
+      c.stepTicks = TICKS_PER_TILE * diag * w.cost(next);
+      c.fromX = c.x;
+      c.fromY = c.y;
+      c.x = nx;
+      c.y = ny;
+      c.moveProgress = 0;
+      return;
+    }
+  }
+
+  // 緊急の欲求で仕事を中断（定期チェック）
+  if (c.job && w.tick % 120 === c.id % 120 && shouldInterrupt(c, w)) releaseJob(c, w);
+
+  if (c.job) {
+    if (c.job.fails > 3) return releaseJob(c, w);
+    const r = runJob(c, w, c.job);
+    if (r !== 'continue') releaseJob(c, w);
     return;
   }
-  // ランダムに隣接マスへ
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const [dx, dy] = w.rng.pick(dirs);
-  const nx = c.x + dx, ny = c.y + dy;
-  if (w.map.passable(nx, ny)) {
-    c.fromX = c.x;
-    c.fromY = c.y;
-    c.x = nx;
-    c.y = ny;
-    c.moveProgress = 0;
+
+  if (c.thinkCooldown > 0) {
+    c.thinkCooldown--;
+    return;
   }
-  c.idleTicks = w.rng.next() < 0.3 ? w.rng.int(240) : 0;
+  c.job = think(c, w);
+  if (!c.job) c.thinkCooldown = 40 + w.rng.int(40);
+}
+
+function updateNeeds(c: Colonist, w: World): void {
+  const n = c.needs;
+  n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1));
+  if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
+  const target = moodTarget(c);
+  n.mood += Math.sign(target - n.mood) * Math.min(Math.abs(target - n.mood), MOOD_RATE);
+
+  if (w.tick % 600 === c.id % 600) c.thoughts = c.thoughts.filter((t) => t.until > w.tick);
+  if (c.emote && c.emote.until <= w.tick) c.emote = null;
+  // ご機嫌なときの仕草
+  if (!c.asleep && !c.emote && n.mood > 0.7 && w.rng.next() < 1 / 2500) emote(c, w, w.rng.pick(['♪', '♡', '〜♪']));
+}
+
+function shouldInterrupt(c: Colonist, w: World): boolean {
+  const k = c.job!.kind;
+  if (k === 'eat' || k === 'sleep') return false;
+  if (c.needs.food < 0.12 && hasFood(w)) return true;
+  if (c.needs.rest < 0.08) return true;
+  return false;
+}
+
+function hasFood(w: World): boolean {
+  for (const s of w.items.values()) if (ITEM_BY_KEY[s.def].nutrition) return true;
+  return false;
+}
+
+function think(c: Colonist, w: World): Job | null {
+  const n = c.needs;
+  if (n.food < 0.3) {
+    const j = findFood(c, w);
+    if (j) return j;
+  }
+  if (n.rest < 0.25 || (isNight(w) && n.rest < 0.75)) {
+    return findBed(c, w) ?? makeJob('sleep', w.idx(c.x, c.y));
+  }
+  // 気分が低いとたまにサボる（軽め）
+  if (n.mood < 0.3 && w.rng.next() < 0.25) {
+    emote(c, w, '…');
+    return makeJob('idle', w.idx(c.x, c.y));
+  }
+  for (let p = 1; p <= 4; p++) {
+    for (const wt of WORK_TYPES) {
+      if (c.priorities[wt.key] !== p) continue;
+      const j = WORK_FINDERS[wt.key](c, w);
+      if (j) return j;
+    }
+  }
+  return wanderJob(c, w);
+}
+
+function wanderJob(c: Colonist, w: World): Job | null {
+  for (let k = 0; k < 6; k++) {
+    const x = c.x + w.rng.int(9) - 4, y = c.y + w.rng.int(9) - 4;
+    if (!w.inBounds(x, y)) continue;
+    const i = w.idx(x, y);
+    if (!w.walkable(i)) continue;
+    const p = w.path(w.idx(c.x, c.y), i, false);
+    if (!p) continue;
+    c.path = p;
+    return makeJob('wander', i);
+  }
+  return makeJob('idle', w.idx(c.x, c.y), { work: 200 });
+}
+
+/** 仕事を終える（予約解除・持ち物を置く） */
+export function releaseJob(c: Colonist, w: World): void {
+  if (c.job) for (const r of c.job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
+  if (c.carry) {
+    w.dropItem(c.x, c.y, c.carry.def, c.carry.count);
+    c.carry = null;
+  }
+  if (c.asleep) c.asleep = false;
+  c.job = null;
+  c.path = [];
+  c.thinkCooldown = 0;
+}
+
+type Status = 'continue' | 'done' | 'fail';
+
+/** 目的地へ。到着したら true。経路がなければ fail */
+function goto(c: Colonist, w: World, job: Job, target: number, adjacent: boolean): boolean | 'fail' {
+  const p = w.path(w.idx(c.x, c.y), target, adjacent);
+  if (!p) return 'fail';
+  if (p.length === 0) return true;
+  c.path = p;
+  job.fails++;
+  return false;
+}
+
+function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null): boolean {
+  job.work += workSpeed(c, skill);
+  if (skill) gainXp(c, w, skill, 1);
+  return job.work >= amount;
+}
+
+function runJob(c: Colonist, w: World, job: Job): Status {
+  switch (job.kind) {
+    case 'wander':
+      if (job.stage === 0) {
+        job.stage = 1;
+        job.work = 0;
+        return 'continue';
+      }
+      return ++job.work > 60 + (c.id * 37) % 120 ? 'done' : 'continue';
+
+    case 'idle':
+      return ++job.work > 300 ? 'done' : 'continue';
+
+    case 'eat': {
+      const s = w.items.get(job.target);
+      if (!s || !ITEM_BY_KEY[s.def].nutrition) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+        job.fails = 0;
+      }
+      if (++job.work < 90) return 'continue';
+      const def = ITEM_BY_KEY[s.def];
+      const n = Math.max(1, Math.ceil((0.98 - c.needs.food) / def.nutrition!));
+      const got = w.takeItem(job.target, n);
+      if (got) {
+        c.needs.food = Math.min(1, c.needs.food + got.count * def.nutrition!);
+        if (def.eatThought) addThought(c, w, def.eatThought);
+        emote(c, w, 'もぐもぐ');
+      }
+      return 'done';
+    }
+
+    case 'sleep': {
+      if (job.stage === 0) {
+        if (job.targetId) {
+          const bed = w.things.get(job.targetId);
+          if (!bed || bed.bp) return 'fail';
+          const g = goto(c, w, job, job.target, false);
+          if (g === 'fail') return 'fail';
+          if (!g) return 'continue';
+        }
+        job.stage = 1;
+        c.asleep = true;
+      }
+      const inBed = !!job.targetId && w.mainAt(w.idx(c.x, c.y))?.id === job.targetId;
+      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED : REST_GAIN_GROUND));
+      if (w.tick % 300 === 0 && !c.emote) emote(c, w, 'Zz', 200);
+      const wake = c.needs.rest >= 1 && !(isNight(w) && c.needs.rest < 1) || (c.needs.food < 0.08 && hasFood(w));
+      if (!wake) return 'continue';
+      addThought(c, w, inBed ? 'sleptInBed' : 'sleptOnGround');
+      emote(c, w, 'ふぁ〜');
+      return 'done';
+    }
+
+    case 'cut':
+    case 'harvest': {
+      const th = w.things.get(job.targetId!);
+      if (!th) return 'fail';
+      const d = THING_BY_KEY[th.def];
+      if (job.kind === 'harvest' && (th.growth ?? 0) < 1) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      if (!work(c, w, job, d.work ?? 100, 'plants')) return 'continue';
+      const bonus = 0.8 + c.skills.plants.level * 0.03;
+      const cut = job.kind === 'cut';
+      for (const [k, n] of Object.entries(d.yields ?? {})) {
+        // 木は伐採で木材。茂みを伐採した場合は何も出ない（収穫は採集で）
+        if (cut && d.regrowDays) continue;
+        w.dropItem(th.x, th.y, k, Math.max(1, Math.round(n * bonus)));
+      }
+      if (cut) w.removeThing(th.id);
+      else {
+        th.growth = 0;
+        w.version++;
+      }
+      return 'done';
+    }
+
+    case 'mine': {
+      if (!TERRAINS[w.map.tiles[job.target]].minable) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      if (!work(c, w, job, 520, 'mining')) return 'continue';
+      w.mineTile(job.target);
+      return 'done';
+    }
+
+    case 'deliver': {
+      const th = w.things.get(job.targetId!);
+      if (!th?.bp) return 'fail';
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (!s || s.def !== job.def) return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        c.carry = w.takeItem(job.target, job.count!);
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+        job.fails = 0;
+      }
+      if (job.stage === 1) {
+        const g = goto(c, w, job, w.idx(th.x, th.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        if (c.carry) {
+          const need = (THING_BY_KEY[th.def].cost?.[c.carry.def] ?? 0) - (th.bp.delivered[c.carry.def] ?? 0);
+          const n = Math.min(need, c.carry.count);
+          th.bp.delivered[c.carry.def] = (th.bp.delivered[c.carry.def] ?? 0) + n;
+          c.carry.count -= n;
+          if (c.carry.count <= 0) c.carry = null;
+          w.version++;
+        }
+      }
+      return 'done';
+    }
+
+    case 'build': {
+      const th = w.things.get(job.targetId!);
+      if (!th?.bp) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      const d = THING_BY_KEY[th.def];
+      if (!work(c, w, job, d.work ?? 100, 'construction')) {
+        th.bp.progress = job.work / (d.work ?? 100);
+        return 'continue';
+      }
+      w.finishBlueprint(th);
+      return 'done';
+    }
+
+    case 'deconstruct': {
+      const th = w.things.get(job.targetId!);
+      if (!th || th.bp || w.designations.get(job.target) !== 'deconstruct') return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      if (!work(c, w, job, (THING_BY_KEY[th.def].work ?? 100) * 0.5, 'construction')) return 'continue';
+      w.deconstruct(th);
+      return 'done';
+    }
+
+    case 'haul': {
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (!s || s.def !== job.def) return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        const room = w.stockpileRoom(job.dest!, s.def);
+        if (room <= 0) return 'fail';
+        c.carry = w.takeItem(job.target, room);
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+        job.fails = 0;
+      }
+      const g = goto(c, w, job, job.dest!, false);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      if (c.carry) {
+        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count);
+        c.carry.count = left;
+        if (left <= 0) c.carry = null;
+      }
+      return 'done';
+    }
+  }
+}
+
+/** UI表示用: 今していること */
+export function activityLabel(c: Colonist): string {
+  if (!c.job) return 'ひと休み';
+  const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
+    cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
+    deconstruct: '撤去中', haul: '運搬中' }[c.job.kind];
+  return base;
 }

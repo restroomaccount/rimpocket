@@ -9,6 +9,7 @@ export interface TerrainDef {
   color: number;
   passable: boolean;
   moveCost: number; // 1 = 通常
+  minable?: Record<string, number>; // 採掘で得る資源（採掘後は rockfloor になる）
 }
 
 export const TERRAINS: TerrainDef[] = [
@@ -18,7 +19,8 @@ export const TERRAINS: TerrainDef[] = [
   { id: 3, key: 'grass', name: '草地', color: 0x6fa255, passable: true, moveCost: 1 },
   { id: 4, key: 'soil', name: '肥沃な土', color: 0x7f6a45, passable: true, moveCost: 1 },
   { id: 5, key: 'forest', name: '森', color: 0x3f7a3c, passable: true, moveCost: 1.5 },
-  { id: 6, key: 'rock', name: '岩山', color: 0x7b7b80, passable: false, moveCost: 0 },
+  { id: 6, key: 'rock', name: '岩山', color: 0x7b7b80, passable: false, moveCost: 0, minable: { stone: 6 } },
+  { id: 7, key: 'rockfloor', name: '岩の地面', color: 0x8f8a80, passable: true, moveCost: 1 },
 ];
 
 export const TERRAIN_BY_KEY = Object.fromEntries(TERRAINS.map((t) => [t.key, t])) as Record<string, TerrainDef>;

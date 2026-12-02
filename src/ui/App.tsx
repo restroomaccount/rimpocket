@@ -1,10 +1,14 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { formatClock, formatDate, SPEEDS, timeOfDay, toCalendar, type Speed } from '../core/time';
+import { ITEMS } from '../data/items';
 import { useGameTick } from './useGame';
 import { ContextPanel } from './ContextPanel';
 import { ManageTab } from './ManageTab';
 import { LogTab } from './LogTab';
+import { BuildTab } from './BuildTab';
+import { PolicyTab } from './PolicyTab';
+import { PriorityModal } from './PriorityModal';
 
 const SPEED_LABEL: Record<Speed, string> = { 0: '❚❚', 1: '▶', 2: '▶▶', 4: '▶▶▶' };
 
@@ -13,10 +17,20 @@ export function Hud({ game }: { game: Game }) {
   const cal = toCalendar(game.world.tick);
   return (
     <div class="hud">
-      <div class="hud-time">
-        <div class="hud-date">{formatDate(cal)}</div>
-        <div class="hud-clock">
-          <span class={`tod tod-${timeOfDay(cal.hour)}`}>{timeOfDay(cal.hour)}</span> {formatClock(cal)}
+      <div class="hud-left">
+        <div class="hud-time">
+          <div class="hud-date">{formatDate(cal)}</div>
+          <div class="hud-clock">
+            <span class={`tod tod-${timeOfDay(cal.hour)}`}>{timeOfDay(cal.hour)}</span> {formatClock(cal)}
+          </div>
+        </div>
+        <div class="hud-res">
+          {ITEMS.map((it) => (
+            <span>
+              <i style={{ background: `#${it.color.toString(16).padStart(6, '0')}` }} />
+              {it.name} {game.world.countItem(it.key)}
+            </span>
+          ))}
         </div>
       </div>
       <div class="speed">
@@ -45,7 +59,7 @@ export function Panel({ game }: { game: Game }) {
 
   return (
     <div class="panel">
-      <div class="panel-body">
+      <div class="panel-body" key={sel ? "ctx" : tab}>
         {sel ? (
           <ContextPanel game={game} />
         ) : tab === 'manage' ? (
@@ -53,9 +67,9 @@ export function Panel({ game }: { game: Game }) {
         ) : tab === 'log' ? (
           <LogTab game={game} />
         ) : tab === 'build' ? (
-          <Placeholder title="建築" text="壁・床・設備の配置（Milestone 2で実装）" />
+          <BuildTab game={game} />
         ) : (
-          <Placeholder title="方針 / 指示" text="仕事の優先度などの方針設定（Milestone 2で実装）" />
+          <PolicyTab game={game} />
         )}
       </div>
       <nav class="tabs">
@@ -64,6 +78,7 @@ export function Panel({ game }: { game: Game }) {
             class={!sel && tab === t.key ? 'on' : ''}
             onClick={() => {
               game.select(null);
+              if (t.key !== 'build') game.setTool(null);
               setTab(t.key);
             }}
           >
@@ -75,11 +90,8 @@ export function Panel({ game }: { game: Game }) {
   );
 }
 
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <div class="pad">
-      <h2>{title}</h2>
-      <p class="muted">{text}</p>
-    </div>
-  );
+export function Modals({ game }: { game: Game }) {
+  useGameTick(game);
+  if (game.modal === 'priorities') return <PriorityModal game={game} />;
+  return null;
 }

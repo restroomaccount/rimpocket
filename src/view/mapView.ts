@@ -1,11 +1,14 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
-import { darkness } from '../core/time';
-import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
+import { darkness, TICKS_PER_DAY } from '../core/time';
+import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
-import type { Game } from '../game';
-import type { Colonist } from '../sim/colonist';
+import { ITEM_BY_KEY } from '../data/items';
+import { toolShape, type Game } from '../game';
+import type { Colonist } from '../sim/types';
 import { Camera } from './camera';
 import { attachInput } from './input';
+import { drawDesignation, drawItem, drawThing } from './art';
+import { THING_BY_KEY } from '../data/things';
 
 export const TILE = 32;
 
@@ -22,16 +25,28 @@ function tileNoise(x: number, y: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** マップ描画。world を読むだけで状態は持たない（カメラと表示物のみ） */
+interface ColonistSprite {
+  root: Container;
+  body: Container;
+  carry: Graphics;
+  emote: Text;
+}
+
+/** マップ描画。world を読むだけ（カメラ・塗りプレビューのみ自前の状態） */
 export class MapView {
   readonly app = new Application();
   readonly cam = new Camera();
   private root = new Container();
   private terrain = new Graphics();
+  private objects = new Graphics();
   private units = new Container();
   private night = new Graphics();
-  private selectGfx = new Graphics();
-  private colonistSprites = new Map<number, Container>();
+  private overlay = new Graphics();
+  private sprites = new Map<number, ColonistSprite>();
+  private drawnVersion = -1;
+  private drawnTerrain = -1;
+  private paintFrom: [number, number] | null = null;
+  private paintTiles: [number, number][] = [];
 
   constructor(private game: Game, private el: HTMLElement) {}
 
@@ -44,59 +59,122 @@ export class MapView {
       autoDensity: true,
     });
     this.el.appendChild(this.app.canvas);
-    this.root.addChild(this.terrain, this.units, this.night, this.selectGfx);
+    this.root.addChild(this.terrain, this.objects, this.units, this.night, this.overlay);
     this.app.stage.addChild(this.root);
 
-    this.rebuildWorld();
-    this.game.worldReplaced.on(() => this.rebuildWorld());
-    attachInput(this.app.canvas, this.cam, (sx, sy) => this.handleTap(sx, sy));
+    this.resetWorld();
+    this.game.worldReplaced.on(() => this.resetWorld());
+    this.game.focus.on(({ x, y }) => {
+      this.cam.x = (x + 0.5) * TILE;
+      this.cam.y = (y + 0.5) * TILE;
+      this.cam.clamp();
+    });
+    attachInput(this.app.canvas, this.cam, {
+      tap: (sx, sy) => this.handleTap(sx, sy),
+      painting: () => !!this.game.tool && toolShape(this.game.tool) !== 'single',
+      paintStart: (sx, sy) => {
+        this.paintFrom = this.tileAt(sx, sy);
+        this.paintTiles = [this.paintFrom];
+      },
+      paintMove: (sx, sy) => this.paintMove(sx, sy),
+      paintEnd: (commit) => {
+        if (commit && this.paintTiles.length) this.game.applyTool(this.paintTiles);
+        this.paintFrom = null;
+        this.paintTiles = [];
+      },
+    });
 
     this.app.ticker.add((t) => {
-      const alpha = this.game.update(t.deltaMS / 1000);
-      this.render(alpha);
+      this.game.update(t.deltaMS / 1000);
+      this.render();
     });
   }
 
-  private rebuildWorld(): void {
+  private tileAt(sx: number, sy: number): [number, number] {
+    const [wx, wy] = this.cam.screenToWorld(sx, sy);
+    return [Math.floor(wx / TILE), Math.floor(wy / TILE)];
+  }
+
+  private paintMove(sx: number, sy: number): void {
+    if (!this.paintFrom || !this.game.tool) return;
+    const [tx, ty] = this.tileAt(sx, sy);
+    if (toolShape(this.game.tool) === 'rect') {
+      const [ax, ay] = this.paintFrom;
+      const tiles: [number, number][] = [];
+      for (let y = Math.min(ay, ty); y <= Math.max(ay, ty); y++)
+        for (let x = Math.min(ax, tx); x <= Math.max(ax, tx); x++) tiles.push([x, y]);
+      this.paintTiles = tiles.slice(0, 2500);
+    } else {
+      // なぞった線（前回位置から補間）
+      const last = this.paintTiles[this.paintTiles.length - 1];
+      let [x, y] = last;
+      while (x !== tx || y !== ty) {
+        const dx = tx - x, dy = ty - y;
+        if (Math.abs(dx) >= Math.abs(dy)) x += Math.sign(dx);
+        else y += Math.sign(dy);
+        if (!this.paintTiles.some(([px, py]) => px === x && py === y)) this.paintTiles.push([x, y]);
+      }
+    }
+  }
+
+  private resetWorld(): void {
+    for (const s of this.sprites.values()) s.root.destroy({ children: true });
+    this.sprites.clear();
+    this.drawnVersion = -1;
+    this.drawnTerrain = -1;
+    const w = this.game.world;
+    this.cam.boundsW = w.width * TILE;
+    this.cam.boundsH = w.height * TILE;
+    this.cam.scale = 0;
+    const c = w.colonists[0];
+    this.cam.x = c ? (c.x + 0.5) * TILE : this.cam.boundsW / 2;
+    this.cam.y = c ? (c.y + 0.5) * TILE : this.cam.boundsH / 2;
+  }
+
+  private drawTerrain(): void {
     const map = this.game.world.map;
     const g = this.terrain.clear();
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
-        const t = map.get(x, y);
+        const t = TERRAINS[map.get(x, y)];
         const n = tileNoise(x, y);
-        g.rect(x * TILE, y * TILE, TILE, TILE).fill(shade(TERRAINS[t].color, 0.94 + n * 0.12));
-        if (t === TERRAIN_BY_KEY.forest.id) {
-          // 木のプレースホルダー
-          g.circle(x * TILE + TILE * (0.35 + n * 0.3), y * TILE + TILE * 0.45, TILE * 0.3).fill(0x2c5a2b);
-        } else if (t === TERRAIN_BY_KEY.rock.id && n > 0.5) {
-          g.rect(x * TILE + 6, y * TILE + 8, TILE - 14, TILE - 16).fill(0x67676c);
-        }
+        g.rect(x * TILE, y * TILE, TILE, TILE).fill(shade(t.color, 0.94 + n * 0.12));
+        if (t.key === 'rock' && n > 0.5) g.rect(x * TILE + 6, y * TILE + 8, TILE - 14, TILE - 16).fill(0x67676c);
       }
-    }
-    for (const s of this.colonistSprites.values()) s.destroy({ children: true });
-    this.colonistSprites.clear();
-
-    this.cam.boundsW = map.width * TILE;
-    this.cam.boundsH = map.height * TILE;
-    this.cam.x = this.cam.boundsW / 2;
-    this.cam.y = this.cam.boundsH / 2;
-    this.cam.scale = 0;
-    const c = this.game.world.colonists[0];
-    if (c) {
-      this.cam.x = (c.x + 0.5) * TILE;
-      this.cam.y = (c.y + 0.5) * TILE;
     }
   }
 
-  private makeColonistSprite(c: Colonist): Container {
+  private drawObjects(): void {
+    const w = this.game.world;
+    const g = this.objects.clear();
+    // 床 → ゾーン → 物 → アイテム → 指定
+    for (const th of w.things.values()) if (THING_BY_KEY[th.def].layer === 'floor') drawThing(g, th, th.x * TILE, th.y * TILE, TILE);
+    for (let i = 0; i < w.stockpile.length; i++) {
+      if (!w.stockpile[i]) continue;
+      const [x, y] = w.xy(i);
+      g.rect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2).fill({ color: 0xffe9a8, alpha: 0.22 });
+    }
+    for (const th of w.things.values()) if (THING_BY_KEY[th.def].layer === 'main') drawThing(g, th, th.x * TILE, th.y * TILE, TILE);
+    for (const [i, s] of w.items) {
+      const [x, y] = w.xy(i);
+      drawItem(g, s.def, s.count, x * TILE, y * TILE, TILE);
+    }
+    for (const [i, d] of w.designations) {
+      const [x, y] = w.xy(i);
+      drawDesignation(g, d, x * TILE, y * TILE, TILE);
+    }
+  }
+
+  private makeSprite(c: Colonist): ColonistSprite {
     const sp = SPECIES_BY_KEY[c.species];
-    const ct = new Container();
+    const root = new Container();
+    const body = new Container();
     const g = new Graphics();
     const r = TILE * 0.32;
-    // 耳（プレースホルダー）
     g.poly([-r * 0.9, -r * 0.4, -r * 0.55, -r * 1.45, -r * 0.1, -r * 0.8]).fill(sp.earColor);
     g.poly([r * 0.9, -r * 0.4, r * 0.55, -r * 1.45, r * 0.1, -r * 0.8]).fill(sp.earColor);
     g.circle(0, 0, r).fill(sp.color).stroke({ width: 2, color: 0x3a2a20 });
+    body.addChild(g);
     const label = new Text({
       text: c.name,
       style: { fontSize: 11, fill: 0xffffff, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' },
@@ -104,21 +182,33 @@ export class MapView {
     });
     label.anchor.set(0.5, 0);
     label.y = r + 1;
-    ct.addChild(g, label);
-    this.units.addChild(ct);
-    return ct;
+    const carry = new Graphics();
+    const emote = new Text({
+      text: '',
+      style: { fontSize: 12, fill: 0x3a2a20, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } },
+      resolution: 3,
+    });
+    emote.anchor.set(0.5, 1);
+    emote.y = -r * 1.5;
+    root.addChild(body, carry, label, emote);
+    this.units.addChild(root);
+    return { root, body, carry, emote };
   }
 
-  /** 住人の描画上の位置（px, タイル中心） */
   private colonistPos(c: Colonist): [number, number] {
     const p = c.moveProgress;
     return [(c.fromX + (c.x - c.fromX) * p + 0.5) * TILE, (c.fromY + (c.y - c.fromY) * p + 0.5) * TILE];
   }
 
   private handleTap(sx: number, sy: number): void {
+    const game = this.game;
+    const [tx, ty] = this.tileAt(sx, sy);
+    if (game.tool) {
+      game.applyTool([[tx, ty]]);
+      return;
+    }
     const [wx, wy] = this.cam.screenToWorld(sx, sy);
-    const world = this.game.world;
-    // 住人優先（タッチは指が太いので判定を広めに）
+    const world = game.world;
     const hitR = Math.max(TILE * 0.7, 22 / this.cam.scale);
     let best: Colonist | undefined, bestD = Infinity;
     for (const c of world.colonists) {
@@ -126,46 +216,62 @@ export class MapView {
       const d = Math.hypot(cx - wx, cy - wy);
       if (d < hitR && d < bestD) (best = c), (bestD = d);
     }
-    if (best) return this.game.select({ kind: 'colonist', id: best.id });
-    const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
-    if (world.map.inBounds(tx, ty)) this.game.select({ kind: 'tile', x: tx, y: ty });
-    else this.game.select(null);
+    if (best) return game.select({ kind: 'colonist', id: best.id });
+    if (world.inBounds(tx, ty)) game.select({ kind: 'tile', x: tx, y: ty });
+    else game.select(null);
   }
 
-  private render(_alpha: number): void {
+  private render(): void {
     const cam = this.cam;
     const w = this.app.screen.width, h = this.app.screen.height;
     cam.viewW = w;
     cam.viewH = h;
     cam.minScale = Math.min(w, h) / (Math.max(cam.boundsW, cam.boundsH) * 1.1);
-    if (cam.scale === 0) cam.scale = w / (TILE * 13); // 初期: 横13マス程度
+    if (cam.scale === 0) cam.scale = w / (TILE * 13);
     cam.scale = Math.min(cam.maxScale, Math.max(cam.minScale, cam.scale));
-
     this.root.scale.set(cam.scale);
     this.root.position.set(w / 2 - cam.x * cam.scale, h / 2 - cam.y * cam.scale);
 
     const world = this.game.world;
-    for (const c of world.colonists) {
-      let s = this.colonistSprites.get(c.id);
-      if (!s) this.colonistSprites.set(c.id, (s = this.makeColonistSprite(c)));
-      const [px, py] = this.colonistPos(c);
-      s.position.set(px, py);
+    if (world.terrainVersion !== this.drawnTerrain) {
+      this.drawnTerrain = world.terrainVersion;
+      this.drawTerrain();
+    }
+    if (world.version !== this.drawnVersion) {
+      this.drawnVersion = world.version;
+      this.drawObjects();
     }
 
-    const dark = darkness((world.tick % 60000) / 60000);
+    for (const c of world.colonists) {
+      let s = this.sprites.get(c.id);
+      if (!s) this.sprites.set(c.id, (s = this.makeSprite(c)));
+      const [px, py] = this.colonistPos(c);
+      s.root.position.set(px, py);
+      s.body.rotation = c.asleep ? Math.PI / 2 : 0;
+      s.body.alpha = c.asleep ? 0.8 : 1;
+      const em = c.emote?.text ?? '';
+      if (s.emote.text !== em) s.emote.text = em;
+      s.carry.clear();
+      if (c.carry) s.carry.roundRect(TILE * 0.12, -TILE * 0.05, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
+    }
+
+    const dark = darkness((world.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
     this.night.clear().rect(0, 0, cam.boundsW, cam.boundsH).fill({ color: 0x0b1030, alpha: dark * 0.5 });
 
-    const sel = this.game.selection;
-    const sg = this.selectGfx.clear();
+    const og = this.overlay.clear();
     const lw = 2 / cam.scale;
+    const sel = this.game.selection;
     if (sel?.kind === 'tile') {
-      sg.rect(sel.x * TILE, sel.y * TILE, TILE, TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
+      og.rect(sel.x * TILE, sel.y * TILE, TILE, TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
     } else if (sel?.kind === 'colonist') {
       const c = world.colonists.find((c) => c.id === sel.id);
       if (c) {
         const [px, py] = this.colonistPos(c);
-        sg.circle(px, py, TILE * 0.55).stroke({ width: lw * 1.5, color: 0xffe066 });
+        og.circle(px, py, TILE * 0.55).stroke({ width: lw * 1.5, color: 0xffe066 });
       }
+    }
+    for (const [x, y] of this.paintTiles) {
+      og.rect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4).fill({ color: 0x7cf29a, alpha: 0.35 });
     }
   }
 }

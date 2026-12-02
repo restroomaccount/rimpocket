@@ -1,9 +1,25 @@
 import { Emitter } from './core/emitter';
 import { storage } from './core/storage';
 import { minuteStamp, TICKS_PER_SECOND, type Speed } from './core/time';
+import { THING_BY_KEY } from './data/things';
 import { World } from './sim/world';
+import type { Designation } from './sim/types';
 
 export type Selection = { kind: 'colonist'; id: number } | { kind: 'tile'; x: number; y: number } | null;
+
+/** 建築タブで選ぶ道具 */
+export type Tool =
+  | { kind: 'build'; def: string }
+  | { kind: 'designate'; type: Designation }
+  | { kind: 'cancel' }
+  | { kind: 'zone'; on: boolean }
+  | { kind: 'template'; key: string };
+
+export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
+  if (t.kind === 'template') return 'single';
+  if (t.kind === 'build') return THING_BY_KEY[t.def].paint ?? 'path';
+  return 'rect';
+}
 
 export interface LogEntry {
   tick: number;
@@ -19,26 +35,34 @@ const MAX_STEPS_PER_FRAME = 120;
  * UIへは変化通知(changed)だけを送る。描画は view 側が world を読む。
  */
 export class Game {
-  world: World;
+  world!: World;
   speed: Speed = 1;
   prevSpeed: Speed = 1;
   selection: Selection = null;
+  tool: Tool | null = null;
+  modal: 'priorities' | null = null;
   log: LogEntry[] = [];
   readonly changed = new Emitter();
-  /** 世界が丸ごと入れ替わった（新規/ロード） */
   readonly worldReplaced = new Emitter();
+  /** カメラを指定タイルへ寄せる要求 */
+  readonly focus = new Emitter<{ x: number; y: number }>();
 
   private acc = 0;
   private lastMinute = -1;
+  private lastVersion = -1;
   private lastAutosave = Date.now();
 
   constructor(world: World) {
-    this.world = world;
+    this.attach(world);
   }
 
-  /** 実時間 dt(秒) 分だけ進める。描画補間用に端数(0..1)を返す */
+  private attach(w: World): void {
+    this.world = w;
+    w.onLog = (t) => this.addLog(t);
+  }
+
   update(dtSec: number): number {
-    const dt = Math.min(dtSec, 0.25); // タブ復帰時の暴走防止（バックグラウンド進行なし）
+    const dt = Math.min(dtSec, 0.25);
     this.acc += dt * TICKS_PER_SECOND * this.speed;
     let steps = Math.floor(this.acc);
     this.acc -= steps;
@@ -46,8 +70,10 @@ export class Game {
     for (let i = 0; i < steps; i++) this.world.step();
 
     const m = minuteStamp(this.world.tick);
-    if (m !== this.lastMinute) {
+    // UI更新はゲーム内1分ごと、または物の変化があったとき（最大でも数回/秒）
+    if (m !== this.lastMinute || (this.world.version !== this.lastVersion && steps > 0)) {
       this.lastMinute = m;
+      this.lastVersion = this.world.version;
       this.changed.emit();
     }
     if (Date.now() - this.lastAutosave > AUTOSAVE_INTERVAL_MS) void this.save(true);
@@ -60,13 +86,39 @@ export class Game {
     this.changed.emit();
   }
 
-  togglePause(): void {
-    this.setSpeed(this.speed === 0 ? this.prevSpeed : 0);
-  }
-
   select(sel: Selection): void {
     this.selection = sel;
     this.changed.emit();
+  }
+
+  setTool(t: Tool | null): void {
+    this.tool = t;
+    if (t) this.selection = null;
+    this.changed.emit();
+  }
+
+  openModal(m: Game['modal']): void {
+    this.modal = m;
+    this.changed.emit();
+  }
+
+  /** 道具をタイル群に適用 */
+  applyTool(tiles: [number, number][]): number {
+    const t = this.tool;
+    if (!t) return 0;
+    const w = this.world;
+    let n = 0;
+    for (const [x, y] of tiles) {
+      switch (t.kind) {
+        case 'build': n += +w.placeBlueprint(t.def, x, y); break;
+        case 'designate': n += +w.designate(t.type, x, y); break;
+        case 'cancel': n += +w.cancelAt(x, y); break;
+        case 'zone': n += +w.setStockpile(x, y, t.on); break;
+        case 'template': n += w.placeTemplate(t.key, x, y); break;
+      }
+    }
+    this.changed.emit();
+    return n;
   }
 
   addLog(text: string): void {
@@ -76,8 +128,9 @@ export class Game {
   }
 
   replaceWorld(w: World): void {
-    this.world = w;
+    this.attach(w);
     this.selection = null;
+    this.tool = null;
     this.acc = 0;
     this.worldReplaced.emit();
     this.changed.emit();
@@ -130,7 +183,6 @@ export class Game {
     const game = new Game(world ?? World.create(seed));
     game.addLog(note || `新しいコロニーを開拓しました（シード ${seed}）`);
 
-    // 画面が裏に回る・閉じる時に自動セーブ
     const flush = () => void game.save(true);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
     window.addEventListener('pagehide', flush);
