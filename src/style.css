@@ -20,10 +20,10 @@ body { -webkit-user-select: none; user-select: none; color: var(--ink); }
   grid-template-rows: var(--map-ratio) 1fr;
   height: 100dvh;
 }
-#map { position: relative; overflow: hidden; touch-action: none; }
+#map { grid-row: 1; grid-column: 1; position: relative; overflow: hidden; touch-action: none; }
 #map canvas { display: block; touch-action: none; }
 #hud-root { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
-#panel-root { min-height: 0; }
+#panel-root { grid-row: 2; grid-column: 1; min-height: 0; }
 
 .hud {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
@@ -201,11 +201,6 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .raid-notice { flex-basis: 100%; font-size: 11px; }
 
 /* ---------- M4b ---------- */
-.hud-notice {
-  background: rgba(30, 40, 60, 0.88); color: #fff; border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 700;
-  max-width: 230px; animation: noticeIn 0.3s ease-out;
-}
-@keyframes noticeIn { from { transform: translateY(-6px); opacity: 0; } }
 .hud-chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .chip { border: 0; border-radius: 14px; height: 28px; padding: 0 10px; font-size: 12px; font-weight: 700; color: #fff; }
 .chip.trade { background: #2a7ad0; }
@@ -234,3 +229,16 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .rel-good { background: #e8f5e8; color: #4a8a5a; }
 .rel-bad { background: #f5e6dc; color: #a05a3a; }
 .rel-rival { background: #f8d0c8; color: #b0302a; }
+
+/* お知らせ: マップ右下 */
+#notice-root { grid-row: 1; grid-column: 1; position: relative; pointer-events: none; z-index: 2; }
+.notices {
+  position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  max-width: min(78%, 300px);
+}
+.notice {
+  background: rgba(30, 40, 60, 0.9); color: #fff; border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 700;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); animation: noticeIn 0.3s ease-out; transition: opacity 0.5s;
+}
+.notice.out { opacity: 0; }
+@keyframes noticeIn { from { transform: translateX(12px); opacity: 0; } }

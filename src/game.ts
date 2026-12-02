@@ -59,7 +59,12 @@ export class Game {
   /** 襲撃アラートを押している間 true（マップに敵への矢印を出す） */
   raidPointer = false;
   /** 目立つお知らせ（襲撃・来訪・出来事）。数秒だけ表示 */
-  notice: { text: string; until: number } | null = null;
+  notices: { id: number; text: string; until: number }[] = [];
+  private noticeSeq = 0;
+  pushNotice(text: string): void {
+    const now = performance.now();
+    this.notices = [...this.notices.filter((n) => n.until > now), { id: ++this.noticeSeq, text, until: now + 5000 }].slice(-3);
+  }
   private raidFocusIdx = 0;
   /** 襲撃者の位置へ順番にカメラを移す */
   focusNextRaider(): void {
@@ -82,12 +87,10 @@ export class Game {
     this.world = w;
     w.onLog = (t) => this.addLog(t);
     // 襲撃が来たら速度を通常に戻す（見逃し防止）
-    w.onNotice = (msg) => {
-      this.notice = { text: msg, until: performance.now() + 5000 };
-    };
+    w.onNotice = (msg) => this.pushNotice(msg);
     w.onRaid = (msg) => {
       if (this.speed > 1) this.setSpeed(1);
-      this.notice = { text: msg, until: performance.now() + 5000 };
+      this.pushNotice(msg);
     };
   }
 

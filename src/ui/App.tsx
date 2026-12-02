@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { formatClock, formatDate, SPEEDS, timeOfDay, toCalendar, type Speed } from '../core/time';
 import { ITEM_BY_KEY } from '../data/items';
@@ -26,15 +26,35 @@ const HUD_RES = [
   { name: '料理', color: '#e08a3c', match: (d: string) => ITEM_BY_KEY[d].group === 'meal' },
 ];
 
+/** 右下に出るお知らせ（数秒で消える） */
+export function Notices({ game }: { game: Game }) {
+  useGameTick(game);
+  const [, setT] = useState(0);
+  const now = performance.now();
+  const list = game.notices.filter((n) => n.until > now);
+  useEffect(() => {
+    if (!list.length) return;
+    const id = setInterval(() => setT((t) => t + 1), 250); // 一時停止中でも消えるように
+    return () => clearInterval(id);
+  }, [list.length > 0]);
+  return (
+    <div class="notices">
+      {list.map((n) => (
+        <div class={`notice ${n.until - now < 600 ? 'out' : ''}`} key={n.id}>
+          {n.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function HudNotices({ game }: { game: Game }) {
   const w = game.world;
-  const notice = game.notice && game.notice.until > performance.now() ? game.notice.text : null;
   const trader = traderPresent(w);
   const pending = w.pendingEvents.length;
-  if (!notice && !trader && !pending) return null;
+  if (!trader && !pending) return null;
   return (
     <>
-      {notice && <div class="hud-notice">{notice}</div>}
       {(trader || pending > 0) && (
         <div class="hud-chips">
           {trader && (
