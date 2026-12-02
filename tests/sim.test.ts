@@ -406,3 +406,107 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
     expect(b.serialize().enemies).toEqual(a.serialize().enemies);
   });
 });
+
+import { compat, opinion } from '../src/sim/social';
+import { spawnTrader, buy, sell, silverAvailable } from '../src/sim/visitors';
+import { fireRandomEvent, resolveChoice } from '../src/sim/events';
+
+describe('M4b 人間関係・イベント・外交・勧誘', () => {
+  it('相性は乱数を使わず決まり、一緒に暮らすと好感度が動く', () => {
+    const w = World.create(21);
+    const [a, b] = w.colonists;
+    const st = w.rng.state;
+    expect(compat(a, b)).toBe(compat(b, a));
+    expect(w.rng.state).toBe(st);
+    w.nextRaidAt = Infinity;
+    run(w, TICKS_PER_DAY * 3);
+    const total = w.colonists.reduce((s, c) => s + Object.values(c.rel).reduce((x, v) => x + Math.abs(v), 0), 0);
+    expect(total).toBeGreaterThan(0);
+    expect(opinion(a, b.id)).toBeGreaterThanOrEqual(-100);
+  });
+
+  it('行商人が来て、買う・売るができ、そのうち帰る', () => {
+    const w = World.create(22);
+    w.nextRaidAt = Infinity;
+    w.nextEventAt = Infinity;
+    const c = w.colonists[0];
+    // 備蓄所を作って木材を置く
+    for (let dx = 0; dx < 3; dx++) w.stockpile[w.idx(c.x + dx, c.y + 6)] = 1;
+    w.addItemAt(w.idx(c.x, c.y + 6), 'wood', 50);
+    const v = spawnTrader(w, 'guild')!;
+    expect(v).toBeTruthy();
+    run(w, TICKS_PER_DAY * 0.4);
+    expect(v.state).toBe('stay');
+    const before = silverAvailable(w);
+    const idx = v.stock.findIndex((s) => s.def === 'wood' || s.def === 'stone');
+    if (idx >= 0) {
+      expect(buy(w, v, idx, 5)).toBeNull();
+      expect(silverAvailable(w)).toBeLessThan(before);
+    }
+    const stored = w.countStored('wood');
+    expect(sell(w, v, 'wood', 0, 20)).toBeNull();
+    expect(w.countStored('wood')).toBe(stored - 20);
+    run(w, TICKS_PER_DAY * 1.5);
+    expect(w.visitors.length).toBe(0);
+  });
+
+  it('旅人を迎え入れると住人が増える／頼みを断ると友好度が下がる', () => {
+    const w = World.create(23);
+    const n = w.colonists.length;
+    fireRandomEvent(w, 'wanderer');
+    const p = w.pendingEvents[0];
+    expect(p.kind).toBe('wanderer');
+    resolveChoice(w, p.id, true);
+    expect(w.colonists.length).toBe(n + 1);
+    fireRandomEvent(w, 'request');
+    const r = w.pendingEvents[0];
+    const g = w.goodwill(r.faction!);
+    resolveChoice(w, r.id, false);
+    expect(w.goodwill(r.faction!)).toBe(g - 3);
+  });
+
+  it('捕虜は看守の勧誘で仲間になり、解放すると友好度が上がる', () => {
+    const w = World.create(24);
+    w.nextRaidAt = Infinity;
+    w.nextEventAt = Infinity;
+    const c = w.colonists[0];
+    for (const k of w.colonists) {
+      k.priorities.warden = 1;
+      k.skills.social.level = 10;
+    }
+    const bed = w.addThing('bed', c.x + 1, c.y, { prisoner: true });
+    const bed2 = w.addThing('bed', c.x + 2, c.y, { prisoner: true });
+    spawnRaid(w, 'bandits', 2);
+    const [e, f] = w.enemies;
+    for (const [x, b] of [[e, bed], [f, bed2]] as const) {
+      x.state = 'prisoner';
+      x.x = x.fromX = b.x;
+      x.y = x.fromY = b.y;
+      x.bedId = b.id;
+      x.tended = true;
+      x.pfood = 0.8;
+      x.resistance = 8;
+      x.nextChatAt = 0;
+    }
+    f.pmode = 'release';
+    const g = w.goodwill('kurozume');
+    const n = w.colonists.length;
+    run(w, TICKS_PER_DAY * 2);
+    expect(w.goodwill('kurozume')).toBe(g + 15);
+    expect(w.colonists.length).toBe(n + 1);
+    expect(w.colonists.some((k) => k.name === e.name)).toBe(true);
+  });
+
+  it('M4bの状態込みでセーブ→ロードしても同じように進む', () => {
+    const a = World.create(25);
+    spawnTrader(a, 'tsukimi');
+    fireRandomEvent(a, 'weather');
+    run(a, 3000);
+    const b = World.deserialize(JSON.parse(JSON.stringify(a.serialize())));
+    run(a, 6000);
+    run(b, 6000);
+    expect(b.colonists).toEqual(a.colonists);
+    expect(b.serialize().visitors).toEqual(a.serialize().visitors);
+    expect(b.weather).toEqual(a.weather);
+  });
+});

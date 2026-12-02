@@ -2,6 +2,11 @@ import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
 import { TICKS_PER_DAY } from '../core/time';
 import { attack, dist, statsOf } from './combat';
 import type { World } from './world';
+import { newColonist } from './world';
+import type { Colonist } from './types';
+import { addThought } from './colonist';
+import { addOpinion } from './social';
+import { FACTION_BY_KEY } from '../data/factions';
 
 export type EnemyState = 'raid' | 'downed' | 'flee' | 'prisoner';
 
@@ -33,7 +38,16 @@ export interface Enemy {
   leaveAt: number;
   emote: { text: string; until: number } | null;
   gone?: boolean;
+  // ---- M4b: 所属・捕虜 ----
+  species?: string;
+  faction?: string;
+  resistance?: number; // 勧誘への抵抗（0で勧誘できる）
+  pmode?: PrisonerMode;
+  pfood?: number; // 捕虜の満腹度
+  nextChatAt?: number;
 }
+
+export type PrisonerMode = 'recruit' | 'hold' | 'release';
 
 export interface RaidGroup {
   name: string;
@@ -62,6 +76,7 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
     const def = ENEMY_BY_KEY[type.members[k % type.members.length]];
     const [x, y] = w.xy(entry);
     const name = def.humanoid ? BANDIT_NAMES.find((nm) => !used.has(nm)) ?? `${def.name}${k + 1}` : def.name;
+    const faction = def.humanoid ? 'kurozume' : undefined;
     used.add(name);
     w.enemies.push({
       id: w.nextId++, def: def.key, name, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
@@ -70,6 +85,7 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
       armor: def.armorChance && w.rng.next() < def.armorChance ? 'woolcoat' : null,
       state: 'raid', group, targetId: 0, cooldown: 60, bleedAt: 0, recoverAt: 0, tended: false,
       captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: w.tick + TICKS_PER_DAY, emote: null,
+      ...(faction ? { faction, species: w.rng.pick(FACTION_BY_KEY[faction].species) } : {}),
     });
     spawned++;
   }
@@ -80,6 +96,51 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
     w.onRaid(msg);
   }
   return spawned;
+}
+
+const PRISONER_FOOD = 1 / (0.9 * TICKS_PER_DAY);
+
+function tickPrisoner(e: Enemy, w: World): void {
+  if (e.tended) e.hp = Math.min(e.maxHp, e.hp + 60 / TICKS_PER_DAY);
+  e.pfood = Math.max(0, (e.pfood ?? 0.5) - PRISONER_FOOD);
+  if (e.pfood <= 0) {
+    e.hp -= 30 / TICKS_PER_DAY; // 空腹で弱っていく
+    if (e.hp <= 0) {
+      e.gone = true;
+      w.onLog(`捕虜の${e.name}は飢えで力尽きた…`);
+      if (e.faction) w.addGoodwill(e.faction, -10, '捕虜が亡くなった');
+      return;
+    }
+  }
+  // 解放: 歩けるくらい回復したら自分で帰っていく
+  if (e.pmode === 'release' && e.hp >= e.maxHp * 0.3) {
+    e.state = 'flee';
+    e.bedId = 0;
+    e.pmode = undefined;
+    w.onLog(`捕虜の${e.name}を解放した`);
+    if (e.faction) w.addGoodwill(e.faction, 15, '捕虜を解放した');
+    w.version++;
+  }
+}
+
+/** 捕虜が仲間になる */
+export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
+  const c = newColonist(w, e.name, e.species ?? 'inu', e.x, e.y);
+  c.gear.weapon = null;
+  c.needs.hp = Math.max(1, Math.round((e.hp / e.maxHp) * 100));
+  c.needs.food = Math.max(0.3, e.pfood ?? 0.5);
+  w.colonists.push(c);
+  e.gone = true;
+  e.bedId = 0;
+  addThought(c, w, 'joinedColony');
+  for (const o of w.colonists) if (o !== c) addThought(o, w, 'newMember');
+  if (by) {
+    addOpinion(c, by.id, 15);
+    addOpinion(by, c.id, 10);
+  }
+  w.notice(`🎉 捕虜だった${e.name}が仲間になった！`);
+  w.version++;
+  return c;
 }
 
 function step(e: Enemy, w: World): boolean {
@@ -113,10 +174,7 @@ export function tickEnemy(e: Enemy, w: World): void {
       w.onLog(`${e.name}は力尽きた…`);
       return;
     }
-    if (e.state === 'prisoner') {
-      if (e.tended) e.hp = Math.min(e.maxHp, e.hp + 60 / TICKS_PER_DAY);
-      return;
-    }
+    if (e.state === 'prisoner') return tickPrisoner(e, w);
     // 捕縛されずに放置された敵は、そのうち起き上がって逃げる
     if (w.tick >= e.recoverAt) {
       e.state = 'flee';

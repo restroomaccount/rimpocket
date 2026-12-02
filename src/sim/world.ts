@@ -20,8 +20,12 @@ import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { addThought } from './colonist';
 import type { Role } from '../data/gear';
+import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
+import { tickVisitor, type Visitor } from './visitors';
+import { tickEvents, type PendingChoice, type Weather } from './events';
+import { decayOpinions, onColonistDied } from './social';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface SaveData {
   version: number;
@@ -46,6 +50,20 @@ export interface SaveData {
   enemies?: Enemy[];
   raidGroups?: Record<number, RaidGroup>;
   nextRaidAt?: number;
+  factions?: Record<string, FactionState>;
+  visitors?: Visitor[];
+  pendingEvents?: PendingChoice[];
+  nextEventAt?: number;
+  weather?: Weather | null;
+}
+
+export interface FactionState {
+  goodwill: number;
+  callReadyAt: number;
+}
+
+function initialFactions(): Record<string, FactionState> {
+  return Object.fromEntries(FACTIONS.map((f) => [f.key, { goodwill: f.start, callReadyAt: 0 }]));
 }
 
 /** 攻撃の見た目（保存しない） */
@@ -105,6 +123,14 @@ export class World implements PathGrid {
   effects: Effect[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
+  // ---- 外交・イベント（M4b） ----
+  factions: Record<string, FactionState> = initialFactions();
+  visitors: Visitor[] = [];
+  pendingEvents: PendingChoice[] = [];
+  nextEventAt = 2 * TICKS_PER_DAY;
+  weather: Weather | null = null;
+  /** 目立つお知らせ（画面に一時表示＋ログ） */
+  onNotice: (text: string) => void = () => {};
   /** 描画用の変更カウンタ */
   version = 0;
   terrainVersion = 0;
@@ -140,6 +166,7 @@ export class World implements PathGrid {
     w.dropItem(cx + 2, cy + 2, 'stone', 20);
     w.dropItem(cx - 2, cy, 'berry', 40);
     w.dropItem(cx - 2, cy + 2, 'manastone', 10);
+    w.dropItem(cx + 4, cy + 2, 'silver', 150);
     return w;
   }
 
@@ -345,9 +372,18 @@ export class World implements PathGrid {
     }
     if (this.tick >= this.nextRaidAt) {
       this.nextRaidAt = this.tick + (5 + this.rng.next() * 3) * TICKS_PER_DAY;
-      spawnRaid(this, this.tick < 8 * TICKS_PER_DAY ? 'monsters' : undefined);
+      // 盗賊団は黒爪団と敵対しているときだけ来る
+      const bandits = this.tick >= 8 * TICKS_PER_DAY && this.goodwill('kurozume') < 0;
+      spawnRaid(this, bandits ? undefined : 'monsters');
     }
     for (const e of this.enemies) tickEnemy(e, this);
+    for (const v of this.visitors) tickVisitor(v, this);
+    if (this.visitors.some((v) => v.gone)) {
+      this.visitors = this.visitors.filter((v) => !v.gone);
+      this.version++;
+    }
+    if (this.tick % 60 === 30) tickEvents(this);
+    if (this.tick % TICKS_PER_DAY === 0) decayOpinions(this);
     if (this.enemies.some((e) => e.gone)) {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
@@ -409,7 +445,7 @@ export class World implements PathGrid {
     for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
     this.colonists = this.colonists.filter((o) => o !== c);
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
-    for (const o of this.colonists) addThought(o, this, 'lostFriend');
+    onColonistDied(c, this);
     this.onLog(`${c.name}は力尽きてしまった…`);
     this.version++;
   }
@@ -436,6 +472,49 @@ export class World implements PathGrid {
     }
     return null;
   }
+  // ---------- 外交 ----------
+  goodwill(key: string): number {
+    return this.factions[key]?.goodwill ?? 0;
+  }
+  addGoodwill(key: string, d: number, reason: string): void {
+    const f = this.factions[key];
+    if (!f || !d) return;
+    const before = f.goodwill;
+    f.goodwill = Math.max(-100, Math.min(100, f.goodwill + d));
+    this.onLog(`${FACTION_BY_KEY[key].name}の友好度 ${d > 0 ? '+' : ''}${d}（${reason}）→ ${f.goodwill}`);
+    if (FACTION_BY_KEY[key].raids && before < 0 && f.goodwill >= 0) this.notice(`🕊 ${FACTION_BY_KEY[key].name}との敵対が終わった。もう襲ってこない`);
+    if (FACTION_BY_KEY[key].raids && before >= 0 && f.goodwill < 0) this.notice(`⚠ ${FACTION_BY_KEY[key].name}がふたたび敵対した`);
+  }
+  notice(text: string): void {
+    this.onLog(text);
+    this.onNotice(text);
+  }
+  /** 気温（寒波・熱波を含む屋外気温） */
+  outdoor(): number {
+    return outdoorTemp(this.tick) + (this.weather?.offset ?? 0);
+  }
+  /** 予約されていないアイテムを数える（storedOnly: 備蓄所の上だけ。q を指定するとその品質だけ） */
+  countFree(f: (def: string) => boolean, storedOnly: boolean, q?: number): number {
+    let n = 0;
+    for (const [i, s] of this.items) {
+      if (storedOnly && !this.stockpile[i]) continue;
+      if (!f(s.def) || (q !== undefined && (s.q ?? 0) !== q) || this.reservations.has(`item:${i}`)) continue;
+      n += s.count;
+    }
+    return n;
+  }
+  /** 予約されていないアイテムを n 個消す。消せた数を返す */
+  removeFree(def: string, n: number, q: number | undefined, storedOnly: boolean): number {
+    let left = n;
+    for (const [i, s] of [...this.items]) {
+      if (left <= 0) break;
+      if (s.def !== def || (storedOnly && !this.stockpile[i]) || (q !== undefined && (s.q ?? 0) !== q)) continue;
+      if (this.reservations.has(`item:${i}`)) continue;
+      left -= this.takeItem(i, left)?.count ?? 0;
+    }
+    return n - left;
+  }
+
   /** 誰も寝ていない捕虜用ベッド */
   freeBed(prisoner: boolean, forId?: number): Thing | undefined {
     for (const th of this.things.values()) {
@@ -476,7 +555,7 @@ export class World implements PathGrid {
     const old = this.roomOf, oldTemps = this.roomTemps;
     const { roomOf, sizes } = computeRooms(this);
     const temps = new Map<number, number>();
-    const out = outdoorTemp(this.tick);
+    const out = this.outdoor();
     for (const id of sizes.keys()) temps.set(id, out);
     // 以前の部屋の温度を引き継ぐ（壁を1枚足しただけでリセットされないように）
     if (old.length) {
@@ -503,11 +582,11 @@ export class World implements PathGrid {
   }
   tempAt(i: number): number {
     const r = this.roomAt(i);
-    return r ? this.roomTemps.get(r)! : outdoorTemp(this.tick);
+    return r ? this.roomTemps.get(r)! : this.outdoor();
   }
   private updateRoomTemps(): void {
     this.ensureRooms();
-    const out = outdoorTemp(this.tick);
+    const out = this.outdoor();
     for (const [r, t] of this.roomTemps) {
       let nt = t + (out - t) * 0.03; // 壁の断熱（ゆっくり外気に近づく）
       const size = this.roomSizes.get(r) ?? 1;
@@ -764,6 +843,11 @@ export class World implements PathGrid {
       enemies: structuredClone(this.enemies),
       raidGroups: structuredClone(this.raidGroups),
       nextRaidAt: this.nextRaidAt,
+      factions: structuredClone(this.factions),
+      visitors: structuredClone(this.visitors),
+      pendingEvents: structuredClone(this.pendingEvents),
+      nextEventAt: this.nextEventAt,
+      weather: this.weather ? { ...this.weather } : null,
     };
   }
 
@@ -801,6 +885,11 @@ export class World implements PathGrid {
     for (const i of d.pasture ?? []) w.pasture[i] = 1;
     if (d.nextStrayAt !== undefined) w.nextStrayAt = d.nextStrayAt;
     w.enemies = d.enemies ?? [];
+    for (const f of Object.keys(w.factions)) if (d.factions?.[f]) w.factions[f] = d.factions[f];
+    w.visitors = d.visitors ?? [];
+    w.pendingEvents = d.pendingEvents ?? [];
+    w.nextEventAt = d.nextEventAt ?? Math.max(w.nextEventAt, w.tick + TICKS_PER_DAY);
+    w.weather = d.weather ?? null;
     w.raidGroups = d.raidGroups ?? {};
     if (d.nextRaidAt !== undefined) w.nextRaidAt = d.nextRaidAt;
     else w.nextRaidAt = Math.max(w.nextRaidAt, w.tick + 2 * TICKS_PER_DAY); // 古いセーブはすぐ襲われないように
@@ -809,6 +898,10 @@ export class World implements PathGrid {
       if (r) w.roomTemps.set(r, t);
     }
     w.colonists = d.colonists.map((c) => normalizeColonist(c));
+    if (d.version < 6) {
+      const [hx, hy] = w.home();
+      w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨
+    }
     for (const c of w.colonists) for (const k of c.job?.reserve ?? []) w.reservations.set(k, c.id);
     if (d.version < 2) {
       const cx = Math.floor(w.width / 2), cy = Math.floor(w.height / 2);
@@ -836,6 +929,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
     skills, priorities, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
     gear: { weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 }, armor: null, accessory: null },
+    rel: {}, partner: 0,
   };
 }
 
@@ -853,6 +947,7 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
     needs: { food: 0.8, rest: 0.8, mood: 0.6, hp: 100 },
     skills: {}, priorities: {}, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
+    rel: {}, partner: 0,
     ...raw,
   } as Colonist;
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };

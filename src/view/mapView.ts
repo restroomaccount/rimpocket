@@ -1,3 +1,5 @@
+import type { Visitor } from '../sim/visitors';
+import { FACTION_BY_KEY } from '../data/factions';
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import { darkness, TICKS_PER_DAY } from '../core/time';
 import { TERRAINS } from '../data/terrain';
@@ -59,6 +61,7 @@ export class MapView {
   private night = new Graphics();
   private lights = new Graphics();
   private enemySprites = new Map<number, EnemySprite>();
+  private visitorSprites = new Map<number, EnemySprite>();
   private fx = new Graphics();
   private animalSprites = new Map<number, { root: Container; body: Graphics; label: Text; tame: boolean }>();
   private overlay = new Graphics();
@@ -148,6 +151,8 @@ export class MapView {
     this.animalSprites.clear();
     for (const s of this.enemySprites.values()) s.root.destroy({ children: true });
     this.enemySprites.clear();
+    for (const s of this.visitorSprites.values()) s.root.destroy({ children: true });
+    this.visitorSprites.clear();
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     const w = this.game.world;
@@ -252,8 +257,13 @@ export class MapView {
       g.poly([r * 0.8, -r * 0.8, r * 0.95, -r * 1.3, r * 1.15, -r * 0.8]).fill(0x5a5460);
       g.circle(r * 1.2, -r * 0.4, r * 0.1).fill(0xffd84a);
     } else {
-      g.circle(0, 0, r).fill(0xe8c8a8).stroke({ width: 2.5, color: d.color });
-      g.rect(-r, -r * 0.95, r * 2, r * 0.5).fill(d.color); // 頭巾
+      const sp = e.species ? SPECIES_BY_KEY[e.species] : undefined;
+      if (sp) {
+        g.poly([-r * 0.9, -r * 0.4, -r * 0.55, -r * 1.45, -r * 0.1, -r * 0.8]).fill(sp.earColor);
+        g.poly([r * 0.9, -r * 0.4, r * 0.55, -r * 1.45, r * 0.1, -r * 0.8]).fill(sp.earColor);
+      }
+      g.circle(0, 0, r).fill(sp?.color ?? 0xe8c8a8).stroke({ width: 2.5, color: d.color });
+      g.rect(-r * 0.95, -r * 0.35, r * 1.9, r * 0.28).fill(d.color); // 覆面
     }
     body.addChild(g);
     const tag = new Text({ text: e.name, style: { fontSize: 10, fill: 0xffb0a0, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' }, resolution: 3 });
@@ -262,6 +272,29 @@ export class MapView {
     const emote = new Text({ text: '', style: { fontSize: 12, fill: 0xd0302a, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } }, resolution: 3 });
     emote.anchor.set(0.5, 1);
     emote.y = -r * 1.3;
+    const hp = new Graphics();
+    root.addChild(body, tag, hp, emote);
+    this.units.addChild(root);
+    return { root, body, emote, hp, tag };
+  }
+
+  private makeVisitorSprite(v: Visitor): EnemySprite {
+    const sp = SPECIES_BY_KEY[v.species];
+    const root = new Container();
+    const body = new Container();
+    const g = new Graphics();
+    const r = TILE * 0.32;
+    g.roundRect(-r * 1.25, -r * 0.2, r * 0.7, r * 1.0, 3).fill(0x9a6a3a).stroke({ width: 1.5, color: 0x4a3018 }); // 背負い袋
+    g.poly([-r * 0.9, -r * 0.4, -r * 0.55, -r * 1.45, -r * 0.1, -r * 0.8]).fill(sp.earColor);
+    g.poly([r * 0.9, -r * 0.4, r * 0.55, -r * 1.45, r * 0.1, -r * 0.8]).fill(sp.earColor);
+    g.circle(0, 0, r).fill(sp.color).stroke({ width: 2.5, color: FACTION_BY_KEY[v.faction].color });
+    body.addChild(g);
+    const tag = new Text({ text: `🛒${v.name}`, style: { fontSize: 10, fill: 0xbfe6ff, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' }, resolution: 3 });
+    tag.anchor.set(0.5, 0);
+    tag.y = r + 1;
+    const emote = new Text({ text: '', style: { fontSize: 12, fill: 0x2a5a8a, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } }, resolution: 3 });
+    emote.anchor.set(0.5, 1);
+    emote.y = -r * 1.5;
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
@@ -300,7 +333,7 @@ export class MapView {
     return s;
   }
 
-  private colonistPos(c: Colonist | Animal | Enemy): [number, number] {
+  private colonistPos(c: Colonist | Animal | Enemy | Visitor): [number, number] {
     const p = c.moveProgress;
     return [(c.fromX + (c.x - c.fromX) * p + 0.5) * TILE, (c.fromY + (c.y - c.fromY) * p + 0.5) * TILE];
   }
@@ -341,6 +374,10 @@ export class MapView {
       }
     }
     if (bestE) return game.select({ kind: 'enemy', id: bestE.id });
+    for (const v of world.visitors) {
+      const [vx, vy] = this.colonistPos(v);
+      if (Math.hypot(vx - wx, vy - wy) < hitR) return game.select({ kind: 'visitor', id: v.id });
+    }
     let best: Colonist | undefined, bestD = Infinity;
     for (const c of world.colonists) {
       const [cx, cy] = this.colonistPos(c);
@@ -410,6 +447,18 @@ export class MapView {
       this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a);
     }
     for (const [id, s] of this.enemySprites) if (!liveE.has(id)) (s.root.destroy({ children: true }), this.enemySprites.delete(id));
+
+    const liveV = new Set<number>();
+    for (const v of world.visitors) {
+      liveV.add(v.id);
+      let s = this.visitorSprites.get(v.id);
+      if (!s) this.visitorSprites.set(v.id, (s = this.makeVisitorSprite(v)));
+      const [px, py] = this.colonistPos(v);
+      s.root.position.set(px, py);
+      const em = v.emote?.text ?? '';
+      if (s.emote.text !== em) s.emote.text = em;
+    }
+    for (const [id, s] of this.visitorSprites) if (!liveV.has(id)) (s.root.destroy({ children: true }), this.visitorSprites.delete(id));
 
     // 攻撃エフェクト
     const fx = this.fx.clear();

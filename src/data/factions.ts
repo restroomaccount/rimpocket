@@ -1,0 +1,51 @@
+/** 周辺の勢力（外交）。友好度 -100..100 */
+export interface FactionDef {
+  key: string;
+  name: string;
+  desc: string;
+  color: number;
+  species: string[]; // 行商人・メンバーの種族
+  start: number; // 初期友好度
+  trades: boolean; // 行商人を送ってくる
+  raids: boolean; // 敵対中は襲撃してくる
+  /** 行商人の品ぞろえ（key と最大個数） */
+  stock?: [string, number][];
+}
+
+export const FACTIONS: FactionDef[] = [
+  {
+    key: 'tsukimi', name: '月見の里', desc: '山あいにある狐耳族と兎耳族の里。おだやかで、食べ物の贈り物を喜ぶ',
+    color: 0xe0a050, species: ['kitsune', 'usagi'], start: 20, trades: true, raids: false,
+    stock: [['potato', 40], ['wheat', 40], ['herb', 25], ['berry', 30], ['egg', 15], ['bread', 8], ['herbstew', 6], ['wool', 20], ['charm', 1], ['feather', 1]],
+  },
+  {
+    key: 'guild', name: '旅商ギルド', desc: '各地をめぐる商人たちの組合。資材も装備もなんでも売り買いする',
+    color: 0x5aa0d0, species: ['neko', 'inu', 'kitsune', 'usagi'], start: 10, trades: true, raids: false,
+    stock: [['wood', 80], ['stone', 60], ['manastone', 25], ['wool', 25], ['woodsword', 1], ['stonehammer', 1], ['shortbow', 1], ['longbow', 1], ['staff', 1], ['woolcoat', 1], ['woodarmor', 1], ['ring', 1]],
+  },
+  {
+    key: 'kurozume', name: '黒爪団', desc: '荒野をうろつく盗賊団。捕虜を解放してやると態度がやわらぐ',
+    color: 0xc0543c, species: ['inu', 'neko'], start: -60, trades: false, raids: true,
+  },
+];
+
+export const FACTION_BY_KEY = Object.fromEntries(FACTIONS.map((f) => [f.key, f])) as Record<string, FactionDef>;
+
+export function goodwillLabel(g: number): { label: string; color: string } {
+  if (g < -25) return { label: '敵対', color: '#c0443a' };
+  if (g < 25) return { label: '中立', color: '#8a8070' };
+  if (g < 60) return { label: '友好', color: '#4a9a5a' };
+  return { label: '盟友', color: '#2a7ad0' };
+}
+
+/** アイテムの基本価値（銀貨）。品質で ×1.5 / ×2 */
+export const ITEM_VALUE: Record<string, number> = {
+  silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4,
+  berry: 1.5, potato: 1.2, wheat: 1, herb: 2, egg: 3, milk: 3,
+  soup: 8, bread: 7, herbstew: 12, pie: 14, omelette: 11, porridge: 9, feast: 26,
+  woodsword: 45, stonehammer: 70, shortbow: 60, longbow: 110, staff: 120,
+  woolcoat: 70, woodarmor: 90, charm: 80, feather: 100, ring: 130,
+};
+export function itemValue(def: string, q = 0): number {
+  return (ITEM_VALUE[def] ?? 2) * [1, 1.5, 2][q];
+}

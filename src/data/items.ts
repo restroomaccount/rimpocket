@@ -18,6 +18,7 @@ export const ITEMS: ItemDef[] = [
   { key: 'stone', name: '石材', group: 'material', color: 0xa9a9b0, stackMax: 75 },
   { key: 'manastone', name: '魔石', group: 'material', color: 0x9b6cf0, stackMax: 50 },
   { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 75 },
+  { key: 'silver', name: '銀貨', group: 'material', color: 0xd8dde6, stackMax: 500 },
   { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry' },
   { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 75, nutrition: 0.06, eatThought: 'ateRaw' },
   { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 75 },

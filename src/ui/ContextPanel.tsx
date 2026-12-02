@@ -17,7 +17,85 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import { GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
 import { setDrafted, unequip } from '../sim/colonist';
 import { statsOf } from '../sim/combat';
-import type { Enemy } from '../sim/enemies';
+import type { Enemy, PrisonerMode } from '../sim/enemies';
+import { opinion, relationLabel } from '../sim/social';
+import { FACTION_BY_KEY, goodwillLabel } from '../data/factions';
+import type { Visitor } from '../sim/visitors';
+
+function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
+  const w = game.world;
+  const f = FACTION_BY_KEY[v.faction];
+  const gl = goodwillLabel(w.goodwill(v.faction));
+  return (
+    <>
+      <h2>
+        {v.name} <span class="muted small">{SPECIES_BY_KEY[v.species]?.name}・{f.name}の行商人</span>
+      </h2>
+      <p class="small">
+        {v.state === 'arrive' ? 'こちらへ向かっている' : v.state === 'stay' ? '滞在中（取引できます）' : '帰るところ'} ・{' '}
+        <span style={{ color: gl.color }}>{gl.label}</span>
+      </p>
+      {v.state === 'stay' && (
+        <button class="btn" onClick={() => ((game.tradeVisitorId = v.id), game.openModal('trade'))}>取引する</button>
+      )}
+    </>
+  );
+}
+
+const PMODE: { key: PrisonerMode; label: string; desc: string }[] = [
+  { key: 'recruit', label: '勧誘', desc: '看守が話しかけて仲間に誘う' },
+  { key: 'hold', label: '収容', desc: '食事と手当てだけする' },
+  { key: 'release', label: '解放', desc: '回復したら帰す（所属勢力の友好度+15）' },
+];
+
+function PrisonerInfo({ game, e }: { game: Game; e: Enemy }) {
+  const mode = e.pmode ?? 'recruit';
+  const f = e.faction ? FACTION_BY_KEY[e.faction] : null;
+  return (
+    <>
+      <div class="bars">
+        <Bar label="満腹" value={e.pfood ?? 0.5} color="#e0954a" />
+      </div>
+      <p class="small muted">
+        {f && `${f.name}の一員・`}
+        {e.tended ? '手当て済み' : '医療係の手当て待ち'}
+        {(e.pfood ?? 1) < 0.2 && <span class="neg"> ・おなかをすかせている（看守が食事を運びます）</span>}
+      </p>
+      <div class="seg">
+        {PMODE.map((m) => (
+          <button class={mode === m.key ? 'on' : ''} onClick={() => ((e.pmode = m.key), game.changed.emit())}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <p class="small muted">{PMODE.find((m) => m.key === mode)!.desc}{mode === 'recruit' && `。抵抗 ${Math.ceil(e.resistance ?? 0)}（0になると仲間になるか返事をくれる）`}</p>
+    </>
+  );
+}
+
+function Relations({ game, c }: { game: Game; c: Colonist }) {
+  const others = game.world.colonists.filter((o) => o !== c);
+  if (!others.length) return null;
+  const sorted = [...others].sort((a, b) => (c.partner === b.id ? 1 : 0) - (c.partner === a.id ? 1 : 0) || opinion(c, b.id) - opinion(c, a.id));
+  return (
+    <>
+      <h3>人間関係</h3>
+      <div class="rels">
+        {sorted.map((o) => {
+          const r = relationLabel(c, o.id);
+          const v = Math.round(opinion(c, o.id));
+          return (
+            <button class="rel" onClick={() => game.select({ kind: 'colonist', id: o.id })}>
+              <span>{o.name}</span>
+              <span class={`rel-tag ${r.cls}`}>{r.label}</span>
+              <span class={v >= 0 ? 'pos small' : 'neg small'}>{v > 0 ? '+' : ''}{v}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 const ENEMY_STATE = { raid: '襲撃中', downed: 'ダウン', flee: '逃走中', prisoner: '捕虜' };
 
@@ -29,12 +107,12 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
   return (
     <>
       <h2>
-        {e.name} <span class="muted small">{d.humanoid ? d.name : '魔物'}・{ENEMY_STATE[e.state]}</span>
+        {e.name} <span class="muted small">{e.species ? SPECIES_BY_KEY[e.species]?.name : d.humanoid ? d.name : '魔物'}・{ENEMY_STATE[e.state]}</span>
       </h2>
       <div class="bars">
         <Bar label="体力" value={e.hp / e.maxHp} color="#d0644a" />
       </div>
-      <p class="muted small">
+      <p class="muted small" style={{ display: e.state === 'prisoner' ? 'none' : undefined }}>
         {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${GEAR_BY_KEY[e.armor].name}`}
       </p>
       {e.state === 'downed' && (
@@ -53,7 +131,7 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
         <p class="small muted">捕縛には空いている「捕虜用ベッド」が必要です（ベッドをタップして切り替え）</p>
       )}
       {e.captureWanted && hasPrisonBed && <p class="small muted">看守の仕事をする住人が運びます</p>}
-      {e.state === 'prisoner' && <p class="small muted">捕虜として収容中。{e.tended ? '手当て済み' : '医療係の手当て待ち'}（勧誘はM4bで）</p>}
+      {e.state === 'prisoner' && <PrisonerInfo game={game} e={e} />}
     </>
   );
 }
@@ -130,6 +208,10 @@ export function ContextPanel({ game }: { game: Game }) {
     const a = world.animals.find((a) => a.id === sel.id);
     if (!a) return null;
     body = <AnimalInfo game={game} a={a} />;
+  } else if (sel.kind === 'visitor') {
+    const v = world.visitors.find((v) => v.id === sel.id);
+    if (!v) return null;
+    body = <VisitorInfo game={game} v={v} />;
   } else if (sel.kind === 'enemy') {
     const e = world.enemies.find((e) => e.id === sel.id);
     if (!e) return null;
@@ -197,6 +279,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         装備 <span class="muted small">（{ROLE_NAME[statsOf(c).role]}・攻撃{Math.round(statsOf(c).damage)}・射程{statsOf(c).range}）</span>
       </h3>
       {(['weapon', 'armor', 'accessory'] as Slot[]).map((s) => <GearRow game={game} c={c} slot={s} />)}
+      <Relations game={game} c={c} />
     </>
   );
 }

@@ -9,6 +9,7 @@ export type Selection =
   | { kind: 'colonist'; id: number }
   | { kind: 'animal'; id: number }
   | { kind: 'enemy'; id: number }
+  | { kind: 'visitor'; id: number }
   | { kind: 'tile'; x: number; y: number }
   | null;
 
@@ -45,9 +46,11 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
-  modal: 'priorities' | 'research' | 'equip' | null = null;
+  modal: 'priorities' | 'research' | 'equip' | 'trade' | 'events' | null = null;
   /** 装備モーダル: 対象の住人と枠 */
   equipTarget: { colonistId: number; slot: 'weapon' | 'armor' | 'accessory' } | null = null;
+  /** 取引モーダルの相手 */
+  tradeVisitorId = 0;
   log: LogEntry[] = [];
   readonly changed = new Emitter();
   readonly worldReplaced = new Emitter();
@@ -55,8 +58,8 @@ export class Game {
   readonly focus = new Emitter<{ x: number; y: number }>();
   /** 襲撃アラートを押している間 true（マップに敵への矢印を出す） */
   raidPointer = false;
-  /** 襲撃到来時の一時メッセージ */
-  raidNotice: { text: string; until: number } | null = null;
+  /** 目立つお知らせ（襲撃・来訪・出来事）。数秒だけ表示 */
+  notice: { text: string; until: number } | null = null;
   private raidFocusIdx = 0;
   /** 襲撃者の位置へ順番にカメラを移す */
   focusNextRaider(): void {
@@ -79,9 +82,12 @@ export class Game {
     this.world = w;
     w.onLog = (t) => this.addLog(t);
     // 襲撃が来たら速度を通常に戻す（見逃し防止）
+    w.onNotice = (msg) => {
+      this.notice = { text: msg, until: performance.now() + 5000 };
+    };
     w.onRaid = (msg) => {
       if (this.speed > 1) this.setSpeed(1);
-      this.raidNotice = { text: msg, until: performance.now() + 5000 };
+      this.notice = { text: msg, until: performance.now() + 5000 };
     };
   }
 

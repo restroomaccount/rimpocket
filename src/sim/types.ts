@@ -28,7 +28,8 @@ export type JobKind =
   | 'wander' | 'idle' | 'eat' | 'sleep'
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
-  | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip';
+  | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
+  | 'feedPrisoner' | 'recruit';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -83,6 +84,10 @@ export interface Colonist {
   tended: boolean;
   carriedBy: number; // 運ばれている（住人ID）
   bedId: number; // ダウン中に寝かされているベッド
+  // ---- 人間関係（M4b） ----
+  /** 相手の住人ID → 好感度 -100..100 */
+  rel: Record<number, number>;
+  partner: number; // 恋人の住人ID（0 = いない）
 }
 
 export interface Gear {

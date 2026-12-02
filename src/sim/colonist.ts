@@ -1,3 +1,5 @@
+import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
+import { recruitPrisoner } from './enemies';
 import { ITEM_BY_KEY, QUALITY_MOOD, itemName } from '../data/items';
 import { CROP_HARVEST_WORK, SOW_WORK } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
@@ -57,6 +59,10 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   else if (c.needs.food < 0.25) add('hungry');
   if (c.needs.rest < 0.2) add('tired');
   if (c.needs.hp < 50 && !c.downed) add('injured');
+  if (c.partner) add('partner');
+  const fr = friendsOf(c), rv = rivalsOf(c);
+  if (fr) list.push({ key: 'friends', label: `友だちがいる（${fr}人）`, mood: THOUGHT_BY_KEY.friends.mood * Math.min(fr, 3) });
+  if (rv) list.push({ key: 'rival', label: `いやなやつがいる（${rv}人）`, mood: THOUGHT_BY_KEY.rival.mood * Math.min(rv, 2) });
   if (c.env) {
     const t = c.env.temp;
     if (t < FREEZING) add('freezing');
@@ -81,7 +87,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   return mood * food * dark * (skill ? skillSpeed(c.skills[skill].level) : 1);
 }
 
-function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
+export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
   const s = c.skills[skill];
   if (s.level >= MAX_SKILL) return;
   s.xp += amount;
@@ -100,6 +106,7 @@ const FLEE_HP = 35;
 export function tickColonist(c: Colonist, w: World): void {
   if (c.downed) return tickDowned(c, w);
   updateNeeds(c, w);
+  tickSocial(c, w);
   if (c.cooldown > 0) c.cooldown--;
   syncCarried(c, w);
 
@@ -644,7 +651,11 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       } else {
         u.state = 'prisoner';
         u.captureWanted = false;
-        w.onLog(`${c.name}が${u.name}を捕縛した`);
+        u.pmode ??= 'recruit';
+        u.pfood ??= 0.5;
+        u.resistance ??= 15 + w.rng.int(20);
+        u.nextChatAt = w.tick + 0.25 * TICKS_PER_DAY;
+        w.onLog(`${c.name}が${u.name}を捕縛した（捕虜をタップで勧誘・解放を選べます）`);
       }
       w.version++;
       return 'done';
@@ -665,10 +676,69 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if ('needs' in u) {
         u.needs.hp = Math.min(100, u.needs.hp + 5 + c.skills.medicine.level);
         addThought(u, w, 'rescued');
+        addOpinion(u, c.id, 10);
       } else {
         u.hp = Math.min(u.maxHp, u.hp + 5 + c.skills.medicine.level);
       }
       emote(c, w, '手当てした');
+      return 'done';
+    }
+
+    case 'feedPrisoner': {
+      const e = w.enemies.find((x) => x.id === job.targetId);
+      if (!e || e.state !== 'prisoner') return 'fail';
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        const d = s && ITEM_BY_KEY[s.def];
+        if (!s || !d?.nutrition) return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        const need = Math.max(1, Math.ceil((0.9 - (e.pfood ?? 0)) / d.nutrition));
+        c.carry = w.takeItem(job.target, Math.min(need, s.count));
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+        job.fails = 0;
+      }
+      const g = goto(c, w, job, w.idx(e.x, e.y), true);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      if (c.carry) {
+        const d = ITEM_BY_KEY[c.carry.def];
+        e.pfood = Math.min(1, (e.pfood ?? 0) + (d.nutrition ?? 0) * c.carry.count);
+        // 料理をもらうと少し心を開く
+        if (d.mealMood) e.resistance = Math.max(0, (e.resistance ?? 0) - 1);
+        c.carry = null;
+      }
+      e.emote = { text: 'もぐもぐ', until: w.tick + 200 };
+      return 'done';
+    }
+
+    case 'recruit': {
+      const e = w.enemies.find((x) => x.id === job.targetId);
+      if (!e || e.state !== 'prisoner' || (e.pmode ?? 'recruit') !== 'recruit') return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, w.idx(e.x, e.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+        emote(c, w, 'ねえ、ここで暮らさない？', 250);
+      }
+      if (!work(c, w, job, 300, 'social')) return 'continue';
+      const social = c.skills.social.level;
+      const down = (3 + social * 0.8) * (0.7 + c.needs.mood * 0.6);
+      e.resistance = Math.max(0, (e.resistance ?? 0) - down);
+      e.nextChatAt = w.tick + 0.35 * TICKS_PER_DAY;
+      gainXp(c, w, 'social', 120);
+      if (e.resistance <= 0) {
+        if (w.rng.next() < 0.45 + social * 0.05) {
+          recruitPrisoner(w, e, c);
+          return 'done';
+        }
+        e.emote = { text: 'もう少し考えさせて…', until: w.tick + 250 };
+      } else {
+        e.emote = { text: w.rng.pick(['ふん…', 'うーん', '…']), until: w.tick + 200 };
+      }
       return 'done';
     }
 
@@ -861,6 +931,6 @@ export function activityLabel(c: Colonist): string {
     deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く' }[c.job.kind];
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す' }[c.job.kind];
   return base;
 }

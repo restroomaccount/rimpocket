@@ -13,7 +13,10 @@ import { DebugTab } from './DebugTab';
 import { ResearchModal } from './ResearchModal';
 import { EquipModal } from './EquipModal';
 import { setDrafted } from '../sim/colonist';
-import { outdoorTemp } from '../sim/climate';
+import { traderPresent } from '../sim/visitors';
+import { TradeModal } from './TradeModal';
+import { EventsModal } from './EventsModal';
+import { DiplomacyTab } from './DiplomacyTab';
 
 /** HUDに出す備蓄（備蓄所ゾーン上のみ）。詳細は管理タブ */
 const HUD_RES = [
@@ -22,6 +25,36 @@ const HUD_RES = [
   { name: '食材', color: '#c8304a', match: (d: string) => ITEM_BY_KEY[d].group === 'ingredient' },
   { name: '料理', color: '#e08a3c', match: (d: string) => ITEM_BY_KEY[d].group === 'meal' },
 ];
+
+function HudNotices({ game }: { game: Game }) {
+  const w = game.world;
+  const notice = game.notice && game.notice.until > performance.now() ? game.notice.text : null;
+  const trader = traderPresent(w);
+  const pending = w.pendingEvents.length;
+  if (!notice && !trader && !pending) return null;
+  return (
+    <>
+      {notice && <div class="hud-notice">{notice}</div>}
+      {(trader || pending > 0) && (
+        <div class="hud-chips">
+          {trader && (
+            <button
+              class="chip trade"
+              onClick={() => (trader.state === 'stay' ? ((game.tradeVisitorId = trader.id), game.openModal('trade')) : game.focus.emit({ x: trader.x, y: trader.y }))}
+            >
+              🛒 {trader.state === 'stay' ? '行商人と取引' : '行商人が向かっています'}
+            </button>
+          )}
+          {pending > 0 && (
+            <button class="chip event" onClick={() => game.openModal('events')}>
+              ✉ 判断待ち {pending}件
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 
 function RaidAlert({ game }: { game: Game }) {
   const w = game.world;
@@ -36,7 +69,6 @@ function RaidAlert({ game }: { game: Game }) {
     game.raidPointer = false;
     if (tap && performance.now() - downAt < 300) game.focusNextRaider();
   };
-  const notice = game.raidNotice && game.raidNotice.until > performance.now() ? game.raidNotice.text : null;
   return (
     <div class="raid-alert">
       {n > 0 && (
@@ -55,7 +87,6 @@ function RaidAlert({ game }: { game: Game }) {
           ⚔ 襲撃中 {n}体 <small>長押しで方向</small>
         </span>
       )}
-      {notice && <span class="raid-notice">{notice}</span>}
       {downed > 0 && <span>✚ ダウン {downed}人</span>}
       {n > 0 && (
         <button onClick={() => (able.forEach((c) => setDrafted(c, w, !allDrafted)), game.changed.emit())}>
@@ -79,10 +110,14 @@ export function Hud({ game }: { game: Game }) {
           <div class="hud-date">{formatDate(cal)}</div>
           <div class="hud-clock">
             <span class={`tod tod-${timeOfDay(cal.hour)}`}>{timeOfDay(cal.hour)}</span> {formatClock(cal)}
-            <span class="hud-temp">{Math.round(outdoorTemp(game.world.tick))}℃</span>
+            <span class="hud-temp">
+              {game.world.weather ? (game.world.weather.kind === 'cold' ? '❄' : '☀') : ''}
+              {Math.round(game.world.outdoor())}℃
+            </span>
           </div>
         </div>
         <RaidAlert game={game} />
+        <HudNotices game={game} />
         <div class="hud-res">
           {HUD_RES.map((r) => (
             <span>
@@ -108,6 +143,7 @@ const TABS = [
   { key: 'policy', label: '方針' },
   { key: 'build', label: '建築' },
   { key: 'manage', label: '管理' },
+  { key: 'diplomacy', label: '外交' },
   { key: 'log', label: 'ログ' },
   { key: 'debug', label: 'デバッグ' },
 ] as const;
@@ -125,6 +161,8 @@ export function Panel({ game }: { game: Game }) {
           <ContextPanel game={game} />
         ) : tab === 'manage' ? (
           <ManageTab game={game} />
+        ) : tab === 'diplomacy' ? (
+          <DiplomacyTab game={game} />
         ) : tab === 'log' ? (
           <LogTab game={game} />
         ) : tab === 'debug' ? (
@@ -158,5 +196,7 @@ export function Modals({ game }: { game: Game }) {
   if (game.modal === 'priorities') return <PriorityModal game={game} />;
   if (game.modal === 'research') return <ResearchModal game={game} />;
   if (game.modal === 'equip') return <EquipModal game={game} />;
+  if (game.modal === 'trade') return <TradeModal game={game} />;
+  if (game.modal === 'events') return <EventsModal game={game} />;
   return null;
 }

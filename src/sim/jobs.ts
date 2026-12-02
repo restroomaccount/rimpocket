@@ -14,6 +14,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -323,6 +324,29 @@ function findWarden(c: Colonist, w: World): Job | null {
     if (!bed) continue;
     const i = w.idx(e.x, e.y);
     cands.push({ i, adjacent: true, make: () => makeJob('capture', i, { targetId: e.id, dest: bed.id, reserve: [`pawn:${e.id}`, `thing:${bed.id}`] }) });
+  }
+  for (const e of w.enemies) {
+    if (e.state !== 'prisoner' || e.carriedBy) continue;
+    const i = w.idx(e.x, e.y);
+    // 食事を運ぶ（料理を優先）
+    if ((e.pfood ?? 1) < 0.35 && !w.isReserved(`feed:${e.id}`, c.id)) {
+      let best = -1, bestScore = -Infinity;
+      for (const [fi, s] of w.items) {
+        const d = ITEM_BY_KEY[s.def];
+        if (!d.nutrition || w.isReserved(`item:${fi}`, c.id)) continue;
+        const [fx, fy] = w.xy(fi);
+        const score = (d.mealMood ? 30 : 0) - Math.hypot(fx - c.x, fy - c.y);
+        if (score > bestScore) (bestScore = score), (best = fi);
+      }
+      if (best >= 0) {
+        const fi = best;
+        cands.push({ i: fi, adjacent: false, bonus: 25, make: () => makeJob('feedPrisoner', fi, { targetId: e.id, reserve: [`item:${fi}`, `feed:${e.id}`] }) });
+      }
+    }
+    // 勧誘のおしゃべり
+    if ((e.pmode ?? 'recruit') === 'recruit' && w.tick >= (e.nextChatAt ?? 0) && !w.isReserved(`chat:${e.id}`, c.id)) {
+      cands.push({ i, adjacent: true, bonus: 10, make: () => makeJob('recruit', i, { targetId: e.id, reserve: [`chat:${e.id}`] }) });
+    }
   }
   return pickReachable(c, w, cands);
 }

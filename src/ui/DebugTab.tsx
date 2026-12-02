@@ -7,6 +7,15 @@ import { spawnStray } from '../sim/animals';
 import { ANIMALS } from '../data/animals';
 import { spawnRaid } from '../sim/enemies';
 import { RAID_TYPES } from '../data/enemies';
+import { EVENTS, fireRandomEvent } from '../sim/events';
+import { FACTIONS } from '../data/factions';
+import { spawnTrader } from '../sim/visitors';
+import { recruitPrisoner } from '../sim/enemies';
+
+const EVENT_LABEL: Record<string, string> = {
+  wanderer: '旅人', trader: '行商人', cargo: '荷車', meteor: '魔石の流星', blight: '枯れ病', weather: '寒波/熱波',
+  request: '頼みごと', allyGift: '贈り物', herd: '動物の群れ',
+};
 
 /** 開発・調整用の機能。リリース時は非表示にする想定 */
 export function DebugTab({ game }: { game: Game }) {
@@ -88,6 +97,22 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => give({ woodsword: 1, shortbow: 1, staff: 1, woodarmor: 1, charm: 1 }, '装備セット')}>
           装備セット
         </button>
+      </div>
+      <h3>出来事・外交</h3>
+      <div class="tools">
+        <button class="tool" onClick={act(() => fireRandomEvent(w), 'ランダムな出来事')}>ランダム</button>
+        {EVENTS.map((e) => (
+          <button class="tool" onClick={act(() => fireRandomEvent(w, e.key), `出来事: ${e.key}`)}>{EVENT_LABEL[e.key] ?? e.key}</button>
+        ))}
+        {FACTIONS.filter((f) => f.trades).map((f) => (
+          <button class="tool" onClick={act(() => spawnTrader(w, f.key), `${f.name}の行商人`)}>{f.name}の行商人</button>
+        ))}
+        <button class="tool" onClick={act(() => FACTIONS.forEach((f) => w.addGoodwill(f.key, 20, 'デバッグ')), '友好度+20')}>友好度+20</button>
+        <button class="tool" onClick={act(() => w.enemies.filter((e) => e.state === 'prisoner').forEach((e) => recruitPrisoner(w, e)), '捕虜を全員仲間に')}>捕虜を仲間に</button>
+        <button class="tool" onClick={act(() => {
+          for (const a of w.colonists) for (const b of w.colonists) if (a !== b) a.rel[b.id] = Math.min(100, (a.rel[b.id] ?? 0) + 30);
+        }, '全員の好感度+30')}>好感度+30</button>
+        <button class="tool" onClick={() => give({ silver: 500 }, '銀貨500')}>銀貨500</button>
       </div>
       <h3>状態をいじる</h3>
       <div class="tools">
