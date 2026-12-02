@@ -1,0 +1,9 @@
+{
+  "name": "RimPocket",
+  "short_name": "RimPocket",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1d2a24",
+  "theme_color": "#1d2a24"
+}

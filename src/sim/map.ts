@@ -1,0 +1,87 @@
+import { Rng } from '../core/rng';
+import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
+
+export class GridMap {
+  readonly tiles: Uint8Array;
+  constructor(public readonly width: number, public readonly height: number, tiles?: Uint8Array) {
+    this.tiles = tiles ?? new Uint8Array(width * height);
+  }
+  inBounds(x: number, y: number): boolean {
+    return x >= 0 && y >= 0 && x < this.width && y < this.height;
+  }
+  get(x: number, y: number): number {
+    return this.tiles[y * this.width + x];
+  }
+  set(x: number, y: number, t: number): void {
+    this.tiles[y * this.width + x] = t;
+  }
+  passable(x: number, y: number): boolean {
+    return this.inBounds(x, y) && TERRAINS[this.get(x, y)].passable;
+  }
+}
+
+/** 値ノイズ（フラクタル） */
+function makeNoise(rng: Rng, size = 256) {
+  const perm = new Float32Array(size * size);
+  for (let i = 0; i < perm.length; i++) perm[i] = rng.next();
+  const at = (x: number, y: number) => perm[(((y % size) + size) % size) * size + (((x % size) + size) % size)];
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const sample = (x: number, y: number) => {
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const fx = smooth(x - x0), fy = smooth(y - y0);
+    const a = at(x0, y0), b = at(x0 + 1, y0), c = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+  return (x: number, y: number, scale: number, octaves = 4) => {
+    let v = 0, amp = 1, total = 0, f = 1 / scale;
+    for (let o = 0; o < octaves; o++) {
+      v += sample(x * f, y * f) * amp;
+      total += amp;
+      amp *= 0.5;
+      f *= 2;
+    }
+    return v / total;
+  };
+}
+
+/** 簡易シード生成（温帯森林相当）。バイオーム対応は後のマイルストーンで拡張 */
+export function generateMap(seed: number, width = 100, height = 100): GridMap {
+  const rng = new Rng(seed);
+  const elev = makeNoise(rng);
+  const moist = makeNoise(rng);
+  const map = new GridMap(width, height);
+  const T = TERRAIN_BY_KEY;
+  const cx = width / 2, cy = height / 2;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      // 中央付近は平地寄りにして初期拠点を確保
+      const dc = Math.hypot(x - cx, y - cy) / (width / 2);
+      let e = elev(x, y, 28) * 0.85 + 0.15 * Math.min(1, dc);
+      if (dc < 0.3) e += (0.52 - e) * (1 - dc / 0.3) * 0.9;
+      const m = moist(x + 500, y + 500, 18);
+      let t: number;
+      if (e < 0.3) t = T.water.id;
+      else if (e < 0.34) t = T.shallow.id;
+      else if (e < 0.38) t = T.sand.id;
+      else if (e > 0.72) t = T.rock.id;
+      else if (m > 0.62) t = T.forest.id;
+      else if (m < 0.36) t = T.soil.id;
+      else t = T.grass.id;
+      map.set(x, y, t);
+    }
+  }
+  return map;
+}
+
+export function encodeTiles(tiles: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < tiles.length; i += 0x8000) s += String.fromCharCode(...tiles.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export function decodeTiles(b64: string): Uint8Array {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}

@@ -1,0 +1,24 @@
+/**
+ * 地形定義。見た目(color)はプレースホルダー。
+ * 後でスプライトに差し替えるときは view 側で id → テクスチャ を引く。
+ */
+export interface TerrainDef {
+  id: number;
+  key: string;
+  name: string;
+  color: number;
+  passable: boolean;
+  moveCost: number; // 1 = 通常
+}
+
+export const TERRAINS: TerrainDef[] = [
+  { id: 0, key: 'water', name: '水', color: 0x3b6fa8, passable: false, moveCost: 0 },
+  { id: 1, key: 'shallow', name: '浅瀬', color: 0x5a8fc0, passable: true, moveCost: 3 },
+  { id: 2, key: 'sand', name: '砂地', color: 0xd8c690, passable: true, moveCost: 1.2 },
+  { id: 3, key: 'grass', name: '草地', color: 0x6fa255, passable: true, moveCost: 1 },
+  { id: 4, key: 'soil', name: '肥沃な土', color: 0x7f6a45, passable: true, moveCost: 1 },
+  { id: 5, key: 'forest', name: '森', color: 0x3f7a3c, passable: true, moveCost: 1.5 },
+  { id: 6, key: 'rock', name: '岩山', color: 0x7b7b80, passable: false, moveCost: 0 },
+];
+
+export const TERRAIN_BY_KEY = Object.fromEntries(TERRAINS.map((t) => [t.key, t])) as Record<string, TerrainDef>;
