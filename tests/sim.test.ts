@@ -948,6 +948,15 @@ describe('部位ごとの体力', () => {
   });
 });
 
+/** 横に2マス空いている場所 */
+function openPair(w: World, cx: number, cy: number): [number, number] {
+  for (let r = 0; r < 20; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = cx + dx, y = cy + dy;
+    if (w.canPlace('table', x, y) && w.canPlace('table', x + 1, y) && w.canPlace('table', x + 2, y)) return [x, y];
+  }
+  throw new Error('no space');
+}
+
 describe('冷蔵・冷凍と食卓', () => {
   it('5℃以下は冷蔵（傷む速さ半分）、0℃以下は冷凍（傷まない）', () => {
     const w = World.create(121);
@@ -979,15 +988,15 @@ describe('冷蔵・冷凍と食卓', () => {
       const c = w.colonists[0];
       const [hx, hy] = w.home();
       if (dining) {
-        const [x, y] = w.findWalkableNear(hx + 4, hy + 3);
+        const [x, y] = openPair(w, hx + 4, hy + 3);
         w.addThing('table', x, y);
-        const [sx, sy] = w.findWalkableNear(x + 1, y);
-        const ch = w.addThing('chair', sx, sy);
+        const ch = w.addThing('chair', x + 1, y, { rot: 1 }); // 左（テーブル）を向く
         expect(w.isSeat(ch)).toBe(true);
       }
       w.dropItem(hx + 1, hy, 'soup', 3);
       w.resetJobs();
       for (const k of w.colonists) k.needs.food = k === c ? 0.1 : 1;
+      for (const k of w.colonists) k.needs.joy = 1; // 椅子でくつろいで席を取らないように
       for (let t = 0; t < 4000 && !c.thoughts.some((x) => x.key === 'ateAtTable' || x.key === 'ateStanding'); t++) w.step();
       return c.thoughts.map((x) => x.key);
     };
@@ -998,10 +1007,9 @@ describe('冷蔵・冷凍と食卓', () => {
   it('テーブルの隣の椅子でくつろげる', () => {
     const w = World.create(124);
     const [hx, hy] = w.home();
-    const [x, y] = w.findWalkableNear(hx + 4, hy + 3);
+    const [x, y] = openPair(w, hx + 4, hy + 3);
     w.addThing('table', x, y);
-    const [sx, sy] = w.findWalkableNear(x, y + 1);
-    const ch = w.addThing('chair', sx, sy);
+    const ch = w.addThing('chair', x + 1, y, { rot: 1 });
     for (const k of w.colonists) k.needs.joy = 0.1;
     let used = false;
     for (let i = 0; i < 6000 && !used; i++) {
@@ -1024,5 +1032,64 @@ describe('冷蔵・冷凍と食卓', () => {
     d.version = 11;
     d.research.progress.manastone = 3000;
     expect(World.deserialize(d).research.progress.manastone).toBe(300);
+  });
+});
+
+describe('家具の向きと大きいテーブル', () => {
+  it('椅子は向いている先がテーブルのときだけ席になり、回すと変わる', () => {
+    const w = World.create(131);
+    const [x, y] = openPair(w, 20, 20);
+    w.addThing('table', x, y);
+    const ch = w.addThing('chair', x + 1, y); // 下向き
+    expect(w.isSeat(ch)).toBe(false);
+    expect(w.rotateThing(ch)).toBe(true); // 左向き
+    expect(ch.rot).toBe(1);
+    expect(w.isSeat(ch)).toBe(true);
+    w.rotateThing(ch);
+    expect(w.isSeat(ch)).toBe(false);
+  });
+
+  it('2×3のテーブルは6マスを占め、どのマスの隣の椅子からも座れる。回すと縦横が入れ替わる', () => {
+    const w = World.create(132);
+    let p: [number, number] | null = null;
+    for (let y = 10; y < 60 && !p; y++) for (let x = 10; x < 60 && !p; x++) {
+      let ok = true;
+      for (let dy = -1; dy <= 4 && ok; dy++) for (let dx = -1; dx <= 4 && ok; dx++) ok = w.canPlace('table', x + dx, y + dy);
+      if (ok) p = [x, y];
+    }
+    const [x, y] = p!;
+    expect(w.placeBlueprint('table2x3', x, y)).toBe(true);
+    const t = w.mainAt(w.idx(x, y))!;
+    expect(w.mainAt(w.idx(x + 2, y + 1))).toBe(t);
+    expect(w.mainAt(w.idx(x + 3, y))).toBeUndefined();
+    expect(w.canPlace('chair', x + 1, y + 1)).toBe(false);
+    delete t.bp;
+    expect(w.walkable(w.idx(x + 2, y + 1))).toBe(false);
+    const ch = w.addThing('chair', x + 2, y + 2, { rot: 2 }); // 下の辺から上を向く
+    expect(w.isSeat(ch)).toBe(true);
+    w.removeThing(ch.id);
+    expect(w.rotateThing(t)).toBe(true);
+    expect(w.mainAt(w.idx(x + 1, y + 2))).toBe(t);
+    expect(w.mainAt(w.idx(x + 2, y))).toBeUndefined();
+    // 撤去すると全部のマスが空く
+    w.removeThing(t.id);
+    expect(w.mainAt(w.idx(x, y + 1))).toBeUndefined();
+    // セーブ・ロードで全マスが戻る
+    w.placeBlueprint('table3x3', x, y);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.mainAt(b.idx(x + 2, y + 2))?.def).toBe('table3x3');
+  });
+
+  it('古いセーブの椅子は隣のテーブルの方を向く', () => {
+    const w = World.create(133);
+    const [x, y] = openPair(w, 20, 20);
+    w.addThing('table', x, y);
+    w.addThing('chair', x + 1, y);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 12;
+    const b = World.deserialize(d);
+    const ch = b.mainAt(b.idx(x + 1, y))!;
+    expect(ch.rot).toBe(1);
+    expect(b.isSeat(ch)).toBe(true);
   });
 });

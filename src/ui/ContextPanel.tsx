@@ -2,7 +2,7 @@ import { PARTS, WOUNDS, armMult, bleedRate, eyeMult, legMult, partHp } from '../
 import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
-import { THING_BY_KEY } from '../data/things';
+import { THING_BY_KEY, DIR_NAME, footprint } from '../data/things';
 import { ITEM_BY_KEY, itemName } from '../data/items';
 import { CROP_BY_KEY } from '../data/crops';
 import { RECIPE_BY_KEY } from '../data/recipes';
@@ -362,8 +362,8 @@ function thingStatus(w: World, th: Thing): string {
     const note = { light: '夜に周りを照らす', climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
     return `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? '魔石切れ' : '待機中'}（${note}）`;
   }
-  if (d.seat) return w.isSeat(th) ? '椅子：座って食事ができる・娯楽「くつろぐ」（娯楽が1時間に18%回復）' : '椅子：テーブルの隣に置くと座って食事・くつろげる';
-  if (d.table) return 'テーブル：隣に椅子を置くと、座って食事・くつろげる';
+  if (d.seat) return w.isSeat(th) ? '座って食事ができる・娯楽「くつろぐ」（娯楽が1時間に18%回復）' : 'テーブルの方を向けて隣に置くと、座って食事・くつろげる（↻で向きを変える）';
+  if (d.table) return 'テーブルの方を向いた椅子を隣に置くと、座って食事・くつろげる';
   if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
   if (d.spring) return `1日に魔石 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
@@ -397,7 +397,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
   const t = TERRAINS[w.map.get(x, y)];
   const main = w.mainAt(i), floor = w.floorAt(i);
   const item = w.items.get(i);
-  const des = w.designations.get(i);
+  const des = w.designations.get(i) ?? (w.mainAt(i) ? w.designations.get(w.idx(w.mainAt(i)!.x, w.mainAt(i)!.y)) : undefined);
   const c = w.colonistAt(x, y);
   const act = (fn: () => void) => () => {
     fn();
@@ -429,6 +429,11 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       )}
       {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '撤去' }[des]}</p>}
       <div class="btn-row">
+        {main && THING_BY_KEY[main.def].rotatable && (
+          <button class="btn ghost" onClick={act(() => !w.rotateThing(main) && game.addLog('回した先に空きがないため回せません'))}>
+            ↻ 回す（{THING_BY_KEY[main.def].size ? `横${footprint(main.def, main.rot)[0]}×縦${footprint(main.def, main.rot)[1]}` : `向き：${DIR_NAME[main.rot ?? 0]}`}）
+          </button>
+        )}
         {main && ['plant', 'crop'].includes(THING_BY_KEY[main.def].category) && !des && (
           <button class="btn" onClick={act(() => w.designate('cut', x, y))}>伐採する</button>
         )}

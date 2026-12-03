@@ -17,7 +17,7 @@ export type Selection =
 
 /** 建築タブで選ぶ道具 */
 export type Tool =
-  | { kind: 'build'; def: string }
+  | { kind: 'build'; def: string; rot?: number }
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
   | { kind: 'zone'; zone: 'stockpile' | 'field' | 'pasture' | 'clear'; crop?: string }
@@ -195,7 +195,7 @@ export class Game {
     let n = 0;
     for (const [x, y] of tiles) {
       switch (t.kind) {
-        case 'build': n += +w.placeBlueprint(t.def, x, y); break;
+        case 'build': n += +w.placeBlueprint(t.def, x, y, t.rot ?? 0); break;
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
         case 'zone':

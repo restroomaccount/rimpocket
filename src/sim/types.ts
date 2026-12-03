@@ -25,6 +25,7 @@ export interface Thing {
   prisoner?: boolean; // 捕虜用ベッド
   cool?: number; // 罠・守りの魔晶が次に動ける tick
   acc?: number; // 魔力の泉にたまった魔石（1以上で地面に出す）
+  rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct';

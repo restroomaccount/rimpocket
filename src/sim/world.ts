@@ -2,7 +2,7 @@ import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { THING_BY_KEY, type ThingDef } from '../data/things';
+import { DIRS, THING_BY_KEY, footprint, type ThingDef } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
@@ -34,7 +34,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -336,19 +336,48 @@ export class World implements PathGrid {
     const d = THING_BY_KEY[def];
     const th: Thing = { id: this.nextId++, def, x, y, ...extra };
     this.things.set(th.id, th);
-    this.grid(d)[this.idx(x, y)] = th.id;
+    const g = this.grid(d);
+    for (const i of this.tilesOf(th)) g[i] = th.id;
     this.version++;
     return th;
+  }
+  /** 物が占めるマス（大きい家具は複数） */
+  tilesOf(th: { def: string; x: number; y: number; rot?: number }): number[] {
+    const [fw, fh] = footprint(th.def, th.rot);
+    if (fw === 1 && fh === 1) return [this.idx(th.x, th.y)];
+    const out: number[] = [];
+    for (let dy = 0; dy < fh; dy++) for (let dx = 0; dx < fw; dx++) if (this.inBounds(th.x + dx, th.y + dy)) out.push(this.idx(th.x + dx, th.y + dy));
+    return out;
+  }
+  /** 向きを1つ回す（大きい物は回した先が空いていれば）。成功したら true */
+  rotateThing(th: Thing): boolean {
+    const d = THING_BY_KEY[th.def];
+    if (!d.rotatable) return false;
+    const rot = ((th.rot ?? 0) + 1) % 4;
+    const next = { ...th, rot };
+    const g = this.grid(d);
+    const [fw, fh] = footprint(th.def, rot);
+    if (th.x + fw > this.width || th.y + fh > this.height) return false;
+    for (const i of this.tilesOf(next)) {
+      if (g[i] && g[i] !== th.id) return false;
+      if (!TERRAINS[this.map.tiles[i]].passable) return false;
+    }
+    for (const i of this.tilesOf(th)) if (g[i] === th.id) g[i] = 0;
+    th.rot = rot;
+    for (const i of this.tilesOf(th)) g[i] = th.id;
+    this.version++;
+    return true;
   }
   removeThing(id: number): void {
     const th = this.things.get(id);
     if (!th) return;
     const d = THING_BY_KEY[th.def];
     const g = this.grid(d);
-    const i = this.idx(th.x, th.y);
-    if (g[i] === id) g[i] = 0;
+    for (const i of this.tilesOf(th)) {
+      if (g[i] === id) g[i] = 0;
+      this.designations.delete(i);
+    }
     this.things.delete(id);
-    this.designations.delete(i);
     if (!th.bp && d.category === 'structure') this.structureVersion++;
     this.version++;
   }
@@ -359,15 +388,13 @@ export class World implements PathGrid {
     const id = this.mainGrid[i];
     return id ? this.things.get(id) : undefined;
   }
-  /** 椅子がテーブルの隣（8方向）にあって座れるか */
+  /** 椅子の向いている先（隣のマス）がテーブルで、座れるか */
   isSeat(th: Thing): boolean {
     if (!THING_BY_KEY[th.def].seat || th.bp) return false;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      if ((!dx && !dy) || !this.inBounds(th.x + dx, th.y + dy)) continue;
-      const t = this.mainAt(this.idx(th.x + dx, th.y + dy));
-      if (t && !t.bp && THING_BY_KEY[t.def].table) return true;
-    }
-    return false;
+    const [dx, dy] = DIRS[th.rot ?? 0];
+    if (!this.inBounds(th.x + dx, th.y + dy)) return false;
+    const t = this.mainAt(this.idx(th.x + dx, th.y + dy));
+    return !!t && !t.bp && !!THING_BY_KEY[t.def].table;
   }
   floorAt(i: number): Thing | undefined {
     const id = this.floorGrid[i];
@@ -891,18 +918,23 @@ export class World implements PathGrid {
   }
 
   // ---------- プレイヤー指示 ----------
-  canPlace(def: string, x: number, y: number): boolean {
-    if (!this.inBounds(x, y) || !this.canBuild(def)) return false;
+  canPlace(def: string, x: number, y: number, rot = 0): boolean {
+    if (!this.canBuild(def)) return false;
     const d = THING_BY_KEY[def];
-    const i = this.idx(x, y);
-    const t = TERRAINS[this.map.get(x, y)];
-    if (!t.passable || t.key === 'shallow') return false;
-    if (d.layer === 'floor') return !this.floorGrid[i];
-    return !this.mainGrid[i] && !this.designations.has(i);
+    const [fw, fh] = footprint(def, rot);
+    for (let dy = 0; dy < fh; dy++) for (let dx = 0; dx < fw; dx++) {
+      if (!this.inBounds(x + dx, y + dy)) return false;
+      const i = this.idx(x + dx, y + dy);
+      const t = TERRAINS[this.map.tiles[i]];
+      if (!t.passable || t.key === 'shallow') return false;
+      if (d.layer === 'floor' ? this.floorGrid[i] : this.mainGrid[i] || this.designations.has(i)) return false;
+    }
+    return true;
   }
-  placeBlueprint(def: string, x: number, y: number): boolean {
-    if (!this.canPlace(def, x, y)) return false;
-    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0 } });
+  placeBlueprint(def: string, x: number, y: number, rot = 0): boolean {
+    if (!this.canPlace(def, x, y, rot)) return false;
+    const d = THING_BY_KEY[def];
+    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0 }, ...(d.rotatable && rot ? { rot } : {}) });
     return true;
   }
   designate(type: Designation, x: number, y: number): boolean {
@@ -918,6 +950,12 @@ export class World implements PathGrid {
       if (!m) return false;
       if (m.bp) return this.cancelBlueprint(m), true;
       if (['plant', 'crop'].includes(THING_BY_KEY[m.def].category)) return false;
+      // 大きい家具は左上のマスに指定（端なので隣から作業できる）
+      const o = this.idx(m.x, m.y);
+      if (this.designations.has(o)) return false;
+      this.designations.set(o, type);
+      this.version++;
+      return true;
     }
     this.designations.set(i, type);
     this.version++;
@@ -1098,7 +1136,16 @@ export class World implements PathGrid {
     w.nextId = d.nextId;
     for (const th of d.things ?? []) {
       w.things.set(th.id, th);
-      w.grid(THING_BY_KEY[th.def])[w.idx(th.x, th.y)] = th.id;
+      const g = w.grid(THING_BY_KEY[th.def]);
+      for (const i of w.tilesOf(th)) g[i] = th.id;
+    }
+    // v12以前: 椅子に向きがなかった → 上下左右の隣のテーブルの方を向かせる
+    if (d.version < 13) {
+      for (const th of w.things.values()) {
+        if (!THING_BY_KEY[th.def].seat || th.rot !== undefined) continue;
+        const r = DIRS.findIndex(([dx, dy]) => w.inBounds(th.x + dx, th.y + dy) && !!THING_BY_KEY[w.mainAt(w.idx(th.x + dx, th.y + dy))?.def ?? '']?.table);
+        if (r > 0) th.rot = r;
+      }
     }
     for (const [i, s] of d.items ?? []) w.items.set(i, s);
     for (const [i, t] of d.designations ?? []) w.designations.set(i, t);

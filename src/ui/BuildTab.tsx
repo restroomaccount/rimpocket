@@ -1,5 +1,5 @@
 import type { Game, Tool } from '../game';
-import { BUILDABLE } from '../data/things';
+import { BUILDABLE, DIR_NAME, THING_BY_KEY, footprint } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { TEMPLATES } from '../data/templates';
 import { CROPS, CROP_BY_KEY } from '../data/crops';
@@ -15,7 +15,17 @@ function toolName(t: Tool): string {
   }
 }
 
-const same = (a: Tool | null, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
+/** 向きボタンの表示（大きい物は縦横、それ以外は向き） */
+function rotLabel(def: string, rot: number): string {
+  if (THING_BY_KEY[def].size) {
+    const [w, h] = footprint(def, rot);
+    return `横${w}×縦${h}`;
+  }
+  return `向き：${DIR_NAME[rot]}`;
+}
+
+const same = (a: Tool | null, b: Tool) =>
+  a?.kind === 'build' && b.kind === 'build' ? a.def === b.def : JSON.stringify(a) === JSON.stringify(b);
 
 export function BuildTab({ game }: { game: Game }) {
   const tool = game.tool;
@@ -49,9 +59,16 @@ export function BuildTab({ game }: { game: Game }) {
           <div>
             <b>{toolName(tool)}</b>
             <div class="small">
-              {tool.kind === 'template' ? 'マップをタップで配置' : 'タップ / 1本指でなぞって配置・2本指で移動'}
+              {tool.kind === 'template' || (tool.kind === 'build' && THING_BY_KEY[tool.def].size)
+                ? 'マップをタップで配置（タップしたマスが左上）'
+                : 'タップ / 1本指でなぞって配置・2本指で移動'}
             </div>
           </div>
+          {tool.kind === 'build' && THING_BY_KEY[tool.def].rotatable && (
+            <button class="btn small-btn ghost" onClick={() => game.setTool({ ...tool, rot: ((tool.rot ?? 0) + 1) % 4 })}>
+              ↻ {rotLabel(tool.def, tool.rot ?? 0)}
+            </button>
+          )}
           <button class="btn small-btn" onClick={() => game.setTool(null)}>終了</button>
         </div>
       )}

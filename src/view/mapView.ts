@@ -19,7 +19,7 @@ import type { Enemy } from '../sim/enemies';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf } from '../sim/combat';
-import { THING_BY_KEY } from '../data/things';
+import { DIRS, THING_BY_KEY, footprint } from '../data/things';
 
 export const TILE = 32;
 /** 遠景の丸: この倍率から出始めて、ここで完全に丸になる。丸の半径（画面px） */
@@ -106,7 +106,7 @@ export class MapView {
   private thingLayer = new Container();
   private itemLayer = new Container();
   private marks = new Graphics();
-  private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number }>();
+  private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number; rot?: number }>();
   private itemSprites = new Map<number, { c: Container; key: string }>();
   private decorAt = new Map<number, Sprite>();
   private decorCheckAt = 0;
@@ -358,6 +358,12 @@ export class MapView {
         return `bush:${(th.growth ?? 0) >= 1 ? 1 : 0}`;
       case 'bed':
         return th.prisoner ? 'b:bed_prisoner' : 'b:bed';
+      case 'table2x2':
+      case 'table2x3':
+      case 'table3x3': {
+        const [fw, fh] = footprint(th.def, th.rot);
+        return `b:table_${fw}x${fh}`;
+      }
       case 'stove':
       case 'craftbench':
         return `b:${th.def}_${th.craft && !th.bp ? 'on' : 'off'}`;
@@ -389,7 +395,9 @@ export class MapView {
       // 芽吹いたばかりの植物は小さく描く（4段階）
       const stage = th.mature === undefined ? 4 : Math.min(3, Math.floor(th.mature * 4));
       let e = this.thingSprites.get(th.id);
-      if (e && e.key === key && e.bp === bp && e.stage === stage) continue;
+      const d = THING_BY_KEY[th.def];
+      const rot = d.size ? 0 : th.rot ?? 0; // 大きい物は縦横の絵を使う。1マスの物は絵を回す
+      if (e && e.key === key && e.bp === bp && e.stage === stage && e.rot === rot) continue;
       if (!e) {
         const floor = THING_BY_KEY[th.def].layer === 'floor';
         const s = new Sprite();
@@ -416,11 +424,23 @@ export class MapView {
         e.s.height *= SPROUT_SCALE[stage];
         e.s.anchor.set(0.5, 0.5);
         e.s.position.set((th.x + 0.5) * TILE, (th.y + 0.5) * TILE);
-      } else {
+      } else if (d.size) {
+        const [fw, fh] = footprint(th.def, th.rot);
+        e.s.width = fw * TILE;
+        e.s.height = fh * TILE;
         e.s.anchor.set(0);
         e.s.position.set(th.x * TILE, th.y * TILE);
+      } else if (rot) {
+        e.s.anchor.set(0.5);
+        e.s.rotation = (rot * Math.PI) / 2;
+        e.s.position.set((th.x + 0.5) * TILE, (th.y + 0.5) * TILE);
+      } else {
+        e.s.anchor.set(0);
+        e.s.rotation = 0;
+        e.s.position.set(th.x * TILE, th.y * TILE);
       }
-      e.s.zIndex = th.y * 2 + (key.startsWith('tree:') ? 1 : 0);
+      e.rot = rot;
+      e.s.zIndex = (th.y + (d.size ? footprint(th.def, th.rot)[1] - 1 : 0)) * 2 + (key.startsWith('tree:') ? 1 : 0);
       e.s.tint = bp ? 0x6aa8ff : 0xffffff;
       e.s.alpha = bp ? 0.5 : 1;
       e.key = key;
@@ -707,6 +727,13 @@ export class MapView {
       const [px, py] = this.colonistPos(c);
       s.root.position.set(px, py);
       if (!c.asleep && !c.downed) face(s, c);
+      // 椅子に座っているときは椅子の向きを向く
+      const seat = c.job && (c.job.kind === 'eat' || c.job.kind === 'relax') && c.job.targetId ? world.things.get(c.job.targetId) : undefined;
+      if (seat && THING_BY_KEY[seat.def].seat && seat.x === c.x && seat.y === c.y && c.moveProgress >= 1) {
+        const r = seat.rot ?? 0;
+        s.dir = r === 0 ? '0' : r === 2 ? 'b' : 's';
+        if (r === 1 || r === 3) s.body.scale.x = r === 1 ? -1 : 1;
+      }
       const ck = this.colonistKey(c, s.dir);
       if (s.pic.texture !== T(ck)) s.pic.texture = T(ck);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
@@ -791,7 +818,16 @@ export class MapView {
     const lw = 2 / cam.scale;
     const sel = this.game.selection;
     if (sel?.kind === 'tile') {
-      og.rect(sel.x * TILE, sel.y * TILE, TILE, TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
+      const th = world.inBounds(sel.x, sel.y) ? world.mainAt(world.idx(sel.x, sel.y)) : undefined;
+      const [fw, fh] = th ? footprint(th.def, th.rot) : [1, 1];
+      const [ox, oy] = th ? [th.x, th.y] : [sel.x, sel.y];
+      og.rect(ox * TILE, oy * TILE, fw * TILE, fh * TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
+      // 向きのある家具は向きを矢印で
+      if (th && THING_BY_KEY[th.def].rotatable && !THING_BY_KEY[th.def].size) {
+        const [dx, dy] = DIRS[th.rot ?? 0];
+        const cx = (ox + 0.5 + dx * 0.62) * TILE, cy = (oy + 0.5 + dy * 0.62) * TILE, a = TILE * 0.16;
+        og.poly([cx + dx * a, cy + dy * a, cx - dy * a - dx * a * 0.3, cy + dx * a - dy * a * 0.3, cx + dy * a - dx * a * 0.3, cy - dx * a - dy * a * 0.3]).fill({ color: 0xffe066 });
+      }
     } else if (sel?.kind === 'colonist' || sel?.kind === 'animal' || sel?.kind === 'enemy') {
       const c =
         sel.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id)

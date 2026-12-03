@@ -11,13 +11,17 @@ export interface ThingDef {
   layer: 'main' | 'floor';
   category: 'plant' | 'crop' | 'structure' | 'furniture' | 'floor' | 'defense';
   blocks: boolean; // 通行不可
+  /** 向きを変えられる（椅子は向いている先のテーブルに座る） */
+  rotatable?: boolean;
+  /** 大きさ [横, 縦]（向き0のとき。省略時 1×1）。置いたマスが左上 */
+  size?: [number, number];
   passCost: number; // 通行時の移動コスト倍率
   cost?: Record<string, number>; // 建築コスト
   work?: number; // 建築・伐採・収穫の作業量 (tick)
   yields?: Record<string, number>; // 伐採/収穫で得る資源
   regrowDays?: number; // 収穫後に再成長する日数
   matureDays?: number; // 芽吹いてから育ちきるまでの日数（自然に生える植物）
-  paint?: 'path' | 'rect'; // ドラッグ時の塗り方
+  paint?: 'path' | 'rect' | 'single'; // ドラッグ時の塗り方
   crop?: string; // 作物なら CropDef の key
   workbench?: 'stove' | 'craft'; // 作業台（どのレシピを作るか）
   researchBench?: boolean;
@@ -45,30 +49,42 @@ export const THINGS: ThingDef[] = [
   },
   { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, work: 180, paint: 'path' },
   { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, work: 240, paint: 'path' },
-  { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 420, paint: 'path' },
+  { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 420, paint: 'path', rotatable: true },
   {
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 30, stone: 10 }, work: 500, paint: 'path', workbench: 'stove',
+    cost: { wood: 30, stone: 10 }, work: 500, paint: 'path', rotatable: true, workbench: 'stove',
   },
   {
     key: 'craftbench', name: '工作台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40, stone: 10 }, work: 500, paint: 'path', workbench: 'craft',
+    cost: { wood: 40, stone: 10 }, work: 500, paint: 'path', rotatable: true, workbench: 'craft',
   },
   {
     key: 'researchbench', name: '研究机', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40 }, work: 600, paint: 'path', researchBench: true,
+    cost: { wood: 40 }, work: 600, paint: 'path', rotatable: true, researchBench: true,
   },
   {
     key: 'boardgame', name: 'ボードゲーム卓', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 30 }, work: 400, paint: 'path', joy: { perHour: 0.32, label: 'ボードゲーム', skill: 'social' },
+    cost: { wood: 30 }, work: 400, paint: 'path', rotatable: true, joy: { perHour: 0.32, label: 'ボードゲーム', skill: 'social' },
   },
   {
     key: 'table', name: 'テーブル', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 20 }, work: 300, paint: 'path', table: true,
   },
   {
+    key: 'table2x2', name: 'テーブル 2×2', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 50 }, work: 600, paint: 'single', table: true, size: [2, 2],
+  },
+  {
+    key: 'table2x3', name: 'テーブル 2×3', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 70 }, work: 800, paint: 'single', table: true, size: [3, 2], rotatable: true,
+  },
+  {
+    key: 'table3x3', name: 'テーブル 3×3', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 100 }, work: 1100, paint: 'single', table: true, size: [3, 3],
+  },
+  {
     key: 'chair', name: '椅子', layer: 'main', category: 'furniture', blocks: false, passCost: 1,
-    cost: { wood: 10 }, work: 200, paint: 'path', seat: true,
+    cost: { wood: 10 }, work: 200, paint: 'path', seat: true, rotatable: true,
   },
   {
     key: 'bookshelf', name: '本棚', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
@@ -152,4 +168,13 @@ export const SEAT_JOY = { perHour: 0.18, label: 'くつろぐ' };
 export function joyOf(def: string, seatOk: boolean): ThingDef['joy'] {
   const d = THING_BY_KEY[def];
   return d?.joy ?? (d?.seat && seatOk ? SEAT_JOY : undefined);
+}
+
+/** 向き: 0=下 1=左 2=上 3=右（椅子なら座ったときに向く方向） */
+export const DIRS: [number, number][] = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+export const DIR_NAME = ['下', '左', '上', '右'];
+/** 向きを考えた大きさ [横, 縦] */
+export function footprint(def: string, rot = 0): [number, number] {
+  const [w, h] = THING_BY_KEY[def].size ?? [1, 1];
+  return rot % 2 ? [h, w] : [w, h];
 }

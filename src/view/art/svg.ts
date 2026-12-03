@@ -266,6 +266,16 @@ BUILD.bookshelf = svg(32, 32, `<rect x="3" y="2" width="26" height="28" rx="1.5"
 BUILD.swing = svg(32, 32, `<path d="M4 30 L8 3 M28 30 L24 3" stroke="${woodDark}" stroke-width="2.6" stroke-linecap="round"/><rect x="5" y="2" width="22" height="3" rx="1.2" fill="${wood}" stroke="${woodDark}" stroke-width="0.6"/><path d="M12 5 L12 22 M20 5 L20 22" stroke="#d8c8a0" stroke-width="1"/><rect x="10" y="21" width="12" height="3" rx="1" fill="#e06a5a" stroke="#a04a3a" stroke-width="0.6"/>`);
 BUILD.hotspring = svg(32, 32, '<ellipse cx="16" cy="17" rx="14.5" ry="12.5" fill="#8a8a94" stroke="#55555c"/><ellipse cx="16" cy="17" rx="11.5" ry="9.5" fill="#7ac8d8"/><ellipse cx="13" cy="14" rx="5" ry="2" fill="#c8f0f8" opacity="0.7"/><circle cx="21" cy="20" r="1.2" fill="#b48cff"/>' + [[10, 9], [16, 6], [22, 9]].map(([x, y]) => `<path d="M${x} ${y} q-2 -2.5 0 -5 q2 -2.5 0 -5" stroke="#ffffff" stroke-width="1.3" fill="none" opacity="0.75" stroke-linecap="round"/>`).join(''));
 BUILD.table = svg(32, 32, `<rect x="2" y="6" width="28" height="18" rx="2" fill="${wood}" stroke="${woodDark}"/><path d="M4 11 H28 M4 17 H28" stroke="${woodDark}" stroke-width="0.6" opacity="0.6"/><rect x="4" y="24" width="3" height="6" fill="${woodDark}"/><rect x="25" y="24" width="3" height="6" fill="${woodDark}"/>`);
+/** 大きいテーブル（w×h マス） */
+function tableSvg(w: number, h: number): string {
+  const W = w * 32, H = h * 32;
+  let b = `<rect x="2" y="5" width="${W - 4}" height="${H - 10}" rx="3" fill="${wood}" stroke="${woodDark}"/>`;
+  for (let y = 11; y < H - 8; y += 6) b += `<path d="M5 ${y} H${W - 5}" stroke="${woodDark}" stroke-width="0.6" opacity="0.5"/>`;
+  b += `<rect x="${W / 2 - 7}" y="${H / 2 - 4}" width="14" height="6" rx="1" fill="#f4ead8" opacity="0.8"/>`; // テーブルクロス
+  for (const x of [4, W - 7]) b += `<rect x="${x}" y="${H - 6}" width="3" height="6" fill="${woodDark}"/>`;
+  return svg(W, H, b);
+}
+for (const [w, h] of [[2, 2], [2, 3], [3, 2], [3, 3]]) BUILD[`table_${w}x${h}`] = tableSvg(w, h);
 BUILD.chair = svg(32, 32, `<rect x="9" y="4" width="14" height="10" rx="2" fill="${woodDark}"/><rect x="11" y="6" width="10" height="2" fill="${wood}"/><rect x="8" y="14" width="16" height="9" rx="2" fill="${wood}" stroke="${woodDark}"/><rect x="9" y="23" width="2.5" height="6" fill="${woodDark}"/><rect x="20.5" y="23" width="2.5" height="6" fill="${woodDark}"/>`);
 BUILD.spiketrap_ready = trapSvg(false);
 BUILD.spiketrap_sprung = trapSvg(true);
