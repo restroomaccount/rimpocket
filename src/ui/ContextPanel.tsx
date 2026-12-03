@@ -257,6 +257,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
       <div class="bars">
         <Bar label="満腹" value={n.food} color="#e0954a" />
         <Bar label="睡眠" value={n.rest} color="#6c8fd8" />
+        <Bar label="娯楽" value={n.joy} color="#d07ac0" />
         <Bar label="気分" value={n.mood} color={moodColor(n.mood)} />
         <Bar label="体力" value={n.hp / 100} color="#d0644a" />
       </div>
@@ -312,6 +313,7 @@ function thingStatus(w: World, th: Thing): string {
     const note = { light: '夜に周りを照らす', climate: '部屋の温度を21℃に近づける（壁で囲んだ部屋の中に置く）', growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
     return `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? '魔石切れ' : '待機中'}（${note}）`;
   }
+  if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
   if (d.spring) return `1日に魔石 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
   if (d.trough) return `餌 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（小麦・じゃがいも・ベリーを飼育係が補充）`;

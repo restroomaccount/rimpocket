@@ -14,7 +14,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -400,4 +400,18 @@ export function findBed(c: Colonist, w: World): Job | null {
   cands.sort((a, b) => Number(w.mainAt(b.i)?.ownerId === c.id) - Number(w.mainAt(a.i)?.ownerId === c.id));
   const own = cands.filter((cd) => w.mainAt(cd.i)?.ownerId === c.id);
   return pickReachable(c, w, own.length ? own : cands);
+}
+
+/** 娯楽: 近くの空いている娯楽家具へ。なければその場でひと休み（のんびり眺める） */
+export function findJoy(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const th of w.things.values()) {
+    const j = THING_BY_KEY[th.def].joy;
+    if (!j || th.bp || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    const i = w.idx(th.x, th.y);
+    const blocks = THING_BY_KEY[th.def].blocks;
+    // 楽しい家具ほど少し遠くても行く
+    cands.push({ i, adjacent: blocks, bonus: j.perHour * 20, make: () => makeJob('relax', i, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+  }
+  return pickReachable(c, w, cands) ?? makeJob('relax', w.idx(c.x, c.y));
 }

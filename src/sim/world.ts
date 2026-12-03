@@ -1122,7 +1122,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
   for (const wt of WORK_TYPES) priorities[wt.key] = DEFAULT_PRIORITY;
   return {
     id: w.nextId++, name, species, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
-    needs: { food: 0.8 + w.rng.next() * 0.2, rest: 0.8 + w.rng.next() * 0.2, mood: 0.6, hp: 100 },
+    needs: { food: 0.8 + w.rng.next() * 0.2, rest: 0.8 + w.rng.next() * 0.2, mood: 0.6, hp: 100, joy: 0.7 },
     skills, priorities, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
     gear: { weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 }, armor: null, accessory: null },
@@ -1141,7 +1141,7 @@ function combatDefaults(): Pick<Colonist, 'gear' | 'drafted' | 'order' | 'cooldo
 function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; species: string; x: number; y: number }): Colonist {
   const c = {
     fromX: raw.x, fromY: raw.y, moveProgress: 1, stepTicks: 1, path: [],
-    needs: { food: 0.8, rest: 0.8, mood: 0.6, hp: 100 },
+    needs: { food: 0.8, rest: 0.8, mood: 0.6, hp: 100, joy: 0.7 },
     skills: {}, priorities: {}, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
     rel: {}, partner: 0,
@@ -1149,6 +1149,7 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
   } as Colonist;
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };
   for (const wt of WORK_TYPES) c.priorities[wt.key] ??= DEFAULT_PRIORITY;
+  c.needs.joy ??= 0.7; // 娯楽ゲージ追加前のセーブ
   return c;
 }
 

@@ -33,7 +33,7 @@ export type JobKind =
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
-  | 'feedPrisoner' | 'recruit' | 'trade';
+  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -53,6 +53,7 @@ export interface Needs {
   food: number; // 満腹度 0..1
   rest: number; // 睡眠 0..1
   mood: number; // 気分 0..1
+  joy: number; // 娯楽 0..1（遊ぶと増え、起きていると減る）
   hp: number; // 体力 0..100
 }
 

@@ -28,6 +28,7 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'newMember', label: '仲間が増えた', mood: 0.04, days: 2 },
   { key: 'shopping', label: 'お買い物した', mood: 0.04, days: 1 },
   { key: 'gotGift', label: '贈り物が届いた', mood: 0.05, days: 1 },
+  { key: 'hotspring', label: 'あったか温泉でほっこり', mood: 0.06, days: 1 },
   // 状況系
   { key: 'partner', label: '恋人がいる', mood: 0.06 },
   { key: 'friends', label: '友だちがいる', mood: 0.03 },
@@ -40,6 +41,9 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'hungry', label: 'おなかすいた', mood: -0.12 },
   { key: 'starving', label: 'おなかぺこぺこ', mood: -0.25 },
   { key: 'tired', label: 'ねむい', mood: -0.08 },
+  { key: 'bored', label: 'たいくつ…', mood: -0.12 },
+  { key: 'lowJoy', label: 'ちょっとたいくつ', mood: -0.05 },
+  { key: 'joyful', label: '毎日たのしい', mood: 0.05 },
 ];
 
 export const THOUGHT_BY_KEY = Object.fromEntries(THOUGHTS.map((t) => [t.key, t])) as Record<string, ThoughtDef>;

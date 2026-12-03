@@ -9,7 +9,7 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey 
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, findBed, findFood, findPet, makeJob } from './jobs';
+import { WORK_FINDERS, findBed, findFood, findJoy, findPet, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
 import { tameAnimal, type Animal } from './animals';
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
@@ -25,6 +25,9 @@ const REST_DRAIN = 1 / (0.75 * TICKS_PER_DAY);
 const REST_GAIN_BED = 1 / (7 * TICKS_PER_HOUR);
 const REST_GAIN_GROUND = REST_GAIN_BED * 0.7;
 const MOOD_RATE = 1 / (3 * TICKS_PER_HOUR);
+const JOY_DRAIN = 1 / (1.6 * TICKS_PER_DAY); // 起きている間に減る
+const JOY_IDLE_PER_HOUR = 0.08; // 家具なしで景色を眺めているとき
+const RELAX_MAX = 3 * TICKS_PER_HOUR; // 1回の娯楽の最長
 
 const isNight = (w: World) => {
   const h = Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
@@ -58,6 +61,9 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   if (c.needs.food < 0.05) add('starving');
   else if (c.needs.food < 0.25) add('hungry');
   if (c.needs.rest < 0.2) add('tired');
+  if (c.needs.joy < 0.15) add('bored');
+  else if (c.needs.joy < 0.35) add('lowJoy');
+  else if (c.needs.joy > 0.85) add('joyful');
   if (c.needs.hp < 50 && !c.downed) add('injured');
   if (c.partner) add('partner');
   const fr = friendsOf(c), rv = rivalsOf(c);
@@ -306,6 +312,7 @@ function updateNeeds(c: Colonist, w: World): void {
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
   n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1));
   if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
+  if (!c.asleep && c.job?.kind !== 'relax') n.joy = Math.max(0, n.joy - JOY_DRAIN);
   const target = moodTarget(c);
   n.mood += Math.sign(target - n.mood) * Math.min(Math.abs(target - n.mood), MOOD_RATE);
 
@@ -337,6 +344,8 @@ function think(c: Colonist, w: World): Job | null {
   if (n.rest < 0.25 || (isNight(w) && n.rest < 0.75)) {
     return findBed(c, w) ?? makeJob('sleep', w.idx(c.x, c.y));
   }
+  // 娯楽が足りないと遊びに行く
+  if (n.joy < 0.35 && w.rng.next() < 0.6) return findJoy(c, w);
   // 気分が低いとたまにサボる（軽め）
   if (n.mood < 0.3 && w.rng.next() < 0.25) {
     emote(c, w, '…');
@@ -353,6 +362,8 @@ function think(c: Colonist, w: World): Job | null {
     const pet = findPet(c, w);
     if (pet) return pet;
   }
+  // 仕事がなければ遊ぶ
+  if (n.joy < 0.9 && w.rng.next() < 0.4) return findJoy(c, w);
   return wanderJob(c, w);
 }
 
@@ -769,6 +780,27 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'continue';
     }
 
+    case 'relax': {
+      const th = job.targetId ? w.things.get(job.targetId) : undefined;
+      if (job.targetId && (!th || th.bp)) return 'fail';
+      const d = th ? THING_BY_KEY[th.def] : undefined;
+      if (job.stage === 0) {
+        if (th) {
+          const g = goto(c, w, job, job.target, !!d?.blocks);
+          if (g === 'fail') return 'fail';
+          if (!g) return 'continue';
+        }
+        job.stage = 1;
+        emote(c, w, d?.joy ? `${d.joy.label}♪` : isNight(w) ? '星がきれい' : 'のんびり', 200);
+      }
+      c.needs.joy = Math.min(1, c.needs.joy + (d?.joy?.perHour ?? JOY_IDLE_PER_HOUR) / TICKS_PER_HOUR);
+      if (d?.joy?.skill) gainXp(c, w, d.joy.skill, 0.3);
+      // 家具なしは短めに切り上げて、空いた家具があればそちらへ
+      if (++job.work < (th ? RELAX_MAX : TICKS_PER_HOUR) && c.needs.joy < 0.98) return 'continue';
+      if (d?.joy?.thought) addThought(c, w, d.joy.thought);
+      return 'done';
+    }
+
     case 'equip': {
       const s = w.items.get(job.target);
       if (!s || s.def !== job.def) return 'fail';
@@ -958,7 +990,11 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引' }[c.job.kind];
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中' }[c.job.kind];
+  if (c.job.kind === 'relax' && w) {
+    const j = c.job.targetId ? THING_BY_KEY[w.things.get(c.job.targetId)?.def ?? '']?.joy : undefined;
+    return j ? `${j.label}中` : 'のんびり中';
+  }
   if (c.job.kind === 'cook' && w) {
     // 調理台なら料理、工作台なら製作
     const th = w.things.get(c.job.targetId ?? -1);

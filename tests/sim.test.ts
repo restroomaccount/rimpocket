@@ -254,9 +254,9 @@ describe('M3b 家畜', () => {
 
   it('手なずけなかった野良は去っていく', () => {
     const w = World.create(18);
-    spawnStray(w, 'moongoat');
+    const a = spawnStray(w, 'moongoat')!;
     run(w, TICKS_PER_DAY * 2.5);
-    expect(w.animals.filter((a) => !a.tame).length).toBeLessThanOrEqual(1); // 新しく来た分はありうる
+    expect(w.animals).not.toContain(a); // 新しく来た分は数えない
   });
 
   it('家畜を含めてセーブ→ロードしても同じように進む', () => {
@@ -812,5 +812,29 @@ describe('食べ物の腐敗', () => {
     w.addItemAt(i, 'berry', 10, 0, 0);
     expect(w.items.get(i)!.age).toBeCloseTo(0.4);
     expect(w.takeItem(i, 5)!.age).toBeCloseTo(0.4);
+  });
+});
+
+describe('娯楽', () => {
+  it('娯楽は起きていると減り、娯楽家具で遊ぶと回復する', () => {
+    const w = World.create(101);
+    const c = w.colonists[0];
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 3, hy + 1);
+    w.addThing('bookshelf', x, y);
+    for (const k of w.colonists) k.needs.joy = 0.1;
+    let usedShelf = false;
+    for (let i = 0; i < 6000; i++) {
+      w.step();
+      if (w.colonists.some((k) => k.job?.kind === 'relax' && k.job.targetId)) usedShelf = true;
+    }
+    expect(usedShelf).toBe(true);
+    expect(Math.max(...w.colonists.map((k) => k.needs.joy))).toBeGreaterThan(0.2);
+    // ほうっておくと減る
+    const j = c.needs.joy;
+    c.job = null;
+    c.drafted = true; // 遊びに行かないように
+    run(w, 3000);
+    expect(c.needs.joy).toBeLessThan(j);
   });
 });

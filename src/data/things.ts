@@ -27,6 +27,8 @@ export interface ThingDef {
   magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number };
   /** 魔石を生む（1日あたりの基本量、近くの魔石の鉱脈1マスごとの上乗せ、上乗せの上限、数える半径） */
   spring?: { perDay: number; perVein: number; maxBonus: number; radius: number };
+  /** 娯楽家具: 1時間あたりの娯楽の回復量、遊び方、伸びるスキル、使ったときの思い */
+  joy?: { perHour: number; label: string; skill?: 'social' | 'intellect' | 'magic'; thought?: string };
   /** 敵が踏むとダメージ（再装填まで cool tick） */
   trap?: { damage: number; rearm: number };
 }
@@ -51,6 +53,23 @@ export const THINGS: ThingDef[] = [
   {
     key: 'researchbench', name: '研究机', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 40 }, work: 600, paint: 'path', researchBench: true,
+  },
+  {
+    key: 'boardgame', name: 'ボードゲーム卓', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 30 }, work: 400, paint: 'path', joy: { perHour: 0.32, label: 'ボードゲーム', skill: 'social' },
+  },
+  {
+    key: 'bookshelf', name: '本棚', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 40 }, work: 500, paint: 'path', joy: { perHour: 0.28, label: '読書', skill: 'intellect' },
+  },
+  {
+    key: 'swing', name: 'ブランコ', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 25, wool: 5 }, work: 350, paint: 'path', joy: { perHour: 0.3, label: 'ブランコ' },
+  },
+  {
+    key: 'hotspring', name: '魔法の温泉', layer: 'main', category: 'furniture', blocks: false, passCost: 2,
+    cost: { stone: 40, manastone: 6 }, work: 900, paint: 'path', research: 'manastone',
+    joy: { perHour: 0.5, label: '温泉', skill: 'magic', thought: 'hotspring' },
   },
   {
     key: 'trough', name: '餌箱', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

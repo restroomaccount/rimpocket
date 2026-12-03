@@ -33,8 +33,8 @@ export function BuildTab({ game }: { game: Game }) {
       </button>
     );
   };
-  const group = (keys: string[]) =>
-    BUILDABLE.filter((b) => keys.includes(b.category) && !b.magic).map((b) => (
+  const group = (keys: string[], joy = false) =>
+    BUILDABLE.filter((b) => keys.includes(b.category) && !b.magic && !!b.joy === joy).map((b) => (
       <Btn
         t={{ kind: 'build', def: b.key }}
         label={b.name}
@@ -66,6 +66,8 @@ export function BuildTab({ game }: { game: Game }) {
       <div class="tools">{group(['structure', 'floor'])}</div>
       <h3>家具・作業台</h3>
       <div class="tools">{group(['furniture'])}</div>
+      <h3>娯楽</h3>
+      <div class="tools">{group(['furniture'], true)}</div>
       <h3>防衛</h3>
       <div class="tools">{group(['defense'])}</div>
       <h3>魔法設備（魔石で動く）</h3>
