@@ -59,14 +59,25 @@ export function BuildTab({ game }: { game: Game }) {
           <div>
             <b>{toolName(tool)}</b>
             <div class="small">
-              {tool.kind === 'template' || (tool.kind === 'build' && THING_BY_KEY[tool.def].size)
-                ? 'マップをタップで配置（タップしたマスが左上）'
-                : 'タップ / 1本指でなぞって配置・2本指で移動'}
+              {tool.kind === 'build' && game.pending
+                ? (game.pendingProblem() ? `⚠ ${game.pendingProblem()}` : 'もう一度タップか「置く」で確定（別の所をタップで移動）')
+                : tool.kind === 'template'
+                  ? 'マップをタップで配置'
+                  : tool.kind === 'build' && THING_BY_KEY[tool.def].size
+                    ? 'タップで置く場所を確認（タップしたマスが左上）'
+                    : tool.kind === 'build'
+                      ? 'タップで置く場所を確認 / 1本指でなぞって連続配置'
+                      : 'タップ / 1本指でなぞって指定・2本指で移動'}
             </div>
           </div>
           {tool.kind === 'build' && THING_BY_KEY[tool.def].rotatable && (
             <button class="btn small-btn ghost" onClick={() => game.setTool({ ...tool, rot: ((tool.rot ?? 0) + 1) % 4 })}>
               ↻ {rotLabel(tool.def, tool.rot ?? 0)}
+            </button>
+          )}
+          {tool.kind === 'build' && game.pending && (
+            <button class="btn small-btn ok" disabled={!!game.pendingProblem()} onClick={() => game.confirmPending()}>
+              置く
             </button>
           )}
           <button class="btn small-btn" onClick={() => game.setTool(null)}>終了</button>

@@ -118,6 +118,8 @@ export class MapView {
   private fx = new Graphics();
   private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean }>();
   private overlay = new Graphics();
+  /** 配置前プレビューの絵 */
+  private ghost = new Sprite();
   /** 遠景用: キャラを色つきの丸で表示（住人=青・敵=赤・その他=緑） */
   private markers = new Graphics();
   /** 画面座標で描く襲撃者への矢印 */
@@ -145,8 +147,10 @@ export class MapView {
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
       this.terrain, this.decor, this.floors, this.zones, this.thingLayer, this.itemLayer, this.marks,
-      this.units, this.night, this.lights, this.fx, this.markers, this.overlay,
+      this.units, this.night, this.lights, this.fx, this.markers, this.ghost, this.overlay,
     );
+    this.ghost.alpha = 0.6;
+    this.ghost.visible = false;
     this.app.stage.addChild(this.root, this.pointer);
 
     this.resetWorld();
@@ -160,6 +164,7 @@ export class MapView {
       tap: (sx, sy) => this.handleTap(sx, sy),
       painting: () => !!this.game.tool && toolShape(this.game.tool) !== 'single',
       paintStart: (sx, sy) => {
+        this.game.pending = null;
         this.paintFrom = this.tileAt(sx, sy);
         this.paintTiles = [this.paintFrom];
       },
@@ -635,7 +640,8 @@ export class MapView {
     const game = this.game;
     const [tx, ty] = this.tileAt(sx, sy);
     if (game.tool) {
-      game.applyTool([[tx, ty]]);
+      if (game.tool.kind === 'build') game.previewAt(tx, ty);
+      else game.applyTool([[tx, ty]]);
       return;
     }
     const [wx, wy] = this.cam.screenToWorld(sx, sy);
@@ -729,7 +735,13 @@ export class MapView {
       if (!c.asleep && !c.downed) face(s, c);
       // 椅子に座っているときは椅子の向きを向く
       const seat = c.job && (c.job.kind === 'eat' || c.job.kind === 'relax') && c.job.targetId ? world.things.get(c.job.targetId) : undefined;
-      if (seat && THING_BY_KEY[seat.def].seat && seat.x === c.x && seat.y === c.y && c.moveProgress >= 1) {
+      // 作業台の立ち位置にいるときは作業台の方を向く
+      const bench = c.job && (c.job.kind === 'cook' || c.job.kind === 'research') && c.job.stage > 0 ? world.things.get(c.job.targetId ?? 0) : undefined;
+      if (bench && world.workSpotOf(bench) === world.idx(c.x, c.y) && c.moveProgress >= 1) {
+        const r = ((bench.rot ?? 0) + 2) % 4;
+        s.dir = r === 0 ? '0' : r === 2 ? 'b' : 's';
+        if (r === 1 || r === 3) s.body.scale.x = r === 1 ? -1 : 1;
+      } else if (seat && THING_BY_KEY[seat.def].seat && seat.x === c.x && seat.y === c.y && c.moveProgress >= 1) {
         const r = seat.rot ?? 0;
         s.dir = r === 0 ? '0' : r === 2 ? 'b' : 's';
         if (r === 1 || r === 3) s.body.scale.x = r === 1 ? -1 : 1;
@@ -822,12 +834,11 @@ export class MapView {
       const [fw, fh] = th ? footprint(th.def, th.rot) : [1, 1];
       const [ox, oy] = th ? [th.x, th.y] : [sel.x, sel.y];
       og.rect(ox * TILE, oy * TILE, fw * TILE, fh * TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
-      // 向きのある家具は向きを矢印で
-      if (th && THING_BY_KEY[th.def].rotatable && !THING_BY_KEY[th.def].size) {
-        const [dx, dy] = DIRS[th.rot ?? 0];
-        const cx = (ox + 0.5 + dx * 0.62) * TILE, cy = (oy + 0.5 + dy * 0.62) * TILE, a = TILE * 0.16;
-        og.poly([cx + dx * a, cy + dy * a, cx - dy * a - dx * a * 0.3, cy + dx * a - dy * a * 0.3, cx + dy * a - dx * a * 0.3, cy - dx * a - dy * a * 0.3]).fill({ color: 0xffe066 });
-      }
+      // 向きのある家具は向きを矢印で。作業台は立ち位置も
+      if (th && THING_BY_KEY[th.def].workSpot) {
+        const s = world.workSpotOf(th);
+        if (s !== null) this.drawSpot(og, ...world.xy(s), 0xffe066);
+      } else if (th && THING_BY_KEY[th.def].rotatable && !THING_BY_KEY[th.def].size) this.drawArrow(og, ox, oy, th.rot ?? 0, 0xffe066);
     } else if (sel?.kind === 'colonist' || sel?.kind === 'animal' || sel?.kind === 'enemy') {
       const c =
         sel.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id)
@@ -856,10 +867,72 @@ export class MapView {
     if (this.moveMark && this.moveMark.until > performance.now()) {
       og.circle((this.moveMark.x + 0.5) * TILE, (this.moveMark.y + 0.5) * TILE, TILE * 0.4).stroke({ width: lw * 1.5, color: 0x7cf29a });
     }
-    for (const [x, y] of this.paintTiles) {
-      og.rect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4).fill({ color: 0x7cf29a, alpha: 0.35 });
-    }
+    this.drawBuildPreview(og, lw);
     this.drawRaidPointers(w, h);
+  }
+
+  /** 向きの矢印（マス (x,y) の、向いている側の縁に） */
+  private drawArrow(og: Graphics, x: number, y: number, rot: number, color: number): void {
+    const [dx, dy] = DIRS[rot];
+    const cx = (x + 0.5 + dx * 0.62) * TILE, cy = (y + 0.5 + dy * 0.62) * TILE, a = TILE * 0.16;
+    og.poly([cx + dx * a, cy + dy * a, cx - dy * a - dx * a * 0.3, cy + dx * a - dy * a * 0.3, cx + dy * a - dx * a * 0.3, cy - dx * a - dy * a * 0.3]).fill({ color });
+  }
+  /** 作業台の立ち位置（足あと） */
+  private drawSpot(og: Graphics, x: number, y: number, color: number): void {
+    const cx = (x + 0.5) * TILE, cy = (y + 0.5) * TILE, r = TILE * 0.09;
+    og.rect(x * TILE + 3, y * TILE + 3, TILE - 6, TILE - 6).stroke({ width: 1.5, color, alpha: 0.9 });
+    og.ellipse(cx - r * 1.3, cy + r * 0.4, r, r * 1.6).fill({ color, alpha: 0.9 });
+    og.ellipse(cx + r * 1.3, cy - r * 0.4, r, r * 1.6).fill({ color, alpha: 0.9 });
+  }
+
+  /** 建築モード: 置く場所のプレビュー（置けるなら緑・置けないなら赤）と、作業台の立ち位置 */
+  private drawBuildPreview(og: Graphics, lw: number): void {
+    const game = this.game, w = game.world, tool = game.tool;
+    this.ghost.visible = false;
+    if (tool?.kind !== 'build') {
+      for (const [x, y] of this.paintTiles) og.rect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4).fill({ color: 0x7cf29a, alpha: 0.35 });
+      return;
+    }
+    const d = THING_BY_KEY[tool.def], rot = tool.rot ?? 0;
+    // 今ある作業台の立ち位置（ここには物を置けない）
+    for (const th of w.things.values()) {
+      const s = w.workSpotOf(th);
+      if (s !== null) this.drawSpot(og, ...w.xy(s), 0xffc04a);
+    }
+    const one = (x: number, y: number) => {
+      const bad = !!w.placeProblem(tool.def, x, y, rot);
+      const col = bad ? 0xff5a4a : 0x7cf29a;
+      const [fw, fh] = footprint(tool.def, rot);
+      og.rect(x * TILE, y * TILE, fw * TILE, fh * TILE).fill({ color: col, alpha: 0.28 }).stroke({ width: lw * 1.5, color: col });
+      if (d.workSpot) {
+        const [dx, dy] = DIRS[rot];
+        if (w.inBounds(x + dx, y + dy)) this.drawSpot(og, x + dx, y + dy, bad ? 0xff5a4a : 0xffe066);
+      } else if (d.rotatable && !d.size) this.drawArrow(og, x, y, rot, 0xffe066);
+    };
+    for (const [x, y] of this.paintTiles) one(x, y);
+    const p = game.pending;
+    if (p && !this.paintTiles.length) {
+      one(p.x, p.y);
+      const key = this.thingKey({ id: 0, def: tool.def, x: p.x, y: p.y, rot } as Thing);
+      const tex = T(key);
+      const g = this.ghost;
+      g.texture = tex;
+      g.visible = true;
+      g.rotation = 0;
+      if (d.size) {
+        const [fw, fh] = footprint(tool.def, rot);
+        g.anchor.set(0);
+        g.width = fw * TILE;
+        g.height = fh * TILE;
+        g.position.set(p.x * TILE, p.y * TILE);
+      } else {
+        g.anchor.set(0.5);
+        g.width = TILE;
+        g.height = (TILE * tex.height) / tex.width;
+        g.rotation = d.rotatable ? (rot * Math.PI) / 2 : 0;
+        g.position.set((p.x + 0.5) * TILE, (p.y + 0.5) * TILE);
+      }
+    }
   }
 
   /**

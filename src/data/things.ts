@@ -25,6 +25,8 @@ export interface ThingDef {
   crop?: string; // 作物なら CropDef の key
   workbench?: 'stove' | 'craft'; // 作業台（どのレシピを作るか）
   researchBench?: boolean;
+  /** 作業員の立ち位置がある（向いている方向の隣のマス。壁や家具を置けない） */
+  workSpot?: boolean;
   trough?: boolean; // 家畜の餌箱
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
@@ -52,15 +54,15 @@ export const THINGS: ThingDef[] = [
   { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 420, paint: 'path', rotatable: true },
   {
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 30, stone: 10 }, work: 500, paint: 'path', rotatable: true, workbench: 'stove',
+    cost: { wood: 30, stone: 10 }, work: 500, paint: 'path', rotatable: true, workSpot: true, workbench: 'stove',
   },
   {
     key: 'craftbench', name: '工作台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40, stone: 10 }, work: 500, paint: 'path', rotatable: true, workbench: 'craft',
+    cost: { wood: 40, stone: 10 }, work: 500, paint: 'path', rotatable: true, workSpot: true, workbench: 'craft',
   },
   {
     key: 'researchbench', name: '研究机', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40 }, work: 600, paint: 'path', rotatable: true, researchBench: true,
+    cost: { wood: 40 }, work: 600, paint: 'path', rotatable: true, workSpot: true, researchBench: true,
   },
   {
     key: 'boardgame', name: 'ボードゲーム卓', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

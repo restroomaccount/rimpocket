@@ -1093,3 +1093,64 @@ describe('家具の向きと大きいテーブル', () => {
     expect(b.isSeat(ch)).toBe(true);
   });
 });
+
+describe('作業台の立ち位置', () => {
+  /** 周り2マスが空いている場所 */
+  const open5 = (w: World): [number, number] => {
+    for (let y = 10; y < 70; y++) for (let x = 10; x < 70; x++) {
+      let ok = true;
+      for (let dy = -2; dy <= 2 && ok; dy++) for (let dx = -2; dx <= 2 && ok; dx++) ok = w.canPlace('table', x + dx, y + dy);
+      if (ok) return [x, y];
+    }
+    throw new Error('no space');
+  };
+
+  it('立ち位置が壁や家具でふさがる置き方はできない', () => {
+    const w = World.create(141);
+    const [x, y] = open5(w);
+    w.addThing('wall', x, y + 1);
+    expect(w.placeProblem('researchbench', x, y, 0)).toMatch('立ち位置');
+    expect(w.canPlace('researchbench', x, y, 1)).toBe(true); // 左向きなら空いている
+    w.placeBlueprint('researchbench', x, y, 1);
+    // 置いた後は立ち位置に物を置けない（床はよい）
+    expect(w.placeProblem('chair', x - 1, y)).toMatch('立ち位置');
+    expect(w.canPlace('woodfloor', x - 1, y)).toBe(true);
+    expect(w.canPlace('chair', x + 1, y)).toBe(true);
+  });
+
+  it('回すときはふさがった向きを飛ばす', () => {
+    const w = World.create(142);
+    const [x, y] = open5(w);
+    const b = w.addThing('stove', x, y);
+    w.addThing('wall', x - 1, y); // 左がふさがっている
+    expect(w.rotateThing(b)).toBe(true);
+    expect(b.rot).toBe(2); // 1(左)を飛ばして上
+  });
+
+  it('研究は立ち位置に立って行う', () => {
+    const w = World.create(143);
+    const [x, y] = open5(w);
+    const b = w.addThing('researchbench', x, y, { rot: 3 }); // 右向き → 立ち位置は (x+1, y)
+    w.research.current = 'manastone';
+    for (const c of w.colonists) c.priorities.research = 1;
+    let at = false;
+    for (let i = 0; i < 6000 && !at; i++) {
+      w.step();
+      at = w.colonists.some((c) => c.job?.kind === 'research' && c.job.stage === 1 && c.x === x + 1 && c.y === y);
+    }
+    expect(at).toBe(true);
+    expect(w.workSpotOf(b)).toBe(w.idx(x + 1, y));
+  });
+
+  it('古いセーブで立ち位置がふさがっている作業台は空いている向きに回る', () => {
+    const w = World.create(144);
+    const [x, y] = open5(w);
+    w.addThing('craftbench', x, y);
+    w.addThing('wall', x, y + 1);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 13;
+    const b = World.deserialize(d);
+    const t = b.mainAt(b.idx(x, y))!;
+    expect(t.rot).toBe(1);
+  });
+});

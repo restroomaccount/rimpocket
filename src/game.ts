@@ -164,8 +164,32 @@ export class Game {
   }
 
   setTool(t: Tool | null): void {
+    // 同じ物の向きを変えただけならプレビューはそのまま
+    if (!(t?.kind === 'build' && this.tool?.kind === 'build' && t.def === this.tool.def)) this.pending = null;
     this.tool = t;
     if (t) this.selection = null;
+    this.changed.emit();
+  }
+
+  /** 建築: 配置前のプレビュー位置（タップで出し、同じ所をもう一度タップか「ここに置く」で確定） */
+  pending: { x: number; y: number } | null = null;
+  previewAt(x: number, y: number): void {
+    const p = this.pending;
+    if (p && p.x === x && p.y === y) return this.confirmPending();
+    this.pending = { x, y };
+    this.changed.emit();
+  }
+  /** プレビュー位置の問題（置けるなら null） */
+  pendingProblem(): string | null {
+    const t = this.tool, p = this.pending;
+    if (!p || t?.kind !== 'build') return null;
+    return this.world.placeProblem(t.def, p.x, p.y, t.rot ?? 0);
+  }
+  confirmPending(): void {
+    const p = this.pending;
+    if (!p || this.pendingProblem()) return;
+    this.applyTool([[p.x, p.y]]);
+    this.pending = null;
     this.changed.emit();
   }
 
@@ -218,6 +242,7 @@ export class Game {
     this.attach(w);
     this.selection = null;
     this.tool = null;
+    this.pending = null;
     this.acc = 0;
     this.worldReplaced.emit();
     this.changed.emit();

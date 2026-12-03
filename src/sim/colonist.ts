@@ -658,7 +658,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const th = w.things.get(job.targetId!);
       if (!th?.craft || w.materialNeeds(th).length) return 'fail';
       if (job.stage === 0) {
-        const g = goto(c, w, job, job.target, true);
+        const g = goto(c, w, job, job.target, !w.workSpotOf(th!) || job.target !== w.workSpotOf(th!));
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
@@ -899,7 +899,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const th = w.things.get(job.targetId!);
       if (!th || th.bp || !w.research.current) return 'fail';
       if (job.stage === 0) {
-        const g = goto(c, w, job, job.target, true);
+        const g = goto(c, w, job, job.target, !w.workSpotOf(th!) || job.target !== w.workSpotOf(th!));
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;

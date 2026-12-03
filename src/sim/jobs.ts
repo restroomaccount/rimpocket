@@ -227,9 +227,9 @@ function findBenchWork(c: Colonist, w: World, bench: 'stove' | 'craft'): Job | n
       th.craft = { recipe: r, delivered: {}, progress: 0 };
       w.version++;
     }
-    const ti = w.idx(th.x, th.y);
     if (w.materialNeeds(th).length === 0) {
-      cands.push({ i: ti, adjacent: true, make: () => makeJob('cook', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+      const sp = w.benchSpot(th);
+      cands.push({ i: sp.i, adjacent: sp.adjacent, make: () => makeJob('cook', sp.i, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
       continue;
     }
     const d = deliveryCandidate(c, w, th, stacks);
@@ -243,8 +243,8 @@ function findResearch(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const th of w.things.values()) {
     if (th.bp || !THING_BY_KEY[th.def].researchBench || w.isReserved(`thing:${th.id}`, c.id)) continue;
-    const ti = w.idx(th.x, th.y);
-    cands.push({ i: ti, adjacent: true, make: () => makeJob('research', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+    const sp = w.benchSpot(th);
+    cands.push({ i: sp.i, adjacent: sp.adjacent, make: () => makeJob('research', sp.i, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
   }
   return pickReachable(c, w, cands);
 }

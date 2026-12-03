@@ -34,7 +34,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -353,15 +353,14 @@ export class World implements PathGrid {
   rotateThing(th: Thing): boolean {
     const d = THING_BY_KEY[th.def];
     if (!d.rotatable) return false;
-    const rot = ((th.rot ?? 0) + 1) % 4;
-    const next = { ...th, rot };
-    const g = this.grid(d);
-    const [fw, fh] = footprint(th.def, rot);
-    if (th.x + fw > this.width || th.y + fh > this.height) return false;
-    for (const i of this.tilesOf(next)) {
-      if (g[i] && g[i] !== th.id) return false;
-      if (!TERRAINS[this.map.tiles[i]].passable) return false;
+    // 次の向きがふさがっていれば、その次の向きを試す
+    let rot = th.rot ?? 0;
+    for (let k = 0; k < 3; k++) {
+      rot = (rot + 1) % 4;
+      if (!this.placeProblem(th.def, th.x, th.y, rot, th.id)) break;
+      if (k === 2) return false;
     }
+    const g = this.grid(d);
     for (const i of this.tilesOf(th)) if (g[i] === th.id) g[i] = 0;
     th.rot = rot;
     for (const i of this.tilesOf(th)) g[i] = th.id;
@@ -919,17 +918,68 @@ export class World implements PathGrid {
 
   // ---------- プレイヤー指示 ----------
   canPlace(def: string, x: number, y: number, rot = 0): boolean {
-    if (!this.canBuild(def)) return false;
+    return this.placeProblem(def, x, y, rot) === null;
+  }
+  /** 置けない理由（置けるなら null） */
+  placeProblem(def: string, x: number, y: number, rot = 0, ignoreId = 0): string | null {
+    if (!ignoreId && !this.canBuild(def)) return 'まだ研究が終わっていません'; // 置いてある物を回すときは問わない
     const d = THING_BY_KEY[def];
     const [fw, fh] = footprint(def, rot);
     for (let dy = 0; dy < fh; dy++) for (let dx = 0; dx < fw; dx++) {
-      if (!this.inBounds(x + dx, y + dy)) return false;
+      if (!this.inBounds(x + dx, y + dy)) return 'マップの外です';
       const i = this.idx(x + dx, y + dy);
       const t = TERRAINS[this.map.tiles[i]];
-      if (!t.passable || t.key === 'shallow') return false;
-      if (d.layer === 'floor' ? this.floorGrid[i] : this.mainGrid[i] || this.designations.has(i)) return false;
+      if (!t.passable || t.key === 'shallow') return 'ここには置けません';
+      if (d.layer === 'floor') {
+        if (this.floorGrid[i]) return 'もう床があります';
+        continue;
+      }
+      if ((this.mainGrid[i] && this.mainGrid[i] !== ignoreId) || this.designations.has(i)) return 'ほかの物があります';
+      if (this.isWorkSpot(i, ignoreId)) return '作業台の立ち位置です';
     }
-    return true;
+    if (d.workSpot) {
+      const s = this.spotAt(x, y, rot);
+      if (s === null || !this.spotFree(s, ignoreId)) return '立ち位置（向いている側の隣のマス）がふさがっています';
+    }
+    return null;
+  }
+  /** 作業台の立ち位置のマス（マップ外なら null） */
+  spotAt(x: number, y: number, rot = 0): number | null {
+    const [dx, dy] = DIRS[rot];
+    return this.inBounds(x + dx, y + dy) ? this.idx(x + dx, y + dy) : null;
+  }
+  workSpotOf(th: Thing): number | null {
+    return THING_BY_KEY[th.def].workSpot ? this.spotAt(th.x, th.y, th.rot ?? 0) : null;
+  }
+  /** 立ち位置にできるマス: 通れる地形で、壁・家具・防衛設備（設計図を含む）がない */
+  private spotFree(i: number, ignoreId = 0): boolean {
+    const t = TERRAINS[this.map.tiles[i]];
+    if (!t.passable) return false;
+    const m = this.mainAt(i);
+    return !m || m.id === ignoreId || ['plant', 'crop'].includes(THING_BY_KEY[m.def].category);
+  }
+  isBlockedSpot(i: number, ignoreId = 0): boolean {
+    return !this.spotFree(i, ignoreId);
+  }
+  /** このマスがどれかの作業台の立ち位置か */
+  isWorkSpot(i: number, ignoreId = 0): boolean {
+    if (this.spotCache.v !== this.version) {
+      this.spotCache.v = this.version;
+      this.spotCache.map.clear();
+      for (const th of this.things.values()) {
+        const s = this.workSpotOf(th);
+        if (s !== null) this.spotCache.map.set(s, th.id);
+      }
+    }
+    const id = this.spotCache.map.get(i);
+    return id !== undefined && id !== ignoreId;
+  }
+  private spotCache = { v: -1, map: new Map<number, number>() };
+  /** 作業台を使うときに向かう場所（立ち位置。ふさがっていれば隣ならどこでも） */
+  benchSpot(th: Thing): { i: number; adjacent: boolean } {
+    const s = this.workSpotOf(th);
+    if (s !== null && this.walkable(s)) return { i: s, adjacent: false };
+    return { i: this.idx(th.x, th.y), adjacent: true };
   }
   placeBlueprint(def: string, x: number, y: number, rot = 0): boolean {
     if (!this.canPlace(def, x, y, rot)) return false;
@@ -1053,8 +1103,7 @@ export class World implements PathGrid {
     th.bp = undefined;
     if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
     if (THING_BY_KEY[th.def].magic) th.fuel = 0;
-    const i = this.idx(th.x, th.y);
-    if (THING_BY_KEY[th.def].blocks) this.displaceFrom(i);
+    if (THING_BY_KEY[th.def].blocks) for (const i of this.tilesOf(th)) this.displaceFrom(i);
     this.version++;
   }
   deconstruct(th: Thing): void {
@@ -1138,6 +1187,16 @@ export class World implements PathGrid {
       w.things.set(th.id, th);
       const g = w.grid(THING_BY_KEY[th.def]);
       for (const i of w.tilesOf(th)) g[i] = th.id;
+    }
+    // v13以前: 作業台に立ち位置がなかった → 立ち位置が空いている向きに回す（どこも空いていなければそのまま）
+    if (d.version < 14) {
+      for (const th of w.things.values()) {
+        if (!THING_BY_KEY[th.def].workSpot) continue;
+        const s = w.workSpotOf(th);
+        if (s !== null && !w.isBlockedSpot(s, th.id)) continue;
+        const r = [0, 1, 2, 3].find((r) => !w.placeProblem(th.def, th.x, th.y, r, th.id));
+        if (r !== undefined) th.rot = r;
+      }
     }
     // v12以前: 椅子に向きがなかった → 上下左右の隣のテーブルの方を向かせる
     if (d.version < 13) {
