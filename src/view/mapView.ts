@@ -71,11 +71,11 @@ interface ColonistSprite {
 /** キャラの向き：0 正面 / b 後ろ / s 横（右向きの絵。左は反転） */
 type Dir = '0' | 'b' | 's';
 
-/** 移動方向から向きを更新する。上下が混じる斜め移動は正面/後ろ、真横は横向き。止まっているときは直前の向き */
+/** 移動方向から向きを更新する。左右に動けば（斜めも）横向き、真上は後ろ、真下は正面。止まっているときは直前の向き */
 function face(s: { body: Container; dir: Dir }, u: { x: number; y: number; fromX: number; fromY: number }): void {
-  if (u.y < u.fromY) s.dir = 'b';
+  if (u.x !== u.fromX) s.dir = 's';
+  else if (u.y < u.fromY) s.dir = 'b';
   else if (u.y > u.fromY) s.dir = '0';
-  else if (u.x !== u.fromX) s.dir = 's';
   if (u.x !== u.fromX) s.body.scale.x = u.x < u.fromX ? -1 : 1;
 }
 
