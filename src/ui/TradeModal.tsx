@@ -3,7 +3,7 @@ import type { Game } from '../game';
 import { FACTION_BY_KEY, goodwillLabel, itemValue } from '../data/factions';
 import { ITEM_BY_KEY, itemName } from '../data/items';
 import { TICKS_PER_HOUR } from '../core/time';
-import { buy, buyPrice, gift, sell, sellPrice, silverAvailable, type Visitor } from '../sim/visitors';
+import { buy, buyPrice, gift, haggle, negotiatorOf, sell, sellPrice, sendNegotiator, silverAvailable, type Visitor } from '../sim/visitors';
 import type { World } from '../sim/world';
 import { addThought } from '../sim/colonist';
 
@@ -41,6 +41,8 @@ export function TradeModal({ game }: { game: Game }) {
       </div>
     );
   }
+  const neg = negotiatorOf(w, v);
+  if (!v.negotiating || !neg) return <TradeStartModal game={game} />;
   const f = FACTION_BY_KEY[v.faction];
   const gw = goodwillLabel(w.goodwill(v.faction));
   const run = (err: string | null, ok: string) => {
@@ -62,6 +64,9 @@ export function TradeModal({ game }: { game: Game }) {
         <p class="small">
           <span style={{ color: gw.color, fontWeight: 700 }}>{gw.label}（{w.goodwill(v.faction)}）</span>
           <span class="muted"> ・ あと{hours}時間ほど滞在</span>
+        </p>
+        <p class="small">
+          交渉役：<b>{neg.name}</b>（社交Lv{neg.skills.social.level}・{haggleText(w, v)}）
         </p>
         <div class="trade-wallet">
           <span>🪙 こちら <b>{silverAvailable(w)}</b></span>
@@ -140,5 +145,64 @@ function StoreList({ w, v, mode, run }: { w: World; v: Visitor; mode: 'sell' | '
         </li>
       ))}
     </ul>
+  );
+}
+
+function haggleText(w: World, v: Visitor): string {
+  const h = Math.round(haggle(w, v) * 100);
+  return h > 0 ? `値段 ${h}% おトク` : h < 0 ? `値段 ${-h}% 不利` : '値段ふつう';
+}
+
+/** 交渉役を選ぶ。選んだ住人が行商人のところへ歩いて行き、着いたら取引の画面が開く */
+export function TradeStartModal({ game }: { game: Game }) {
+  const w = game.world;
+  const v = w.visitors.find((x) => x.id === game.tradeVisitorId);
+  const close = () => game.openModal(null);
+  if (!v || v.state === 'leave') {
+    return (
+      <div class="modal-back" onClick={close}>
+        <div class="modal" onClick={(e) => e.stopPropagation()}>
+          <p>行商人は帰ってしまった。</p>
+          <button class="btn" onClick={close}>閉じる</button>
+        </div>
+      </div>
+    );
+  }
+  const able = w.colonists.filter((c) => !c.downed).sort((a, b) => b.skills.social.level - a.skills.social.level);
+  const going = negotiatorOf(w, v);
+  return (
+    <div class="modal-back" onClick={close}>
+      <div class="modal" onClick={(e) => e.stopPropagation()}>
+        <div class="row-between">
+          <h2>だれが交渉する？</h2>
+          <button class="close static" onClick={close} aria-label="閉じる">✕</button>
+        </div>
+        <p class="muted small">選んだ住人が{v.name}のところへ行き、着いたら取引が始まります。社交のLvが高いほど安く買えて高く売れます（Lv5で ±0）。</p>
+        {going && <p class="small">いま <b>{going.name}</b> が向かっています。</p>}
+        <ul class="research trade">
+          {able.map((c) => {
+            const h = (c.skills.social.level - 5) * 1.5;
+            return (
+              <li>
+                <div class="grow">
+                  <b>{c.name}</b>
+                  <div class="muted small">社交Lv{c.skills.social.level} ・ {h > 0 ? `${h}% おトク` : h < 0 ? `${-h}% 不利` : 'ふつう'}</div>
+                </div>
+                <button
+                  class="btn small-btn"
+                  onClick={() => {
+                    sendNegotiator(w, v, c);
+                    game.followId = c.id;
+                    close();
+                  }}
+                >
+                  {going === c ? '向かっている' : '任せる'}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
   );
 }

@@ -14,7 +14,7 @@ export function DiplomacyTab({ game }: { game: Game }) {
         <p class="small">
           🛒 {trader.name}（行商人）が{trader.state === 'stay' ? '来ています。' : '向かっています。'}
           {trader.state === 'stay' && (
-            <button class="btn small-btn" onClick={() => ((game.tradeVisitorId = trader.id), game.openModal('trade'))}>取引する</button>
+            <button class="btn small-btn" onClick={() => game.startTrade(trader)}>取引する</button>
           )}
         </p>
       )}

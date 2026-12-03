@@ -31,7 +31,7 @@ export type JobKind =
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
-  | 'feedPrisoner' | 'recruit';
+  | 'feedPrisoner' | 'recruit' | 'trade';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {

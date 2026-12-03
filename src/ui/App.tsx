@@ -14,8 +14,8 @@ import { ResearchDoneModal, ResearchModal } from './ResearchModal';
 import { RESEARCH } from '../data/research';
 import { EquipModal } from './EquipModal';
 import { setDrafted } from '../sim/colonist';
-import { traderPresent } from '../sim/visitors';
-import { TradeModal } from './TradeModal';
+import { negotiatorOf, traderPresent } from '../sim/visitors';
+import { TradeModal, TradeStartModal } from './TradeModal';
 import { EventsModal } from './EventsModal';
 import { DiplomacyTab } from './DiplomacyTab';
 import { NewGameModal } from './NewGameModal';
@@ -103,9 +103,9 @@ function HudNotices({ game }: { game: Game }) {
           {trader && (
             <button
               class="chip trade"
-              onClick={() => (trader.state === 'stay' ? ((game.tradeVisitorId = trader.id), game.openModal('trade')) : game.focus.emit({ x: trader.x, y: trader.y }))}
+              onClick={() => (trader.state === 'stay' ? game.startTrade(trader) : game.focus.emit({ x: trader.x, y: trader.y }))}
             >
-              🛒 {trader.state === 'stay' ? '行商人と取引' : '行商人が向かっています'}
+              🛒 {trader.state !== 'stay' ? '行商人が向かっています' : trader.negotiating ? '取引中' : trader.negotiator ? `${negotiatorOf(w, trader)?.name ?? ''}が交渉に向かっています` : '行商人と取引'}
             </button>
           )}
           {pending > 0 && (
@@ -309,6 +309,7 @@ export function Modals({ game }: { game: Game }) {
   if (game.modal === 'researchDone') return <ResearchDoneModal game={game} />;
   if (game.modal === 'equip') return <EquipModal game={game} />;
   if (game.modal === 'trade') return <TradeModal game={game} />;
+  if (game.modal === 'tradeStart') return <TradeStartModal game={game} />;
   if (game.modal === 'events') return <EventsModal game={game} />;
   if (game.modal === 'newgame') return <NewGameModal game={game} />;
   return null;

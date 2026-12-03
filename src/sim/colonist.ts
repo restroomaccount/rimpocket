@@ -152,7 +152,7 @@ export function tickColonist(c: Colonist, w: World): void {
   if (c.job && w.tick % 120 === c.id % 120 && shouldInterrupt(c, w)) releaseJob(c, w);
 
   if (c.job) {
-    const animalJob = ['tame', 'gather', 'pet'].includes(c.job.kind);
+    const animalJob = ['tame', 'gather', 'pet', 'trade'].includes(c.job.kind); // 動く相手は何度か追い直す
     if (c.job.fails > (animalJob ? 40 : 3)) return releaseJob(c, w);
     const r = runJob(c, w, c.job);
     if (r !== 'continue') releaseJob(c, w);
@@ -747,6 +747,25 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
+    case 'trade': {
+      // 行商人のところへ行き、取引の画面が閉じられるまでそばにいる
+      const v = w.visitors.find((x) => x.id === job.targetId);
+      if (!v || v.state === 'leave' || v.negotiator !== c.id) return 'fail';
+      if (!v.negotiating) {
+        const g = goto(c, w, job, w.idx(v.x, v.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        if (Math.max(Math.abs(v.x - c.x), Math.abs(v.y - c.y)) > 1) return 'continue';
+        v.negotiating = true;
+        v.path = [];
+        job.fails = 0;
+        emote(c, w, 'こんにちは！');
+        w.onTradeReady(v.id);
+        w.version++;
+      }
+      return 'continue';
+    }
+
     case 'equip': {
       const s = w.items.get(job.target);
       if (!s || s.def !== job.def) return 'fail';
@@ -936,7 +955,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す' }[c.job.kind];
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引' }[c.job.kind];
   if (c.job.kind === 'cook' && w) {
     // 調理台なら料理、工作台なら製作
     const th = w.things.get(c.job.targetId ?? -1);

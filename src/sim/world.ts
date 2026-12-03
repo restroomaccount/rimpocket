@@ -151,6 +151,7 @@ export class World implements PathGrid {
   /** 目立つお知らせ（画面に一時表示＋ログ） */
   onNotice: (text: string) => void = () => {};
   onResearchDone: (key: string) => void = () => {};
+  onTradeReady: (visitorId: number) => void = () => {};
   /** 描画用の変更カウンタ */
   version = 0;
   terrainVersion = 0;

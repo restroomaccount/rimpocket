@@ -720,3 +720,33 @@ describe('魔石の継続入手', () => {
     expect(w.countItem('manastone') - before).toBe(5);
   });
 });
+
+import { sendNegotiator, buyPrice as bp, sellPrice as sp2, endTrade } from '../src/sim/visitors';
+
+describe('交渉役による取引', () => {
+  it('交渉役が行商人のところへ行くと取引が始まり、社交が高いほど安く買える', () => {
+    const w = World.create(71);
+    const v = spawnTrader(w, 'guild')!;
+    let ready = 0;
+    w.onTradeReady = (id) => (ready = id);
+    run(w, TICKS_PER_DAY * 0.4);
+    expect(v.state).toBe('stay');
+    const [a, b] = w.colonists;
+    a.skills.social.level = 0;
+    b.skills.social.level = 15;
+    sendNegotiator(w, v, a);
+    const low = bp(w, v, 'wood');
+    sendNegotiator(w, v, b);
+    expect(a.job?.kind).not.toBe('trade');
+    const high = bp(w, v, 'wood');
+    expect(high).toBeLessThan(low);
+    expect(sp2(w, v, 'ring')).toBeLessThan(bp(w, v, 'ring'));
+    run(w, 3000);
+    expect(ready).toBe(v.id);
+    expect(v.negotiating).toBe(true);
+    expect(Math.max(Math.abs(b.x - v.x), Math.abs(b.y - v.y))).toBeLessThanOrEqual(1);
+    endTrade(v);
+    run(w, 10);
+    expect(b.job?.kind).not.toBe('trade');
+  });
+});

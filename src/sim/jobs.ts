@@ -14,7 +14,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {

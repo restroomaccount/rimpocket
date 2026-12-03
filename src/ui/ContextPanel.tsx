@@ -36,7 +36,7 @@ function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
         <span style={{ color: gl.color }}>{gl.label}</span>
       </p>
       {v.state === 'stay' && (
-        <button class="btn" onClick={() => ((game.tradeVisitorId = v.id), game.openModal('trade'))}>取引する</button>
+        <button class="btn" onClick={() => game.startTrade(v)}>取引する</button>
       )}
     </>
   );

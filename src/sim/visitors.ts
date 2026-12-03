@@ -2,7 +2,10 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { FACTION_BY_KEY, itemValue } from '../data/factions';
 import { ITEM_BY_KEY, itemName } from '../data/items';
 import { GIVEN_NAMES } from '../data/species';
-import type { ItemStack } from './types';
+import type { Colonist, ItemStack } from './types';
+import { MAX_SKILL, XP_PER_LEVEL } from '../data/work';
+import { releaseJob } from './colonist';
+import { makeJob } from './jobs';
 import type { World } from './world';
 
 /** 訪問者（行商人）。マップの端から来て、しばらく滞在して帰る */
@@ -27,6 +30,9 @@ export interface Visitor {
   gifted: number; // 贈り物で上がった友好度（1回の滞在の上限用）
   emote: { text: string; until: number } | null;
   gone?: boolean;
+  /** 交渉役の住人ID（向かっている途中も含む）と、交渉中か */
+  negotiator?: number;
+  negotiating?: boolean;
 }
 
 const TICKS_PER_TILE = 20;
@@ -104,8 +110,13 @@ export function tickVisitor(v: Visitor, w: World): void {
   }
   if (v.state === 'stay') {
     if (w.tick >= v.leaveAt) return leave(v, w);
-    // たまに少しうろうろする
-    if (w.rng.next() < 1 / 900) {
+    // 交渉役が別のこと（戦闘など）を始めたら取引は中断
+    if (v.negotiator) {
+      const c = negotiatorOf(w, v);
+      if (!c || c.job?.kind !== 'trade' || c.job.targetId !== v.id) endTrade(v);
+    }
+    // たまに少しうろうろする（交渉役が来るときは待っている）
+    if (!v.negotiator && w.rng.next() < 1 / 900) {
       const [hx, hy] = w.home();
       const x = hx + w.rng.int(7) - 3, y = hy + w.rng.int(7) - 3;
       if (w.inBounds(x, y) && w.walkable(w.idx(x, y))) {
@@ -130,6 +141,8 @@ function leave(v: Visitor, w: World): void {
   if (v.state === 'leave') return;
   v.state = 'leave';
   v.path = [];
+  v.negotiator = undefined;
+  v.negotiating = false;
   const f = FACTION_BY_KEY[v.faction];
   const bonus = Math.min(6, Math.floor(v.traded / 150));
   if (bonus) w.addGoodwill(v.faction, bonus, '取引');
@@ -137,14 +150,51 @@ function leave(v: Visitor, w: World): void {
 }
 
 // ---------- 取引 ----------
-/** 1個あたりの値段。友好度が高いほど安く買えて高く売れる */
+/** 交渉役（取引は住人が行商人のところへ行って行う） */
+export function negotiatorOf(w: World, v: Visitor): Colonist | undefined {
+  return v.negotiator ? w.colonists.find((c) => c.id === v.negotiator && !c.downed) : undefined;
+}
+/** 交渉役の社交Lvによる値段の補正（Lv5で±0、1Lvごとに1.5%） */
+export function haggle(w: World, v: Visitor): number {
+  const lv = negotiatorOf(w, v)?.skills.social.level ?? 0;
+  return (lv - 5) * 0.015;
+}
+
+/** 1個あたりの値段。友好度が高いほど、交渉役の社交が高いほど、安く買えて高く売れる */
 export function buyPrice(w: World, v: Visitor, def: string, q = 0): number {
   const g = w.goodwill(v.faction);
-  return Math.max(1, Math.round(itemValue(def, q) * (1.5 - g * 0.003) * 10) / 10);
+  return Math.max(1, Math.round(itemValue(def, q) * (1.5 - g * 0.003) * (1 - haggle(w, v)) * 10) / 10);
 }
 export function sellPrice(w: World, v: Visitor, def: string, q = 0): number {
   const g = w.goodwill(v.faction);
-  return Math.round(itemValue(def, q) * (0.6 + g * 0.002) * 10) / 10;
+  const p = itemValue(def, q) * (0.6 + g * 0.002) * (1 + haggle(w, v));
+  // 買値より高くは売れない（転売で稼げないように）
+  const cap = itemValue(def, q) * (1.5 - g * 0.003) * (1 - haggle(w, v)) * 0.85;
+  return Math.round(Math.min(p, cap) * 10) / 10;
+}
+
+/** 交渉役に任せる: 住人が行商人のところへ歩いて行き、着いたら取引できる */
+export function sendNegotiator(w: World, v: Visitor, c: Colonist): void {
+  const old = negotiatorOf(w, v);
+  if (old && old !== c && old.job?.kind === 'trade') releaseJob(old, w);
+  v.negotiator = c.id;
+  v.negotiating = false;
+  releaseJob(c, w);
+  c.drafted = false;
+  c.order = null;
+  c.job = makeJob('trade', w.idx(v.x, v.y), { targetId: v.id });
+}
+/** 取引の画面を閉じた: 交渉役は仕事に戻る */
+export function endTrade(v: Visitor): void {
+  v.negotiator = undefined;
+  v.negotiating = false;
+}
+function tradeXp(w: World, v: Visitor, amount: number): void {
+  const c = negotiatorOf(w, v);
+  if (!c) return;
+  const s = c.skills.social;
+  s.xp += Math.min(400, amount * 4);
+  while (s.xp >= XP_PER_LEVEL && s.level < MAX_SKILL) (s.xp -= XP_PER_LEVEL), s.level++;
 }
 
 export function silverAvailable(w: World): number {
@@ -164,6 +214,7 @@ export function buy(w: World, v: Visitor, stockIdx: number, n: number): string |
   s.count -= n;
   if (s.count <= 0) v.stock.splice(stockIdx, 1);
   w.dropItem(v.x, v.y, s.def, n, s.q ?? 0);
+  tradeXp(w, v, cost);
   w.onLog(`${itemName(s.def, s.q)}×${n} を銀貨${cost}で買った`);
   return null;
 }
@@ -181,6 +232,7 @@ export function sell(w: World, v: Visitor, def: string, q: number, n: number): s
   v.silver -= gain;
   v.traded += gain;
   if (gain > 0) w.dropItem(v.x, v.y, 'silver', gain);
+  tradeXp(w, v, gain);
   const st = v.stock.find((x) => x.def === def && (x.q ?? 0) === q);
   if (st) st.count += n;
   else v.stock.push(q ? { def, count: n, q } : { def, count: n });

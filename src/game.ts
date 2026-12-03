@@ -5,6 +5,7 @@ import { THING_BY_KEY } from './data/things';
 import { World } from './sim/world';
 import { BIOME_BY_KEY } from './data/biomes';
 import type { Designation } from './sim/types';
+import { endTrade, negotiatorOf, type Visitor } from './sim/visitors';
 
 export type Selection =
   | { kind: 'colonist'; id: number }
@@ -58,7 +59,7 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
-  modal: 'priorities' | 'research' | 'researchDone' | 'equip' | 'trade' | 'events' | 'newgame' | null = null;
+  modal: 'priorities' | 'research' | 'researchDone' | 'equip' | 'trade' | 'tradeStart' | 'events' | 'newgame' | null = null;
   /** 直近に完了した研究（お知らせ用） */
   researchDone: string | null = null;
   /** カメラが追いかける住人（0 = なし） */
@@ -106,6 +107,11 @@ export class Game {
     w.onLog = (t) => this.addLog(t);
     // 襲撃が来たら速度を通常に戻す（見逃し防止）
     w.onNotice = (msg) => this.pushNotice(msg);
+    // 交渉役が行商人のところに着いたら取引の画面を開く
+    w.onTradeReady = (id) => {
+      this.tradeVisitorId = id;
+      if (!this.modal) this.openModal('trade');
+    };
     // 研究が終わったらお知らせ（ほかの画面を開いていたら右下のチップで知らせる）
     w.onResearchDone = (key) => {
       this.researchDone = key;
@@ -163,7 +169,19 @@ export class Game {
     this.changed.emit();
   }
 
+  /** 取引を始める: 交渉中なら取引画面、まだなら交渉役を選ぶ画面 */
+  startTrade(v: Visitor): void {
+    this.tradeVisitorId = v.id;
+    if (v.negotiating && negotiatorOf(this.world, v)) this.openModal('trade');
+    else this.openModal('tradeStart');
+  }
+
   openModal(m: Game['modal']): void {
+    // 取引の画面を閉じたら交渉はおしまい
+    if (this.modal === 'trade' && m !== 'trade') {
+      const v = this.world.visitors.find((x) => x.id === this.tradeVisitorId);
+      if (v?.negotiating) endTrade(v);
+    }
     if (m === 'research') this.researchDone = null;
     this.modal = m;
     this.changed.emit();
