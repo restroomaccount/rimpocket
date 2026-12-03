@@ -114,7 +114,7 @@ function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
               <div class="grow">
                 <b>{ITEM_BY_KEY[r.key].name}</b>
                 <div class="muted small">
-                  {Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' + ')} ・ 在庫 {w.countItem(r.key)}
+                  {Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' + ')} ・ 工数{r.work} ・ 在庫 {w.countItem(r.key)}
                 </div>
               </div>
               <button class="step" onClick={() => set(t - step)} aria-label="減らす">−</button>

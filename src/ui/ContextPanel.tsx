@@ -360,7 +360,7 @@ function thingStatus(w: World, th: Thing): string {
   if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? `設置中（梱包品は運び込み済み）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}` : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
     const mats = Object.entries(d.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
-    return `設計図（${mats}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
+    return `設計図（${mats}・工数${d.work ?? 100}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
   }
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic) {
@@ -382,7 +382,7 @@ function thingStatus(w: World, th: Thing): string {
     if (!th.craft) return '待機中（管理タブの「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const mats = Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.craft!.delivered[k] ?? 0}/${n}`).join('・');
-    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}）${th.craft.progress > 0 ? ` 調理${Math.round(th.craft.progress * 100)}%` : ''}`;
+    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}・工数${r.work}）${th.craft.progress > 0 ? ` ${d.workbench === 'craft' ? '製作' : '調理'}${Math.round(th.craft.progress * 100)}%` : ''}`;
   }
   if (th.mature !== undefined) return `育っている途中 ${Math.round(th.mature * 100)}%（${th.def === 'tree' ? '今切ると木材は少なめ' : '育ちきると実がなる'}）`;
   if (th.def === 'bush') return (th.growth ?? 0) >= 1 ? '実がなっている（自動で採集）' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
@@ -402,6 +402,8 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
   const i = w.idx(x, y);
   const t = TERRAINS[w.map.get(x, y)];
   const main = w.mainAt(i), floor = w.floorAt(i);
+  // 複製: 建築メニューで今選べる物（材料で建てられて研究済み）なら同じ物を置く道具にする
+  const dup = [main, floor].find((th) => th && THING_BY_KEY[th.def].cost && w.canBuild(th.def));
   const item = w.items.get(i);
   const des = w.designations.get(i) ?? (w.mainAt(i) ? w.designations.get(w.idx(w.mainAt(i)!.x, w.mainAt(i)!.y)) : undefined);
   const c = w.colonistAt(x, y);
@@ -435,6 +437,11 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         {main && THING_BY_KEY[main.def].rotatable && (
           <button class="btn ghost" onClick={act(() => !w.rotateThing(main) && game.addLog('回した先に空きがないため回せません'))}>
             ↻ 回す（{THING_BY_KEY[main.def].size ? `横${footprint(main.def, main.rot)[0]}×縦${footprint(main.def, main.rot)[1]}` : `向き：${DIR_NAME[main.rot ?? 0]}`}）
+          </button>
+        )}
+        {dup && (
+          <button class="btn ghost" onClick={() => game.setTool({ kind: 'build', def: dup.def, rot: THING_BY_KEY[dup.def].rotatable ? dup.rot ?? 0 : undefined })}>
+            ⧉ 複製
           </button>
         )}
         {main && w.canReinstall(main) && (
