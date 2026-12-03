@@ -65,13 +65,17 @@ interface ColonistSprite {
   emote: Text;
   hp: Graphics;
   flag: Text;
-  back: boolean;
+  dir: Dir;
 }
 
-/** 移動方向から向きを更新する（上へ動くと後ろ姿、左右で反転。止まっているときは直前の向き） */
-function face(s: { body: Container; back: boolean }, u: { x: number; y: number; fromX: number; fromY: number }): void {
-  if (u.y < u.fromY) s.back = true;
-  else if (u.y > u.fromY) s.back = false;
+/** キャラの向き：0 正面 / b 後ろ / s 横（右向きの絵。左は反転） */
+type Dir = '0' | 'b' | 's';
+
+/** 移動方向から向きを更新する。上下が混じる斜め移動は正面/後ろ、真横は横向き。止まっているときは直前の向き */
+function face(s: { body: Container; dir: Dir }, u: { x: number; y: number; fromX: number; fromY: number }): void {
+  if (u.y < u.fromY) s.dir = 'b';
+  else if (u.y > u.fromY) s.dir = '0';
+  else if (u.x !== u.fromX) s.dir = 's';
   if (u.x !== u.fromX) s.body.scale.x = u.x < u.fromX ? -1 : 1;
 }
 
@@ -83,7 +87,7 @@ interface EnemySprite {
   emote: Text;
   hp: Graphics;
   tag: Text;
-  back: boolean;
+  dir: Dir;
 }
 
 /** マップ描画。world を読むだけ（カメラ・塗りプレビューのみ自前の状態） */
@@ -490,8 +494,8 @@ export class MapView {
     return t;
   }
 
-  private colonistKey(c: Colonist, back = false): string {
-    return `kemo:${c.species}:${outfitOf(c.id)}:${c.asleep || c.downed ? 1 : back ? 'b' : 0}`;
+  private colonistKey(c: Colonist, dir: Dir = '0'): string {
+    return `kemo:${c.species}:${outfitOf(c.id)}:${c.asleep || c.downed ? 1 : dir}`;
   }
 
   private makeSprite(c: Colonist): ColonistSprite {
@@ -509,13 +513,13 @@ export class MapView {
     flag.position.set(TILE * 0.4, -TILE * 0.2);
     root.addChild(body, carry, label, hp, flag, emote);
     this.units.addChild(root);
-    return { root, body, pic, carry, emote, hp, flag, back: false };
+    return { root, body, pic, carry, emote, hp, flag, dir: '0' };
   }
 
-  private enemyKey(e: Enemy, back = false): string {
+  private enemyKey(e: Enemy, dir: Dir = '0'): string {
     if (!ENEMY_BY_KEY[e.def].humanoid) return `m:${e.def}`;
     const down = e.state === 'downed' || e.state === 'prisoner';
-    return `foe:${e.species ?? 'inu'}:${e.def}:${down ? 1 : back ? 'b' : 0}`;
+    return `foe:${e.species ?? 'inu'}:${e.def}:${down ? 1 : dir}`;
   }
 
   private makeEnemySprite(e: Enemy): EnemySprite {
@@ -529,7 +533,7 @@ export class MapView {
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, emote, hp, tag, back: false };
+    return { root, body, pic, key, emote, hp, tag, dir: '0' };
   }
 
   private makeVisitorSprite(v: Visitor): EnemySprite {
@@ -543,7 +547,7 @@ export class MapView {
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, emote, hp, tag, back: false };
+    return { root, body, pic, key, emote, hp, tag, dir: '0' };
   }
 
   private drawHp(g: Graphics, hp: number, max: number, color: number): void {
@@ -682,7 +686,7 @@ export class MapView {
       const [px, py] = this.colonistPos(c);
       s.root.position.set(px, py);
       if (!c.asleep && !c.downed) face(s, c);
-      const ck = this.colonistKey(c, s.back);
+      const ck = this.colonistKey(c, s.dir);
       if (s.pic.texture !== T(ck)) s.pic.texture = T(ck);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
@@ -703,7 +707,7 @@ export class MapView {
       s.root.position.set(px, py);
       const down = e.state === 'downed' || e.state === 'prisoner';
       if (!down) face(s, e);
-      const ek = this.enemyKey(e, s.back);
+      const ek = this.enemyKey(e, s.dir);
       if (s.key !== ek) (s.pic.texture = T(ek)), (s.key = ek);
       s.body.rotation = down ? Math.PI / 2 : 0;
       s.body.alpha = down ? 0.6 : 1;
@@ -721,7 +725,7 @@ export class MapView {
       const [px, py] = this.colonistPos(v);
       s.root.position.set(px, py);
       face(s, v);
-      const vk = `vis:${v.species}:${v.faction}${s.back ? ':b' : ''}`;
+      const vk = `vis:${v.species}:${v.faction}${s.dir === '0' ? '' : ':' + s.dir}`;
       if (s.key !== vk) (s.pic.texture = T(vk)), (s.key = vk);
       const em = v.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
