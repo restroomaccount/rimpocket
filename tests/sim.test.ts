@@ -4,6 +4,7 @@ import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ITEMS, STORE_CATEGORIES, storeCat } from '../src/data/items';
 import { findPath } from '../src/sim/pathfind';
+import { findJoy } from '../src/sim/jobs';
 import { armMult, bleedRate, eyeMult, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
 
@@ -778,7 +779,7 @@ describe('植物の自然発生', () => {
     run(w, 6000);
     const got = w.countItem('wood') - before;
     expect(got).toBeGreaterThan(0);
-    expect(got).toBeLessThan(8);
+    expect(got).toBeLessThan(20);
   });
 
   it('芽吹いた茂みは育ちきるまで実がならない', () => {
@@ -1429,5 +1430,53 @@ describe('家具の撤去（梱包）と設置', () => {
     w.finishBlueprint(w.mainAt(w.idx(c.x - 3, c.y))!);
     expect(w.designate('uninstall', c.x - 3, c.y)).toBe(false);
     expect(w.designate('deconstruct', c.x - 3, c.y)).toBe(true);
+  });
+});
+
+describe('温泉（2×2）', () => {
+  /** まわり3×3が空いている場所 */
+  const openSpot = (w: World): [number, number] => {
+    const [hx, hy] = w.home();
+    for (let r = 4; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = hx + dx, y = hy + dy;
+      let ok = true;
+      for (let j = -1; j <= 2 && ok; j++) for (let i = -1; i <= 2 && ok; i++) ok = w.placeProblem('wall', x + i, y + j, 0, -1) === null && !w.items.has(w.idx(x + i, y + j));
+      if (ok) return [x, y];
+    }
+    throw new Error('no spot');
+  };
+
+  it('旧セーブ（1マスの温泉）は空いていれば2×2に広がり、ふさがっていれば梱包される', () => {
+    const w = World.create(7);
+    const [x, y] = openSpot(w);
+    w.addThing('hotspring', x, y);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 15;
+    const b = World.deserialize(d);
+    const hs = [...b.things.values()].find((t) => t.def === 'hotspring')!;
+    expect(b.tilesOf(hs).every((i) => b.mainGrid[i] === hs.id)).toBe(true);
+    expect(b.tilesOf(hs)).toContain(b.idx(x, y));
+
+    const w2 = World.create(7);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) w2.addThing('wall', x + i, y + j);
+    w2.addThing('hotspring', x, y);
+    const d2 = JSON.parse(JSON.stringify(w2.serialize()));
+    d2.version = 15;
+    const b2 = World.deserialize(d2);
+    expect([...b2.things.values()].some((t) => t.def === 'hotspring')).toBe(false);
+    expect(b2.countItem('pack_hotspring')).toBe(1);
+  });
+
+  it('温泉には何人かで一緒に入れる', () => {
+    const w = World.create(7);
+    const [x, y] = openSpot(w);
+    const hs = w.addThing('hotspring', x, y);
+    const [a, c] = w.colonists;
+    const ja = findJoy(a, w)!;
+    for (const k of ja.reserve ?? []) w.reservations.set(k, a.id);
+    const jc = findJoy(c, w)!;
+    expect(ja.targetId).toBe(hs.id);
+    expect(jc.targetId).toBe(hs.id);
+    expect(ja.target).not.toBe(jc.target);
   });
 });

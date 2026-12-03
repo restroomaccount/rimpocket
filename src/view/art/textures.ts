@@ -6,7 +6,7 @@ import { ITEMS, unpackDef } from '../../data/items';
 import { buildArtKey } from './icons';
 import { FACTIONS } from '../../data/factions';
 import {
-  ANIMAL_ART, BUILD, DECOR, ITEM_ART, MONSTER, TERRAIN_VARIANTS, bushSvg, cropSvg, hex, kemoSvg, mix, packSvg, terrainSvg, treeSvg, type Look,
+  ANIMAL_ART, BUILD, DECOR, ITEM_ART, MONSTER, TERRAIN_VARIANTS, bushSvg, cropSvg, hex, kemoBathSvg, kemoSvg, mix, packSvg, terrainSvg, treeSvg, type Look,
 } from './svg';
 
 /** 住人の服の色 */
@@ -52,6 +52,7 @@ function allSvgs(): Record<string, string> {
       out[`kemo:${sp.key}:${i}:b`] = kemoSvg(look(sp.key, o), { back: true });
       out[`kemo:${sp.key}:${i}:s`] = kemoSvg(look(sp.key, o), { side: true });
     });
+    out[`bath:${sp.key}`] = kemoBathSvg(look(sp.key, OUTFITS[0]));
     for (const [def, hood, mask, outfit] of [['bandit', '#5a3a30', '#2a2228', '#7a4a3a'], ['rogueMage', '#6a3ab0', '', '#4a2a80'], ['raider', '#2a2a34', '#c0543c', '#3a3440']] as const) {
       const lk = look(sp.key, outfit);
       for (const sl of [0, 1]) out[`foe:${sp.key}:${def}:${sl}`] = kemoSvg(lk, { hood, mask: mask || undefined, sleep: !!sl });

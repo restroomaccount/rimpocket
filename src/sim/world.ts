@@ -35,7 +35,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -1271,6 +1271,7 @@ export class World implements PathGrid {
     w.nextId = d.nextId;
     for (const th of d.things ?? []) {
       w.things.set(th.id, th);
+      if (d.version < 16 && th.def === 'hotspring') continue; // 2×2 になったので後で置き直す
       const g = w.grid(THING_BY_KEY[th.def]);
       for (const i of w.tilesOf(th)) g[i] = th.id;
     }
@@ -1294,6 +1295,21 @@ export class World implements PathGrid {
     }
     for (const [i, s] of d.items ?? []) w.items.set(i, s);
     for (const [i, t] of d.designations ?? []) w.designations.set(i, t);
+    // v15以前: 温泉は1マスだった → 2×2 が置ける位置にずらす。どこにも置けなければ梱包して足元に置く
+    if (d.version < 16) {
+      for (const th of [...w.things.values()]) {
+        if (th.def !== 'hotspring') continue;
+        const at = [[0, 0], [-1, 0], [0, -1], [-1, -1]].map(([dx, dy]) => [th.x + dx, th.y + dy]).find(([x, y]) => !w.placeProblem(th.def, x, y, 0, -1));
+        if (at) {
+          [th.x, th.y] = at;
+          for (const i of w.tilesOf(th)) w.mainGrid[i] = th.id;
+        } else {
+          w.things.delete(th.id);
+          if (!th.bp) w.dropItem(th.x, th.y, packKey(th.def), 1);
+          else for (const [k, n] of Object.entries(th.bp.delivered)) if (n > 0) w.dropItem(th.x, th.y, k, n);
+        }
+      }
+    }
     if (d.zones) {
       for (const z of d.zones) {
         w.zones.set(z.id, z);

@@ -264,7 +264,20 @@ BUILD.manawell = svg(32, 32, '<circle cx="16" cy="16" r="14" fill="#b48cff" opac
 BUILD.boardgame = svg(32, 32, `<rect x="3" y="5" width="26" height="20" rx="2" fill="${wood}" stroke="${woodDark}"/><rect x="7" y="8" width="18" height="14" fill="#f4ead8" stroke="${woodDark}" stroke-width="0.6"/>` + [0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3].map((k) => ((r + k) % 2 ? `<rect x="${7 + k * 4.5}" y="${8 + r * 3.5}" width="4.5" height="3.5" fill="#5e3b1f"/>` : ''))).join('') + `<circle cx="11.5" cy="13.5" r="1.4" fill="#d0544a"/><circle cx="20.5" cy="17" r="1.4" fill="#f4f0e6" stroke="#333" stroke-width="0.4"/><rect x="5" y="25" width="3" height="5" fill="${woodDark}"/><rect x="24" y="25" width="3" height="5" fill="${woodDark}"/>`);
 BUILD.bookshelf = svg(32, 32, `<rect x="3" y="2" width="26" height="28" rx="1.5" fill="${woodDark}"/><rect x="5" y="4" width="22" height="24" fill="#8a5a32"/>` + [4, 12.5, 21].map((y, r) => `<rect x="5" y="${y + 7}" width="22" height="1.5" fill="${woodDark}"/>` + [0, 1, 2, 3, 4, 5].map((k) => `<rect x="${6 + k * 3.4}" y="${y + 1 + ((k + r) % 2)}" width="2.8" height="${6 - ((k + r) % 2)}" fill="${['#c0504a', '#5a8ad8', '#6aa84f', '#e0b040', '#8a6ad0', '#d08a3c'][(k + r * 2) % 6]}"/>`).join('')).join(''));
 BUILD.swing = svg(32, 32, `<path d="M4 30 L8 3 M28 30 L24 3" stroke="${woodDark}" stroke-width="2.6" stroke-linecap="round"/><rect x="5" y="2" width="22" height="3" rx="1.2" fill="${wood}" stroke="${woodDark}" stroke-width="0.6"/><path d="M12 5 L12 22 M20 5 L20 22" stroke="#d8c8a0" stroke-width="1"/><rect x="10" y="21" width="12" height="3" rx="1" fill="#e06a5a" stroke="#a04a3a" stroke-width="0.6"/>`);
-BUILD.hotspring = svg(32, 32, '<ellipse cx="16" cy="17" rx="14.5" ry="12.5" fill="#8a8a94" stroke="#55555c"/><ellipse cx="16" cy="17" rx="11.5" ry="9.5" fill="#7ac8d8"/><ellipse cx="13" cy="14" rx="5" ry="2" fill="#c8f0f8" opacity="0.7"/><circle cx="21" cy="20" r="1.2" fill="#b48cff"/>' + [[10, 9], [16, 6], [22, 9]].map(([x, y]) => `<path d="M${x} ${y} q-2 -2.5 0 -5 q2 -2.5 0 -5" stroke="#ffffff" stroke-width="1.3" fill="none" opacity="0.75" stroke-linecap="round"/>`).join(''));
+BUILD.hotspring = (() => {
+  // 2×2 の岩風呂。ふちの石・湯面のゆらぎ・魔石のきらめき・湯気
+  const r = rand(77);
+  let b = '<rect x="2" y="3" width="60" height="58" rx="18" fill="#7d7d88" stroke="#4e4e56" stroke-width="1.2"/>';
+  for (let k = 0; k < 22; k++) {
+    const a = (k / 22) * Math.PI * 2, rx = 32 + Math.cos(a) * 26, ry = 32 + Math.sin(a) * 25;
+    b += `<ellipse cx="${rx.toFixed(1)}" cy="${ry.toFixed(1)}" rx="${(4.5 + r() * 2).toFixed(1)}" ry="${(3.6 + r() * 1.5).toFixed(1)}" fill="${mix(0x8e8e98, 0x6a6a74, r())}" stroke="#55555c" stroke-width="0.7"/>`;
+  }
+  b += '<rect x="11" y="11" width="42" height="42" rx="13" fill="#5fb4c8"/><rect x="13" y="13" width="38" height="38" rx="11" fill="#7ccbdb"/>';
+  b += '<path d="M17 24 q6 -3 12 0 t12 0" stroke="#c8f0f8" stroke-width="1.4" fill="none" opacity="0.8"/><path d="M22 40 q5 -2.5 10 0 t10 0" stroke="#c8f0f8" stroke-width="1.2" fill="none" opacity="0.6"/>';
+  b += '<circle cx="42" cy="44" r="1.6" fill="#b48cff"/><circle cx="20" cy="33" r="1.2" fill="#d0b0ff"/><circle cx="46" cy="22" r="1" fill="#d0b0ff"/>';
+  b += [[22, 18], [32, 14], [42, 18]].map(([x, y]) => `<path d="M${x} ${y} q-2.5 -3 0 -6 q2.5 -3 0 -6" stroke="#ffffff" stroke-width="1.6" fill="none" opacity="0.7" stroke-linecap="round"/>`).join('');
+  return svg(64, 64, b);
+})();
 BUILD.table = svg(32, 32, `<rect x="2" y="6" width="28" height="18" rx="2" fill="${wood}" stroke="${woodDark}"/><path d="M4 11 H28 M4 17 H28" stroke="${woodDark}" stroke-width="0.6" opacity="0.6"/><rect x="4" y="24" width="3" height="6" fill="${woodDark}"/><rect x="25" y="24" width="3" height="6" fill="${woodDark}"/>`);
 /** 大きいテーブル（w×h マス） */
 function tableSvg(w: number, h: number): string {
@@ -422,6 +435,32 @@ export interface Look {
   hair: string;
   outfit: string;
   species: string;
+}
+
+/** 温泉につかっている姿（服を脱いで肩までお湯の中、頭に手ぬぐい） */
+export function kemoBathSvg(l: Look): string {
+  const ears: Record<string, string> = {
+    neko: `<path d="M7 11 L8.5 3.5 L13.5 8 Z" fill="${l.ear}"/><path d="M25 11 L23.5 3.5 L18.5 8 Z" fill="${l.ear}"/>`,
+    kitsune: `<path d="M6.5 12 L7.5 2.5 L14 8 Z" fill="${l.ear}"/><path d="M25.5 12 L24.5 2.5 L18 8 Z" fill="${l.ear}"/>`,
+    usagi: `<ellipse cx="11.5" cy="3" rx="2.6" ry="7" fill="${l.ear}" stroke="#e0d8d0" stroke-width="0.6" transform="rotate(-10 11.5 6)"/><ellipse cx="20.5" cy="3" rx="2.6" ry="7" fill="${l.ear}" stroke="#e0d8d0" stroke-width="0.6" transform="rotate(10 20.5 6)"/>`,
+    inu: `<path d="M8 8 q-5 1 -4 9 q3 0 5 -4 Z" fill="${l.ear}"/><path d="M24 8 q5 1 4 9 q-3 0 -5 -4 Z" fill="${l.ear}"/>`,
+  };
+  let b = ears[l.species] ?? '';
+  // 肩（肌）
+  b += `<path d="M7 29 q9 -7 18 0 v3 h-18 Z" fill="${l.skin}" stroke="#3a2a20" stroke-width="0.7"/>`;
+  // あたま
+  b += `<circle cx="16" cy="15" r="9" fill="${l.skin}" stroke="#3a2a20" stroke-width="0.9"/>`;
+  b += `<path d="M7.2 14 q2 -6.5 8.8 -6.5 q6.8 0 8.8 6.5 q-3 -2.5 -5 -2 q-1 1.5 -3.8 1.6 q-2.8 -0.1 -3.8 -1.6 q-2 -0.5 -5 2 Z" fill="${l.hair}"/>`;
+  // 頭の手ぬぐい
+  b += '<path d="M11 8 q5 -2.5 10 0 l-0.8 -2.6 q-4.2 -1.8 -8.4 0 Z" fill="#ffffff" stroke="#c8c8d4" stroke-width="0.6"/>';
+  // ほっこり目と赤いほっぺ
+  b += '<path d="M11 17 q1.6 -1.6 3.2 0 M17.8 17 q1.6 -1.6 3.2 0" stroke="#3a2a20" stroke-width="1" fill="none" stroke-linecap="round"/>';
+  b += '<ellipse cx="10.8" cy="19.4" rx="1.8" ry="0.9" fill="#ff7088" opacity="0.7"/><ellipse cx="21.2" cy="19.4" rx="1.8" ry="0.9" fill="#ff7088" opacity="0.7"/>';
+  b += '<path d="M15 20.6 q1 0.8 2 0" stroke="#3a2a20" stroke-width="0.7" fill="none" stroke-linecap="round"/>';
+  // 湯面（肩から下はお湯の中）
+  b += '<path d="M4 27 q3 -1.4 6 0 t6 0 t6 0 t6 0 q2 2.5 -2 4.2 h-20 q-4 -1.7 -2 -4.2 Z" fill="#7ccbdb" opacity="0.95"/>';
+  b += '<path d="M7 27.6 q2.5 -1.1 5 0 M19 27.6 q2.5 -1.1 5 0" stroke="#c8f0f8" stroke-width="0.9" fill="none" opacity="0.9"/>';
+  return svg(32, 32, b);
 }
 
 /** けもみみの住人（ちびキャラ）。sleep で目を閉じる。extra で頭巾・覆面・背負い袋など */

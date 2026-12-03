@@ -73,6 +73,8 @@ export class Game {
   equipTarget: { colonistId: number; slot: 'weapon' | 'armor' | 'accessory' } | null = null;
   /** 取引モーダルの相手 */
   tradeVisitorId = 0;
+  /** 取引で時間を止める前の速さ（取引中でなければ null） */
+  private tradeResume: Speed | null = null;
   log: LogEntry[] = [];
   readonly changed = new Emitter();
   readonly worldReplaced = new Emitter();
@@ -214,10 +216,17 @@ export class Game {
   }
 
   openModal(m: Game['modal']): void {
-    // 取引の画面を閉じたら交渉はおしまい
+    // 取引の画面を閉じたら交渉はおしまい（止めていた時間も元の速さに戻す）
     if (this.modal === 'trade' && m !== 'trade') {
       const v = this.world.visitors.find((x) => x.id === this.tradeVisitorId);
       if (v?.negotiating) endTrade(v);
+      if (this.tradeResume !== null) this.setSpeed(this.tradeResume);
+      this.tradeResume = null;
+    }
+    // 取引中は時間を止める（品物が運ばれて一覧が動かないように）
+    if (m === 'trade' && this.modal !== 'trade') {
+      this.tradeResume = this.speed;
+      this.setSpeed(0);
     }
     if (m === 'research') this.researchDone = null;
     this.modal = m;

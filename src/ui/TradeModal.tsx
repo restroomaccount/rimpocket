@@ -1,13 +1,15 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { FACTION_BY_KEY, goodwillLabel, itemValue } from '../data/factions';
-import { ITEM_BY_KEY, itemName } from '../data/items';
+import { ITEMS, ITEM_BY_KEY, itemName } from '../data/items';
 import { TICKS_PER_HOUR } from '../core/time';
 import { buy, buyPrice, gift, haggle, negotiatorOf, sell, sellPrice, sendNegotiator, silverAvailable, type Visitor } from '../sim/visitors';
 import type { World } from '../sim/world';
 import { addThought } from '../sim/colonist';
 
 type Mode = 'buy' | 'sell' | 'gift';
+
+const ITEM_INDEX = Object.fromEntries(ITEMS.map((d, i) => [d.key, i])) as Record<string, number>;
 
 /** 備蓄所にある（予約されていない）品物を種類・品質ごとにまとめる */
 function storedList(w: World): { def: string; q: number; count: number }[] {
@@ -19,8 +21,10 @@ function storedList(w: World): { def: string; q: number; count: number }[] {
     e.count += s.count;
     m.set(k, e);
   }
+  // 並びは種類（定義順）→品質で固定。マップ上の置き場所の順に左右されないように
   const order = ['material', 'ingredient', 'meal', 'gear', 'furniture'];
-  return [...m.values()].sort((a, b) => order.indexOf(ITEM_BY_KEY[a.def].group) - order.indexOf(ITEM_BY_KEY[b.def].group));
+  const rank = (s: { def: string }) => order.indexOf(ITEM_BY_KEY[s.def].group) * 10000 + ITEM_INDEX[s.def];
+  return [...m.values()].sort((a, b) => rank(a) - rank(b) || a.q - b.q);
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));

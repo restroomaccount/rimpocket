@@ -1,5 +1,5 @@
 import type { Visitor } from '../sim/visitors';
-import { Application, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, extensions, type Texture } from 'pixi.js';
+import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, extensions, type Texture } from 'pixi.js';
 import { loadArt, OUTFITS, T } from './art/textures';
 import type { Thing } from '../sim/types';
 import { CROP_BY_KEY } from '../data/crops';
@@ -110,7 +110,10 @@ export class MapView {
   private itemLayer = new Container();
   private marks = new Graphics();
   private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number; rot?: number }>();
-  private itemSprites = new Map<number, { c: Container; key: string }>();
+  private itemSprites = new Map<number, { c: Container; key: string; n?: BitmapText }>();
+  /** 小さな文字（スタック数・ベッドの持ち主）。引いて見ているときは隠す */
+  private labels = new Container();
+  private ownerLabels = new Map<number, { t: Text; name: string }>();
   private decorAt = new Map<number, Sprite>();
   private decorCheckAt = 0;
   private units = new Container();
@@ -147,9 +150,16 @@ export class MapView {
     this.el.appendChild(this.app.canvas);
     this.lights.blendMode = 'add';
     await loadArt();
+    // スタック数用の数字フォント（拡大しても読めるよう高解像度で）
+    BitmapFont.install({
+      name: 'stackNum',
+      chars: '0123456789',
+      resolution: 4,
+      style: { fontFamily: 'sans-serif', fontSize: 8, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x1a1410, width: 2.5 } },
+    });
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
-      this.terrain, this.decor, this.floors, this.zones, this.thingLayer, this.itemLayer, this.marks,
+      this.terrain, this.decor, this.floors, this.zones, this.thingLayer, this.itemLayer, this.marks, this.labels,
       this.units, this.night, this.lights, this.fx, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
@@ -229,8 +239,10 @@ export class MapView {
     this.visitorSprites.clear();
     for (const e of this.thingSprites.values()) e.s.destroy();
     this.thingSprites.clear();
-    for (const e of this.itemSprites.values()) e.c.destroy({ children: true });
+    for (const e of this.itemSprites.values()) (e.c.destroy({ children: true }), e.n?.destroy());
     this.itemSprites.clear();
+    for (const o of this.ownerLabels.values()) o.t.destroy();
+    this.ownerLabels.clear();
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     const w = this.game.world;
@@ -457,19 +469,39 @@ export class MapView {
     }
     for (const [id, e] of this.thingSprites) if (!live.has(id)) (e.s.destroy(), this.thingSprites.delete(id));
 
-    // アイテム（1〜3個重ねて量を表す）
+    // アイテム（1〜3個重ねて量を表す。重ねられる物は右下に小さく個数）
     const liveI = new Set<number>();
     for (const [i, s] of w.items) {
       liveI.add(i);
       const d = ITEM_BY_KEY[s.def];
-      const n = d.stackMax <= 1 ? 1 : s.count / d.stackMax > 0.5 ? 3 : s.count / d.stackMax > 0.15 ? 2 : 1;
+      const n = d.stackMax <= 1 ? 1 : s.count >= 50 ? 3 : s.count >= 10 ? 2 : 1;
       const stale = (s.age ?? 0) >= STALE_AGE; // 傷みかけは茶色っぽく
       const key = `${s.def}:${n}${stale ? ':s' : ''}`;
       let e = this.itemSprites.get(i);
-      if (e && e.key === key) continue;
-      if (e) e.c.destroy({ children: true });
       const [x, y] = w.xy(i);
-      const c = new Container();
+      if (d.stackMax > 1) {
+        const txt = String(s.count);
+        if (e?.n) {
+          if (e.n.text !== txt) e.n.text = txt;
+        } else {
+          const t = new BitmapText({ text: txt, style: { fontFamily: 'stackNum', fontSize: 8 } });
+          t.anchor.set(1, 1);
+          t.position.set((x + 1) * TILE - 1.5, (y + 1) * TILE - 0.5);
+          t.cullable = true;
+          this.labels.addChild(t);
+          if (e) e.n = t;
+          else (e = { c: new Container(), key: '', n: t }), this.itemSprites.set(i, e), this.itemLayer.addChild(e.c);
+        }
+      } else if (e?.n) (e.n.destroy(), (e.n = undefined));
+      if (e && e.key === key) continue;
+      if (e) e.c.removeChildren().forEach((ch) => ch.destroy());
+      if (!e) {
+        e = { c: new Container(), key };
+        this.itemLayer.addChild(e.c);
+        this.itemSprites.set(i, e);
+      }
+      const c = e.c;
+      e.key = key;
       c.position.set(x * TILE, y * TILE);
       const offs = [[0, 0], [-5, -4], [5, -6]];
       for (let k = n - 1; k >= 0; k--) {
@@ -478,10 +510,27 @@ export class MapView {
         if (stale) sp.tint = 0xb8a878;
         c.addChild(sp);
       }
-      this.itemLayer.addChild(c);
-      this.itemSprites.set(i, { c, key });
     }
-    for (const [i, e] of this.itemSprites) if (!liveI.has(i)) (e.c.destroy({ children: true }), this.itemSprites.delete(i));
+    for (const [i, e] of this.itemSprites) if (!liveI.has(i)) (e.c.destroy({ children: true }), e.n?.destroy(), this.itemSprites.delete(i));
+
+    // ベッドの持ち主の名前
+    for (const th of w.things.values()) {
+      const name = th.ownerId ? w.colonists.find((c) => c.id === th.ownerId)?.name ?? '' : '';
+      let o = this.ownerLabels.get(th.id);
+      if (!name) {
+        if (o) (o.t.destroy(), this.ownerLabels.delete(th.id));
+        continue;
+      }
+      if (!o) {
+        const t = new Text({ text: name, style: { fontSize: 7, fill: 0xffffff, stroke: { color: 0x2a2018, width: 2.5 }, fontWeight: 'bold' }, resolution: 4 });
+        t.anchor.set(0.5, 1);
+        t.cullable = true;
+        this.labels.addChild(t);
+        this.ownerLabels.set(th.id, (o = { t, name }));
+      } else if (o.name !== name) (o.t.text = name), (o.name = name);
+      o.t.position.set((th.x + 0.5) * TILE, (th.y + 1) * TILE - 1);
+    }
+    for (const [id, o] of this.ownerLabels) if (!w.things.has(id)) (o.t.destroy(), this.ownerLabels.delete(id));
 
     // ゾーン・指定・建設の進み具合
     const g = this.zones.clear();
@@ -761,7 +810,10 @@ export class MapView {
         s.dir = r === 0 ? '0' : r === 2 ? 'b' : 's';
         if (r === 1 || r === 3) s.body.scale.x = r === 1 ? -1 : 1;
       }
-      const ck = this.colonistKey(c, s.dir);
+      // 温泉につかっているときは服を脱いだ姿
+      const bath = !!seat && seat.def === 'hotspring' && c.job!.stage > 0 && c.moveProgress >= 1 && !c.asleep && !c.downed;
+      if (bath) s.body.scale.x = 1;
+      const ck = bath ? `bath:${c.species}` : this.colonistKey(c, s.dir);
       if (s.pic.texture !== T(ck)) s.pic.texture = T(ck);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
@@ -770,7 +822,7 @@ export class MapView {
       const em = c.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
       s.carry.clear();
-      if (c.carry) s.carry.roundRect(TILE * 0.12, -TILE * 0.05, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
+      if (c.carry && !bath) s.carry.roundRect(TILE * 0.12, -TILE * 0.05, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
     }
 
     const liveE = new Set<number>();
@@ -840,6 +892,7 @@ export class MapView {
       }
     }
 
+    this.labels.visible = cam.scale >= MARKER_FROM;
     const far = this.drawMarkers();
     const og = this.overlay.clear();
     const lw = 2 / cam.scale;

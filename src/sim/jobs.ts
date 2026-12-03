@@ -470,7 +470,16 @@ export function findJoy(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const th of w.things.values()) {
     const j = joyOf(th.def, w.isSeat(th));
-    if (!j || th.bp || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    if (!j || th.bp) continue;
+    // 温泉は大きいので、空いているマスごとに何人でも入れる
+    if (th.def === 'hotspring') {
+      for (const i of w.tilesOf(th)) {
+        if (w.isReserved(`bath:${i}`, c.id)) continue;
+        cands.push({ i, adjacent: false, bonus: j.perHour * 20, make: () => makeJob('relax', i, { targetId: th.id, reserve: [`bath:${i}`] }) });
+      }
+      continue;
+    }
+    if (w.isReserved(`thing:${th.id}`, c.id)) continue;
     const i = w.idx(th.x, th.y);
     const blocks = THING_BY_KEY[th.def].blocks;
     // 楽しい家具ほど少し遠くても行く

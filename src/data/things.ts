@@ -44,7 +44,7 @@ export interface ThingDef {
 }
 
 export const THINGS: ThingDef[] = [
-  { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, work: 280, yields: { wood: 10 }, matureDays: 10 },
+  { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, work: 280, yields: { wood: 28 }, matureDays: 10 },
   {
     key: 'bush', name: 'ベリーの茂み', layer: 'main', category: 'plant', blocks: false, passCost: 1.3,
     work: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
@@ -98,7 +98,7 @@ export const THINGS: ThingDef[] = [
   },
   {
     key: 'hotspring', name: '魔法の温泉', layer: 'main', category: 'furniture', blocks: false, passCost: 2,
-    cost: { stone: 40, manastone: 6 }, work: 900, paint: 'path', research: 'manastone',
+    cost: { stone: 40, manastone: 6 }, work: 900, paint: 'single', size: [2, 2], research: 'manastone',
     joy: { perHour: 0.5, label: '温泉', skill: 'magic', thought: 'hotspring' },
   },
   {
