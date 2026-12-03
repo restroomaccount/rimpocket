@@ -22,6 +22,10 @@ import { hpOf, maxHpOf } from '../sim/combat';
 import { THING_BY_KEY } from '../data/things';
 
 export const TILE = 32;
+/** 遠景の丸: この倍率から出始めて、ここで完全に丸になる。丸の半径（画面px） */
+const MARKER_FROM = 0.5;
+const MARKER_FULL = 0.38;
+const MARKER_PX = 7;
 
 function tileNoise(x: number, y: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
@@ -98,6 +102,8 @@ export class MapView {
   private fx = new Graphics();
   private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean }>();
   private overlay = new Graphics();
+  /** 遠景用: キャラを色つきの丸で表示（住人=青・敵=赤・その他=緑） */
+  private markers = new Graphics();
   /** 画面座標で描く襲撃者への矢印 */
   private pointer = new Graphics();
   private sprites = new Map<number, ColonistSprite>();
@@ -123,7 +129,7 @@ export class MapView {
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
       this.terrain, this.decor, this.floors, this.zones, this.thingLayer, this.itemLayer, this.marks,
-      this.units, this.night, this.lights, this.fx, this.overlay,
+      this.units, this.night, this.lights, this.fx, this.markers, this.overlay,
     );
     this.app.stage.addChild(this.root, this.pointer);
 
@@ -740,6 +746,7 @@ export class MapView {
       }
     }
 
+    const far = this.drawMarkers();
     const og = this.overlay.clear();
     const lw = 2 / cam.scale;
     const sel = this.game.selection;
@@ -752,7 +759,7 @@ export class MapView {
         : world.enemies.find((e) => e.id === sel.id);
       if (c) {
         const [px, py] = this.colonistPos(c);
-        og.circle(px, py, TILE * 0.55).stroke({ width: lw * 1.5, color: 0xffe066 });
+        og.circle(px, py, Math.max(TILE * 0.55, far * MARKER_PX * 1.35 / cam.scale)).stroke({ width: lw * 1.5, color: 0xffe066 });
       }
     }
     // 命令モード: 移動先と攻撃対象を表示
@@ -777,6 +784,42 @@ export class MapView {
       og.rect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4).fill({ color: 0x7cf29a, alpha: 0.35 });
     }
     this.drawRaidPointers(w, h);
+  }
+
+  /**
+   * 引いて見ているとき、キャラを画面上で一定の大きさの丸に置き換える。
+   * 戻り値は丸の濃さ（0 = 近景で丸なし、1 = 完全に丸）
+   */
+  private drawMarkers(): number {
+    const g = this.markers.clear();
+    const sc = this.cam.scale;
+    const t = Math.max(0, Math.min(1, (MARKER_FROM - sc) / (MARKER_FROM - MARKER_FULL)));
+    const unitAlpha = 1 - t;
+    this.units.alpha = unitAlpha;
+    this.units.visible = unitAlpha > 0.02;
+    if (t <= 0) return 0;
+    const w = this.game.world;
+    const r = MARKER_PX / sc;
+    const dot = (u: Colonist | Enemy | Visitor | Animal, color: number, down: boolean, small = false) => {
+      const [x, y] = this.colonistPos(u);
+      const rr = small ? r * 0.7 : r;
+      g.circle(x, y, rr).fill({ color, alpha: t * (down ? 0.55 : 0.95) }).stroke({ width: 2 / sc, color: 0xffffff, alpha: t });
+      if (down) g.moveTo(x - rr * 0.5, y - rr * 0.5).lineTo(x + rr * 0.5, y + rr * 0.5).stroke({ width: 2 / sc, color: 0xffffff, alpha: t });
+    };
+    for (const a of w.animals) dot(a, 0x4fbf5a, false, true);
+    for (const v of w.visitors) dot(v, 0x4fbf5a, false);
+    for (const e of w.enemies) {
+      if (e.state === 'prisoner') dot(e, 0x4fbf5a, false);
+      else dot(e, 0xe0443a, e.state === 'downed');
+    }
+    for (const c of w.colonists) {
+      dot(c, 0x3a8ae8, c.downed);
+      if (c.drafted) {
+        const [x, y] = this.colonistPos(c);
+        g.circle(x, y, r * 1.25).stroke({ width: 2 / sc, color: 0xffd34d, alpha: t });
+      }
+    }
+    return t;
   }
 
   /** 襲撃アラート長押し中: 画面内の敵には頭上マーカー、画面外の敵には画面端から矢印 */
