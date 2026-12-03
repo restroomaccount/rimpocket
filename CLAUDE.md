@@ -1,0 +1,39 @@
+# RimPocket 開発メモ（Claude 向け）
+
+ケモみみ種族のコロニー見守りシム。スマホ縦画面専用のブラウザゲーム。RimWorld に着想。
+概要・ディレクトリ・マイルストーンは `README.md`、残作業は `docs/TODO.md` を参照。
+
+## 進め方
+- **ユーザーへの応答は常に日本語。**
+- 分担：Claude が開発、ユーザーはプレイして判断する。仕様の大きな分岐はユーザーに選んでもらう。
+- 1つの区切り（機能・マイルストーン）ごとに：実装 → `npm test` → `npm run build` → スクショ確認 → commit → main に push → デプロイ確認 → 日本語で報告。
+- 報告には「何ができるようになったか」「確認したこと」「気になった点（バランス等）」を書く。
+- 作業が終わったら `README.md` のマイルストーンと `docs/TODO.md` を更新する。
+
+## 技術構成と約束事
+- TypeScript + Vite / PixiJS v8（マップ）/ Preact（UI）。テストは Vitest（`tests/sim.test.ts`）。
+- **シミュレーションと描画は分離**：`src/sim` は純データとルールのみ（Pixi/Preact を import しない）。`src/view` は World を読むだけ。
+- 固定 tick：1日 = 60,000 tick、1倍速 = 60 tick/秒。
+- 乱数はシード付き（`src/core/rng.ts`）で決定的。**ロード時の正規化や描画で RNG を消費しない**（相性など見た目用はハッシュで決める）。
+- 定義はデータ駆動で `src/data` に置く（地形・種族・アイテム・研究・勢力・バイオーム…）。
+- 仕事は段階ステートマシン＋予約（`src/sim/jobs.ts` で探し、`src/sim/colonist.ts` で実行）。
+- セーブ：IndexedDB の自動セーブ＋テキスト書き出し。形式を変えたら `src/sim/world.ts` の `SAVE_VERSION`（現在 7）を上げ、古いセーブの移行処理を load に書く。
+- 通知：`world.notice()` → `game.pushNotice`。メッセージや操作が必要な表示（行商人・判断待ち・襲撃アラート）は**画面右下**にまとめる（`Notices` in `src/ui/App.tsx`）。
+- 見た目：SVG で描いた絵を起動時に 2倍解像度でテクスチャ化（`src/view/art/svg.ts`, `textures.ts`、`T(key)` で取得）。地形は 25×25 マスのチャンクに焼き込み、スプライトはテクスチャキーで差分更新、カリング有効。性能目標は iPhone 13 相当で 60fps。
+- 遠景ズーム（scale 0.5→0.38）でポーンは丸マーカーに切り替わる：入植者=青、敵=赤、その他=緑（`drawMarkers` in `src/view/mapView.ts`）。
+
+## 確認の手順
+```
+npm test
+npm run build
+npx vite preview --port 4173   # 別プロセスで起動
+node scripts/shot-example.cjs <出力先ディレクトリ>
+```
+- スクショは Playwright（プリインストール済み）で `devices['iPhone 13']`。`scripts/shot-example.cjs` はデバッグタブを使って襲撃などを起こし、ズームアウトして撮る例。
+- ページ上では `window.game` からゲーム状態を直接いじれる（デバッグ用）。
+- 初回起動（セーブなし）では開拓地選びのモーダルが出るので、`.btn.go` を押して開始する。
+- デプロイ確認：`gh run list -L 1` → `gh run watch <id> --exit-status`。公開先 https://restroomaccount.github.io/rimpocket/
+
+## コミット
+- main に直接コミットして push（GitHub Actions がテスト・ビルドして Pages に公開）。
+- メッセージは日本語で要点を1行＋必要なら本文。
