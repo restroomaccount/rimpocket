@@ -797,17 +797,17 @@ describe('食べ物の腐敗', () => {
     w.colonists.length = 0; // 食べられないように
     const [hx, hy] = w.home();
     const [x, y] = w.findWalkableNear(hx + 5, hy + 5);
-    w.dropItem(x, y, 'milk', 5);
+    w.dropItem(x, y, 'soup', 5);
     const i = w.idx(x, y);
     w.weather = { kind: 'heat', offset: 20, until: w.tick + TICKS_PER_DAY * 30 } as never;
     expect(w.spoilRate(i)).toBeGreaterThan(0);
     run(w, TICKS_PER_DAY * 2);
     expect(w.items.get(i)?.age ?? 0).toBeGreaterThan(0.3);
     run(w, TICKS_PER_DAY * 4);
-    expect(w.countItem('milk')).toBe(0);
+    expect(w.countItem('soup')).toBe(0);
     // 凍っていると傷まない
     w.weather = { kind: 'cold', offset: -40, until: w.tick + TICKS_PER_DAY * 30 } as never;
-    w.dropItem(x, y, 'milk', 5);
+    w.dropItem(x, y, 'soup', 5);
     run(w, TICKS_PER_DAY * 3);
     expect(w.items.get(i)?.age ?? 0).toBe(0);
   });
@@ -945,5 +945,84 @@ describe('部位ごとの体力', () => {
     expect(o.colonists[0].health.injuries.length).toBeGreaterThan(0);
     expect(o.colonists[0].needs.hp).toBeCloseTo(40);
     expect(o.colonists[0].health.lost).toEqual({});
+  });
+});
+
+describe('冷蔵・冷凍と食卓', () => {
+  it('5℃以下は冷蔵（傷む速さ半分）、0℃以下は冷凍（傷まない）', () => {
+    const w = World.create(121);
+    const i = w.idx(...w.home());
+    const orig = w.tempAt.bind(w);
+    for (const [t, r] of [[20, 1], [5, 0.5], [3, 0.5], [0, 0], [-10, 0]]) {
+      w.tempAt = () => t;
+      expect(w.spoilRate(i)).toBe(r);
+    }
+    w.tempAt = orig;
+  });
+
+  it('冷蔵・冷凍の魔晶で部屋が冷える', () => {
+    for (const [def, max] of [['fridge', 5], ['freezer', 0]] as const) {
+      const w = World.create(122);
+      w.tick = TICKS_PER_DAY * 20; // 夏
+      const [cx, cy] = [20, 20];
+      buildRoom(w, cx, cy, 3);
+      const dev = w.addThing(def, cx, cy);
+      dev.fuel = 12;
+      run(w, 6000);
+      expect(w.tempAt(w.idx(cx + 1, cy))).toBeLessThanOrEqual(max);
+    }
+  });
+
+  it('テーブルと椅子があれば座って食べ、なければ地べたで食べた気分になる', () => {
+    const eat = (dining: boolean) => {
+      const w = World.create(123);
+      const c = w.colonists[0];
+      const [hx, hy] = w.home();
+      if (dining) {
+        const [x, y] = w.findWalkableNear(hx + 4, hy + 3);
+        w.addThing('table', x, y);
+        const [sx, sy] = w.findWalkableNear(x + 1, y);
+        const ch = w.addThing('chair', sx, sy);
+        expect(w.isSeat(ch)).toBe(true);
+      }
+      w.dropItem(hx + 1, hy, 'soup', 3);
+      w.resetJobs();
+      for (const k of w.colonists) k.needs.food = k === c ? 0.1 : 1;
+      for (let t = 0; t < 4000 && !c.thoughts.some((x) => x.key === 'ateAtTable' || x.key === 'ateStanding'); t++) w.step();
+      return c.thoughts.map((x) => x.key);
+    };
+    expect(eat(true)).toContain('ateAtTable');
+    expect(eat(false)).toContain('ateStanding');
+  });
+
+  it('テーブルの隣の椅子でくつろげる', () => {
+    const w = World.create(124);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 4, hy + 3);
+    w.addThing('table', x, y);
+    const [sx, sy] = w.findWalkableNear(x, y + 1);
+    const ch = w.addThing('chair', sx, sy);
+    for (const k of w.colonists) k.needs.joy = 0.1;
+    let used = false;
+    for (let i = 0; i < 6000 && !used; i++) {
+      w.step();
+      used = w.colonists.some((k) => k.job?.kind === 'relax' && k.job.targetId === ch.id);
+    }
+    expect(used).toBe(true);
+  });
+
+  it('研究はポイント制で、以前より時間がかかる（古いセーブの進み具合は1/10に）', () => {
+    const w = World.create(125);
+    const [x, y] = w.findWalkableNear(...w.home());
+    w.addThing('researchbench', x + 2, y);
+    w.research.current = 'manastone';
+    run(w, TICKS_PER_HOUR * 3);
+    const p = w.research.progress.manastone ?? 0;
+    expect(p).toBeGreaterThan(0);
+    expect(p).toBeLessThan(300); // 3時間では半分も進まない
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 11;
+    d.research.progress.manastone = 3000;
+    expect(World.deserialize(d).research.progress.manastone).toBe(300);
   });
 });

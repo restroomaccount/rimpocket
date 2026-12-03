@@ -345,9 +345,9 @@ function freshness(w: World, i: number, s: ItemStack): string {
   const left = 1 - (s.age ?? 0);
   const rate = w.spoilRate(i);
   const label = left > 0.7 ? '新鮮' : left > 0.3 ? 'ふつう' : '傷みかけ';
-  if (rate <= 0) return `${label}（凍っていて傷まない）`;
+  if (rate <= 0) return `${label}・冷凍（凍っていて傷まない）`;
   const days = (left * ITEM_BY_KEY[s.def].spoilDays!) / rate;
-  return `${label}（あと約${days < 1 ? `${Math.max(1, Math.round(days * 24))}時間` : `${Math.round(days)}日`}で腐る）`;
+  return `${label}${rate < 1 ? '・冷蔵' : ''}（あと約${days < 1 ? `${Math.max(1, Math.round(days * 24))}時間` : `${Math.round(days)}日`}で腐る）`;
 }
 
 function thingStatus(w: World, th: Thing): string {
@@ -359,9 +359,11 @@ function thingStatus(w: World, th: Thing): string {
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic) {
     const active = w.activeMagic[d.magic.effect].includes(th);
-    const note = { light: '夜に周りを照らす', climate: '部屋の温度を21℃に近づける（壁で囲んだ部屋の中に置く）', growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
+    const note = { light: '夜に周りを照らす', climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
     return `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? '魔石切れ' : '待機中'}（${note}）`;
   }
+  if (d.seat) return w.isSeat(th) ? '椅子：座って食事ができる・娯楽「くつろぐ」（娯楽が1時間に18%回復）' : '椅子：テーブルの隣に置くと座って食事・くつろげる';
+  if (d.table) return 'テーブル：隣に椅子を置くと、座って食事・くつろげる';
   if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
   if (d.spring) return `1日に魔石 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;

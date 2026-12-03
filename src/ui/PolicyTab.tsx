@@ -22,7 +22,7 @@ export function PolicyTab({ game }: { game: Game }) {
         </div>
       </div>
       <p class="muted small">
-        研究：{w.research.current ? `${RESEARCH_BY_KEY[w.research.current].name} ${Math.floor(((w.research.progress[w.research.current] ?? 0) / RESEARCH_BY_KEY[w.research.current].cost) * 100)}%` : '未選択'}
+        研究：{w.research.current ? `${RESEARCH_BY_KEY[w.research.current].name} ${Math.floor(w.research.progress[w.research.current] ?? 0)}/${RESEARCH_BY_KEY[w.research.current].cost}pt` : '未選択'}
         {!w.research.current && '（研究机を建てて、テーマを選ぼう）'}
       </p>
       <ul class="people">

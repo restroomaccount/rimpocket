@@ -1,4 +1,4 @@
-import { THING_BY_KEY } from '../data/things';
+import { THING_BY_KEY, joyOf } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
@@ -412,11 +412,23 @@ export function findProsthetic(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+/** 食事の席: 近くの空いている椅子（テーブルの隣）。届かなければ null */
+export function findSeat(c: Colonist, w: World): Thing | null {
+  const seats: Thing[] = [];
+  for (const th of w.things.values()) if (w.isSeat(th) && !w.isReserved(`thing:${th.id}`, c.id) && !w.colonists.some((o) => o !== c && o.x === th.x && o.y === th.y && o.job?.targetId === th.id)) seats.push(th);
+  seats.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
+  for (const th of seats.slice(0, 4)) {
+    if (Math.hypot(th.x - c.x, th.y - c.y) > 60) break;
+    if (w.path(w.idx(c.x, c.y), w.idx(th.x, th.y), false)) return th;
+  }
+  return null;
+}
+
 /** 娯楽: 近くの空いている娯楽家具へ。なければその場でひと休み（のんびり眺める） */
 export function findJoy(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const th of w.things.values()) {
-    const j = THING_BY_KEY[th.def].joy;
+    const j = joyOf(th.def, w.isSeat(th));
     if (!j || th.bp || w.isReserved(`thing:${th.id}`, c.id)) continue;
     const i = w.idx(th.x, th.y);
     const blocks = THING_BY_KEY[th.def].blocks;

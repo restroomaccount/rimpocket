@@ -29,7 +29,12 @@ import { decayOpinions, onColonistDied } from './social';
 
 import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 
-export const SAVE_VERSION = 11;
+/** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
+export const CHILL_TEMP = 5;
+export const FREEZE_TEMP = 0;
+/** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
+export const RESEARCH_PER_TICK = 1 / 70;
+export const SAVE_VERSION = 12;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -199,8 +204,7 @@ export class World implements PathGrid {
   /** 食べ物が傷む。0℃以下では止まり、寒いと遅く、屋根の下は少し遅い。age が1で腐ってなくなる */
   spoilRate(i: number): number {
     const t = this.tempAt(i);
-    const base = t <= 0 ? 0 : t < 10 ? 0.3 : t < 28 ? 1 : 1.5;
-    return base * (this.roomAt(i) ? 0.75 : 1);
+    return t <= FREEZE_TEMP ? 0 : t <= CHILL_TEMP ? 0.5 : 1;
   }
   private spoilFood(): void {
     const rotten: Record<string, number> = {};
@@ -354,6 +358,16 @@ export class World implements PathGrid {
   mainAt(i: number): Thing | undefined {
     const id = this.mainGrid[i];
     return id ? this.things.get(id) : undefined;
+  }
+  /** 椅子がテーブルの隣（8方向）にあって座れるか */
+  isSeat(th: Thing): boolean {
+    if (!THING_BY_KEY[th.def].seat || th.bp) return false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || !this.inBounds(th.x + dx, th.y + dy)) continue;
+      const t = this.mainAt(this.idx(th.x + dx, th.y + dy));
+      if (t && !t.bp && THING_BY_KEY[t.def].table) return true;
+    }
+    return false;
   }
   floorAt(i: number): Thing | undefined {
     const id = this.floorGrid[i];
@@ -680,6 +694,7 @@ export class World implements PathGrid {
   canResearch(key: string): boolean {
     return !this.isResearched(key) && RESEARCH_BY_KEY[key].requires.every((r) => this.isResearched(r));
   }
+  /** 研究ポイントを足す（研究机での作業1tickで RESEARCH_PER_TICK × 作業速度） */
   addResearch(points: number): void {
     const k = this.research.current;
     if (!k) return;
@@ -740,7 +755,7 @@ export class World implements PathGrid {
       const size = this.roomSizes.get(r) ?? 1;
       for (const th of this.activeMagic.climate) {
         if (this.roomOf[this.idx(th.x, th.y)] !== r) continue;
-        const diff = CLIMATE_TARGET - nt;
+        const diff = (THING_BY_KEY[th.def].magic!.target ?? CLIMATE_TARGET) - nt;
         nt += Math.sign(diff) * Math.min(Math.abs(diff), 40 / size);
       }
       this.roomTemps.set(r, nt);
@@ -1093,6 +1108,8 @@ export class World implements PathGrid {
     Object.assign(w.cookTargets, d.cookTargets ?? {});
     w.animals = d.animals ?? [];
     if (d.research) w.research = d.research;
+    // v11以前: 研究ポイントの単位を1/10に（研究コストを1/10にしたため）
+    if (d.version < 12) for (const k of Object.keys(w.research.progress)) w.research.progress[k] /= 10;
     for (const i of d.pasture ?? []) w.pasture[i] = 1;
     if (d.nextStrayAt !== undefined) w.nextStrayAt = d.nextStrayAt;
     w.enemies = d.enemies ?? [];

@@ -1,4 +1,4 @@
-/** 研究ツリー（シンプル）。cost は研究作業量（知識Lv5の住人で約1tick=1） */
+/** 研究ツリー（シンプル）。cost は研究ポイント（知識Lv5の住人が研究机で1時間作業して約36pt。RESEARCH_PER_TICK in world.ts） */
 export interface ResearchDef {
   key: string;
   name: string;
@@ -8,19 +8,20 @@ export interface ResearchDef {
 }
 
 export const RESEARCH: ResearchDef[] = [
-  { key: 'manastone', name: '魔石学', cost: 6000, requires: [], desc: '魔石の扱い方。魔法灯が作れる' },
-  { key: 'husbandry', name: '牧畜', cost: 7000, requires: [], desc: '野良家畜を手なずけ、放牧地を作れる' },
-  { key: 'masonry', name: '石工', cost: 7000, requires: [], desc: '石の壁・石畳が作れる' },
-  { key: 'climate', name: '温調の魔晶', cost: 10000, requires: ['manastone'], desc: '部屋の温度を快適に保つ' },
-  { key: 'growth', name: '豊穣の魔晶', cost: 12000, requires: ['manastone'], desc: '周りの作物の成長が1.5倍' },
-  { key: 'healing', name: '癒しの魔晶', cost: 12000, requires: ['manastone'], desc: '周りのベッドでの眠りが深くなる' },
-  { key: 'gourmet', name: '高度な料理', cost: 9000, requires: ['husbandry'], desc: 'ごちそうプレートが作れる' },
-  { key: 'smithing', name: '鍛冶', cost: 9000, requires: ['masonry'], desc: '鉄の剣・鉄の弩・鉄の鎧が作れる（鉄は岩山の鉄の鉱脈から）' },
-  { key: 'defense', name: '防衛術', cost: 8000, requires: ['masonry'], desc: '敵だけがかかるトゲ罠が作れる' },
-  { key: 'warding', name: '守護の魔晶', cost: 14000, requires: ['manastone', 'defense'], desc: '近づいた敵を魔法で撃つ「守りの魔晶」が作れる' },
-  { key: 'manawell', name: '魔力の泉', cost: 11000, requires: ['manastone'], desc: '毎日少しずつ魔石が湧く「魔力の泉」が作れる（魔石の鉱脈の近くほど多く湧く）' },
-  { key: 'medicine', name: '薬学', cost: 7000, requires: [], desc: '薬草軟膏が作れる。手当てに使うとけがの治りがぐっと早くなる' },
-  { key: 'prosthetics', name: '魔導義肢', cost: 12000, requires: ['medicine', 'smithing'], desc: '失った腕・脚・目を補う魔導義肢が作れる（工作台）' },
+  { key: 'manastone', name: '魔石学', cost: 600, requires: [], desc: '魔石の扱い方。魔法灯が作れる' },
+  { key: 'husbandry', name: '牧畜', cost: 700, requires: [], desc: '野良家畜を手なずけ、放牧地を作れる' },
+  { key: 'masonry', name: '石工', cost: 700, requires: [], desc: '石の壁・石畳が作れる' },
+  { key: 'climate', name: '温調の魔晶', cost: 1000, requires: ['manastone'], desc: '部屋の温度を快適に保つ' },
+  { key: 'growth', name: '豊穣の魔晶', cost: 1200, requires: ['manastone'], desc: '周りの作物の成長が1.5倍' },
+  { key: 'healing', name: '癒しの魔晶', cost: 1200, requires: ['manastone'], desc: '周りのベッドでの眠りが深くなる' },
+  { key: 'gourmet', name: '高度な料理', cost: 900, requires: ['husbandry'], desc: 'ごちそうプレートが作れる' },
+  { key: 'smithing', name: '鍛冶', cost: 900, requires: ['masonry'], desc: '鉄の剣・鉄の弩・鉄の鎧が作れる（鉄は岩山の鉄の鉱脈から）' },
+  { key: 'defense', name: '防衛術', cost: 800, requires: ['masonry'], desc: '敵だけがかかるトゲ罠が作れる' },
+  { key: 'warding', name: '守護の魔晶', cost: 1400, requires: ['manastone', 'defense'], desc: '近づいた敵を魔法で撃つ「守りの魔晶」が作れる' },
+  { key: 'manawell', name: '魔力の泉', cost: 1100, requires: ['manastone'], desc: '毎日少しずつ魔石が湧く「魔力の泉」が作れる（魔石の鉱脈の近くほど多く湧く）' },
+  { key: 'cooling', name: '冷気の魔晶', cost: 800, requires: ['manastone'], desc: '部屋を冷やす「冷蔵の魔晶」「冷凍の魔晶」が作れる（5℃以下で食べ物の傷みが半分、0℃以下で傷まない）' },
+  { key: 'medicine', name: '薬学', cost: 700, requires: [], desc: '薬草軟膏が作れる。手当てに使うとけがの治りがぐっと早くなる' },
+  { key: 'prosthetics', name: '魔導義肢', cost: 1200, requires: ['medicine', 'smithing'], desc: '失った腕・脚・目を補う魔導義肢が作れる（工作台）' },
 ];
 
 export const RESEARCH_BY_KEY = Object.fromEntries(RESEARCH.map((r) => [r.key, r])) as Record<string, ResearchDef>;

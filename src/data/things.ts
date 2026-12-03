@@ -24,7 +24,11 @@ export interface ThingDef {
   trough?: boolean; // 家畜の餌箱
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
-  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number };
+  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */ };
+  /** 椅子: テーブルの隣に置くと、着席して食事・くつろぐ場所になる */
+  seat?: boolean;
+  /** テーブル */
+  table?: boolean;
   /** 魔石を生む（1日あたりの基本量、近くの魔石の鉱脈1マスごとの上乗せ、上乗せの上限、数える半径） */
   spring?: { perDay: number; perVein: number; maxBonus: number; radius: number };
   /** 娯楽家具: 1時間あたりの娯楽の回復量、遊び方、伸びるスキル、使ったときの思い */
@@ -59,6 +63,14 @@ export const THINGS: ThingDef[] = [
     cost: { wood: 30 }, work: 400, paint: 'path', joy: { perHour: 0.32, label: 'ボードゲーム', skill: 'social' },
   },
   {
+    key: 'table', name: 'テーブル', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 20 }, work: 300, paint: 'path', table: true,
+  },
+  {
+    key: 'chair', name: '椅子', layer: 'main', category: 'furniture', blocks: false, passCost: 1,
+    cost: { wood: 10 }, work: 200, paint: 'path', seat: true,
+  },
+  {
     key: 'bookshelf', name: '本棚', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 40 }, work: 500, paint: 'path', joy: { perHour: 0.28, label: '読書', skill: 'intellect' },
   },
@@ -84,6 +96,16 @@ export const THINGS: ThingDef[] = [
     key: 'climate', name: '温調の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { stone: 20, manastone: 4 }, work: 500, paint: 'path', research: 'climate',
     magic: { effect: 'climate', max: 12, perDay: 1.5, radius: 0 },
+  },
+  {
+    key: 'fridge', name: '冷蔵の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 20, manastone: 4 }, work: 500, paint: 'path', research: 'cooling',
+    magic: { effect: 'climate', max: 12, perDay: 1.2, radius: 0, target: 3 },
+  },
+  {
+    key: 'freezer', name: '冷凍の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 20, manastone: 6 }, work: 600, paint: 'path', research: 'cooling',
+    magic: { effect: 'climate', max: 12, perDay: 1.8, radius: 0, target: -8 },
   },
   {
     key: 'growth', name: '豊穣の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
@@ -123,3 +145,11 @@ export const THINGS: ThingDef[] = [
 
 export const THING_BY_KEY = Object.fromEntries(THINGS.map((t) => [t.key, t])) as Record<string, ThingDef>;
 export const BUILDABLE = THINGS.filter((t) => t.cost);
+
+/** 椅子でくつろぐ（テーブルの隣の椅子） */
+export const SEAT_JOY = { perHour: 0.18, label: 'くつろぐ' };
+/** 家具の娯楽（椅子はテーブルの隣にあるときだけ） */
+export function joyOf(def: string, seatOk: boolean): ThingDef['joy'] {
+  const d = THING_BY_KEY[def];
+  return d?.joy ?? (d?.seat && seatOk ? SEAT_JOY : undefined);
+}

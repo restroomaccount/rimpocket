@@ -3,13 +3,13 @@ import { recruitPrisoner } from './enemies';
 import { ITEM_BY_KEY, QUALITY_MOOD, itemName } from '../data/items';
 import { CROP_HARVEST_WORK, SOW_WORK } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
-import { THING_BY_KEY } from '../data/things';
+import { THING_BY_KEY, joyOf } from '../data/things';
 import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, makeJob } from './jobs';
+import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
 import { tameAnimal, type Animal } from './animals';
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
@@ -17,7 +17,7 @@ import { darkness } from '../core/time';
 import { GEAR_BY_KEY } from '../data/gear';
 import { attack, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
-import type { World } from './world';
+import { RESEARCH_PER_TICK, type World } from './world';
 import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, untended, type PartKey } from './health';
 
 const TICKS_PER_TILE = 18;
@@ -470,20 +470,43 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return ++job.work > 300 ? 'done' : 'continue';
 
     case 'eat': {
-      const s = w.items.get(job.target);
-      if (!s || !ITEM_BY_KEY[s.def].nutrition) return 'fail';
       if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (!s || !ITEM_BY_KEY[s.def].nutrition) return 'fail';
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
-        job.stage = 1;
+        const def = ITEM_BY_KEY[s.def];
+        const n = Math.max(1, Math.ceil((0.98 - c.needs.food) / def.nutrition!));
+        c.carry = w.takeItem(job.target, def.mealMood ? 1 : n);
+        w.reservations.delete(`item:${job.target}`);
         job.fails = 0;
+        // テーブルの隣の椅子があれば持って行って座って食べる
+        const seat = findSeat(c, w);
+        if (seat) {
+          job.targetId = seat.id;
+          job.reserve.push(`thing:${seat.id}`);
+          w.reservations.set(`thing:${seat.id}`, c.id);
+          job.stage = 1;
+        } else job.stage = 2;
+      }
+      if (!c.carry) return 'fail';
+      if (job.stage === 1) {
+        const seat = w.things.get(job.targetId!);
+        if (!seat || !w.isSeat(seat)) job.stage = 2;
+        else {
+          const g = goto(c, w, job, w.idx(seat.x, seat.y), false);
+          if (g === 'fail') job.stage = 2;
+          else if (!g) return 'continue';
+          else job.stage = 3;
+        }
       }
       if (++job.work < 90) return 'continue';
-      const def = ITEM_BY_KEY[s.def];
-      const n = Math.max(1, Math.ceil((0.98 - c.needs.food) / def.nutrition!));
-      const got = w.takeItem(job.target, def.mealMood ? 1 : n);
-      if (got) {
+      const got = c.carry;
+      c.carry = null;
+      const def = ITEM_BY_KEY[got.def];
+      addThought(c, w, job.stage === 3 ? 'ateAtTable' : 'ateStanding');
+      {
         c.needs.food = Math.min(1, c.needs.food + got.count * def.nutrition!);
         if (def.mealMood) {
           const q = got.q ?? 0;
@@ -820,7 +843,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     case 'relax': {
       const th = job.targetId ? w.things.get(job.targetId) : undefined;
       if (job.targetId && (!th || th.bp)) return 'fail';
-      const d = th ? THING_BY_KEY[th.def] : undefined;
+      const d = th ? { ...THING_BY_KEY[th.def], joy: joyOf(th.def, w.isSeat(th)) } : undefined;
+      if (th && !d?.joy) return 'fail';
       if (job.stage === 0) {
         if (th) {
           const g = goto(c, w, job, job.target, !!d?.blocks);
@@ -880,7 +904,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      w.addResearch(workSpeed(c, 'intellect') / skillSpeed(5));
+      w.addResearch((workSpeed(c, 'intellect') / skillSpeed(5)) * RESEARCH_PER_TICK);
       gainXp(c, w, 'intellect', 1);
       // 1時間ごとに区切って欲求を見直す
       return ++job.work >= TICKS_PER_HOUR ? 'done' : 'continue';
@@ -1047,7 +1071,8 @@ export function activityLabel(c: Colonist, w?: World): string {
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
-    const j = c.job.targetId ? THING_BY_KEY[w.things.get(c.job.targetId)?.def ?? '']?.joy : undefined;
+    const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
+    const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;
     return j ? `${j.label}中` : 'のんびり中';
   }
   if (c.job.kind === 'cook' && w) {

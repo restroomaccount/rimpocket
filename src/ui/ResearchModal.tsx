@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
+import { RESEARCH_PER_TICK } from '../sim/world';
+import { TICKS_PER_HOUR } from '../core/time';
 
 /** ツリーの配置: 列 = 前提の深さ。行は「いちばん深い前提」を親とした木で、子が親のすぐ横に並ぶ */
 const NODE_W = 112, NODE_H = 46, COL_GAP = 30, ROW_GAP = 10;
@@ -31,7 +33,8 @@ export function ResearchModal({ game }: { game: Game }) {
   const hasBench = [...w.things.values()].some((t) => t.def === 'researchbench' && !t.bp);
   const [sel, setSel] = useState<string>(() => w.research.current ?? RESEARCH.find((r) => w.canResearch(r.key))?.key ?? RESEARCH[0].key);
   const state = (k: string) => (w.isResearched(k) ? 'done' : w.research.current === k ? 'cur' : w.canResearch(k) ? 'can' : 'locked');
-  const prog = (k: string) => Math.min(1, (w.research.progress[k] ?? 0) / RESEARCH_BY_KEY[k].cost);
+  const pts = (k: string) => Math.min(RESEARCH_BY_KEY[k].cost, Math.floor(w.research.progress[k] ?? 0));
+  const prog = (k: string) => pts(k) / RESEARCH_BY_KEY[k].cost;
   const { pos } = LAYOUT;
   const r = RESEARCH_BY_KEY[sel];
   const st = state(sel);
@@ -64,7 +67,7 @@ export function ResearchModal({ game }: { game: Game }) {
                 onClick={() => setSel(n.key)}
               >
                 <b>{n.name}</b>
-                <small>{state(n.key) === 'done' ? '✓ 完了' : state(n.key) === 'cur' ? `研究中 ${Math.round(prog(n.key) * 100)}%` : state(n.key) === 'locked' ? '🔒' : prog(n.key) > 0 ? `${Math.round(prog(n.key) * 100)}%` : ''}</small>
+                <small>{state(n.key) === 'done' ? '✓ 完了' : `${state(n.key) === 'locked' ? '🔒 ' : state(n.key) === 'cur' ? '研究中 ' : ''}${pts(n.key)}/${n.cost}pt`}</small>
                 {st !== 'done' && prog(n.key) > 0 && prog(n.key) < 1 && <i style={{ width: `${prog(n.key) * 100}%` }} />}
               </button>
             ))}
@@ -75,7 +78,7 @@ export function ResearchModal({ game }: { game: Game }) {
             <b>{r.name}</b> {st === 'done' && <span class="pos small">完了</span>}
             <div class="muted small">{r.desc}</div>
             {st === 'locked' && <div class="small neg">必要: {r.requires.map((k) => RESEARCH_BY_KEY[k].name).join('・')}</div>}
-            {st !== 'done' && <div class="small muted">進み具合 {Math.round(prog(sel) * 100)}%</div>}
+            {st !== 'done' && <div class="small muted">研究ポイント {pts(sel)} / {r.cost}（研究机で知識Lv5の住人が1時間に約{Math.round(TICKS_PER_HOUR * RESEARCH_PER_TICK)}pt）</div>}
           </div>
           {(st === 'can' || st === 'cur') && (
             <button

@@ -367,6 +367,8 @@ export class MapView {
       case 'climate':
       case 'growth':
       case 'healing':
+      case 'fridge':
+      case 'freezer':
       case 'guard':
         return `b:${th.def}_${th.bp ? 'off' : (th.fuel ?? 0) > 0 ? 'on' : 'empty'}`;
       case 'spiketrap':
