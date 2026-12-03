@@ -8,7 +8,7 @@ import { RECIPE_BY_KEY } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { SKILLS } from '../data/work';
 import { activeThoughts, activityLabel } from '../sim/colonist';
-import type { Colonist, Thing } from '../sim/types';
+import type { Colonist, ItemStack, Thing } from '../sim/types';
 import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
 import { ANIMAL_BY_KEY, HUNGRY, TROUGH_CAPACITY } from '../data/animals';
@@ -290,6 +290,16 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
   );
 }
 
+/** 食べ物の鮮度と、このままの環境で腐るまでの目安 */
+function freshness(w: World, i: number, s: ItemStack): string {
+  const left = 1 - (s.age ?? 0);
+  const rate = w.spoilRate(i);
+  const label = left > 0.7 ? '新鮮' : left > 0.3 ? 'ふつう' : '傷みかけ';
+  if (rate <= 0) return `${label}（凍っていて傷まない）`;
+  const days = (left * ITEM_BY_KEY[s.def].spoilDays!) / rate;
+  return `${label}（あと約${days < 1 ? `${Math.max(1, Math.round(days * 24))}時間` : `${Math.round(days)}日`}で腐る）`;
+}
+
 function thingStatus(w: World, th: Thing): string {
   const d = THING_BY_KEY[th.def];
   if (th.bp) {
@@ -352,7 +362,12 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         const s = thingStatus(w, th!);
         return s ? <p class="small">{THING_BY_KEY[th!.def].name}：{s}</p> : null;
       })}
-      {item && <p class="small">{itemName(item.def, item.q)} ×{item.count}</p>}
+      {item && (
+        <p class="small">
+          {itemName(item.def, item.q)} ×{item.count}
+          {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
+        </p>
+      )}
       {w.fields.has(i) && (
         <p class="small">
           畑：{CROP_BY_KEY[w.fields.get(i)!]?.name}

@@ -11,6 +11,7 @@ export interface ItemDef {
   nutrition?: number; // 食べられるなら1個あたりの満腹度回復
   eatThought?: string; // 生食時の思い
   mealMood?: number; // 料理なら食べたときの気分ボーナス（品質で倍率）
+  spoilDays?: number; // 常温（10〜28℃・屋外）で腐るまでの日数
 }
 
 export const ITEMS: ItemDef[] = [
@@ -21,19 +22,19 @@ export const ITEMS: ItemDef[] = [
   { key: 'iron', name: '鉄', group: 'material', color: 0x8a8f9a, stackMax: 75 },
   { key: 'salve', name: '薬草軟膏', group: 'material', color: 0x6ac08a, stackMax: 25 },
   { key: 'silver', name: '銀貨', group: 'material', color: 0xd8dde6, stackMax: 500 },
-  { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry' },
-  { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 75, nutrition: 0.06, eatThought: 'ateRaw' },
-  { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 75 },
-  { key: 'herb', name: '香草', group: 'ingredient', color: 0x62b35a, stackMax: 75 },
-  { key: 'egg', name: 'ぴよ卵', group: 'ingredient', color: 0xfff3c4, stackMax: 50 },
-  { key: 'milk', name: '月光ミルク', group: 'ingredient', color: 0xe8f0ff, stackMax: 50 },
-  { key: 'soup', name: '野菜スープ', group: 'meal', color: 0xe08a3c, stackMax: 20, nutrition: 0.5, mealMood: 0.06 },
-  { key: 'bread', name: 'パン', group: 'meal', color: 0xd9a35e, stackMax: 20, nutrition: 0.45, mealMood: 0.06 },
-  { key: 'herbstew', name: '香草シチュー', group: 'meal', color: 0x8fbf5a, stackMax: 20, nutrition: 0.6, mealMood: 0.12 },
-  { key: 'pie', name: 'ベリーパイ', group: 'meal', color: 0xb8456a, stackMax: 20, nutrition: 0.55, mealMood: 0.14 },
-  { key: 'omelette', name: 'ふわふわオムレツ', group: 'meal', color: 0xf2d35a, stackMax: 20, nutrition: 0.5, mealMood: 0.1 },
-  { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 20, nutrition: 0.5, mealMood: 0.08 },
-  { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 20, nutrition: 0.9, mealMood: 0.22 },
+  { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry', spoilDays: 6 },
+  { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 75, nutrition: 0.06, eatThought: 'ateRaw', spoilDays: 30 },
+  { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 75, spoilDays: 40 },
+  { key: 'herb', name: '香草', group: 'ingredient', color: 0x62b35a, stackMax: 75, spoilDays: 8 },
+  { key: 'egg', name: 'ぴよ卵', group: 'ingredient', color: 0xfff3c4, stackMax: 50, spoilDays: 12 },
+  { key: 'milk', name: '月光ミルク', group: 'ingredient', color: 0xe8f0ff, stackMax: 50, spoilDays: 5 },
+  { key: 'soup', name: '野菜スープ', group: 'meal', color: 0xe08a3c, stackMax: 20, nutrition: 0.5, mealMood: 0.06, spoilDays: 6 },
+  { key: 'bread', name: 'パン', group: 'meal', color: 0xd9a35e, stackMax: 20, nutrition: 0.45, mealMood: 0.06, spoilDays: 8 },
+  { key: 'herbstew', name: '香草シチュー', group: 'meal', color: 0x8fbf5a, stackMax: 20, nutrition: 0.6, mealMood: 0.12, spoilDays: 6 },
+  { key: 'pie', name: 'ベリーパイ', group: 'meal', color: 0xb8456a, stackMax: 20, nutrition: 0.55, mealMood: 0.14, spoilDays: 6 },
+  { key: 'omelette', name: 'ふわふわオムレツ', group: 'meal', color: 0xf2d35a, stackMax: 20, nutrition: 0.5, mealMood: 0.1, spoilDays: 5 },
+  { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 20, nutrition: 0.5, mealMood: 0.08, spoilDays: 5 },
+  { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 20, nutrition: 0.9, mealMood: 0.22, spoilDays: 5 },
   // 装備（1マス1個）
   ...GEAR.map((g): ItemDef => ({ key: g.key, name: g.name, group: 'gear', color: g.color, stackMax: 1 })),
 ];

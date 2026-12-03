@@ -4,6 +4,7 @@ export interface ItemStack {
   def: string;
   count: number;
   q?: number; // 品質 0..2（料理など）
+  age?: number; // 傷み具合 0..1（1で腐ってなくなる。傷む物だけ）
 }
 
 /** マップ上の物体。bp があれば未完成の設計図 */

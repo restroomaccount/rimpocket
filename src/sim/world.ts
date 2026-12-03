@@ -28,7 +28,7 @@ import { decayOpinions, onColonistDied } from './social';
 
 import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -195,6 +195,36 @@ export class World implements PathGrid {
     return w;
   }
 
+  /** 食べ物が傷む。0℃以下では止まり、寒いと遅く、屋根の下は少し遅い。age が1で腐ってなくなる */
+  spoilRate(i: number): number {
+    const t = this.tempAt(i);
+    const base = t <= 0 ? 0 : t < 10 ? 0.3 : t < 28 ? 1 : 1.5;
+    return base * (this.roomAt(i) ? 0.75 : 1);
+  }
+  private spoilFood(): void {
+    const rotten: Record<string, number> = {};
+    const age = (s: ItemStack, i: number) => {
+      const days = ITEM_BY_KEY[s.def].spoilDays;
+      if (!days) return false;
+      s.age = (s.age ?? 0) + (ROOM_INTERVAL * this.spoilRate(i)) / (days * TICKS_PER_DAY);
+      return s.age >= 1;
+    };
+    for (const [i, s] of this.items) {
+      if (!age(s, i)) continue;
+      this.items.delete(i);
+      rotten[s.def] = (rotten[s.def] ?? 0) + s.count;
+      this.version++;
+    }
+    for (const c of this.colonists) {
+      if (c.carry && age(c.carry, this.idx(c.x, c.y))) {
+        rotten[c.carry.def] = (rotten[c.carry.def] ?? 0) + c.carry.count;
+        c.carry = null;
+      }
+    }
+    const list = Object.entries(rotten).map(([d, n]) => `${ITEM_BY_KEY[d].name}×${n}`);
+    if (list.length) this.onLog(`🦠 ${list.join('・')}が腐ってしまった`);
+  }
+
   /** 自然に木や茂みが芽吹く（1時間ごとに何マスか試す）。混みすぎている所には生えない */
   private sproutPlants(): void {
     const T = TERRAIN_BY_KEY;
@@ -338,24 +368,31 @@ export class World implements PathGrid {
     if (!s) return max;
     return s.def === def && (s.q ?? 0) === q ? max - s.count : 0;
   }
-  addItemAt(i: number, def: string, count: number, q = 0): number {
+  addItemAt(i: number, def: string, count: number, q = 0, age = 0): number {
     const room = Math.min(count, this.canHold(i, def, q));
     if (room <= 0) return count;
     const s = this.items.get(i);
-    if (s) s.count += room;
-    else this.items.set(i, q ? { def, count: room, q } : { def, count: room });
+    if (s) {
+      // 傷み具合は個数で平均する
+      if (age || s.age) s.age = ((s.age ?? 0) * s.count + age * room) / (s.count + room);
+      s.count += room;
+    } else {
+      const ns: ItemStack = q ? { def, count: room, q } : { def, count: room };
+      if (age) ns.age = age;
+      this.items.set(i, ns);
+    }
     this.version++;
     return count - room;
   }
   /** (x,y) 付近に広げて置く */
-  dropItem(x: number, y: number, def: string, count: number, q = 0): void {
+  dropItem(x: number, y: number, def: string, count: number, q = 0, age = 0): void {
     let left = count;
     const seen = new Set<number>();
     const queue = [this.idx(x, y)];
     seen.add(queue[0]);
     while (queue.length && left > 0) {
       const i = queue.shift()!;
-      left = this.addItemAt(i, def, left, q);
+      left = this.addItemAt(i, def, left, q, age);
       const [cx, cy] = this.xy(i);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx, ny = cy + dy;
@@ -372,7 +409,9 @@ export class World implements PathGrid {
     s.count -= n;
     if (s.count <= 0) this.items.delete(i);
     this.version++;
-    return s.q ? { def: s.def, count: n, q: s.q } : { def: s.def, count: n };
+    const out: ItemStack = s.q ? { def: s.def, count: n, q: s.q } : { def: s.def, count: n };
+    if (s.age) out.age = s.age;
+    return out;
   }
   countItem(def: string): number {
     let n = 0;
@@ -424,7 +463,10 @@ export class World implements PathGrid {
       this.updateMagic();
       this.growPlants();
     }
-    if (this.tick % ROOM_INTERVAL === 0) this.updateRoomTemps();
+    if (this.tick % ROOM_INTERVAL === 0) {
+      this.updateRoomTemps();
+      this.spoilFood();
+    }
     if (this.tick % TICKS_PER_HOUR === 0) this.sproutPlants();
     if (this.tick >= this.nextStrayAt) {
       this.nextStrayAt = this.tick + (2 + this.rng.next() * 2) * TICKS_PER_DAY;

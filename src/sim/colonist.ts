@@ -384,7 +384,7 @@ export function releaseJob(c: Colonist, w: World): void {
     }
   }
   if (c.carry) {
-    w.dropItem(c.x, c.y, c.carry.def, c.carry.count, c.carry.q ?? 0);
+    w.dropItem(c.x, c.y, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0);
     c.carry = null;
   }
   if (c.asleep) c.asleep = false;
@@ -911,7 +911,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (g === 'fail') return 'fail';
       if (!g) return 'continue';
       if (c.carry) {
-        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count, c.carry.q ?? 0);
+        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0);
         c.carry.count = left;
         if (left <= 0) c.carry = null;
       }

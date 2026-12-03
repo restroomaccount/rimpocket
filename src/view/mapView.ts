@@ -26,6 +26,7 @@ export const TILE = 32;
 const MARKER_FROM = 0.5;
 const MARKER_FULL = 0.38;
 const MARKER_PX = 7;
+const STALE_AGE = 0.7;
 /** 芽吹いた植物の育ち具合（0..3段階、4=育ちきり）ごとの大きさ */
 const SPROUT_SCALE = [0.35, 0.5, 0.68, 0.85, 1];
 
@@ -432,7 +433,8 @@ export class MapView {
       liveI.add(i);
       const d = ITEM_BY_KEY[s.def];
       const n = d.stackMax <= 1 ? 1 : s.count / d.stackMax > 0.5 ? 3 : s.count / d.stackMax > 0.15 ? 2 : 1;
-      const key = `${s.def}:${n}`;
+      const stale = (s.age ?? 0) >= STALE_AGE; // 傷みかけは茶色っぽく
+      const key = `${s.def}:${n}${stale ? ':s' : ''}`;
       let e = this.itemSprites.get(i);
       if (e && e.key === key) continue;
       if (e) e.c.destroy({ children: true });
@@ -443,6 +445,7 @@ export class MapView {
       for (let k = n - 1; k >= 0; k--) {
         const sp = sprite(T(`i:${s.def}`), TILE * 0.8);
         sp.position.set(TILE * 0.1 + offs[k][0], TILE * 0.12 + offs[k][1]);
+        if (stale) sp.tint = 0xb8a878;
         c.addChild(sp);
       }
       this.itemLayer.addChild(c);

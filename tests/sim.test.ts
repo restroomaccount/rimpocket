@@ -781,3 +781,36 @@ describe('植物の自然発生', () => {
     expect(b.mature!).toBeGreaterThan(0);
   });
 });
+
+describe('食べ物の腐敗', () => {
+  it('暖かいと腐ってなくなり、0℃以下では傷まない', () => {
+    const w = World.create(91);
+    w.colonists.length = 0; // 食べられないように
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 5, hy + 5);
+    w.dropItem(x, y, 'milk', 5);
+    const i = w.idx(x, y);
+    w.weather = { kind: 'heat', offset: 20, until: w.tick + TICKS_PER_DAY * 30 } as never;
+    expect(w.spoilRate(i)).toBeGreaterThan(0);
+    run(w, TICKS_PER_DAY * 2);
+    expect(w.items.get(i)?.age ?? 0).toBeGreaterThan(0.3);
+    run(w, TICKS_PER_DAY * 4);
+    expect(w.countItem('milk')).toBe(0);
+    // 凍っていると傷まない
+    w.weather = { kind: 'cold', offset: -40, until: w.tick + TICKS_PER_DAY * 30 } as never;
+    w.dropItem(x, y, 'milk', 5);
+    run(w, TICKS_PER_DAY * 3);
+    expect(w.items.get(i)?.age ?? 0).toBe(0);
+  });
+
+  it('混ぜて置くと傷み具合は平均になる', () => {
+    const w = World.create(92);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 5, hy + 5);
+    const i = w.idx(x, y);
+    w.addItemAt(i, 'berry', 10, 0, 0.8);
+    w.addItemAt(i, 'berry', 10, 0, 0);
+    expect(w.items.get(i)!.age).toBeCloseTo(0.4);
+    expect(w.takeItem(i, 5)!.age).toBeCloseTo(0.4);
+  });
+});
