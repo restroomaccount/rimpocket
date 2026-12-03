@@ -429,7 +429,7 @@ export function releaseJob(c: Colonist, w: World): void {
     }
   }
   if (c.carry) {
-    w.dropItem(c.x, c.y, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0);
+    w.dropItem(c.x, c.y, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0, c.carry.keep);
     c.carry = null;
   }
   if (c.asleep) c.asleep = false;
@@ -613,6 +613,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           const need = w.materialNeeds(th).find(([k]) => k === c.carry!.def)?.[1] ?? 0;
           const n = Math.min(need, c.carry.count);
           box[c.carry.def] = (box[c.carry.def] ?? 0) + n;
+          if (th.bp?.pack && c.carry.keep && n > 0) th.bp.keep = c.carry.keep;
           c.carry.count -= n;
           if (c.carry.count <= 0) c.carry = null;
           w.version++;
@@ -669,8 +670,9 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 1;
       }
       const d = THING_BY_KEY[th.def];
-      if (!work(c, w, job, d.work ?? 100, 'construction')) {
-        th.bp.progress = job.work / (d.work ?? 100);
+      const need = th.bp.pack ? Math.max(60, (d.work ?? 100) * 0.5) : d.work ?? 100; // 梱包品の据え付けは半分の手間
+      if (!work(c, w, job, need, 'construction')) {
+        th.bp.progress = job.work / need;
         return 'continue';
       }
       w.finishBlueprint(th);
@@ -1029,9 +1031,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return animalWork(c, w, job, a);
     }
 
-    case 'deconstruct': {
+    case 'deconstruct':
+    case 'uninstall': {
       const th = w.things.get(job.targetId!);
-      if (!th || th.bp || w.designations.get(job.target) !== 'deconstruct') return 'fail';
+      if (!th || th.bp || w.designations.get(job.target) !== job.kind) return 'fail';
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';
@@ -1039,7 +1042,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 1;
       }
       if (!work(c, w, job, (THING_BY_KEY[th.def].work ?? 100) * 0.5, 'construction')) return 'continue';
-      w.deconstruct(th);
+      if (job.kind === 'uninstall') w.uninstallToItem(th);
+      else w.deconstruct(th);
       return 'done';
     }
 
@@ -1061,7 +1065,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (g === 'fail') return 'fail';
       if (!g) return 'continue';
       if (c.carry) {
-        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0);
+        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0, c.carry.keep);
         c.carry.count = left;
         if (left <= 0) c.carry = null;
       }
@@ -1105,10 +1109,10 @@ export function activityLabel(c: Colonist, w?: World): string {
   if (!c.job) return 'ひと休み';
   const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
-    deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
+    deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '' }[c.job.kind];
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
     const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;

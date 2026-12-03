@@ -1,3 +1,5 @@
+import { unpackDef } from './items';
+import { THING_BY_KEY } from './things';
 /** 周辺の勢力（外交）。友好度 -100..100 */
 export interface FactionDef {
   key: string;
@@ -47,5 +49,8 @@ export const ITEM_VALUE: Record<string, number> = {
   woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, charm: 80, feather: 100, ring: 130,
 };
 export function itemValue(def: string, q = 0): number {
+  // 梱包した家具は材料の値打ちの8割
+  const packed = unpackDef(def);
+  if (packed) return Math.max(2, Object.entries(THING_BY_KEY[packed]?.cost ?? {}).reduce((v, [k, n]) => v + (ITEM_VALUE[k] ?? 2) * n, 0) * 0.8);
   return (ITEM_VALUE[def] ?? 2) * [1, 1.5, 2][q];
 }

@@ -19,7 +19,7 @@ function storedList(w: World): { def: string; q: number; count: number }[] {
     e.count += s.count;
     m.set(k, e);
   }
-  const order = ['material', 'ingredient', 'meal', 'gear'];
+  const order = ['material', 'ingredient', 'meal', 'gear', 'furniture'];
   return [...m.values()].sort((a, b) => order.indexOf(ITEM_BY_KEY[a.def].group) - order.indexOf(ITEM_BY_KEY[b.def].group));
 }
 

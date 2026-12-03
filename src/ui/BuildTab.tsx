@@ -1,16 +1,17 @@
 import type { Game, Tool } from '../game';
 import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint } from '../data/things';
-import { buildIcon, miscIcon } from '../view/art/icons';
+import { buildIcon, itemIcon, miscIcon } from '../view/art/icons';
+import type { World } from '../sim/world';
 import { CatLayout, useCat } from './CatLayout';
-import { ITEM_BY_KEY } from '../data/items';
+import { ITEMS, ITEM_BY_KEY, unpackDef } from '../data/items';
 import { TEMPLATES } from '../data/templates';
 import { ZONE_KIND_NAME } from '../sim/zones';
 import { RESEARCH_BY_KEY } from '../data/research';
 
 function toolName(t: Tool): string {
   switch (t.kind) {
-    case 'build': return `${THING_BY_KEY[t.def]?.name ?? ''}${t.moveId ? 'の再設置' : ''}`;
-    case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '撤去指定' }[t.type];
+    case 'build': return `${THING_BY_KEY[t.def]?.name ?? ''}${t.moveId ? 'の再設置' : t.pack ? 'を設置' : ''}`;
+    case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '解体指定', uninstall: '撤去指定' }[t.type];
     case 'cancel': return '指定の取り消し';
     case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : ZONE_KIND_NAME[t.zone];
     case 'template': return TEMPLATES.find((x) => x.key === t.key)?.name ?? '';
@@ -27,19 +28,20 @@ function rotLabel(def: string, rot: number): string {
 }
 
 const same = (a: Tool | null, b: Tool) =>
-  a?.kind === 'build' && b.kind === 'build' ? a.def === b.def : JSON.stringify(a) === JSON.stringify(b);
+  a?.kind === 'build' && b.kind === 'build' ? a.def === b.def && !!a.pack === !!b.pack && !a.moveId : JSON.stringify(a) === JSON.stringify(b);
 
 type Card = { t: Tool; label: string; icon: string; sub?: string; lock?: string };
 const costText = (cost?: Record<string, number>) => Object.entries(cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' ');
 
 /** カテゴリ（名前だけ）→ そのカテゴリの設置物（アイコン・名前・素材のカード） */
-const CATEGORIES: { key: string; name: string; cards: () => Card[] }[] = [
+const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] = [
   {
     key: 'orders', name: '指定',
     cards: () => [
       { t: { kind: 'designate', type: 'cut' }, label: '伐採', icon: miscIcon('cut'), sub: '木や作物を切る' },
       { t: { kind: 'designate', type: 'mine' }, label: '採掘', icon: miscIcon('mine'), sub: '岩山を掘る' },
-      { t: { kind: 'designate', type: 'deconstruct' }, label: '撤去', icon: miscIcon('deconstruct'), sub: '材料が半分戻る' },
+      { t: { kind: 'designate', type: 'uninstall' }, label: '撤去', icon: miscIcon('uninstall'), sub: '家具を梱包する' },
+      { t: { kind: 'designate', type: 'deconstruct' }, label: '解体', icon: miscIcon('deconstruct'), sub: '材料が半分戻る' },
       { t: { kind: 'cancel' }, label: '取消', icon: miscIcon('cancel'), sub: '指定・建設予定' },
     ],
   },
@@ -49,6 +51,13 @@ const CATEGORIES: { key: string; name: string; cards: () => Card[] }[] = [
       t: { kind: 'build', def: b.key }, label: b.name, icon: buildIcon(b.key), sub: costText(b.cost), lock: b.research,
     })),
   })),
+  {
+    key: 'packs', name: '梱包家具',
+    cards: (w) => ITEMS.filter((it) => unpackDef(it.key) && w.packsAvailable(unpackDef(it.key)!) > 0).map((it): Card => {
+      const def = unpackDef(it.key)!;
+      return { t: { kind: 'build', def, pack: true }, label: THING_BY_KEY[def].name, icon: itemIcon(it.key), sub: `${w.packsAvailable(def)}個` };
+    }),
+  },
   {
     key: 'zones', name: 'ゾーン',
     cards: () => [
@@ -77,7 +86,7 @@ export function BuildTab({ game }: { game: Game }) {
       {!cat && <p class="muted small">左のカテゴリを選ぶと、置けるものが表示されます</p>}
       {cat && (
         <div class="bcards">
-          {cat.cards().map((c) => {
+          {cat.cards(w).map((c) => {
             const locked = !!c.lock && !w.isResearched(c.lock);
             const on = same(tool, c.t);
             return (
@@ -108,6 +117,8 @@ export function ToolBanner({ game }: { game: Game }) {
                 ? (game.pendingProblem() ? `⚠ ${game.pendingProblem()}` : 'もう一度タップか「置く」で確定（別の所をタップで移動）')
                 : tool.kind === 'template'
                   ? 'マップをタップで配置'
+                  : tool.kind === 'build' && tool.pack
+                    ? 'タップで置く場所を確認（住人がしまってある家具を運んで据え付けます）'
                   : tool.kind === 'build' && tool.moveId
                     ? 'タップで行き先を確認（住人が取り外して運びます）'
                   : tool.kind === 'build' && THING_BY_KEY[tool.def].size

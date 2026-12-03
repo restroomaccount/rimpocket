@@ -3,7 +3,7 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { THING_BY_KEY, DIR_NAME, footprint } from '../data/things';
-import { ITEM_BY_KEY, itemName } from '../data/items';
+import { ITEM_BY_KEY, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { SKILLS } from '../data/work';
@@ -353,6 +353,7 @@ function freshness(w: World, i: number, s: ItemStack): string {
 function thingStatus(w: World, th: Thing): string {
   const d = THING_BY_KEY[th.def];
   if (th.bp?.from) return th.bp.held ? `再設置の行き先（運んでいる途中）${th.bp.progress > 0 ? ` 据え付け${Math.round(th.bp.progress * 100)}%` : ''}` : '再設置の行き先（取り外し待ち）';
+  if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? `設置中（梱包品は運び込み済み）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}` : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
     const mats = Object.entries(d.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
     return `設計図（${mats}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
@@ -420,9 +421,11 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         <p class="small">
           {itemName(item.def, item.q)} ×{item.count}
           {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
+          {item.keep?.fuel !== undefined && ` ・ 魔石 ${item.keep.fuel.toFixed(1)}`}
+          {item.keep?.feed !== undefined && ` ・ 餌 ${Math.round(item.keep.feed)}`}
         </p>
       )}
-      {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '撤去' }[des]}</p>}
+      {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '解体', uninstall: '撤去（梱包）' }[des]}</p>}
       <div class="btn-row">
         {main && THING_BY_KEY[main.def].rotatable && (
           <button class="btn ghost" onClick={act(() => !w.rotateThing(main) && game.addLog('回した先に空きがないため回せません'))}>
@@ -442,7 +445,13 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         )}
         {t.minable && !des && <button class="btn" onClick={act(() => w.designate('mine', x, y))}>採掘する</button>}
         {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (floor && !floor.bp)) && !des && (
-          <button class="btn" onClick={act(() => w.designate('deconstruct', x, y))}>撤去する</button>
+          <>
+            {main && w.canReinstall(main) && <button class="btn" onClick={act(() => w.designate('uninstall', x, y))}>撤去する（梱包）</button>}
+            <button class="btn ghost" onClick={act(() => w.designate('deconstruct', x, y))}>解体する</button>
+          </>
+        )}
+        {item && unpackDef(item.def) && (
+          <button class="btn" onClick={() => game.setTool({ kind: 'build', def: unpackDef(item.def)!, pack: true })}>設置する</button>
         )}
         {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
         {main?.def === 'bed' && !main.bp && (

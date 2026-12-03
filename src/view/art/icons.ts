@@ -1,5 +1,6 @@
 /** UI 用のアイコン（SVG を data URL にしたもの）。描画用テクスチャと同じ絵を使う */
-import { ANIMAL_ART, BUILD, ITEM_ART, cropSvg, svg, treeSvg } from './svg';
+import { ANIMAL_ART, BUILD, ITEM_ART, cropSvg, packSvg, svg, treeSvg } from './svg';
+import { unpackDef } from '../../data/items';
 
 const cache = new Map<string, string>();
 const url = (key: string, make: () => string | undefined): string => {
@@ -13,7 +14,7 @@ const url = (key: string, make: () => string | undefined): string => {
 };
 
 /** 設置物のふだんの見た目（BUILD のキー） */
-function buildArtKey(def: string): string {
+export function buildArtKey(def: string): string {
   switch (def) {
     case 'table2x2': return 'table_2x2';
     case 'table2x3': return 'table_2x3';
@@ -24,6 +25,12 @@ function buildArtKey(def: string): string {
     case 'spiketrap': return 'spiketrap_ready';
     default: return BUILD[`${def}_on`] ? `${def}_on` : def;
   }
+}
+
+/** アイテムのアイコン（梱包した家具は木箱つき） */
+export function itemIcon(def: string): string {
+  const packed = unpackDef(def);
+  return url(`i:${def}`, () => (packed ? packSvg(BUILD[buildArtKey(packed)]) : ITEM_ART[def]));
 }
 
 export function buildIcon(def: string): string {
@@ -40,6 +47,7 @@ export function miscIcon(key: string): string {
       case 'cut': return treeSvg('round', 0);
       case 'mine': return ITEM_ART.stone;
       case 'deconstruct': return ITEM_ART.stonehammer;
+      case 'uninstall': return packSvg(BUILD.chair);
       case 'cancel':
       case 'clear': return cross;
       case 'stockpile': return crate;

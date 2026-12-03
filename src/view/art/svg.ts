@@ -406,6 +406,13 @@ export const ITEM_ART: Record<string, string> = {
   ring: svg(32, 32, '<circle cx="16" cy="19" r="7" fill="none" stroke="#e6c35a" stroke-width="3"/><path d="M16 7 L19.5 11.5 L16 15 L12.5 11.5 Z" fill="#b48cff" stroke="#6a3cc0" stroke-width="0.8"/>'),
 };
 
+/** 梱包した家具: 木箱の上に中身の絵 */
+export function packSvg(inner: string | undefined): string {
+  // 中身の svg の幅・高さを差し替えて小さく入れ子にする（属性が重なると壊れるので消してから付ける）
+  const body = inner ? inner.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, '<svg$1 x="7" y="4" width="18" height="18"') : '';
+  return svg(32, 32, `<rect x="4" y="12" width="24" height="17" rx="2" fill="#c49a62" stroke="#7a5530" stroke-width="1.2"/><path d="M4 18 H28 M4 24 H28" stroke="#9a7044" stroke-width="0.9"/><path d="M6 14 L26 27 M26 14 L6 27" stroke="#9a7044" stroke-width="0.7" opacity="0.6"/>${body}`);
+}
+
 // =====================================================================
 // キャラクター
 // =====================================================================

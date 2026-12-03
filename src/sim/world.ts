@@ -3,7 +3,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
 import { DIRS, THING_BY_KEY, footprint, type ThingDef } from '../data/things';
-import { ITEM_BY_KEY } from '../data/items';
+import { ITEM_BY_KEY, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
 import { CROP_BY_KEY } from '../data/crops';
@@ -12,7 +12,7 @@ import { RECIPES, RECIPE_BY_KEY } from '../data/recipes';
 import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
 import { tickColonist, releaseJob } from './colonist';
-import type { Colonist, Designation, ItemStack, Thing } from './types';
+import type { Colonist, Designation, ItemStack, Thing, ThingKeep } from './types';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
@@ -415,7 +415,7 @@ export class World implements PathGrid {
     if (!s) return max;
     return s.def === def && (s.q ?? 0) === q ? max - s.count : 0;
   }
-  addItemAt(i: number, def: string, count: number, q = 0, age = 0): number {
+  addItemAt(i: number, def: string, count: number, q = 0, age = 0, keep?: ThingKeep): number {
     const room = Math.min(count, this.canHold(i, def, q));
     if (room <= 0) return count;
     const s = this.items.get(i);
@@ -426,20 +426,21 @@ export class World implements PathGrid {
     } else {
       const ns: ItemStack = q ? { def, count: room, q } : { def, count: room };
       if (age) ns.age = age;
+      if (keep) ns.keep = { ...keep };
       this.items.set(i, ns);
     }
     this.version++;
     return count - room;
   }
   /** (x,y) 付近に広げて置く */
-  dropItem(x: number, y: number, def: string, count: number, q = 0, age = 0): void {
+  dropItem(x: number, y: number, def: string, count: number, q = 0, age = 0, keep?: ThingKeep): void {
     let left = count;
     const seen = new Set<number>();
     const queue = [this.idx(x, y)];
     seen.add(queue[0]);
     while (queue.length && left > 0) {
       const i = queue.shift()!;
-      left = this.addItemAt(i, def, left, q, age);
+      left = this.addItemAt(i, def, left, q, age, keep);
       const [cx, cy] = this.xy(i);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx, ny = cy + dy;
@@ -458,6 +459,7 @@ export class World implements PathGrid {
     this.version++;
     const out: ItemStack = s.q ? { def: s.def, count: n, q: s.q } : { def: s.def, count: n };
     if (s.age) out.age = s.age;
+    if (s.keep) out.keep = s.keep;
     return out;
   }
   countItem(def: string): number {
@@ -493,6 +495,7 @@ export class World implements PathGrid {
   /** 設計図・作業台に足りない材料 */
   materialNeeds(th: Thing): [string, number][] {
     if (th.bp?.from) return []; // 再設置は材料いらず
+    if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) >= 1 ? [] : [[packKey(th.def), 1]]; // 梱包品を1つ運び込む
     const cost = th.bp ? THING_BY_KEY[th.def].cost ?? {} : th.craft ? RECIPE_BY_KEY[th.craft.recipe].ingredients : {};
     const got = th.bp?.delivered ?? th.craft?.delivered ?? {};
     return Object.entries(cost).map(([k, n]) => [k, n - (got[k] ?? 0)] as [string, number]).filter(([, n]) => n > 0);
@@ -1002,6 +1005,7 @@ export class World implements PathGrid {
       if (!m) return false;
       if (m.bp) return this.cancelBlueprint(m), true;
       if (['plant', 'crop'].includes(THING_BY_KEY[m.def].category)) return false;
+      if (type === 'uninstall' && !this.canReinstall(m)) return false;
       // 大きい家具は左上のマスに指定（端なので隣から作業できる）
       const o = this.idx(m.x, m.y);
       if (this.designations.has(o)) return false;
@@ -1015,7 +1019,7 @@ export class World implements PathGrid {
   }
   cancelBlueprint(th: Thing): void {
     if (!th.bp) return;
-    for (const [k, n] of Object.entries(th.bp.delivered)) if (n > 0) this.dropItem(th.x, th.y, k, n);
+    for (const [k, n] of Object.entries(th.bp.delivered)) if (n > 0) this.dropItem(th.x, th.y, k, n, 0, 0, th.bp.pack ? th.bp.keep : undefined);
     const held = th.bp.held;
     this.removeThing(th.id);
     // 取り外し済みの家具: 元の場所に戻す（ふさがっていれば行き先にそのまま置く）
@@ -1157,11 +1161,38 @@ export class World implements PathGrid {
 
   // ---------- 結果系（ジョブ完了時） ----------
   finishBlueprint(th: Thing): void {
+    const bp = th.bp;
     th.bp = undefined;
     if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
     if (THING_BY_KEY[th.def].magic) th.fuel = 0;
+    // 梱包品から設置: 魔石の残り・餌箱の中身を戻す
+    if (bp?.pack && bp.keep) {
+      if (bp.keep.fuel !== undefined) th.fuel = bp.keep.fuel;
+      if (bp.keep.feed !== undefined) th.feed = bp.keep.feed;
+    }
     if (THING_BY_KEY[th.def].blocks) for (const i of this.tilesOf(th)) this.displaceFrom(i);
     this.version++;
+  }
+  /** 撤去: 家具を梱包してアイテムにする（魔石の残り・餌箱の中身はアイテムに残す。作りかけの材料はその場に） */
+  uninstallToItem(th: Thing): void {
+    this.removeThing(th.id);
+    for (const [k, n] of Object.entries(th.craft?.delivered ?? {})) if (n > 0) this.dropItem(th.x, th.y, k, n);
+    const keep: ThingKeep = {};
+    if (th.fuel !== undefined) keep.fuel = th.fuel;
+    if (th.feed !== undefined) keep.feed = th.feed;
+    this.dropItem(th.x, th.y, packKey(th.def), 1, 0, 0, Object.keys(keep).length ? keep : undefined);
+  }
+  /** 梱包アイテムから設置できる残りの数（設置予定の分を引く） */
+  packsAvailable(def: string): number {
+    let pending = 0;
+    for (const th of this.things.values()) if (th.def === def && th.bp?.pack && !(th.bp.delivered[packKey(def)] ?? 0)) pending++;
+    return this.countItem(packKey(def)) - pending;
+  }
+  /** 梱包アイテムから設置する設計図を置く */
+  placeInstall(def: string, x: number, y: number, rot = 0): boolean {
+    if (this.packsAvailable(def) <= 0 || this.placeProblem(def, x, y, rot, -1)) return false;
+    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, pack: true }, ...(THING_BY_KEY[def].rotatable && rot ? { rot } : {}) });
+    return true;
   }
   deconstruct(th: Thing): void {
     const d = THING_BY_KEY[th.def];

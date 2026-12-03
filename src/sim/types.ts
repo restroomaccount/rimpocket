@@ -6,6 +6,13 @@ export interface ItemStack {
   count: number;
   q?: number; // 品質 0..2（料理など）
   age?: number; // 傷み具合 0..1（1で腐ってなくなる。傷む物だけ）
+  keep?: ThingKeep; // 梱包した家具の中身（魔石の残り・餌箱の中身）
+}
+
+/** 家具を梱包しても残す状態 */
+export interface ThingKeep {
+  fuel?: number;
+  feed?: number;
 }
 
 /** マップ上の物体。bp があれば未完成の設計図 */
@@ -21,7 +28,7 @@ export interface Thing {
    * 設計図。from があれば家具の再設置（行き先の設計図）: from = 元の家具のID、
    * held = 取り外して運んでいる家具（取り外す前は undefined）
    */
-  bp?: { delivered: Record<string, number>; progress: number; from?: number; held?: Thing };
+  bp?: { delivered: Record<string, number>; progress: number; from?: number; held?: Thing; /** 梱包アイテムから設置 */ pack?: boolean; keep?: ThingKeep };
   /** 作業台で作っているもの（材料を運び込んでから調理） */
   craft?: { recipe: string; delivered: Record<string, number>; progress: number };
   fuel?: number; // 魔法設備の魔石残量
@@ -32,14 +39,14 @@ export interface Thing {
   rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
 }
 
-export type Designation = 'cut' | 'mine' | 'deconstruct';
+export type Designation = 'cut' | 'mine' | 'deconstruct' | 'uninstall';
 
 export type JobKind =
   | 'wander' | 'idle' | 'eat' | 'sleep'
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
-  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall';
+  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {

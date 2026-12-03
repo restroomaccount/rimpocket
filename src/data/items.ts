@@ -1,9 +1,10 @@
 /** アイテム（資源）定義。データ追加で増やせる */
-export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear';
+export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear' | 'furniture';
 import { GEAR } from './gear';
+import { THINGS } from './things';
 
 /** 備蓄設定のカテゴリ。新しいアイテムは store（なければ group から決まる）で自動的にどれかに入る */
-export type StoreCat = 'material' | 'mineral' | 'ingredient' | 'meal' | 'medical' | 'weapon' | 'apparel' | 'silver';
+export type StoreCat = 'material' | 'mineral' | 'ingredient' | 'meal' | 'medical' | 'weapon' | 'apparel' | 'furniture' | 'silver';
 export const STORE_CATEGORIES: { key: StoreCat; name: string }[] = [
   { key: 'material', name: '資材' },
   { key: 'mineral', name: '鉱石・金属' },
@@ -12,6 +13,7 @@ export const STORE_CATEGORIES: { key: StoreCat; name: string }[] = [
   { key: 'medical', name: '医療' },
   { key: 'weapon', name: '武器' },
   { key: 'apparel', name: '防具・装飾品' },
+  { key: 'furniture', name: '家具（梱包）' },
   { key: 'silver', name: '銀貨' },
 ];
 
@@ -52,7 +54,20 @@ export const ITEMS: ItemDef[] = [
   { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 20, nutrition: 0.9, mealMood: 0.22, spoilDays: 4 },
   // 装備（1マス1個）
   ...GEAR.map((g): ItemDef => ({ key: g.key, name: g.name, group: 'gear', store: g.slot === 'weapon' ? 'weapon' : 'apparel', color: g.color, stackMax: 1 })),
+  // 梱包した家具（撤去でアイテムになり、いつでも設置し直せる。1マス1個）
+  ...THINGS.filter((t) => t.cost && (t.category === 'furniture' || t.category === 'defense')).map((t): ItemDef => ({
+    key: packKey(t.key), name: `${t.name}（梱包）`, group: 'furniture', store: 'furniture', color: 0xb98b56, stackMax: 1,
+  })),
 ];
+
+/** 梱包した家具のアイテムキー */
+export function packKey(def: string): string {
+  return `pack_${def}`;
+}
+/** 梱包アイテムなら中身の家具のキー */
+export function unpackDef(item: string): string | null {
+  return item.startsWith('pack_') ? item.slice(5) : null;
+}
 
 export const ITEM_BY_KEY = Object.fromEntries(ITEMS.map((i) => [i.key, i])) as Record<string, ItemDef>;
 
@@ -61,6 +76,7 @@ export const ITEM_GROUPS: { key: ItemGroup; name: string }[] = [
   { key: 'ingredient', name: '食材' },
   { key: 'meal', name: '料理' },
   { key: 'gear', name: '装備' },
+  { key: 'furniture', name: '家具' },
 ];
 
 /** 品質: 0 普通 / 1 良い / 2 最高 */

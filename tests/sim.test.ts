@@ -1366,3 +1366,68 @@ describe('家具の再設置', () => {
     expect(w.placeReinstall(bed.id, c.x + 4, c.y + 4)).toBe(false);
   });
 });
+
+describe('家具の撤去（梱包）と設置', () => {
+  const setup = (seed = 81) => {
+    const w = World.create(seed);
+    w.map.tiles.fill(TERRAIN_BY_KEY.soil.id);
+    for (const th of [...w.things.values()]) w.removeThing(th.id);
+    w.items.clear();
+    w.nextRaidAt = Infinity;
+    w.nextEventAt = Infinity;
+    w.research.done.push('manastone');
+    for (const k of w.colonists) k.priorities.construction = 1;
+    const c = w.colonists[0];
+    const lamp = w.addThing('lamp', c.x + 3, c.y, { fuel: 7 });
+    return { w, c, lamp, x0: c.x + 3, y0: c.y };
+  };
+
+  it('撤去すると梱包アイテムになり、魔石の残りも持っている', () => {
+    const { w, lamp, x0, y0 } = setup();
+    expect(w.designate('uninstall', x0, y0)).toBe(true);
+    run(w, 2000);
+    expect(w.things.has(lamp.id)).toBe(false);
+    const packs = [...w.items.values()].filter((s) => s.def === 'pack_lamp');
+    expect(packs).toHaveLength(1);
+    expect(packs[0].keep?.fuel).toBeGreaterThan(6.5);
+    expect(w.countItem('wood')).toBe(0); // 材料は戻らない（解体ではない）
+  });
+
+  it('梱包アイテムから設置すると、魔石の残りがそのまま戻る', () => {
+    const { w, lamp, x0, y0 } = setup(82);
+    w.uninstallToItem(lamp);
+    expect(w.packsAvailable('lamp')).toBe(1);
+    expect(w.placeInstall('lamp', x0 + 3, y0 + 3)).toBe(true);
+    expect(w.packsAvailable('lamp')).toBe(0);
+    expect(w.placeInstall('lamp', x0 - 3, y0 + 3)).toBe(false); // しまってある分しか置けない
+    run(w, 3000);
+    const placed = [...w.things.values()].find((t) => t.def === 'lamp')!;
+    expect(placed.bp).toBeUndefined();
+    expect([placed.x, placed.y]).toEqual([x0 + 3, y0 + 3]);
+    expect(placed.fuel).toBeGreaterThan(6.5);
+    expect(w.countItem('pack_lamp')).toBe(0);
+  });
+
+  it('設置をやめると、運び込んだ梱包アイテムは中身ごと戻る。セーブしても中身は残る', () => {
+    const { w, lamp, x0, y0 } = setup(83);
+    w.uninstallToItem(lamp);
+    w.placeInstall('lamp', x0 + 3, y0 + 3);
+    const bp = [...w.things.values()].find((t) => t.bp?.pack)!;
+    const [i] = [...w.items.entries()].find(([, s]) => s.def === 'pack_lamp')!;
+    const s = w.takeItem(i, 1)!;
+    bp.bp!.delivered.pack_lamp = 1;
+    bp.bp!.keep = s.keep;
+    w.cancelBlueprint(bp);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    const back = [...b.items.values()].find((x) => x.def === 'pack_lamp')!;
+    expect(back.keep?.fuel).toBe(7);
+  });
+
+  it('壁は撤去（梱包）できず、解体だけ', () => {
+    const { w, c } = setup(84);
+    w.placeBlueprint('wall', c.x - 3, c.y);
+    w.finishBlueprint(w.mainAt(w.idx(c.x - 3, c.y))!);
+    expect(w.designate('uninstall', c.x - 3, c.y)).toBe(false);
+    expect(w.designate('deconstruct', c.x - 3, c.y)).toBe(true);
+  });
+});

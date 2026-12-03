@@ -11,10 +11,10 @@ import type { World } from './world';
 export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
-  deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
+  deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -106,10 +106,10 @@ function findConstruct(c: Colonist, w: World): Job | null {
     if (d) cands.push(d);
   }
   for (const [i, t] of w.designations) {
-    if (t !== 'deconstruct' || w.isReserved(`tile:${i}`, c.id)) continue;
+    if ((t !== 'deconstruct' && t !== 'uninstall') || w.isReserved(`tile:${i}`, c.id)) continue;
     const th = w.mainAt(i) ?? w.floorAt(i);
     if (!th || th.bp) continue;
-    cands.push({ i, adjacent: true, make: () => makeJob('deconstruct', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
+    cands.push({ i, adjacent: true, make: () => makeJob(t, i, { targetId: th.id, reserve: [`tile:${i}`] }) });
   }
   return pickReachable(c, w, cands);
 }
