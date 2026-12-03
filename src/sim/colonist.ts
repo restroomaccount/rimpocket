@@ -102,6 +102,8 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
 // ---------- メイン ----------
 const ENGAGE_RANGE = 12;
 const FLEE_HP = 35;
+/** 薬草軟膏で手当てしたときの追加回復 */
+const SALVE_HEAL = 25;
 
 export function tickColonist(c: Colonist, w: World): void {
   if (c.downed) return tickDowned(c, w);
@@ -674,13 +676,16 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!work(c, w, job, 180, 'medicine')) return 'continue';
       u.tended = true;
       if ('needs' in u) {
-        u.needs.hp = Math.min(100, u.needs.hp + 5 + c.skills.medicine.level);
+        // 薬草軟膏があれば使う（備蓄所の外にあるものも可）
+        const salve = w.removeFree('salve', 1, undefined, false) > 0;
+        u.needs.hp = Math.min(100, u.needs.hp + 5 + c.skills.medicine.level + (salve ? SALVE_HEAL : 0));
+        if (salve) emote(c, w, '軟膏で手当て');
         addThought(u, w, 'rescued');
         addOpinion(u, c.id, 10);
       } else {
         u.hp = Math.min(u.maxHp, u.hp + 5 + c.skills.medicine.level);
       }
-      emote(c, w, '手当てした');
+      if (!c.emote || c.emote.until <= w.tick) emote(c, w, '手当てした');
       return 'done';
     }
 

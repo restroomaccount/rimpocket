@@ -21,7 +21,7 @@ export const FACTIONS: FactionDef[] = [
   {
     key: 'guild', name: '旅商ギルド', desc: '各地をめぐる商人たちの組合。資材も装備もなんでも売り買いする',
     color: 0x5aa0d0, species: ['neko', 'inu', 'kitsune', 'usagi'], start: 10, trades: true, raids: false,
-    stock: [['wood', 80], ['stone', 60], ['manastone', 25], ['wool', 25], ['woodsword', 1], ['stonehammer', 1], ['shortbow', 1], ['longbow', 1], ['staff', 1], ['woolcoat', 1], ['woodarmor', 1], ['ring', 1]],
+    stock: [['wood', 80], ['stone', 60], ['manastone', 25], ['iron', 30], ['wool', 25], ['salve', 4], ['woodsword', 1], ['stonehammer', 1], ['shortbow', 1], ['longbow', 1], ['staff', 1], ['woolcoat', 1], ['woodarmor', 1], ['ring', 1]],
   },
   {
     key: 'kurozume', name: '黒爪団', desc: '荒野をうろつく盗賊団。捕虜を解放してやると態度がやわらぐ',
@@ -40,11 +40,11 @@ export function goodwillLabel(g: number): { label: string; color: string } {
 
 /** アイテムの基本価値（銀貨）。品質で ×1.5 / ×2 */
 export const ITEM_VALUE: Record<string, number> = {
-  silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4,
+  silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4, iron: 4, salve: 18,
   berry: 1.5, potato: 1.2, wheat: 1, herb: 2, egg: 3, milk: 3,
   soup: 8, bread: 7, herbstew: 12, pie: 14, omelette: 11, porridge: 9, feast: 26,
   woodsword: 45, stonehammer: 70, shortbow: 60, longbow: 110, staff: 120,
-  woolcoat: 70, woodarmor: 90, charm: 80, feather: 100, ring: 130,
+  woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, charm: 80, feather: 100, ring: 130,
 };
 export function itemValue(def: string, q = 0): number {
   return (ITEM_VALUE[def] ?? 2) * [1, 1.5, 2][q];

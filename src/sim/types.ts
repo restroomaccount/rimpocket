@@ -20,6 +20,7 @@ export interface Thing {
   fuel?: number; // 魔法設備の魔石残量
   feed?: number; // 餌箱の中身（満腹何回分か）
   prisoner?: boolean; // 捕虜用ベッド
+  cool?: number; // 罠・守りの魔晶が次に動ける tick
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct';

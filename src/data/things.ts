@@ -9,7 +9,7 @@ export interface ThingDef {
   key: string;
   name: string;
   layer: 'main' | 'floor';
-  category: 'plant' | 'crop' | 'structure' | 'furniture' | 'floor';
+  category: 'plant' | 'crop' | 'structure' | 'furniture' | 'floor' | 'defense';
   blocks: boolean; // 通行不可
   passCost: number; // 通行時の移動コスト倍率
   cost?: Record<string, number>; // 建築コスト
@@ -23,7 +23,9 @@ export interface ThingDef {
   trough?: boolean; // 家畜の餌箱
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
-  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal'; max: number; perDay: number; radius: number };
+  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number };
+  /** 敵が踏むとダメージ（再装填まで cool tick） */
+  trap?: { damage: number; rearm: number };
 }
 
 export const THINGS: ThingDef[] = [
@@ -70,6 +72,15 @@ export const THINGS: ThingDef[] = [
     key: 'healing', name: '癒しの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { stone: 20, manastone: 5 }, work: 500, paint: 'path', research: 'healing',
     magic: { effect: 'heal', max: 12, perDay: 1, radius: 4 },
+  },
+  {
+    key: 'guard', name: '守りの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 20, iron: 15, manastone: 6 }, work: 700, paint: 'path', research: 'warding',
+    magic: { effect: 'guard', max: 12, perDay: 0.3, radius: 8 },
+  },
+  {
+    key: 'spiketrap', name: 'トゲ罠', layer: 'main', category: 'defense', blocks: false, passCost: 1.2,
+    cost: { wood: 10, iron: 5 }, work: 300, paint: 'path', research: 'defense', trap: { damage: 30, rearm: 1200 },
   },
   {
     key: 'stonewall', name: '石の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1,

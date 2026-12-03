@@ -46,8 +46,8 @@ function allSvgs(): Record<string, string> {
       out[`kemo:${sp.key}:${i}:b`] = kemoSvg(look(sp.key, o), { back: true });
       out[`kemo:${sp.key}:${i}:s`] = kemoSvg(look(sp.key, o), { side: true });
     });
-    for (const [def, hood, mask] of [['bandit', '#5a3a30', '#2a2228'], ['rogueMage', '#6a3ab0', '']] as const) {
-      const lk = look(sp.key, def === 'bandit' ? '#7a4a3a' : '#4a2a80');
+    for (const [def, hood, mask, outfit] of [['bandit', '#5a3a30', '#2a2228', '#7a4a3a'], ['rogueMage', '#6a3ab0', '', '#4a2a80'], ['raider', '#2a2a34', '#c0543c', '#3a3440']] as const) {
+      const lk = look(sp.key, outfit);
       for (const sl of [0, 1]) out[`foe:${sp.key}:${def}:${sl}`] = kemoSvg(lk, { hood, mask: mask || undefined, sleep: !!sl });
       out[`foe:${sp.key}:${def}:b`] = kemoSvg(lk, { hood, mask: mask || undefined, back: true });
       out[`foe:${sp.key}:${def}:s`] = kemoSvg(lk, { hood, mask: mask || undefined, side: true });

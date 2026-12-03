@@ -1,6 +1,6 @@
 import { FISTS, GEAR_BY_KEY, QUALITY_POWER, type GearDef, type Role } from '../data/gear';
 import { ENEMY_BY_KEY } from '../data/enemies';
-import type { Colonist } from './types';
+import type { Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
 
@@ -95,4 +95,19 @@ export function attack(w: World, a: Unit, t: Unit): void {
     t.hp = Math.max(0, t.hp - dmg);
     if (t.hp <= 0) w.downEnemy(t);
   }
+}
+
+/** 守りの魔晶の一撃（魔法なので防具は半分だけ効く） */
+export const GUARD_SHOT = { damage: 18, accuracy: 0.8 };
+export function guardShot(w: World, th: Thing, t: Enemy): void {
+  w.effects.push({ x1: th.x, y1: th.y - 0.3, x2: t.x, y2: t.y, kind: 'guard', until: w.tick + 16 });
+  if (w.rng.next() > GUARD_SHOT.accuracy) {
+    t.emote = { text: 'ミス', until: w.tick + 40 };
+    return;
+  }
+  const armor = statsOf(t).armor * 0.5;
+  const dmg = Math.max(1, Math.round(GUARD_SHOT.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
+  t.emote = { text: `-${dmg}`, until: w.tick + 40 };
+  t.hp = Math.max(0, t.hp - dmg);
+  if (t.hp <= 0) w.downEnemy(t);
 }

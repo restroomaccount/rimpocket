@@ -299,9 +299,10 @@ function thingStatus(w: World, th: Thing): string {
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic) {
     const active = w.activeMagic[d.magic.effect].includes(th);
-    const note = { light: '夜に周りを照らす', climate: '部屋の温度を21℃に近づける（壁で囲んだ部屋の中に置く）', growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる' }[d.magic.effect];
+    const note = { light: '夜に周りを照らす', climate: '部屋の温度を21℃に近づける（壁で囲んだ部屋の中に置く）', growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
     return `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? '魔石切れ' : '待機中'}（${note}）`;
   }
+  if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
   if (d.trough) return `餌 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（小麦・じゃがいも・ベリーを飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;

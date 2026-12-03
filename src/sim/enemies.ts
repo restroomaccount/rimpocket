@@ -1,4 +1,5 @@
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
+import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
 import { attack, dist, statsOf } from './combat';
 import type { World } from './world';
@@ -70,10 +71,12 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
   const group = w.nextId++;
   let spawned = 0;
   const used = new Set(w.enemies.map((e) => e.name));
-  for (let k = 0; k < n; k++) {
+  // 規模 n を「体分」として、強い敵は weight ぶん枠を使う
+  for (let k = 0, budget = 0; budget < n; k++) {
+    const def = ENEMY_BY_KEY[type.members[k % type.members.length]];
+    budget += def.weight ?? 1;
     const entry = w.edgeTile(side);
     if (entry === null) continue;
-    const def = ENEMY_BY_KEY[type.members[k % type.members.length]];
     const [x, y] = w.xy(entry);
     const name = def.humanoid ? BANDIT_NAMES.find((nm) => !used.has(nm)) ?? `${def.name}${k + 1}` : def.name;
     const faction = def.humanoid ? 'kurozume' : undefined;
@@ -82,7 +85,7 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
       id: w.nextId++, def: def.key, name, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
       hp: def.hp, maxHp: def.hp,
       weapon: def.weapons ? w.rng.pick(def.weapons) : null,
-      armor: def.armorChance && w.rng.next() < def.armorChance ? 'woolcoat' : null,
+      armor: def.armorChance && w.rng.next() < def.armorChance ? (def.armors ? w.rng.pick(def.armors) : 'woolcoat') : null,
       state: 'raid', group, targetId: 0, cooldown: 60, bleedAt: 0, recoverAt: 0, tended: false,
       captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: w.tick + TICKS_PER_DAY, emote: null,
       ...(faction ? { faction, species: w.rng.pick(FACTION_BY_KEY[faction].species) } : {}),
@@ -162,7 +165,23 @@ function step(e: Enemy, w: World): boolean {
   e.x = nx;
   e.y = ny;
   e.moveProgress = 0;
+  if (e.state === 'raid') springTrap(e, w, next);
   return true;
+}
+
+/** 罠を踏んだ */
+function springTrap(e: Enemy, w: World, i: number): void {
+  const th = w.mainAt(i);
+  const trap = th && !th.bp ? THING_BY_KEY[th.def].trap : undefined;
+  if (!th || !trap || (th.cool ?? 0) > w.tick) return;
+  th.cool = w.tick + trap.rearm;
+  const armor = e.armor ? statsOf(e).armor * 0.5 : 0;
+  const dmg = Math.max(1, Math.round(trap.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
+  e.hp = Math.max(0, e.hp - dmg);
+  e.emote = { text: `罠 -${dmg}`, until: w.tick + 50 };
+  w.effects.push({ x1: e.x, y1: e.y, x2: e.x, y2: e.y, kind: 'trap', until: w.tick + 20 });
+  w.version++;
+  if (e.hp <= 0) w.downEnemy(e);
 }
 
 export function tickEnemy(e: Enemy, w: World): void {

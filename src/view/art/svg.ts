@@ -91,6 +91,7 @@ export function terrainSvg(key: string, v: number): string {
       break;
     }
     case 'rock':
+    case 'ironvein':
     case 'manavein': {
       b += rect(mix(0x7b7b80, 0x75757c, r()));
       // 岩の面（左上が明るい）
@@ -100,6 +101,13 @@ export function terrainSvg(key: string, v: number): string {
         b += `<path d="M${f(x + w * 0.9)} ${f(y + h)} L${f(x + w)} ${f(y + h * 0.2)}" stroke="#5c5c62" stroke-width="0.8"/>`;
       }
       b += `<path d="M${f(r() * 32)} ${f(r() * 32)} l${f(r() * 6 - 3)} ${f(r() * 6)} l${f(r() * 6 - 3)} ${f(r() * 5)}" stroke="#55555a" stroke-width="0.7" fill="none"/>`;
+      if (key === 'ironvein') {
+        for (let i = 0; i < 4; i++) {
+          const x = 4 + r() * 24, y = 5 + r() * 22, s = 1.8 + r() * 1.8;
+          b += `<path d="M${f(x - s)} ${f(y)} L${f(x - s * 0.3)} ${f(y - s)} L${f(x + s)} ${f(y - s * 0.4)} L${f(x + s * 0.6)} ${f(y + s * 0.8)} L${f(x - s * 0.5)} ${f(y + s * 0.7)} Z" fill="#c07a48" stroke="#6a3a22" stroke-width="0.6"/>`;
+          b += `<circle cx="${f(x - s * 0.2)}" cy="${f(y - s * 0.3)}" r="${f(s * 0.3)}" fill="#e8b080"/>`;
+        }
+      }
       if (key === 'manavein') {
         for (let i = 0; i < 3; i++) {
           const x = 4 + r() * 24, y = 6 + r() * 22, s = 2.5 + r() * 2.5;
@@ -251,6 +259,9 @@ export const BUILD: Record<string, string> = {
   researchbench: svg(32, 32, `<rect x="2" y="6" width="28" height="20" rx="2" fill="#8a6a48"/><rect x="2" y="6" width="28" height="3" fill="#a8845e"/><rect x="5" y="10" width="11" height="8" fill="#f4f0e6" transform="rotate(-6 10 14)"/><path d="M7 12 h7 M7 14 h6 M7 16 h7" stroke="#8a8070" stroke-width="0.6" transform="rotate(-6 10 14)"/><path d="M21 8 h4 v4 l3 7 a2 2 0 0 1 -2 2.5 h-6 a2 2 0 0 1 -2 -2.5 l3 -7 Z" fill="#cfe8ff" stroke="#5a8ad8" stroke-width="0.8"/><path d="M19.5 17 h9" stroke="#5a8ad8" stroke-width="0"/><path d="M19.8 16 l8.4 0 l0.8 2.5 a1.6 1.6 0 0 1 -1.6 2 h-6.8 a1.6 1.6 0 0 1 -1.6 -2 Z" fill="#7ab8ff" opacity="0.8"/><rect x="4" y="24" width="3" height="6" fill="#6e4e30"/><rect x="25" y="24" width="3" height="6" fill="#6e4e30"/>`),
 };
 for (let k = 0; k <= 3; k++) BUILD[`trough_${k}`] = troughSvg(k);
+BUILD.spiketrap_ready = trapSvg(false);
+BUILD.spiketrap_sprung = trapSvg(true);
+for (const st of ['on', 'off', 'empty'] as const) BUILD[`guard_${st}`] = guardSvg(st);
 for (const [dev, col] of [['lamp', '#ffe27a'], ['climate', '#7ad8ff'], ['growth', '#8ef07a'], ['healing', '#ff9ad0']] as const) {
   BUILD[`${dev}_on`] = deviceSvg(col, 'on');
   BUILD[`${dev}_off`] = deviceSvg(col, 'off');
@@ -296,6 +307,32 @@ function troughSvg(k: number): string {
   return svg(32, 32, b);
 }
 
+/** トゲ罠: 準備中は地面に目立たないトゲ、作動後は立ち上がったトゲ */
+function trapSvg(sprung: boolean): string {
+  let b = `<rect x="4" y="4" width="24" height="24" rx="3" fill="#6e5a44" opacity="0.55"/><rect x="4" y="4" width="24" height="24" rx="3" fill="none" stroke="#4a3a2a" stroke-width="1" stroke-dasharray="3 2"/>`;
+  for (const [x, y] of [[10, 10], [22, 10], [16, 16], [10, 22], [22, 22]]) {
+    b += sprung
+      ? `<path d="M${x - 3} ${y + 3} L${x} ${y - 6} L${x + 3} ${y + 3} Z" fill="#c8ccd6" stroke="#5a5e68" stroke-width="0.7"/>`
+      : `<path d="M${x - 2} ${y + 1.5} L${x} ${y - 1.5} L${x + 2} ${y + 1.5} Z" fill="#9aa0aa" stroke="#4a4e58" stroke-width="0.5"/>`;
+  }
+  return svg(32, 32, b);
+}
+
+/** 守りの魔晶: 石の台座＋鉄の輪＋赤い魔晶 */
+function guardSvg(state: 'on' | 'off' | 'empty'): string {
+  const lit = state === 'on';
+  const col = '#ff6a5a';
+  let b = '';
+  if (lit) b += `<circle cx="16" cy="11" r="11" fill="${col}" opacity="0.22"/>`;
+  b += `<path d="M7 30 L9 21 H23 L25 30 Z" fill="#7a7a84" stroke="#4a4a52" stroke-width="0.8"/><rect x="8" y="19" width="16" height="3" rx="1" fill="#9a9aa4"/>`;
+  b += `<ellipse cx="16" cy="11" rx="9" ry="3.2" fill="none" stroke="#8a8f9a" stroke-width="1.6"/>`;
+  b += `<path d="M16 1 L21 10 L16 19 L11 10 Z" fill="${lit ? col : '#7a6a6a'}" stroke="${lit ? '#ffffff' : '#55505a'}" stroke-width="0.8"/>`;
+  b += `<path d="M16 1 L11 10 L16 8 Z" fill="#ffffff" opacity="${lit ? 0.55 : 0.2}"/>`;
+  b += `<path d="M7 11 a9 3.2 0 0 0 18 0" fill="none" stroke="#b8bcc6" stroke-width="1.6"/>`;
+  if (state === 'empty') b += `<circle cx="25" cy="6" r="4" fill="#d0544a" stroke="#fff" stroke-width="1"/><path d="M25 3.8 V6.6 M25 8 V8.2" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`;
+  return svg(32, 32, b);
+}
+
 function deviceSvg(col: string, state: 'on' | 'off' | 'empty'): string {
   const lit = state === 'on';
   let b = '';
@@ -333,6 +370,11 @@ export const ITEM_ART: Record<string, string> = {
   omelette: svg(32, 32, plate('<path d="M8 21 a8 5.5 0 0 1 16 -1 Z" fill="#f2d35a" stroke="#c8a830" stroke-width="0.8"/><path d="M14 16 q2 2 5 1" stroke="#d84a3a" stroke-width="1.4" fill="none" stroke-linecap="round"/>')),
   porridge: svg(32, 32, bowl('#f0eadc', '<circle cx="18" cy="16.5" r="1.3" fill="#c8304a"/>')),
   feast: svg(32, 32, plate('<ellipse cx="13" cy="18" rx="5" ry="3" fill="#d9a35e"/><circle cx="20" cy="18" r="3" fill="#e0603c"/><ellipse cx="17" cy="22" rx="4" ry="1.6" fill="#62b35a"/><circle cx="11" cy="21" r="1.4" fill="#c8304a"/>')),
+  iron: svg(32, 32, [[9, 22], [19, 22], [14, 16]].map(([x, y]) => `<path d="M${x - 5} ${y + 3} L${x - 3} ${y - 2} H${x + 5} L${x + 7} ${y + 3} Z" fill="#8a8f9a" stroke="#4a4e58" stroke-width="0.8"/><path d="M${x - 3} ${y - 2} H${x + 5} L${x + 4} ${y} H${x - 2} Z" fill="#c4c8d2"/>`).join('')),
+  salve: svg(32, 32, '<rect x="9" y="13" width="14" height="14" rx="3" fill="#e8f4ea" stroke="#6a9a7a"/><rect x="8" y="9" width="16" height="5" rx="1.5" fill="#6ac08a" stroke="#3a8a5a"/><path d="M13 20 h6 M16 17 v6" stroke="#d0544a" stroke-width="2" stroke-linecap="round"/>'),
+  ironsword: svg(32, 32, '<g transform="rotate(-45 16 16)"><path d="M14.4 2 L16 0.5 L17.6 2 V21 H14.4 Z" fill="#d8dde6" stroke="#6a707c" stroke-width="0.7"/><path d="M16 2 V20" stroke="#9aa0ac" stroke-width="0.6"/><rect x="9.5" y="20" width="13" height="2.6" rx="1" fill="#5a5e68"/><rect x="14.8" y="22.4" width="2.4" height="6" fill="#6e4626"/><circle cx="16" cy="29.2" r="1.4" fill="#5a5e68"/></g>'),
+  crossbow: svg(32, 32, '<g transform="rotate(-35 16 16)"><rect x="14.8" y="6" width="2.6" height="22" rx="1" fill="#8a5a32" stroke="#5e3b1f" stroke-width="0.6"/><path d="M5 11 q11 -6 22 0" stroke="#7a7f8a" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M5 11 L16 15 L27 11" stroke="#f4f0e6" stroke-width="0.7" fill="none"/><path d="M16 4 V15" stroke="#c8ccd6" stroke-width="1"/></g>'),
+  ironarmor: svg(32, 32, '<path d="M8 7 H24 L26.5 13 L24 28 H8 L5.5 13 Z" fill="#9aa0ac" stroke="#4a4e58"/><path d="M8 7 L11 15 H21 L24 7" fill="#c4c8d2" stroke="#4a4e58" stroke-width="0.8"/><path d="M16 15 V28" stroke="#6a707c" stroke-width="0.8"/>' + [19, 23].map((y) => `<path d="M7.5 ${y} H24.5" stroke="#6a707c" stroke-width="0.8"/>`).join('') + '<circle cx="12" cy="20" r="0.9" fill="#4a4e58"/><circle cx="20" cy="20" r="0.9" fill="#4a4e58"/>'),
   woodsword: svg(32, 32, '<g transform="rotate(-45 16 16)"><rect x="14.5" y="3" width="3" height="18" rx="1.2" fill="#d8b080" stroke="#8a6a3a" stroke-width="0.7"/><rect x="10" y="20" width="12" height="2.5" rx="1" fill="#8a5a32"/><rect x="14.8" y="22" width="2.4" height="6" fill="#6e4626"/></g>'),
   stonehammer: svg(32, 32, '<g transform="rotate(-35 16 16)"><rect x="15" y="9" width="2.4" height="20" fill="#8a5a32"/><rect x="9" y="4" width="14" height="8" rx="1.5" fill="#9a9aa4" stroke="#6e6e76"/></g>'),
   shortbow: svg(32, 32, '<path d="M10 5 q14 11 0 22" stroke="#9a6a3a" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M10 5 L10 27" stroke="#f4f0e6" stroke-width="0.7"/>'),
@@ -480,6 +522,7 @@ function kemoSideSvg(l: Look, opt: { hood?: string; mask?: string; pack?: string
 }
 
 export const MONSTER: Record<string, string> = {
+  ogre: svg(32, 32, '<ellipse cx="16" cy="30" rx="11" ry="2" fill="#000" opacity="0.22"/><rect x="9" y="22" width="5" height="8" rx="2" fill="#7a4a3a"/><rect x="18" y="22" width="5" height="8" rx="2" fill="#7a4a3a"/><path d="M6 14 q10 -6 20 0 l1 10 q-11 4 -22 0 Z" fill="#9a5a4a" stroke="#4a2a22" stroke-width="0.9"/><path d="M8 22 h16 l-1 3 h-14 Z" fill="#6a4a2a"/><circle cx="16" cy="10" r="6.5" fill="#a8645a" stroke="#4a2a22" stroke-width="0.9"/><path d="M11.5 5.5 l-1.5 -4 l3.5 2.5 Z M20.5 5.5 l1.5 -4 l-3.5 2.5 Z" fill="#f0e6c8" stroke="#8a7a5a" stroke-width="0.5"/><path d="M12.5 9 l2.5 1 M19.5 9 l-2.5 1" stroke="#2a1a18" stroke-width="1"/><circle cx="13.8" cy="10.6" r="0.9" fill="#ffd84a"/><circle cx="18.2" cy="10.6" r="0.9" fill="#ffd84a"/><path d="M13 14 h6" stroke="#2a1a18" stroke-width="0.9"/><path d="M14 14 l0.6 1.4 M18 14 l-0.6 1.4" stroke="#fff" stroke-width="0.8"/><g transform="rotate(25 27 18)"><rect x="25.5" y="10" width="3" height="16" rx="1.4" fill="#7a5232" stroke="#4a2e1a" stroke-width="0.6"/><circle cx="27" cy="11" r="3" fill="#8a6242" stroke="#4a2e1a" stroke-width="0.6"/></g>'),
   slime: svg(32, 32, '<ellipse cx="16" cy="29" rx="11" ry="2.4" fill="#000" opacity="0.2"/><path d="M4 26 q0 -14 12 -16 q12 2 12 16 q-12 4 -24 0 Z" fill="#7ad86a" stroke="#2f8a2e" stroke-width="1" opacity="0.92"/><ellipse cx="11" cy="16" rx="3" ry="2" fill="#ffffff" opacity="0.55"/><circle cx="12" cy="21" r="1.8" fill="#1a2a1a"/><circle cx="20" cy="21" r="1.8" fill="#1a2a1a"/><path d="M14 24.5 q2 1.5 4 0" stroke="#1a2a1a" stroke-width="0.8" fill="none"/>'),
   wolf: svg(32, 32, '<ellipse cx="16" cy="29" rx="12" ry="2.2" fill="#000" opacity="0.2"/><path d="M3 17 q-2 -4 1 -6 q1 3 3 4" fill="#7a7480"/><ellipse cx="14" cy="19" rx="10" ry="6" fill="#7a7480" stroke="#3a3440" stroke-width="0.8"/><rect x="7" y="23" width="3" height="6" rx="1" fill="#6a6470"/><rect x="18" y="23" width="3" height="6" rx="1" fill="#6a6470"/><circle cx="24" cy="14" r="5.5" fill="#7a7480" stroke="#3a3440" stroke-width="0.8"/><path d="M27 15 l4 1.5 l-4 1.8 Z" fill="#6a6470"/><path d="M21 10 l1 -5 l3 4 Z M25 9.5 l2 -4.5 l1.5 5 Z" fill="#5a5460"/><circle cx="25.5" cy="13.5" r="1" fill="#ffd84a"/><path d="M8 17 q4 -2 9 0" stroke="#a8a2ae" stroke-width="1" fill="none"/>'),
 };

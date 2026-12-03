@@ -26,6 +26,10 @@ export const RECIPES: RecipeDef[] = [
   { key: 'charm', ingredients: { wool: 5, manastone: 2 }, work: 400, defaultTarget: 0, bench: 'craft' },
   { key: 'feather', ingredients: { wool: 5, manastone: 3 }, work: 400, defaultTarget: 0, bench: 'craft' },
   { key: 'ring', ingredients: { stone: 5, manastone: 6 }, work: 500, defaultTarget: 0, bench: 'craft', research: 'manastone' },
+  { key: 'ironsword', ingredients: { iron: 12, wood: 3 }, work: 700, defaultTarget: 0, bench: 'craft', research: 'smithing' },
+  { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 800, defaultTarget: 0, bench: 'craft', research: 'smithing' },
+  { key: 'ironarmor', ingredients: { iron: 30 }, work: 1000, defaultTarget: 0, bench: 'craft', research: 'smithing' },
+  { key: 'salve', ingredients: { herb: 3, wool: 1 }, work: 350, defaultTarget: 3, bench: 'craft', research: 'medicine' },
   { key: 'feast', ingredients: { egg: 1, milk: 1, potato: 2, wheat: 2, berry: 2 }, work: 700, defaultTarget: 2, research: 'gourmet' },
 ];
 

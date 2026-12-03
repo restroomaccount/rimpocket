@@ -45,6 +45,9 @@ function makeNoise(rng: Rng, size = 256) {
   };
 }
 
+/** 岩山のうち鉄の鉱脈になるしきい値（高いほど少ない） */
+const IRON_THRESHOLD = 0.66;
+
 /** シードとバイオームからマップを作る */
 export function generateMap(seed: number, width = 100, height = 100, biome = DEFAULT_BIOME): GridMap {
   const B = BIOME_BY_KEY[biome] ?? BIOME_BY_KEY[DEFAULT_BIOME];
@@ -67,7 +70,12 @@ export function generateMap(seed: number, width = 100, height = 100, biome = DEF
       if (e < B.water) t = T.water.id;
       else if (e < B.water + 0.04) t = T.shallow.id;
       else if (e < B.water + 0.08) t = T.sand.id;
-      else if (e > B.rock) t = mana(x + 900, y + 900, 6, 2) > B.mana ? T.manavein.id : T.rock.id;
+      else if (e > B.rock) {
+        // 魔石と鉄の鉱脈（同じノイズの別の場所を見る。乱数は追加で消費しない）
+        if (mana(x + 900, y + 900, 6, 2) > B.mana) t = T.manavein.id;
+        else if (mana(x + 300, y + 1700, 5, 2) > IRON_THRESHOLD) t = T.ironvein.id;
+        else t = T.rock.id;
+      }
       else if (m > B.forestMoist) t = T.forest.id;
       else if (m < B.soilMoist) t = B.ground === 'sand' ? ground : T.soil.id;
       else if (B.ground === 'sand' && e < B.water + 0.14) t = T.grass.id; // オアシスのまわりだけ緑

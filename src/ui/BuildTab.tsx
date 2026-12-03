@@ -66,6 +66,8 @@ export function BuildTab({ game }: { game: Game }) {
       <div class="tools">{group(['structure', 'floor'])}</div>
       <h3>家具・作業台</h3>
       <div class="tools">{group(['furniture'])}</div>
+      <h3>防衛</h3>
+      <div class="tools">{group(['defense'])}</div>
       <h3>魔法設備（魔石で動く）</h3>
       <div class="tools">
         {BUILDABLE.filter((b) => b.magic).map((b) => (

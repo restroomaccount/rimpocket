@@ -17,7 +17,8 @@ import { computeRooms } from './rooms';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
 import { spawnStray, tickAnimal, type Animal } from './animals';
 import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
-import { ENEMY_BY_KEY } from '../data/enemies';
+import { ENEMY_BY_KEY, raidCandidates } from '../data/enemies';
+import { guardShot } from './combat';
 import { addThought } from './colonist';
 import type { Role } from '../data/gear';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
@@ -27,7 +28,7 @@ import { decayOpinions, onColonistDied } from './social';
 
 import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -83,7 +84,7 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  kind: Role;
+  kind: Role | 'guard' | 'trap';
   until: number;
 }
 
@@ -96,6 +97,8 @@ export interface ResearchState {
 type MagicEffect = NonNullable<ThingDef['magic']>['effect'];
 
 const PLANT_INTERVAL = 60;
+const GUARD_COOLDOWN = 80;
+const GUARD_SHOT_FUEL = 0.12;
 const ROOM_INTERVAL = 250;
 
 /** ゲーム状態（描画に依存しない純粋データ＋ルール） */
@@ -126,7 +129,7 @@ export class World implements PathGrid {
   roomSizes = new Map<number, number>();
   roomTemps = new Map<number, number>();
   /** 稼働中の魔法設備（60tickごとに更新） */
-  activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [] };
+  activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [], guard: [] };
   // ---- 戦闘 ----
   enemies: Enemy[] = [];
   raidGroups: Record<number, RaidGroup> = {};
@@ -392,11 +395,12 @@ export class World implements PathGrid {
     }
     if (this.tick >= this.nextRaidAt) {
       this.nextRaidAt = this.tick + (5 + this.rng.next() * 3) * TICKS_PER_DAY;
-      // 盗賊団は黒爪団と敵対しているときだけ来る
-      const bandits = this.tick >= 8 * TICKS_PER_DAY && this.goodwill('kurozume') < 0;
-      spawnRaid(this, bandits ? undefined : 'monsters');
+      // 盗賊団は黒爪団と敵対しているときだけ来る。日が経つと強い襲撃も混ざる
+      const types = raidCandidates(this.tick / TICKS_PER_DAY, this.goodwill('kurozume') < 0);
+      spawnRaid(this, this.rng.pick(types).key);
     }
     for (const e of this.enemies) tickEnemy(e, this);
+    if (this.activeMagic.guard.length && this.tick % 10 === 0) this.fireGuards();
     for (const v of this.visitors) tickVisitor(v, this);
     if (this.visitors.some((v) => v.gone)) {
       this.visitors = this.visitors.filter((v) => !v.gone);
@@ -431,6 +435,24 @@ export class World implements PathGrid {
         this.onLog(`${g.name}を撃退した！`);
         for (const c of this.colonists) addThought(c, this, 'victory');
       }
+    }
+  }
+  /** 守りの魔晶: 範囲内の襲撃者を魔法で撃つ（1発ごとに魔石を少し使う） */
+  private fireGuards(): void {
+    for (const th of this.activeMagic.guard) {
+      if ((th.cool ?? 0) > this.tick || (th.fuel ?? 0) <= 0) continue;
+      const r = THING_BY_KEY[th.def].magic!.radius;
+      let best: Enemy | null = null, bestD = Infinity;
+      for (const e of this.enemies) {
+        if (e.state !== 'raid') continue;
+        const d = Math.hypot(e.x - th.x, e.y - th.y);
+        if (d <= r && d < bestD) (best = e), (bestD = d);
+      }
+      if (!best) continue;
+      th.cool = this.tick + GUARD_COOLDOWN;
+      th.fuel = Math.max(0, (th.fuel ?? 0) - GUARD_SHOT_FUEL);
+      if (th.fuel <= 0) this.version++;
+      guardShot(this, th, best);
     }
   }
   activeRaid(): number {
@@ -622,8 +644,10 @@ export class World implements PathGrid {
   // ---------- 魔法設備 ----------
   private updateMagic(): void {
     const dark = darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
-    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [] };
+    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [] };
     for (const th of this.things.values()) {
+      // 罠の再装填が終わったら絵を戻す
+      if (th.cool && th.cool > this.tick - PLANT_INTERVAL && th.cool <= this.tick) this.version++;
       const m = THING_BY_KEY[th.def].magic;
       if (!m || th.bp) continue;
       if (th.fuel === undefined) th.fuel = 0;
@@ -891,6 +915,7 @@ export class World implements PathGrid {
     const map = new GridMap(d.map.width, d.map.height, decodeTiles(d.map.tiles));
     const w = new World(d.seed, map, new Rng(d.rngState));
     w.biome = d.biome && BIOME_BY_KEY[d.biome] ? d.biome : DEFAULT_BIOME;
+    if (d.version < 8) addIronVeins(map, d.seed, w.biome);
     w.tick = d.tick;
     w.nextId = d.nextId;
     for (const th of d.things ?? []) {
@@ -975,6 +1000,13 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };
   for (const wt of WORK_TYPES) c.priorities[wt.key] ??= DEFAULT_PRIORITY;
   return c;
+}
+
+/** v7以前のセーブ: 同じシードでマップを作り直し、まだ岩山のままの場所に鉄の鉱脈を足す（ワールドの乱数は使わない） */
+function addIronVeins(map: GridMap, seed: number, biome: string): void {
+  const fresh = generateMap(seed, map.width, map.height, biome);
+  const rock = TERRAIN_BY_KEY.rock.id, iron = TERRAIN_BY_KEY.ironvein.id;
+  for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === rock && fresh.tiles[i] === iron) map.tiles[i] = iron;
 }
 
 function migrate(raw: unknown): SaveData {

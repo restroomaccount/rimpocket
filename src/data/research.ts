@@ -15,6 +15,10 @@ export const RESEARCH: ResearchDef[] = [
   { key: 'growth', name: '豊穣の魔晶', cost: 12000, requires: ['manastone'], desc: '周りの作物の成長が1.5倍' },
   { key: 'healing', name: '癒しの魔晶', cost: 12000, requires: ['manastone'], desc: '周りのベッドでの眠りが深くなる' },
   { key: 'gourmet', name: '高度な料理', cost: 9000, requires: ['husbandry'], desc: 'ごちそうプレートが作れる' },
+  { key: 'smithing', name: '鍛冶', cost: 9000, requires: ['masonry'], desc: '鉄の剣・鉄の弩・鉄の鎧が作れる（鉄は岩山の鉄の鉱脈から）' },
+  { key: 'defense', name: '防衛術', cost: 8000, requires: ['masonry'], desc: '敵だけがかかるトゲ罠が作れる' },
+  { key: 'warding', name: '守護の魔晶', cost: 14000, requires: ['manastone', 'defense'], desc: '近づいた敵を魔法で撃つ「守りの魔晶」が作れる' },
+  { key: 'medicine', name: '薬学', cost: 7000, requires: [], desc: '薬草軟膏が作れる。手当てに使うと大きく回復する' },
 ];
 
 export const RESEARCH_BY_KEY = Object.fromEntries(RESEARCH.map((r) => [r.key, r])) as Record<string, ResearchDef>;

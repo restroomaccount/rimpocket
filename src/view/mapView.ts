@@ -364,7 +364,10 @@ export class MapView {
       case 'climate':
       case 'growth':
       case 'healing':
+      case 'guard':
         return `b:${th.def}_${th.bp ? 'off' : (th.fuel ?? 0) > 0 ? 'on' : 'empty'}`;
+      case 'spiketrap':
+        return `b:spiketrap_${!th.bp && (th.cool ?? 0) > this.game.world.tick ? 'sprung' : 'ready'}`;
       default:
         return `b:${th.def}`;
     }
@@ -527,6 +530,7 @@ export class MapView {
     const body = new Container();
     const key = this.enemyKey(e);
     const pic = this.charPic(key);
+    if (e.def === 'ogre') pic.scale.set(pic.scale.x * 1.35, pic.scale.y * 1.35); // 大鬼はひとまわり大きく
     body.addChild(pic);
     const tag = this.label(e.name, 0xffb0a0);
     const emote = this.emoteText(0xd0302a);
@@ -737,6 +741,8 @@ export class MapView {
     for (const f of world.effects) {
       const x1 = (f.x1 + 0.5) * TILE, y1 = (f.y1 + 0.5) * TILE, x2 = (f.x2 + 0.5) * TILE, y2 = (f.y2 + 0.5) * TILE;
       if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
+      else if (f.kind === 'trap') fx.circle(x2, y2, 12).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
+      else if (f.kind === 'guard') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xff6a5a, alpha: 0.85 }).circle(x2, y2, 7).fill({ color: 0xffb0a0, alpha: 0.75 });
       else if (f.kind === 'ranged') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.5, color: 0xf0e0a0, alpha: 0.9 });
       else fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 4, color: 0xb48cff, alpha: 0.8 }).circle(x2, y2, 8).fill({ color: 0xd0b0ff, alpha: 0.7 });
     }

@@ -548,3 +548,118 @@ describe('M5 バイオーム', () => {
     expect(b.map.tiles).toEqual(a.map.tiles);
   });
 });
+
+import { raidCandidates } from '../src/data/enemies';
+import { tickEnemy } from '../src/sim/enemies';
+import { TERRAIN_BY_KEY } from '../src/data/terrain';
+
+describe('M6 中盤の備え', () => {
+  const awayFromColony = (w: World) => {
+    const [hx, hy] = w.home();
+    for (let r = 25; r < 45; r++) for (let dx = -r; dx <= r; dx++) {
+      const x = hx + dx, y = hy + r;
+      if (w.inBounds(x, y) && w.inBounds(x + 1, y) && w.walkable(w.idx(x, y)) && w.walkable(w.idx(x + 1, y)) && !w.mainAt(w.idx(x + 1, y))) return [x, y] as const;
+    }
+    throw new Error('no tile');
+  };
+
+  it('岩山に鉄の鉱脈ができ、掘ると鉄が出る', () => {
+    const w = World.create(1);
+    const iron = TERRAIN_BY_KEY.ironvein.id;
+    const i = w.map.tiles.indexOf(iron);
+    expect(i).toBeGreaterThanOrEqual(0);
+    w.mineTile(i);
+    expect(w.countItem('iron')).toBeGreaterThanOrEqual(4);
+  });
+
+  it('日が経つと強い襲撃が混ざり、黒爪団の襲撃は敵対中だけ', () => {
+    expect(raidCandidates(3, true).map((r) => r.key)).toEqual(['monsters']);
+    expect(raidCandidates(25, false).map((r) => r.key)).toEqual(['monsters', 'ogres']);
+    expect(raidCandidates(25, true).map((r) => r.key)).toContain('elite');
+  });
+
+  it('大鬼は1体で何体分もの枠を使う', () => {
+    const w = World.create(41);
+    expect(spawnRaid(w, 'ogres', 5)).toBe(3);
+    expect(w.enemies.filter((e) => e.def === 'ogre')).toHaveLength(1);
+  });
+
+  it('トゲ罠は敵が踏むとダメージを与え、しばらく再装填する', () => {
+    const w = World.create(42);
+    w.research.done.push('defense');
+    spawnRaid(w, 'monsters', 1);
+    const e = w.enemies[0];
+    const [x, y] = awayFromColony(w);
+    e.x = e.fromX = x; e.y = e.fromY = y; e.moveProgress = 1;
+    const trap = w.addThing('spiketrap', x + 1, y);
+    e.path = [w.idx(x + 1, y)];
+    const hp = e.hp;
+    tickEnemy(e, w);
+    expect(e.hp).toBeLessThan(hp);
+    expect(trap.cool).toBeGreaterThan(w.tick);
+    // 住人は罠にかからない
+    const c = w.colonists[0];
+    const chp = c.needs.hp;
+    c.x = x + 1; c.y = y;
+    run(w, 30);
+    expect(c.needs.hp).toBe(chp);
+  });
+
+  it('守りの魔晶は範囲内の敵を撃ち、魔石を使う', () => {
+    const w = World.create(43);
+    spawnRaid(w, 'monsters', 1);
+    const e = w.enemies[0];
+    const [x, y] = awayFromColony(w);
+    e.x = e.fromX = x; e.y = e.fromY = y;
+    e.leaveAt = w.tick + TICKS_PER_DAY;
+    const g = w.addThing('guard', x + 1, y);
+    g.fuel = 12;
+    const hp = e.hp;
+    run(w, 1200);
+    expect(e.hp < hp || e.state !== 'raid').toBe(true);
+    expect(g.fuel!).toBeLessThan(12);
+  });
+
+  it('薬草軟膏があると手当てで大きく回復する', () => {
+    const heal = (salve: boolean) => {
+      const w = World.create(44);
+      for (const k of w.colonists) k.priorities.doctor = 1;
+      const v = w.colonists[0];
+      if (salve) w.dropItem(v.x + 2, v.y, 'salve', 2);
+      v.needs.hp = 10;
+      w.downColonist(v);
+      run(w, 8000);
+      expect(v.tended).toBe(true);
+      return { hp: v.needs.hp, left: w.countItem('salve') };
+    };
+    const a = heal(false), b = heal(true);
+    expect(b.left).toBe(1);
+    expect(b.hp).toBeGreaterThan(a.hp + 15);
+  });
+
+  it('古いセーブ（v7）を読むと岩山の一部が鉄の鉱脈になる', () => {
+    const w = World.create(1);
+    const iron = TERRAIN_BY_KEY.ironvein.id, rock = TERRAIN_BY_KEY.rock.id;
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    const old = new World(1, generateMap(1), w.rng);
+    old.map.tiles.forEach((t, i) => t === iron && (old.map.tiles[i] = rock));
+    d.version = 7;
+    d.map.tiles = old.serialize().map.tiles;
+    const b = World.deserialize(d);
+    expect(Array.from(b.map.tiles)).toEqual(Array.from(w.map.tiles));
+  });
+
+  it('罠と守りの魔晶込みでセーブ→ロードしても同じように進む', () => {
+    const a = World.create(45);
+    const [hx, hy] = a.home();
+    a.addThing('spiketrap', hx + 3, hy + 3);
+    a.addThing('guard', hx - 3, hy + 3).fuel = 6;
+    spawnRaid(a, 'elite', 4);
+    run(a, 2000);
+    const b = World.deserialize(JSON.parse(JSON.stringify(a.serialize())));
+    run(a, 4000);
+    run(b, 4000);
+    const strip = (w: World) => ({ ...w.serialize(), savedAt: 0 });
+    expect(strip(b)).toEqual(strip(a));
+  });
+});
