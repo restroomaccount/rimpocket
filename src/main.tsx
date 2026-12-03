@@ -14,7 +14,8 @@ async function main() {
   render(<Notices game={game} />, document.getElementById('notice-root')!);
   render(<Panel game={game} />, document.getElementById('panel-root')!);
   render(<Modals game={game} />, document.getElementById('modal-root')!);
-  (window as unknown as { game: Game }).game = game; // デバッグ用
+  (window as unknown as { game: Game; view: MapView }).game = game; // デバッグ用
+  (window as unknown as { view: MapView }).view = view;
 }
 
 main();
