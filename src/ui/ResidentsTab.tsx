@@ -1,0 +1,112 @@
+import type { Game } from '../game';
+import { SPECIES_BY_KEY } from '../data/species';
+import { WORK_TYPES } from '../data/work';
+import { activityLabel } from '../sim/colonist';
+import { moodColor } from './Bar';
+import { ITEM_BY_KEY } from '../data/items';
+import { ANIMAL_BY_KEY, HUNGRY } from '../data/animals';
+import { animalStatus } from './animalStatus';
+import { CatLayout, useCat } from './CatLayout';
+
+/** 住人タブ: 住人 / 仕事の優先度 / 家畜 */
+export function ResidentsTab({ game }: { game: Game }) {
+  const [cat, pick] = useCat(game, 'residents', 'colonists');
+  const cats = [
+    { key: 'colonists', name: '住人' },
+    { key: 'work', name: '仕事' },
+    { key: 'animals', name: '家畜' },
+  ];
+  return (
+    <CatLayout cats={cats} active={cat} onPick={pick}>
+      {cat === 'colonists' && <Colonists game={game} />}
+      {cat === 'work' && <WorkSummary game={game} />}
+      {cat === 'animals' && <Animals game={game} />}
+    </CatLayout>
+  );
+}
+
+function Colonists({ game }: { game: Game }) {
+  const w = game.world;
+  return (
+    <>
+      <h3>住人 {w.colonists.length}人</h3>
+      <ul class="people">
+        {w.colonists.map((c) => (
+          <li
+            onClick={() => {
+              game.focus.emit({ x: c.x, y: c.y });
+              game.select({ kind: 'colonist', id: c.id });
+            }}
+          >
+            <span class="dot" style={{ background: moodColor(c.needs.mood) }} />
+            <b>{c.name}</b>
+            <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
+            <span class="grow" />
+            <span class="small">{c.emote ? `${c.emote.text} ` : ''}{activityLabel(c, w)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** 仕事の優先度: 表は広いのでポップアップで開く。ここでは住人ごとの最優先の仕事だけ */
+function WorkSummary({ game }: { game: Game }) {
+  const w = game.world;
+  return (
+    <>
+      <div class="btn-row">
+        <button class="btn" onClick={() => game.openModal('priorities')}>仕事の優先度を開く</button>
+      </div>
+      <p class="muted small">住人ごとのいちばん優先する仕事</p>
+      <ul class="people">
+        {w.colonists.map((c) => {
+          const ps = WORK_TYPES.map((wt) => c.priorities[wt.key]).filter((p) => p > 0);
+          const top = ps.length ? Math.min(...ps) : 0;
+          const names = WORK_TYPES.filter((wt) => top && c.priorities[wt.key] === top).map((wt) => wt.name);
+          return (
+            <li onClick={() => game.openModal('priorities')}>
+              <b>{c.name}</b>
+              <span class="grow" />
+              <span class="small">{names.length === WORK_TYPES.length ? 'すべて同じ' : names.join('・') || 'なし'}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function Animals({ game }: { game: Game }) {
+  const w = game.world;
+  return (
+    <>
+      <h3>家畜 {w.animals.filter((a) => a.tame).length}頭{w.animals.some((a) => !a.tame) && `（野生 ${w.animals.filter((a) => !a.tame).length}）`}</h3>
+      {w.animals.length === 0 && <p class="muted small">まだいません。野良の家畜が迷い込んできたら、研究「牧畜」のあと手なずけられます。</p>}
+      <ul class="people">
+        {[...w.animals].sort((a, b) => Number(b.tame) - Number(a.tame)).map((a) => {
+          const d = ANIMAL_BY_KEY[a.def];
+          return (
+            <li
+              onClick={() => {
+                game.focus.emit({ x: a.x, y: a.y });
+                game.select({ kind: 'animal', id: a.id });
+              }}
+            >
+              <span class="dot" style={{ background: a.food < HUNGRY ? '#d0644a' : a.food < 0.6 ? '#e0b240' : '#5bb36a' }} />
+              <b>{a.tame ? a.name : d.name}</b>
+              <span class="muted small">{a.tame ? d.name : '野生'}</span>
+              <span class="grow" />
+              <span class="small">{animalStatus(w, a)}</span>
+              {a.tame && (
+                <span class="mini-bar" title={ITEM_BY_KEY[d.produce.item].name}>
+                  <span style={{ width: `${a.produce * 100}%` }} />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}

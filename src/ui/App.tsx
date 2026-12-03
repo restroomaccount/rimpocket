@@ -5,11 +5,10 @@ import { ITEM_BY_KEY } from '../data/items';
 import { useGameTick } from './useGame';
 import { ContextPanel } from './ContextPanel';
 import { ManageTab } from './ManageTab';
-import { LogTab } from './LogTab';
 import { BuildTab } from './BuildTab';
-import { PolicyTab } from './PolicyTab';
+import { ResidentsTab } from './ResidentsTab';
+import { SystemTab } from './SystemTab';
 import { PriorityModal } from './PriorityModal';
-import { DebugTab } from './DebugTab';
 import { ResearchDoneModal, ResearchModal } from './ResearchModal';
 import { RESEARCH } from '../data/research';
 import { EquipModal } from './EquipModal';
@@ -17,7 +16,6 @@ import { setDrafted } from '../sim/colonist';
 import { negotiatorOf, traderPresent } from '../sim/visitors';
 import { TradeModal, TradeStartModal } from './TradeModal';
 import { EventsModal } from './EventsModal';
-import { DiplomacyTab } from './DiplomacyTab';
 import { NewGameModal } from './NewGameModal';
 import { moodColor } from './Bar';
 
@@ -202,18 +200,16 @@ export function Hud({ game }: { game: Game }) {
 }
 
 const TABS = [
-  { key: 'policy', label: '方針' },
+  { key: 'residents', label: '住人' },
   { key: 'build', label: '建築' },
   { key: 'manage', label: '管理' },
-  { key: 'diplomacy', label: '外交' },
-  { key: 'log', label: 'ログ' },
-  { key: 'debug', label: 'デバッグ' },
+  { key: 'system', label: 'システム' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
 
 export function Panel({ game }: { game: Game }) {
   useGameTick(game);
-  const [tab, setTab] = useState<TabKey>('policy');
+  const [tab, setTab] = useState<TabKey>('residents');
   const sel = game.selection;
 
   // パネルの高さ: 0 小 / 1 ふつう / 2 大（マップに対する割合）
@@ -236,6 +232,7 @@ export function Panel({ game }: { game: Game }) {
     // マップの大きさが変わったので描画サイズを合わせる
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }, [size]);
+  const lastSize = useRef(1);
   // つまみ: 上下にドラッグで伸び縮み、タップで 小→ふつう→大→小
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
   return (
@@ -267,18 +264,14 @@ export function Panel({ game }: { game: Game }) {
       <div class="panel-body" key={sel ? "ctx" : tab}>
         {sel ? (
           <ContextPanel game={game} />
-        ) : tab === 'manage' ? (
-          <ManageTab game={game} />
-        ) : tab === 'diplomacy' ? (
-          <DiplomacyTab game={game} />
-        ) : tab === 'log' ? (
-          <LogTab game={game} />
-        ) : tab === 'debug' ? (
-          <DebugTab game={game} />
         ) : tab === 'build' ? (
           <BuildTab game={game} />
+        ) : tab === 'manage' ? (
+          <ManageTab game={game} />
+        ) : tab === 'system' ? (
+          <SystemTab game={game} />
         ) : (
-          <PolicyTab game={game} />
+          <ResidentsTab game={game} />
         )}
       </div>
       <nav class="tabs">
@@ -286,6 +279,14 @@ export function Panel({ game }: { game: Game }) {
           <button
             class={!sel && tab === t.key ? 'on' : ''}
             onClick={() => {
+              // 表示中のタブをもう一度タップ: パネルを最小化（最小ならもとの高さに戻す）
+              if (!sel && tab === t.key) {
+                setSize((v) => {
+                  if (v > 0) return (lastSize.current = v), 0;
+                  return lastSize.current || 1;
+                });
+                return;
+              }
               game.select(null);
               if (t.key !== 'build') game.setTool(null);
               setTab(t.key);

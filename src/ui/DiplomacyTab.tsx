@@ -6,10 +6,7 @@ export function DiplomacyTab({ game }: { game: Game }) {
   const w = game.world;
   const trader = traderPresent(w);
   return (
-    <div class="pad">
-      {w.pendingEvents.length > 0 && (
-        <button class="btn wide" onClick={() => game.openModal('events')}>✉ 判断待ちの出来事が{w.pendingEvents.length}件あります</button>
-      )}
+    <div>
       {trader && (
         <p class="small">
           🛒 {trader.name}（行商人）が{trader.state === 'stay' ? '来ています。' : '向かっています。'}

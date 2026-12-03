@@ -370,10 +370,10 @@ function thingStatus(w: World, th: Thing): string {
   if (d.trough) return `餌 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（小麦・じゃがいも・ベリーを飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;
-    return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（方針タブ→研究）';
+    return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（管理タブ→研究）';
   }
   if (d.workbench) {
-    if (!th.craft) return '待機中（方針タブの「料理の目標数」に足りないものを作る）';
+    if (!th.craft) return '待機中（管理タブの「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const mats = Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.craft!.delivered[k] ?? 0}/${n}`).join('・');
     return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}）${th.craft.progress > 0 ? ` 調理${Math.round(th.craft.progress * 100)}%` : ''}`;

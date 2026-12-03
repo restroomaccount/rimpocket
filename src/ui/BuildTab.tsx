@@ -1,6 +1,7 @@
 import type { Game, Tool } from '../game';
 import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint } from '../data/things';
 import { buildIcon, miscIcon } from '../view/art/icons';
+import { CatLayout, useCat } from './CatLayout';
 import { ITEM_BY_KEY } from '../data/items';
 import { TEMPLATES } from '../data/templates';
 import { ZONE_KIND_NAME } from '../sim/zones';
@@ -69,13 +70,10 @@ const CATEGORIES: { key: string; name: string; cards: () => Card[] }[] = [
 export function BuildTab({ game }: { game: Game }) {
   const tool = game.tool;
   const w = game.world;
-  const cat = CATEGORIES.find((c) => c.key === game.buildCategory);
-  const pick = (key: string) => {
-    game.buildCategory = key;
-    game.changed.emit();
-  };
-  return (
-    <div class="build">
+  const [catKey, pick] = useCat(game, 'build', null);
+  const cat = CATEGORIES.find((c) => c.key === catKey);
+  const banner = (
+    <>
       {tool && (
         <div class="tool-banner">
           <div>
@@ -105,31 +103,26 @@ export function BuildTab({ game }: { game: Game }) {
           <button class="btn small-btn" onClick={() => game.setTool(null)}>終了</button>
         </div>
       )}
-      <div class="build-main">
-        <nav class="bcats">
-          {CATEGORIES.map((c) => (
-            <button class={c.key === cat?.key ? 'on' : ''} onClick={() => pick(c.key)}>{c.name}</button>
-          ))}
-        </nav>
-        <div class="bitems" key={cat?.key ?? 'none'}>
-          {!cat && <p class="muted small">左のカテゴリを選ぶと、置けるものが表示されます</p>}
-          {cat && (
-            <div class="bcards">
-              {cat.cards().map((c) => {
-                const locked = !!c.lock && !w.isResearched(c.lock);
-                const on = same(tool, c.t);
-                return (
-                  <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => game.setTool(on ? null : c.t)}>
-                    <img src={c.icon} alt="" />
-                    <span class="bname">{c.label}</span>
-                    <small>{locked ? `🔒${RESEARCH_BY_KEY[c.lock!].name}` : c.sub ?? ''}</small>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+    </>
+  );
+  return (
+    <CatLayout cats={CATEGORIES} active={cat?.key ?? null} onPick={pick} top={banner}>
+      {!cat && <p class="muted small">左のカテゴリを選ぶと、置けるものが表示されます</p>}
+      {cat && (
+        <div class="bcards">
+          {cat.cards().map((c) => {
+            const locked = !!c.lock && !w.isResearched(c.lock);
+            const on = same(tool, c.t);
+            return (
+              <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => game.setTool(on ? null : c.t)}>
+                <img src={c.icon} alt="" />
+                <span class="bname">{c.label}</span>
+                <small>{locked ? `🔒${RESEARCH_BY_KEY[c.lock!].name}` : c.sub ?? ''}</small>
+              </button>
+            );
+          })}
         </div>
-      </div>
-    </div>
+      )}
+    </CatLayout>
   );
 }

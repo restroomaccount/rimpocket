@@ -1,122 +1,128 @@
-import { useEffect, useState } from 'preact/hooks';
-import { SAVE_SLOTS, type Game, type SlotInfo } from '../game';
-import { ITEMS, ITEM_GROUPS } from '../data/items';
+import type { Game } from '../game';
+import { RECIPES } from '../data/recipes';
+import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, storeCat } from '../data/items';
+import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
+import { DiplomacyTab } from './DiplomacyTab';
+import { CatLayout, useCat } from './CatLayout';
 
+/** 管理タブ: 目標数 / 在庫 / 研究 / 勢力・取引 / 出来事 */
 export function ManageTab({ game }: { game: Game }) {
-  const [io, setIo] = useState<'none' | 'export' | 'import'>('none');
-  const [text, setText] = useState('');
-  const [msg, setMsg] = useState('');
-
-  const doExport = async () => {
-    const data = game.exportSave();
-    setText(data);
-    setIo('export');
-    try {
-      await navigator.clipboard.writeText(data);
-      setMsg('クリップボードにコピーしました');
-    } catch {
-      setMsg('下の文字列をすべて選択してコピーしてください');
-    }
-  };
-  const doImport = () => {
-    try {
-      game.importSave(text.trim());
-      setIo('none');
-      setMsg('読み込みました');
-    } catch (e) {
-      setMsg(`読み込み失敗: ${(e as Error).message}`);
-    }
-  };
-
+  const w = game.world;
+  const [cat, pick] = useCat(game, 'manage', 'targets');
+  const cats = [
+    { key: 'targets', name: '目標数' },
+    { key: 'stock', name: '在庫' },
+    { key: 'research', name: '研究' },
+    { key: 'factions', name: '勢力・取引' },
+    { key: 'events', name: '出来事', badge: w.pendingEvents.length },
+  ];
   return (
-    <div class="pad">
-      <h2>備蓄</h2>
-      <p class="muted small">備蓄所ゾーン上の数（カッコ内はマップ全体）</p>
-      <div class="stock">
-        {ITEM_GROUPS.map((g) => (
-          <div>
-            <h3>{g.name}</h3>
-            {ITEMS.filter((it) => it.group === g.key).map((it) => (
-              <div class="small">
-                {it.name} <b>{game.world.countStored(it.key)}</b>
-                <span class="muted">（{game.world.countItem(it.key)}）</span>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      <h2>セーブ</h2>
-      <SaveSlots game={game} onMsg={setMsg} />
-      <div class="btn-row">
-        <button
-          class="btn danger"
-          onClick={() => game.openModal('newgame')}
-        >
-          新規ゲーム
-        </button>
-      </div>
-      <div class="btn-row">
-        <button class="btn" onClick={doExport}>データ書き出し</button>
-        <button
-          class="btn"
-          onClick={() => {
-            setText('');
-            setIo('import');
-            setMsg('書き出した文字列を貼り付けてください');
-          }}
-        >
-          データ読み込み
-        </button>
-      </div>
-      <p class="muted small">自動セーブ：1分ごと＋アプリを閉じた時に「自動」の枠へ。手動セーブの枠は自動では上書きされません。端末の掃除でデータが消えることがあるので、時々「書き出し」で控えを取ってください。</p>
-      {msg && <p class="small">{msg}</p>}
-      {io !== 'none' && (
+    <CatLayout cats={cats} active={cat} onPick={pick}>
+      {cat === 'targets' && (
         <>
-          <textarea
-            class="io"
-            value={text}
-            readOnly={io === 'export'}
-            onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-          />
-          {io === 'import' && (
-            <button class="btn" onClick={doImport}>読み込む</button>
+          <h3>料理</h3>
+          <p class="muted small">調理台で「常にこの数だけ用意」します。0で作りません。</p>
+          <Targets game={game} bench="stove" />
+          <h3>製作（工作台）</h3>
+          <p class="muted small">装備を作ります。装備中の分は数えません。</p>
+          <Targets game={game} bench="craft" />
+        </>
+      )}
+      {cat === 'stock' && <Stock game={game} />}
+      {cat === 'research' && <ResearchSummary game={game} />}
+      {cat === 'factions' && <DiplomacyTab game={game} />}
+      {cat === 'events' && (
+        <>
+          <h3>判断待ちの出来事</h3>
+          {w.pendingEvents.length > 0 ? (
+            <button class="btn wide" onClick={() => game.openModal('events')}>✉ {w.pendingEvents.length}件の出来事を見る</button>
+          ) : (
+            <p class="muted small">いまは判断待ちの出来事はありません。頼みごとなどが来ると、ここと画面右下に出ます。</p>
           )}
         </>
       )}
-    </div>
+    </CatLayout>
   );
 }
 
-function SaveSlots({ game, onMsg }: { game: Game; onMsg: (m: string) => void }) {
-  const [infos, setInfos] = useState<(SlotInfo | null)[]>([]);
-  const refresh = () => void Promise.all([...Array(SAVE_SLOTS + 1).keys()].map((n) => game.slotInfo(n))).then(setInfos);
-  useEffect(refresh, []);
-  const when = (i: SlotInfo) => (i.savedAt ? new Date(i.savedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-  const load = async (n: number) => {
-    if (!confirm(`${n === 0 ? '自動セーブ' : `スロット${n}`}を読み込みます。今の進行は（自動セーブ以外）失われます。よろしいですか？`)) return;
-    onMsg((await game.loadSlot(n)) ? '読み込みました' : 'セーブがありません');
-    refresh();
-  };
-  const save = async (n: number) => {
-    if (infos[n] && !confirm(`スロット${n}に上書きします。よろしいですか？`)) return;
-    if (await game.saveSlot(n)) onMsg(`スロット${n}にセーブしました`);
-    refresh();
-  };
+/** 在庫（備蓄所の上の数。カッコ内はマップ全体）。分け方は備蓄所の設定と同じ */
+function Stock({ game }: { game: Game }) {
+  const w = game.world;
   return (
-    <ul class="slots">
-      {[...Array(SAVE_SLOTS + 1).keys()].map((n) => {
-        const i = infos[n];
+    <>
+      <p class="muted small">備蓄所の上の数（カッコ内はマップ全体）</p>
+      {STORE_CATEGORIES.map((c) => {
+        const items = ITEMS.filter((it) => storeCat(it.key) === c.key);
+        if (!items.length) return null;
         return (
-          <li>
-            <div class="grow">
-              <b>{n === 0 ? '自動' : `スロット${n}`}</b>
-              <div class="muted small">{i ? `${i.date}${i.biome ? `・${i.biome}` : ''}${i.colonists ? `・${i.colonists}人` : ''}　${when(i)}` : '空き'}</div>
+          <div class="stock-cat">
+            <h3>{c.name}</h3>
+            <div class="stock-items">
+              {items.map((it) => {
+                const all = w.countItem(it.key);
+                return (
+                  <div class={`small ${all ? '' : 'muted'}`}>
+                    {it.name} <b>{w.countStored(it.key)}</b>
+                    <span class="muted">（{all}）</span>
+                  </div>
+                );
+              })}
             </div>
-            {n > 0 && <button class="btn small-btn" onClick={() => save(n)}>セーブ</button>}
-            <button class="btn small-btn ghost" disabled={!i} onClick={() => load(n)}>ロード</button>
-          </li>
+          </div>
         );
       })}
-    </ul>
+    </>
+  );
+}
+
+/** 研究: ツリーは広いのでポップアップで開く。ここでは進み具合だけ */
+function ResearchSummary({ game }: { game: Game }) {
+  const w = game.world;
+  const cur = w.research.current ? RESEARCH_BY_KEY[w.research.current] : null;
+  const pt = cur ? Math.floor(w.research.progress[cur.key] ?? 0) : 0;
+  return (
+    <>
+      <div class="btn-row">
+        <button class="btn" onClick={() => game.openModal('research')}>研究ツリーを開く</button>
+      </div>
+      {cur ? (
+        <>
+          <p class="small">研究中：<b>{cur.name}</b>　{pt}/{cur.cost}pt</p>
+          <div class="bar-track"><span class="bar-fill" style={{ width: `${(pt / cur.cost) * 100}%`, background: '#6c5fd0' }} /></div>
+        </>
+      ) : (
+        <p class="small">研究テーマが選ばれていません。研究机を建てて、ツリーからテーマを選びましょう。</p>
+      )}
+      <p class="muted small">完了 {w.research.done.length}/{RESEARCH.length}：{w.research.done.map((k) => RESEARCH_BY_KEY[k]?.name).join('・') || 'なし'}</p>
+    </>
+  );
+}
+
+function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
+  const w = game.world;
+  return (
+      <ul class="recipes">
+        {RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === bench).map((r) => {
+          const t = w.cookTargets[r.key] ?? 0;
+          const step = bench === 'craft' ? 1 : 2; // 装備は1つずつ、料理は2つずつ
+          const set = (v: number) => {
+            w.cookTargets[r.key] = Math.max(0, Math.min(99, v));
+            game.changed.emit();
+          };
+          return (
+            <li>
+              <div class="grow">
+                <b>{ITEM_BY_KEY[r.key].name}</b>
+                <div class="muted small">
+                  {Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' + ')} ・ 在庫 {w.countItem(r.key)}
+                </div>
+              </div>
+              <button class="step" onClick={() => set(t - step)} aria-label="減らす">−</button>
+              <span class="target">{t}</span>
+              <button class="step" onClick={() => set(t + step)} aria-label="増やす">＋</button>
+            </li>
+          );
+        })}
+      </ul>
   );
 }

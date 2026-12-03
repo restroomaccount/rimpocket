@@ -40,8 +40,7 @@ export function DebugTab({ game }: { game: Game }) {
   };
 
   return (
-    <div class="pad">
-      <h2>デバッグ</h2>
+    <div>
       <p class="build">版：{__BUILD__}</p>
       <h3>超高速</h3>
       <div class="tools">

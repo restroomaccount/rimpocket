@@ -366,3 +366,7 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .bcard.on { border-color: var(--accent); background: #fff1e2; }
 .bcard.locked { opacity: 0.55; background: var(--panel-2); }
 .bcard.locked img { filter: grayscale(1); }
+.bitems h3:first-child { margin-top: 2px; }
+.cat-badge { display: inline-block; min-width: 16px; height: 16px; line-height: 16px; border-radius: 8px; background: #c0543c; color: #fff; font-size: 10px; font-style: normal; text-align: center; margin-left: 4px; padding: 0 4px; }
+.stock-items { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin-bottom: 6px; }
+.bitems .guide { margin-top: 0; }

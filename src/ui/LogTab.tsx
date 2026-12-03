@@ -3,8 +3,7 @@ import { formatClock, formatDate, toCalendar } from '../core/time';
 
 export function LogTab({ game }: { game: Game }) {
   return (
-    <div class="pad">
-      <h2>イベントログ</h2>
+    <div>
       <ul class="log">
         {game.log.map((l) => {
           const c = toCalendar(l.tick);
