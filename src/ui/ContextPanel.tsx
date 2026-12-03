@@ -315,6 +315,7 @@ function thingStatus(w: World, th: Thing): string {
     const mats = Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.craft!.delivered[k] ?? 0}/${n}`).join('・');
     return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}）${th.craft.progress > 0 ? ` 調理${Math.round(th.craft.progress * 100)}%` : ''}`;
   }
+  if (th.mature !== undefined) return `育っている途中 ${Math.round(th.mature * 100)}%（${th.def === 'tree' ? '今切ると木材は少なめ' : '育ちきると実がなる'}）`;
   if (th.def === 'bush') return (th.growth ?? 0) >= 1 ? '実がなっている（自動で採集）' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (th.def === 'bed') {
     if (th.prisoner) {

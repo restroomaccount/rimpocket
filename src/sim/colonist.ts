@@ -497,7 +497,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       for (const [k, n] of Object.entries(d.yields ?? {})) {
         // 木は伐採で木材。茂み・作物を伐採した場合は何も出ない（収穫は採集で）
         if (cut && (d.regrowDays || isCrop)) continue;
-        w.dropItem(th.x, th.y, k, Math.max(1, Math.round(n * bonus)));
+        // 育ちきっていない木は育ち具合に応じて少ない（若木は何も出ない）
+        const m = th.mature ?? 1;
+        const got = Math.round(n * bonus * m);
+        if (m < 1 ? got >= 1 : true) w.dropItem(th.x, th.y, k, Math.max(1, got));
       }
       if (cut || isCrop) w.removeThing(th.id);
       else {

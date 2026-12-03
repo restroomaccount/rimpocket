@@ -26,6 +26,8 @@ export const TILE = 32;
 const MARKER_FROM = 0.5;
 const MARKER_FULL = 0.38;
 const MARKER_PX = 7;
+/** 芽吹いた植物の育ち具合（0..3段階、4=育ちきり）ごとの大きさ */
+const SPROUT_SCALE = [0.35, 0.5, 0.68, 0.85, 1];
 
 function tileNoise(x: number, y: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
@@ -103,7 +105,7 @@ export class MapView {
   private thingLayer = new Container();
   private itemLayer = new Container();
   private marks = new Graphics();
-  private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean }>();
+  private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number }>();
   private itemSprites = new Map<number, { c: Container; key: string }>();
   private decorAt = new Map<number, Sprite>();
   private decorCheckAt = 0;
@@ -381,14 +383,16 @@ export class MapView {
       live.add(th.id);
       const key = this.thingKey(th);
       const bp = !!th.bp;
+      // 芽吹いたばかりの植物は小さく描く（4段階）
+      const stage = th.mature === undefined ? 4 : Math.min(3, Math.floor(th.mature * 4));
       let e = this.thingSprites.get(th.id);
-      if (e && e.key === key && e.bp === bp) continue;
+      if (e && e.key === key && e.bp === bp && e.stage === stage) continue;
       if (!e) {
         const floor = THING_BY_KEY[th.def].layer === 'floor';
         const s = new Sprite();
         s.cullable = true;
         (floor ? this.floors : this.thingLayer).addChild(s);
-        e = { s, key: '', bp };
+        e = { s, key: '', bp, stage };
         this.thingSprites.set(th.id, e);
       }
       const tex = T(key);
@@ -399,11 +403,16 @@ export class MapView {
         // 木はタイルより背が高い（根元をタイルの下寄りに）
         // 木は位置と大きさを少しずらして、並木っぽさを消す
         const jx = (tileNoise(th.x + 17, th.y) - 0.5) * 0.3, jy = (tileNoise(th.x, th.y + 23) - 0.5) * 0.2;
-        const sc = 0.9 + tileNoise(th.x + 5, th.y + 5) * 0.3;
+        const sc = (0.9 + tileNoise(th.x + 5, th.y + 5) * 0.3) * SPROUT_SCALE[stage];
         e.s.width = TILE * sc;
         e.s.height = ((TILE * tex.height) / tex.width) * sc;
         e.s.anchor.set(0.5, 1);
         e.s.position.set((th.x + 0.5 + jx) * TILE, (th.y + 1.05 + jy) * TILE);
+      } else if (stage < 4) {
+        e.s.width *= SPROUT_SCALE[stage];
+        e.s.height *= SPROUT_SCALE[stage];
+        e.s.anchor.set(0.5, 0.5);
+        e.s.position.set((th.x + 0.5) * TILE, (th.y + 0.5) * TILE);
       } else {
         e.s.anchor.set(0);
         e.s.position.set(th.x * TILE, th.y * TILE);
@@ -413,6 +422,7 @@ export class MapView {
       e.s.alpha = bp ? 0.5 : 1;
       e.key = key;
       e.bp = bp;
+      e.stage = stage;
     }
     for (const [id, e] of this.thingSprites) if (!live.has(id)) (e.s.destroy(), this.thingSprites.delete(id));
 

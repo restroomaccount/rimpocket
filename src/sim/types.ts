@@ -12,7 +12,8 @@ export interface Thing {
   def: string;
   x: number;
   y: number;
-  growth?: number; // 植物の成長 0..1
+  growth?: number; // 植物の成長 0..1（茂みは実のつき具合）
+  mature?: number; // 自然に芽吹いた木・茂みの育ち具合 0..1（undefined = 育ちきっている）
   ownerId?: number; // ベッドの持ち主
   bp?: { delivered: Record<string, number>; progress: number };
   /** 作業台で作っているもの（材料を運び込んでから調理） */

@@ -750,3 +750,34 @@ describe('交渉役による取引', () => {
     expect(b.job?.kind).not.toBe('trade');
   });
 });
+
+describe('植物の自然発生', () => {
+  it('木や茂みが芽吹いて育ち、若木を切ると木材が少ない', () => {
+    const w = World.create(81);
+    const count = () => [...w.things.values()].filter((t) => t.mature !== undefined).length;
+    run(w, TICKS_PER_DAY);
+    expect(count()).toBeGreaterThan(0);
+    const sap = [...w.things.values()].find((t) => t.def === 'tree' && t.mature !== undefined)!;
+    expect(sap).toBeTruthy();
+    // 若木の伐採
+    const [x, y] = [sap.x, sap.y];
+    sap.mature = 0.5;
+    for (const k of w.colonists) k.priorities.plants = 1;
+    w.designate('cut', x, y);
+    const before = w.countItem('wood');
+    run(w, 6000);
+    const got = w.countItem('wood') - before;
+    expect(got).toBeGreaterThan(0);
+    expect(got).toBeLessThan(8);
+  });
+
+  it('芽吹いた茂みは育ちきるまで実がならない', () => {
+    const w = World.create(82);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 8, hy + 8);
+    const b = w.addThing('bush', x, y, { mature: 0, growth: 0 });
+    run(w, TICKS_PER_DAY);
+    expect(b.growth).toBe(0);
+    expect(b.mature!).toBeGreaterThan(0);
+  });
+});

@@ -99,6 +99,7 @@ type MagicEffect = NonNullable<ThingDef['magic']>['effect'];
 
 const PLANT_INTERVAL = 60;
 const GUARD_COOLDOWN = 80;
+const SPROUT_TRIES = 6; // 1時間あたりに芽吹きを試すマス数
 const GUARD_SHOT_FUEL = 0.12;
 const ROOM_INTERVAL = 250;
 
@@ -192,6 +193,42 @@ export class World implements PathGrid {
     let k = 0;
     for (const [def, n] of Object.entries(BIOME_BY_KEY[biome]?.extra ?? {})) w.dropItem(cx - 4, cy - 2 + 2 * k++, def, n);
     return w;
+  }
+
+  /** 自然に木や茂みが芽吹く（1時間ごとに何マスか試す）。混みすぎている所には生えない */
+  private sproutPlants(): void {
+    const T = TERRAIN_BY_KEY;
+    const B = BIOME_BY_KEY[this.biome] ?? BIOME_BY_KEY[DEFAULT_BIOME];
+    for (let k = 0; k < SPROUT_TRIES; k++) {
+      const i = this.rng.int(this.width * this.height);
+      const r = this.rng.next();
+      const t = this.map.tiles[i];
+      const open = t === T.grass.id || t === T.soil.id || t === T.snow.id;
+      let def: string | null = null;
+      if (t === T.forest.id) def = r < 0.5 ? 'tree' : r < 0.62 ? 'bush' : null;
+      else if (open) def = r < 0.05 * B.trees ? 'tree' : r < 0.05 * B.trees + 0.04 * B.bushes ? 'bush' : null;
+      else if (t === T.sand.id) def = r < 0.006 * B.trees ? 'tree' : null;
+      if (!def || !this.canSprout(i, t === T.forest.id ? 4 : 2)) continue;
+      const [x, y] = this.xy(i);
+      this.addThing(def, x, y, def === 'bush' ? { mature: 0, growth: 0 } : { mature: 0 });
+    }
+  }
+  private canSprout(i: number, maxNear: number): boolean {
+    if (this.mainGrid[i] || this.floorGrid[i] || this.items.has(i) || this.fields.has(i) || this.stockpile[i] || this.pasture[i]) return false;
+    if (this.designations.has(i) || this.roomAt(i) || growthTempFactor(this.tempAt(i)) <= 0) return false;
+    if (this.colonists.some((c) => this.idx(c.x, c.y) === i)) return false;
+    const [x, y] = this.xy(i);
+    let near = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if ((dx || dy) && this.inBounds(x + dx, y + dy)) {
+        const m = this.mainAt(this.idx(x + dx, y + dy));
+        if (m) {
+          if (THING_BY_KEY[m.def].category !== 'plant') return false; // 建物のそばには生えない
+          near++;
+        }
+      }
+    }
+    return near < maxNear;
   }
 
   private populatePlants(cx: number, cy: number): void {
@@ -388,6 +425,7 @@ export class World implements PathGrid {
       this.growPlants();
     }
     if (this.tick % ROOM_INTERVAL === 0) this.updateRoomTemps();
+    if (this.tick % TICKS_PER_HOUR === 0) this.sproutPlants();
     if (this.tick >= this.nextStrayAt) {
       this.nextStrayAt = this.tick + (2 + this.rng.next() * 2) * TICKS_PER_DAY;
       if (this.animals.filter((a) => !a.tame).length < 3) spawnStray(this);
@@ -738,6 +776,17 @@ export class World implements PathGrid {
         // 見た目が変わる段階（4段階）でだけ再描画
         if (Math.floor(th.growth * 4) !== Math.floor(before * 4)) this.version++;
         continue;
+      }
+      // 芽吹いた木・茂みが育つ
+      if (th.mature !== undefined) {
+        const before = th.mature;
+        const i = this.idx(th.x, th.y);
+        const boost = this.nearMagic('growth', th.x, th.y) ? 1.5 : 1;
+        const fert = Math.max(0.3, TERRAINS[this.map.tiles[i]].fertility ?? 0.3);
+        th.mature = Math.min(1, before + (PLANT_INTERVAL * fert * boost * growthTempFactor(this.tempAt(i))) / ((d.matureDays ?? 5) * TICKS_PER_DAY));
+        if (th.mature >= 1) th.mature = undefined;
+        if (Math.floor((th.mature ?? 1) * 4) !== Math.floor(before * 4)) this.version++;
+        continue; // 育ちきるまで実はつかない
       }
       if (d.regrowDays && th.growth !== undefined && th.growth < 1) {
         const before = th.growth;

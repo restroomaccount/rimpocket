@@ -16,6 +16,7 @@ export interface ThingDef {
   work?: number; // 建築・伐採・収穫の作業量 (tick)
   yields?: Record<string, number>; // 伐採/収穫で得る資源
   regrowDays?: number; // 収穫後に再成長する日数
+  matureDays?: number; // 芽吹いてから育ちきるまでの日数（自然に生える植物）
   paint?: 'path' | 'rect'; // ドラッグ時の塗り方
   crop?: string; // 作物なら CropDef の key
   workbench?: 'stove' | 'craft'; // 作業台（どのレシピを作るか）
@@ -31,10 +32,10 @@ export interface ThingDef {
 }
 
 export const THINGS: ThingDef[] = [
-  { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, work: 280, yields: { wood: 10 } },
+  { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, work: 280, yields: { wood: 10 }, matureDays: 10 },
   {
     key: 'bush', name: 'ベリーの茂み', layer: 'main', category: 'plant', blocks: false, passCost: 1.3,
-    work: 90, yields: { berry: 8 }, regrowDays: 3,
+    work: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
   },
   { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, work: 180, paint: 'path' },
   { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, work: 240, paint: 'path' },
