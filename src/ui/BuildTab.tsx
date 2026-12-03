@@ -1,3 +1,4 @@
+import { workLabel } from '../data/work';
 import type { Game, Tool } from '../game';
 import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint } from '../data/things';
 import { buildIcon, itemIcon, miscIcon } from '../view/art/icons';
@@ -112,7 +113,7 @@ export function ToolBanner({ game }: { game: Game }) {
         <div class="tool-banner">
           <div>
             <b>{toolName(tool)}</b>
-            {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> （工数{THING_BY_KEY[tool.def].work ?? 100}）</span>}
+            {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> {workLabel(THING_BY_KEY[tool.def].work ?? 1)}</span>}
             <div class="small">
               {tool.kind === 'build' && game.pending
                 ? (game.pendingProblem() ? `⚠ ${game.pendingProblem()}` : 'もう一度タップか「置く」で確定（別の所をタップで移動）')

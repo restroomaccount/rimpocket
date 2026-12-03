@@ -6,7 +6,7 @@ import { THING_BY_KEY, DIR_NAME, footprint } from '../data/things';
 import { ITEM_BY_KEY, carryLimit, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
-import { SKILLS } from '../data/work';
+import { SKILLS, workLabel } from '../data/work';
 import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import type { World } from '../sim/world';
@@ -360,7 +360,7 @@ function thingStatus(w: World, th: Thing): string {
   if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? `設置中（梱包品は運び込み済み）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}` : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
     const mats = Object.entries(d.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
-    return `設計図（${mats}・工数${d.work ?? 100}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
+    return `設計図（${mats}・${workLabel(d.work ?? 1)}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
   }
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic) {
@@ -382,7 +382,7 @@ function thingStatus(w: World, th: Thing): string {
     if (!th.craft) return '待機中（管理タブの「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const mats = Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.craft!.delivered[k] ?? 0}/${n}`).join('・');
-    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}・工数${r.work}）${th.craft.progress > 0 ? ` ${d.workbench === 'craft' ? '製作' : '調理'}${Math.round(th.craft.progress * 100)}%` : ''}`;
+    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${d.workbench === 'craft' ? '製作' : '調理'}${Math.round(th.craft.progress * 100)}%` : ''}`;
   }
   if (th.mature !== undefined) return `育っている途中 ${Math.round(th.mature * 100)}%（${th.def === 'tree' ? '今切ると木材は少なめ' : '育ちきると実がなる'}）`;
   if (th.def === 'bush') return (th.growth ?? 0) >= 1 ? '実がなっている（自動で採集）' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;

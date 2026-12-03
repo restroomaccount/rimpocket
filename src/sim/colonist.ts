@@ -3,9 +3,9 @@ import { recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, QUALITY_MOOD, carryLimit, itemName } from '../data/items';
 import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
-import { THING_BY_KEY, joyOf } from '../data/things';
+import { THING_BY_KEY, buildTicks, joyOf } from '../data/things';
 import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
-import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey } from '../data/work';
+import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
@@ -557,7 +557,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      if (!work(c, w, job, isCrop ? CROP_HARVEST_WORK : d.work ?? 100, 'plants')) return 'continue';
+      if (!work(c, w, job, isCrop ? CROP_HARVEST_WORK : d.cutTicks ?? 100, 'plants')) return 'continue';
       // 植物スキルで収穫量アップ（Lv0: 0.8倍, Lv10: 1.1倍, Lv20: 1.4倍）
       const bonus = 0.8 + c.skills.plants.level * 0.03;
       const cut = job.kind === 'cut';
@@ -626,7 +626,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       // 0: 元の家具へ 1: 取り外し 2: 行き先へ 3: 据え付け
       const bp = w.things.get(job.targetId!);
       if (!bp?.bp?.from) return 'fail';
-      const half = Math.max(60, (THING_BY_KEY[bp.def].work ?? 100) * 0.4); // 取り外しは建設の4割
+      const half = buildTicks(bp.def, 0.4); // 取り外しは建設の4割
       if (job.stage === 0 && bp.bp.held) job.stage = 2;
       if (job.stage <= 1) {
         const orig = w.things.get(bp.bp.from);
@@ -669,8 +669,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      const d = THING_BY_KEY[th.def];
-      const need = th.bp.pack ? Math.max(60, (d.work ?? 100) * 0.4) : d.work ?? 100; // 梱包品の据え付けは建設の4割の手間
+      const need = buildTicks(th.def, th.bp.pack ? 0.4 : 1); // 梱包品の据え付けは建設の4割の手間
       if (!work(c, w, job, need, 'construction')) {
         th.bp.progress = job.work / need;
         return 'continue';
@@ -706,8 +705,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       }
       const r = RECIPE_BY_KEY[th.craft.recipe];
       const skill = THING_BY_KEY[th.def].workbench === 'craft' ? 'crafting' : 'cooking';
-      if (!work(c, w, job, r.work, skill)) {
-        th.craft.progress = job.work / r.work;
+      if (!work(c, w, job, r.work * WORK_UNIT, skill)) {
+        th.craft.progress = job.work / (r.work * WORK_UNIT);
         return 'continue';
       }
       const [good, best] = qualityChance(c.skills[skill].level);
@@ -1041,7 +1040,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      if (!work(c, w, job, (THING_BY_KEY[th.def].work ?? 100) * 0.4, 'construction')) return 'continue'; // 撤去・解体は建設の4割
+      if (!work(c, w, job, buildTicks(th.def, 0.4), 'construction')) return 'continue'; // 撤去・解体は建設の4割
       if (job.kind === 'uninstall') w.uninstallToItem(th);
       else w.deconstruct(th);
       return 'done';

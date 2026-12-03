@@ -1,3 +1,11 @@
+/** 工数1あたりの作業tick（RimWorld と同じ: 作業速度100%で工数1＝60tick≒1.4分、工数50≒72分） */
+export const WORK_UNIT = 60;
+/** 工数の表示（「工数50（約1.2時間）」）。作業速度100%・1時間＝2500tick */
+export function workLabel(work: number): string {
+  const min = (work * WORK_UNIT * 60) / 2500;
+  return `工数${work}（約${min < 60 ? `${Math.max(1, Math.round(min))}分` : `${Math.round(min / 6) / 10}時間`}）`;
+}
+
 /** 仕事の種類とスキル */
 export const WORK_TYPES = [
   { key: 'doctor', name: '医療', skill: 'medicine' },

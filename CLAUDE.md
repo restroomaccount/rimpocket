@@ -14,6 +14,7 @@
 - TypeScript + Vite / PixiJS v8（マップ）/ Preact（UI）。テストは Vitest（`tests/sim.test.ts`）。
 - **シミュレーションと描画は分離**：`src/sim` は純データとルールのみ（Pixi/Preact を import しない）。`src/view` は World を読むだけ。
 - 固定 tick：1日 = 60,000 tick、1倍速 = 60 tick/秒。
+- 工数（建築・料理・製作の `work`）は RimWorld と同じ単位：工数1 = 作業速度100%で60 tick（`WORK_UNIT`）。工数50 ≒ 72分。
 - 乱数はシード付き（`src/core/rng.ts`）で決定的。**ロード時の正規化や描画で RNG を消費しない**（相性など見た目用はハッシュで決める）。
 - 定義はデータ駆動で `src/data` に置く（地形・種族・アイテム・研究・勢力・バイオーム…）。
 - 仕事は段階ステートマシン＋予約（`src/sim/jobs.ts` で探し、`src/sim/colonist.ts` で実行）。

@@ -1,3 +1,4 @@
+import { workLabel } from '../data/work';
 import type { Game } from '../game';
 import { RECIPES } from '../data/recipes';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, storeCat } from '../data/items';
@@ -114,7 +115,7 @@ function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
               <div class="grow">
                 <b>{ITEM_BY_KEY[r.key].name}</b>
                 <div class="muted small">
-                  {Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' + ')} ・ 工数{r.work} ・ 在庫 {w.countItem(r.key)}
+                  {Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' + ')} ・ {workLabel(r.work)} ・ 在庫 {w.countItem(r.key)}
                 </div>
               </div>
               <button class="step" onClick={() => set(t - step)} aria-label="減らす">−</button>
