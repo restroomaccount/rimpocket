@@ -1,6 +1,6 @@
 import { Emitter } from './core/emitter';
 import { storage } from './core/storage';
-import { minuteStamp, TICKS_PER_SECOND, type Speed } from './core/time';
+import { formatDate, minuteStamp, toCalendar, TICKS_PER_SECOND, type Speed } from './core/time';
 import { THING_BY_KEY } from './data/things';
 import { World } from './sim/world';
 import { BIOME_BY_KEY } from './data/biomes';
@@ -33,7 +33,18 @@ export interface LogEntry {
   text: string;
 }
 
-const SAVE_KEY = 'main';
+const SAVE_KEY = 'main'; // 自動セーブ
+/** 手動セーブの枠数 */
+export const SAVE_SLOTS = 3;
+const slotKey = (n: number) => (n === 0 ? SAVE_KEY : `slot${n}`);
+
+/** セーブ枠の見出し（一覧表示用。本体を読まずに済むよう別に保存） */
+export interface SlotInfo {
+  savedAt: number;
+  date: string;
+  colonists: number;
+  biome: string;
+}
 const AUTOSAVE_INTERVAL_MS = 60_000;
 const MIN_STEPS_CAP = 120;
 
@@ -203,21 +214,55 @@ export class Game {
     this.addLog('セーブデータを読み込みました');
   }
 
-  async save(auto = false): Promise<void> {
+  private slotInfoNow(): SlotInfo {
+    const w = this.world;
+    return { savedAt: Date.now(), date: formatDate(toCalendar(w.tick)), colonists: w.colonists.length, biome: BIOME_BY_KEY[w.biome]?.name ?? '' };
+  }
+
+  /** 自動セーブ（枠0）。手動セーブは saveSlot を使う */
+  async save(auto = true): Promise<void> {
     this.lastAutosave = Date.now();
     try {
       await storage.set(SAVE_KEY, this.exportSave());
-      if (!auto) this.addLog('セーブしました');
+      await storage.set(`info:${SAVE_KEY}`, JSON.stringify(this.slotInfoNow()));
+      if (!auto) this.addLog('自動セーブ枠に保存しました');
     } catch (e) {
       this.addLog(`セーブに失敗しました: ${(e as Error).message}`);
     }
   }
 
-  async load(): Promise<boolean> {
-    const text = await storage.get(SAVE_KEY);
+  /** 手動セーブ（枠1..SAVE_SLOTS） */
+  async saveSlot(n: number): Promise<boolean> {
+    try {
+      await storage.set(slotKey(n), this.exportSave());
+      await storage.set(`info:${slotKey(n)}`, JSON.stringify(this.slotInfoNow()));
+      this.addLog(`スロット${n}にセーブしました`);
+      return true;
+    } catch (e) {
+      this.addLog(`セーブに失敗しました: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
+  /** 枠0 = 自動セーブ、1..SAVE_SLOTS = 手動 */
+  async loadSlot(n: number): Promise<boolean> {
+    const text = await storage.get(slotKey(n));
     if (!text) return false;
     this.importSave(text);
+    this.addLog(n === 0 ? '自動セーブから再開しました' : `スロット${n}から再開しました`);
     return true;
+  }
+
+  async slotInfo(n: number): Promise<SlotInfo | null> {
+    try {
+      const info = await storage.get(`info:${slotKey(n)}`);
+      if (info) return JSON.parse(info) as SlotInfo;
+      // 見出しのない古い自動セーブ
+      const text = await storage.get(slotKey(n));
+      return text ? { savedAt: 0, date: '（以前のセーブ）', colonists: 0, biome: '' } : null;
+    } catch {
+      return null;
+    }
   }
 
   newGame(seed = (Math.random() * 2 ** 32) >>> 0, biome = 'temperate'): void {

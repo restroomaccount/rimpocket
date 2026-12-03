@@ -484,6 +484,12 @@ export class World implements PathGrid {
       this.dropItem(e.x, e.y, e.weapon, 1);
       e.weapon = null;
     }
+    // 魔物は体内の魔石を落とす（1回だけ）
+    const ms = ENEMY_BY_KEY[e.def].manastone;
+    if (ms && !e.looted) {
+      e.looted = true;
+      this.dropItem(e.x, e.y, 'manastone', ms);
+    }
     this.onLog(`${e.name}をダウンさせた${ENEMY_BY_KEY[e.def].humanoid ? '（タップで捕縛指定できます）' : ''}`);
   }
   killColonist(c: Colonist): void {
@@ -653,6 +659,8 @@ export class World implements PathGrid {
     for (const th of this.things.values()) {
       // 罠の再装填が終わったら絵を戻す
       if (th.cool && th.cool > this.tick - PLANT_INTERVAL && th.cool <= this.tick) this.version++;
+      const sp = THING_BY_KEY[th.def].spring;
+      if (sp && !th.bp) this.tickSpring(th);
       const m = THING_BY_KEY[th.def].magic;
       if (!m || th.bp) continue;
       if (th.fuel === undefined) th.fuel = 0;
@@ -667,6 +675,25 @@ export class World implements PathGrid {
     const changed = (Object.keys(next) as MagicEffect[]).some((k) => next[k].length !== this.activeMagic[k].length);
     this.activeMagic = next;
     if (changed) this.version++;
+  }
+  /** 魔力の泉: 1日あたりの湧く量（近くの魔石の鉱脈で増える） */
+  springRate(th: Thing): number {
+    const sp = THING_BY_KEY[th.def].spring!;
+    let veins = 0;
+    const vein = TERRAIN_BY_KEY.manavein.id;
+    for (let dy = -sp.radius; dy <= sp.radius; dy++) for (let dx = -sp.radius; dx <= sp.radius; dx++) {
+      const x = th.x + dx, y = th.y + dy;
+      if (this.inBounds(x, y) && this.map.get(x, y) === vein && dx * dx + dy * dy <= sp.radius * sp.radius) veins++;
+    }
+    return sp.perDay + Math.min(sp.maxBonus, veins * sp.perVein);
+  }
+  private tickSpring(th: Thing): void {
+    th.acc = (th.acc ?? 0) + (this.springRate(th) * PLANT_INTERVAL) / TICKS_PER_DAY;
+    if (th.acc >= 1) {
+      const n = Math.floor(th.acc);
+      th.acc -= n;
+      this.dropItem(th.x, th.y, 'manastone', n);
+    }
   }
   /** (x,y) が稼働中の設備の範囲内か */
   nearMagic(effect: MagicEffect, x: number, y: number): boolean {

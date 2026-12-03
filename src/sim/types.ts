@@ -21,6 +21,7 @@ export interface Thing {
   feed?: number; // 餌箱の中身（満腹何回分か）
   prisoner?: boolean; // 捕虜用ベッド
   cool?: number; // 罠・守りの魔晶が次に動ける tick
+  acc?: number; // 魔力の泉にたまった魔石（1以上で地面に出す）
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct';

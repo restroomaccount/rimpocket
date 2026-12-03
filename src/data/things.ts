@@ -24,6 +24,8 @@ export interface ThingDef {
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
   magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number };
+  /** 魔石を生む（1日あたりの基本量、近くの魔石の鉱脈1マスごとの上乗せ、上乗せの上限、数える半径） */
+  spring?: { perDay: number; perVein: number; maxBonus: number; radius: number };
   /** 敵が踏むとダメージ（再装填まで cool tick） */
   trap?: { damage: number; rearm: number };
 }
@@ -77,6 +79,11 @@ export const THINGS: ThingDef[] = [
     key: 'guard', name: '守りの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { stone: 20, iron: 15, manastone: 6 }, work: 700, paint: 'path', research: 'warding',
     magic: { effect: 'guard', max: 12, perDay: 0.3, radius: 8 },
+  },
+  {
+    key: 'manawell', name: '魔力の泉', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 30, manastone: 8 }, work: 900, paint: 'path', research: 'manawell',
+    spring: { perDay: 1, perVein: 0.15, maxBonus: 1.5, radius: 4 },
   },
   {
     key: 'spiketrap', name: 'トゲ罠', layer: 'main', category: 'defense', blocks: false, passCost: 1.2,

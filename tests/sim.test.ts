@@ -693,3 +693,30 @@ describe('要望対応（操作まわり）', () => {
     expect(done).toBe('manastone');
   });
 });
+
+describe('魔石の継続入手', () => {
+  it('魔力の泉は毎日魔石を生み、鉱脈の近くほど多い', () => {
+    const w = World.create(61);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 3, hy + 3);
+    const well = w.addThing('manawell', x, y);
+    const before = w.countItem('manastone');
+    run(w, TICKS_PER_DAY * 2 + 60);
+    expect(w.countItem('manastone') - before).toBeGreaterThanOrEqual(2);
+    const base = w.springRate(well);
+    w.map.set(x + 1, y + 1, TERRAIN_BY_KEY.manavein.id);
+    expect(w.springRate(well)).toBeGreaterThan(base);
+  });
+
+  it('魔物を倒すと魔石を落とす（1回だけ）', () => {
+    const w = World.create(62);
+    spawnRaid(w, 'ogres', 3);
+    const o = w.enemies.find((e) => e.def === 'ogre')!;
+    const before = w.countItem('manastone');
+    w.downEnemy(o);
+    expect(w.countItem('manastone') - before).toBe(5);
+    o.state = 'raid';
+    w.downEnemy(o);
+    expect(w.countItem('manastone') - before).toBe(5);
+  });
+});

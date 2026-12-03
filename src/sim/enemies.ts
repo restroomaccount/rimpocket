@@ -39,6 +39,7 @@ export interface Enemy {
   leaveAt: number;
   emote: { text: string; until: number } | null;
   gone?: boolean;
+  looted?: boolean; // 魔石を落とし済み
   // ---- M4b: 所属・捕虜 ----
   species?: string;
   faction?: string;

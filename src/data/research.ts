@@ -18,6 +18,7 @@ export const RESEARCH: ResearchDef[] = [
   { key: 'smithing', name: '鍛冶', cost: 9000, requires: ['masonry'], desc: '鉄の剣・鉄の弩・鉄の鎧が作れる（鉄は岩山の鉄の鉱脈から）' },
   { key: 'defense', name: '防衛術', cost: 8000, requires: ['masonry'], desc: '敵だけがかかるトゲ罠が作れる' },
   { key: 'warding', name: '守護の魔晶', cost: 14000, requires: ['manastone', 'defense'], desc: '近づいた敵を魔法で撃つ「守りの魔晶」が作れる' },
+  { key: 'manawell', name: '魔力の泉', cost: 11000, requires: ['manastone'], desc: '毎日少しずつ魔石が湧く「魔力の泉」が作れる（魔石の鉱脈の近くほど多く湧く）' },
   { key: 'medicine', name: '薬学', cost: 7000, requires: [], desc: '薬草軟膏が作れる。手当てに使うと大きく回復する' },
 ];
 
