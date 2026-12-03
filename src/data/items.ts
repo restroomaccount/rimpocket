@@ -27,36 +27,48 @@ export interface ItemDef {
   eatThought?: string; // 生食時の思い
   mealMood?: number; // 料理なら食べたときの気分ボーナス（品質で倍率）
   store?: StoreCat; // 備蓄設定のカテゴリ（省略時は group から）
+  mass: number; // 1個の重さ（kg）。運ぶときの量の上限に効く
   spoilDays?: number; // 常温（5℃より上）で腐るまでの日数。5℃以下（冷蔵）で2倍、0℃以下（冷凍）で腐らない
 }
 
+/** 家具の材料の重さ（梱包した家具の重さの計算用。下の定義と同じ値） */
+const MATERIAL_MASS: Record<string, number> = { wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1 };
+
+/** 住人が一度に運べる重さ（kg）。腕を痛めていると減る */
+export const CARRY_KG = 40;
+
 export const ITEMS: ItemDef[] = [
-  { key: 'wood', name: '木材', group: 'material', color: 0xa0703c, stackMax: 750 },
-  { key: 'stone', name: '石材', group: 'material', store: 'mineral', color: 0xa9a9b0, stackMax: 750 },
-  { key: 'manastone', name: '魔石', group: 'material', store: 'mineral', color: 0x9b6cf0, stackMax: 500 },
-  { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 750 },
-  { key: 'iron', name: '鉄', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 750 },
-  { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 50 },
-  { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 250 },
-  { key: 'silver', name: '銀貨', group: 'material', store: 'silver', color: 0xd8dde6, stackMax: 5000 },
-  { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 750, nutrition: 0.1, eatThought: 'ateBerry', spoilDays: 15 },
-  { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 750, nutrition: 0.06, eatThought: 'ateRaw', spoilDays: 15 },
-  { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 750, spoilDays: 15 },
-  { key: 'herb', name: '香草', group: 'ingredient', color: 0x62b35a, stackMax: 750, spoilDays: 15 },
-  { key: 'egg', name: 'ぴよ卵', group: 'ingredient', color: 0xfff3c4, stackMax: 500, spoilDays: 15 },
-  { key: 'milk', name: '月光ミルク', group: 'ingredient', color: 0xe8f0ff, stackMax: 500, spoilDays: 15 },
-  { key: 'soup', name: '野菜スープ', group: 'meal', color: 0xe08a3c, stackMax: 200, nutrition: 0.5, mealMood: 0.06, spoilDays: 4 },
-  { key: 'bread', name: 'パン', group: 'meal', color: 0xd9a35e, stackMax: 200, nutrition: 0.45, mealMood: 0.06, spoilDays: 4 },
-  { key: 'herbstew', name: '香草シチュー', group: 'meal', color: 0x8fbf5a, stackMax: 200, nutrition: 0.6, mealMood: 0.12, spoilDays: 4 },
-  { key: 'pie', name: 'ベリーパイ', group: 'meal', color: 0xb8456a, stackMax: 200, nutrition: 0.55, mealMood: 0.14, spoilDays: 4 },
-  { key: 'omelette', name: 'ふわふわオムレツ', group: 'meal', color: 0xf2d35a, stackMax: 200, nutrition: 0.5, mealMood: 0.1, spoilDays: 4 },
-  { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 200, nutrition: 0.5, mealMood: 0.08, spoilDays: 4 },
-  { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 200, nutrition: 0.9, mealMood: 0.22, spoilDays: 4 },
+  { key: 'wood', name: '木材', group: 'material', color: 0xa0703c, stackMax: 750, mass: 0.5 },
+  { key: 'stone', name: '石材', group: 'material', store: 'mineral', color: 0xa9a9b0, stackMax: 750, mass: 1 },
+  { key: 'manastone', name: '魔石', group: 'material', store: 'mineral', color: 0x9b6cf0, stackMax: 500, mass: 0.5 },
+  { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 750, mass: 0.05 },
+  { key: 'iron', name: '鉄', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 750, mass: 1 },
+  { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 50, mass: 2 },
+  { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 250, mass: 0.1 },
+  { key: 'silver', name: '銀貨', group: 'material', store: 'silver', color: 0xd8dde6, stackMax: 5000, mass: 0.01 },
+  { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 750, mass: 0.05, nutrition: 0.1, eatThought: 'ateBerry', spoilDays: 15 },
+  { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 750, mass: 0.1, nutrition: 0.06, eatThought: 'ateRaw', spoilDays: 15 },
+  { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 750, mass: 0.05, spoilDays: 15 },
+  { key: 'herb', name: '香草', group: 'ingredient', color: 0x62b35a, stackMax: 750, mass: 0.03, spoilDays: 15 },
+  { key: 'egg', name: 'ぴよ卵', group: 'ingredient', color: 0xfff3c4, stackMax: 500, mass: 0.1, spoilDays: 15 },
+  { key: 'milk', name: '月光ミルク', group: 'ingredient', color: 0xe8f0ff, stackMax: 500, mass: 0.1, spoilDays: 15 },
+  { key: 'soup', name: '野菜スープ', group: 'meal', color: 0xe08a3c, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.06, spoilDays: 4 },
+  { key: 'bread', name: 'パン', group: 'meal', color: 0xd9a35e, stackMax: 200, mass: 0.4, nutrition: 0.45, mealMood: 0.06, spoilDays: 4 },
+  { key: 'herbstew', name: '香草シチュー', group: 'meal', color: 0x8fbf5a, stackMax: 200, mass: 0.4, nutrition: 0.6, mealMood: 0.12, spoilDays: 4 },
+  { key: 'pie', name: 'ベリーパイ', group: 'meal', color: 0xb8456a, stackMax: 200, mass: 0.4, nutrition: 0.55, mealMood: 0.14, spoilDays: 4 },
+  { key: 'omelette', name: 'ふわふわオムレツ', group: 'meal', color: 0xf2d35a, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.1, spoilDays: 4 },
+  { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.08, spoilDays: 4 },
+  { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 200, mass: 0.4, nutrition: 0.9, mealMood: 0.22, spoilDays: 4 },
   // 装備（1マス1個）
-  ...GEAR.map((g): ItemDef => ({ key: g.key, name: g.name, group: 'gear', store: g.slot === 'weapon' ? 'weapon' : 'apparel', color: g.color, stackMax: 1 })),
+  ...GEAR.map((g): ItemDef => ({
+    key: g.key, name: g.name, group: 'gear', store: g.slot === 'weapon' ? 'weapon' : 'apparel', color: g.color, stackMax: 1,
+    mass: g.slot === 'weapon' ? 2 : g.slot === 'armor' ? 6 : 0.3,
+  })),
   // 梱包した家具（撤去でアイテムになり、いつでも設置し直せる。1マス1個）
   ...THINGS.filter((t) => t.cost && (t.category === 'furniture' || t.category === 'defense')).map((t): ItemDef => ({
     key: packKey(t.key), name: `${t.name}（梱包）`, group: 'furniture', store: 'furniture', color: 0xb98b56, stackMax: 1,
+    // 材料の重さの6割（最低1kg）
+    mass: Math.max(1, Math.round(Object.entries(t.cost!).reduce((a, [k, n]) => a + n * (MATERIAL_MASS[k] ?? 1), 0) * 0.6)),
   })),
 ];
 
@@ -92,4 +104,14 @@ export function storeCat(def: string): StoreCat {
   const d = ITEM_BY_KEY[def];
   if (d?.store) return d.store;
   return d?.group === 'gear' ? 'apparel' : (d?.group ?? 'material');
+}
+
+/** 一度に運べる個数（少なくとも1個） */
+export function carryLimit(def: string, kg = CARRY_KG): number {
+  return Math.max(1, Math.floor(kg / ITEM_BY_KEY[def].mass + 1e-9));
+}
+
+/** 重さの表示（0.05kg → "0.05kg"、1200kg → "1200kg"） */
+export function fmtKg(kg: number): string {
+  return `${kg >= 10 ? Math.round(kg) : Math.round(kg * 100) / 100}kg`;
 }

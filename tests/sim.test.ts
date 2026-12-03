@@ -1480,3 +1480,46 @@ describe('温泉（2×2）', () => {
     expect(ja.target).not.toBe(jc.target);
   });
 });
+
+describe('重さと運搬量', () => {
+  it('1回に運べるのは40kgぶんまで（木材80個・石材40個・銀貨4000枚）。重くても1個は運べる', async () => {
+    const { carryLimit, ITEM_BY_KEY } = await import('../src/data/items');
+    expect(carryLimit('wood')).toBe(80);
+    expect(carryLimit('stone')).toBe(40);
+    expect(carryLimit('silver')).toBe(4000);
+    expect(ITEM_BY_KEY.pack_hotspring.mass).toBeGreaterThan(1);
+    expect(carryLimit('pack_hotspring', 1)).toBe(1);
+    for (const d of ITEMS) expect(d.mass).toBeGreaterThan(0);
+  });
+
+  it('大量の木材は何回かに分けて備蓄所へ運ぶ', () => {
+    const w = World.create(9);
+    const c = w.colonists[0];
+    for (const k of w.colonists) for (const p of Object.keys(k.priorities)) k.priorities[p as keyof typeof k.priorities] = p === 'hauling' ? 1 : 0;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) w.setStockpile(c.x + x, c.y + y, true);
+    // 備蓄所の外に木材300個
+    w.dropItem(c.x + 6, c.y, 'wood', 300);
+    let maxCarry = 0;
+    for (let t = 0; t < TICKS_PER_DAY / 2; t++) {
+      w.step();
+      for (const k of w.colonists) if (k.carry?.def === 'wood') maxCarry = Math.max(maxCarry, k.carry.count);
+    }
+    expect(maxCarry).toBeGreaterThan(0);
+    expect(maxCarry).toBeLessThanOrEqual(80);
+    const stored = [...w.items.entries()].filter(([i, s]) => w.isStockpile(i) && s.def === 'wood').reduce((a, [, s]) => a + s.count, 0);
+    expect(stored).toBeGreaterThan(80);
+  });
+
+  it('大きい家具の材料も分けて運び込んで完成する', () => {
+    const w = World.create(9);
+    const c = w.colonists[0];
+    w.dropItem(c.x + 2, c.y, 'wood', 200);
+    let spot: [number, number] | null = null;
+    for (let r = 3; r < 20 && !spot; r++) for (let dx = -r; dx <= r && !spot; dx++) if (w.canPlace('table3x3', c.x + dx, c.y + r)) spot = [c.x + dx, c.y + r];
+    expect(w.placeBlueprint('table3x3', spot![0], spot![1])).toBe(true);
+    run(w, TICKS_PER_DAY);
+    const th = w.mainAt(w.idx(spot![0], spot![1]))!;
+    expect(th.def).toBe('table3x3');
+    expect(th.bp).toBeUndefined();
+  });
+});

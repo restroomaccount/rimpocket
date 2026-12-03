@@ -1,6 +1,6 @@
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { recruitPrisoner } from './enemies';
-import { ITEM_BY_KEY, QUALITY_MOOD, itemName } from '../data/items';
+import { CARRY_KG, ITEM_BY_KEY, QUALITY_MOOD, carryLimit, itemName } from '../data/items';
 import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
 import { THING_BY_KEY, joyOf } from '../data/things';
@@ -600,7 +600,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
-        c.carry = w.takeItem(job.target, job.count!);
+        c.carry = w.takeItem(job.target, Math.min(job.count!, canCarry(c, s.def)));
         w.reservations.delete(`item:${job.target}`);
         job.stage = 1;
         job.fails = 0;
@@ -815,7 +815,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         const need = Math.max(1, Math.ceil((0.9 - (e.pfood ?? 0)) / d.nutrition));
-        c.carry = w.takeItem(job.target, Math.min(need, s.count));
+        c.carry = w.takeItem(job.target, Math.min(need, s.count, canCarry(c, s.def)));
         w.reservations.delete(`item:${job.target}`);
         job.stage = 1;
         job.fails = 0;
@@ -961,7 +961,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
-        c.carry = w.takeItem(job.target, Math.ceil(m.max - (th.fuel ?? 0)));
+        c.carry = w.takeItem(job.target, Math.min(Math.ceil(m.max - (th.fuel ?? 0)), canCarry(c, s.def)));
         w.reservations.delete(`item:${job.target}`);
         job.stage = 1;
         job.fails = 0;
@@ -988,7 +988,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
-        c.carry = w.takeItem(job.target, job.count!);
+        c.carry = w.takeItem(job.target, Math.min(job.count!, canCarry(c, s.def)));
         w.reservations.delete(`item:${job.target}`);
         job.stage = 1;
         job.fails = 0;
@@ -1056,7 +1056,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         const room = w.stockpileRoom(job.dest!, s.def, s.q ?? 0);
         if (room <= 0) return 'fail';
-        c.carry = w.takeItem(job.target, room);
+        c.carry = w.takeItem(job.target, Math.min(room, canCarry(c, s.def)));
         w.reservations.delete(`item:${job.target}`);
         job.stage = 1;
         job.fails = 0;
@@ -1072,6 +1072,15 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
   }
+}
+
+/** 住人が一度に運べる重さ（腕を痛めていると減る） */
+export function carryKg(c: Colonist): number {
+  return Math.round(CARRY_KG * armMult(c.health) * 10) / 10;
+}
+/** その品物を一度に運べる個数 */
+function canCarry(c: Colonist, def: string): number {
+  return carryLimit(def, carryKg(c));
 }
 
 function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {

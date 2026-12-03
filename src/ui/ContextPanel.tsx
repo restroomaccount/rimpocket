@@ -3,11 +3,11 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { THING_BY_KEY, DIR_NAME, footprint } from '../data/things';
-import { ITEM_BY_KEY, itemName, packKey, unpackDef } from '../data/items';
+import { ITEM_BY_KEY, carryLimit, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { SKILLS } from '../data/work';
-import { activeThoughts, activityLabel } from '../sim/colonist';
+import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
@@ -237,7 +237,11 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
       </h2>
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}
-        {c.carry && <span class="muted"> ・ {itemName(c.carry.def, c.carry.q)}×{c.carry.count} を運搬中</span>}
+        {c.carry && (
+          <span class="muted">
+            {' '}・ {itemName(c.carry.def, c.carry.q)}×{c.carry.count} を運搬中（{fmtKg(ITEM_BY_KEY[c.carry.def].mass * c.carry.count)}/{fmtKg(carryKg(c))}）
+          </span>
+        )}
       </p>
       <div class="btn-row">
         {!c.downed && (
@@ -420,6 +424,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       {item && (
         <p class="small">
           {itemName(item.def, item.q)} ×{item.count}
+          {` ・ ${fmtKg(ITEM_BY_KEY[item.def].mass * item.count)}（1個${fmtKg(ITEM_BY_KEY[item.def].mass)}・1回で${carryLimit(item.def)}個まで運べる）`}
           {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
           {item.keep?.fuel !== undefined && ` ・ 魔石 ${item.keep.fuel.toFixed(1)}`}
           {item.keep?.feed !== undefined && ` ・ 餌 ${Math.round(item.keep.feed)}`}
