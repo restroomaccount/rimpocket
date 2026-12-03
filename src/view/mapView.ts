@@ -1,15 +1,18 @@
 import type { Visitor } from '../sim/visitors';
-import { FACTION_BY_KEY } from '../data/factions';
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, extensions, type Texture } from 'pixi.js';
+import { loadArt, OUTFITS, T } from './art/textures';
+import type { Thing } from '../sim/types';
+import { CROP_BY_KEY } from '../data/crops';
+
+extensions.add(CullerPlugin);
 import { darkness, TICKS_PER_DAY } from '../core/time';
 import { TERRAINS } from '../data/terrain';
-import { SPECIES_BY_KEY } from '../data/species';
 import { ITEM_BY_KEY } from '../data/items';
 import { toolShape, type Game } from '../game';
 import type { Colonist } from '../sim/types';
 import { Camera } from './camera';
 import { attachInput } from './input';
-import { drawAnimal, drawDesignation, drawField, drawItem, drawPasture, drawThing } from './art';
+import { drawDesignation, drawField, drawPasture } from './art';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import type { Animal } from '../sim/animals';
 import type { Enemy } from '../sim/enemies';
@@ -20,22 +23,40 @@ import { THING_BY_KEY } from '../data/things';
 
 export const TILE = 32;
 
-function shade(color: number, f: number): number {
-  const r = Math.min(255, ((color >> 16) & 255) * f);
-  const g = Math.min(255, ((color >> 8) & 255) * f);
-  const b = Math.min(255, (color & 255) * f);
-  return (r << 16) | (g << 8) | b;
-}
-
 function tileNoise(x: number, y: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** 地形ごとの装飾（[装飾キー, 出る確率] の候補） */
+const DECOR_BY_TERRAIN: Record<string, [string, number][]> = {
+  grass: [['tuft', 0.12], ['flower_red', 0.02], ['flower_yellow', 0.025], ['flower_white', 0.02], ['flower_purple', 0.012], ['flower_blue', 0.012]],
+  soil: [['pebbles', 0.05], ['tuft', 0.03]],
+  forest: [['leaves', 0.12], ['mushroom', 0.025], ['tuft', 0.06]],
+  sand: [['pebbles', 0.04], ['dryshrub', 0.02]],
+  shallow: [['reeds', 0.1]],
+  water: [['lily', 0.025]],
+  rockfloor: [['pebbles', 0.1], ['crystal', 0.01]],
+  snow: [['snowdrift', 0.06], ['icecrystal', 0.03]],
+};
+const DESERT_DECOR: [string, number][] = [['pebbles', 0.03], ['dryshrub', 0.025], ['cactus', 0.012]];
+
+function sprite(tex: Texture, size = TILE): Sprite {
+  const s = new Sprite(tex);
+  s.width = size;
+  s.height = (size * tex.height) / tex.width;
+  s.cullable = true;
+  return s;
+}
+
+/** 住人の服の色（IDから決まる） */
+const outfitOf = (id: number) => (Math.imul(id, 2654435761) >>> 0) % OUTFITS.length;
+
 interface ColonistSprite {
   root: Container;
   body: Container;
+  pic: Sprite;
   carry: Graphics;
   emote: Text;
   hp: Graphics;
@@ -45,6 +66,8 @@ interface ColonistSprite {
 interface EnemySprite {
   root: Container;
   body: Container;
+  pic: Sprite;
+  key: string;
   emote: Text;
   hp: Graphics;
   tag: Text;
@@ -55,15 +78,25 @@ export class MapView {
   readonly app = new Application();
   readonly cam = new Camera();
   private root = new Container();
-  private terrain = new Graphics();
-  private objects = new Graphics();
+  private terrain = new Container();
+  private decor = new Container();
+  private edges = new Graphics();
+  private floors = new Container();
+  private zones = new Graphics();
+  private thingLayer = new Container();
+  private itemLayer = new Container();
+  private marks = new Graphics();
+  private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean }>();
+  private itemSprites = new Map<number, { c: Container; key: string }>();
+  private decorAt = new Map<number, Sprite>();
+  private decorCheckAt = 0;
   private units = new Container();
   private night = new Graphics();
   private lights = new Graphics();
   private enemySprites = new Map<number, EnemySprite>();
   private visitorSprites = new Map<number, EnemySprite>();
   private fx = new Graphics();
-  private animalSprites = new Map<number, { root: Container; body: Graphics; label: Text; tame: boolean }>();
+  private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean }>();
   private overlay = new Graphics();
   /** 画面座標で描く襲撃者への矢印 */
   private pointer = new Graphics();
@@ -86,7 +119,12 @@ export class MapView {
     });
     this.el.appendChild(this.app.canvas);
     this.lights.blendMode = 'add';
-    this.root.addChild(this.terrain, this.objects, this.units, this.night, this.lights, this.fx, this.overlay);
+    await loadArt();
+    this.thingLayer.sortableChildren = true;
+    this.root.addChild(
+      this.terrain, this.decor, this.floors, this.zones, this.thingLayer, this.itemLayer, this.marks,
+      this.units, this.night, this.lights, this.fx, this.overlay,
+    );
     this.app.stage.addChild(this.root, this.pointer);
 
     this.resetWorld();
@@ -159,6 +197,10 @@ export class MapView {
     this.enemySprites.clear();
     for (const s of this.visitorSprites.values()) s.root.destroy({ children: true });
     this.visitorSprites.clear();
+    for (const e of this.thingSprites.values()) e.s.destroy();
+    this.thingSprites.clear();
+    for (const e of this.itemSprites.values()) e.c.destroy({ children: true });
+    this.itemSprites.clear();
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     const w = this.game.world;
@@ -171,23 +213,213 @@ export class MapView {
   }
 
   private drawTerrain(): void {
-    const map = this.game.world.map;
-    const g = this.terrain.clear();
+    const w = this.game.world;
+    const map = w.map;
+    for (const c of this.terrain.removeChildren()) c.destroy({ texture: true, textureSource: true } as never);
+    for (const c of this.decor.removeChildren()) c.destroy();
+    this.decorAt.clear();
+    // タイルは一時的なコンテナに並べ、最後に大きな塊の画像に焼き付ける（描画を軽くする）
+    const tiles = new Container();
+    const desert = w.biome === 'desert';
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const t = TERRAINS[map.get(x, y)];
         const n = tileNoise(x, y);
-        g.rect(x * TILE, y * TILE, TILE, TILE).fill(shade(t.color, 0.94 + n * 0.12));
-        if (t.key === 'rock' && n > 0.5) g.rect(x * TILE + 6, y * TILE + 8, TILE - 14, TILE - 16).fill(0x67676c);
+        // 雪原の森は雪におおわれている
+        const tk = w.biome === 'tundra' && t.key === 'forest' ? 'snow' : t.key;
+        const s = sprite(T(`t:${tk}:${Math.floor(n * 4)}`));
+        if (tk !== t.key) s.tint = 0xdfe8ef;
+        s.position.set(x * TILE, y * TILE);
+        // 同じ絵が並ばないように向きを変える（地形は上下左右どちらでも自然）
+        const rot = Math.floor(tileNoise(y + 7, x + 3) * 4);
+        if (rot) {
+          s.anchor.set(0.5);
+          s.position.set((x + 0.5) * TILE, (y + 0.5) * TILE);
+          s.rotation = (rot * Math.PI) / 2;
+        }
+        tiles.addChild(s);
+        // 装飾
+        const cands = desert && t.key === 'sand' ? DESERT_DECOR : DECOR_BY_TERRAIN[t.key];
+        if (!cands) continue;
+        let r = tileNoise(x + 911, y + 377);
+        for (const [k, p] of cands) {
+          if (r < p) {
+            const d = sprite(T(`d:${k}`), TILE * (0.55 + tileNoise(x, y + 5) * 0.25));
+            d.anchor.set(0.5, 0.8);
+            d.position.set((x + 0.25 + tileNoise(x + 3, y) * 0.5) * TILE, (y + 0.35 + tileNoise(x, y + 9) * 0.5) * TILE);
+            if (tileNoise(x + 1, y + 1) < 0.5) d.scale.x *= -1;
+            this.decor.addChild(d);
+            this.decorAt.set(w.idx(x, y), d);
+            break;
+          }
+          r -= p;
+        }
       }
+    }
+    this.drawEdges();
+    tiles.addChild(this.edges);
+    const CH = 25;
+    for (let cy = 0; cy < map.height; cy += CH) {
+      for (let cx = 0; cx < map.width; cx += CH) {
+        const frame = new Rectangle(cx * TILE, cy * TILE, Math.min(CH, map.width - cx) * TILE, Math.min(CH, map.height - cy) * TILE);
+        const tex = this.app.renderer.generateTexture({ target: tiles, frame, resolution: 1 });
+        const chunk = new Sprite(tex);
+        chunk.position.set(frame.x, frame.y);
+        chunk.cullable = true;
+        this.terrain.addChild(chunk);
+      }
+    }
+    tiles.removeChild(this.edges);
+    tiles.destroy({ children: true });
+  }
+
+  /** 地形の境目: 水辺の白い縁、岩山の下の影 */
+  private drawEdges(): void {
+    const map = this.game.world.map;
+    const g = this.edges.clear();
+    const key = (x: number, y: number) => (map.inBounds(x, y) ? TERRAINS[map.get(x, y)].key : '');
+    const wet = (k: string) => k === 'water' || k === 'shallow';
+    const rocky = (k: string) => k === 'rock' || k === 'manavein';
+    // 地面どうしの境目は、優先度の高い地形が低い地形へ丸くはみ出す
+    const PRI: Record<string, number> = { water: 0, shallow: 1, sand: 2, rockfloor: 3, soil: 4, grass: 5, snow: 6, forest: 7 };
+    const COLOR = Object.fromEntries(TERRAINS.map((t) => [t.key, t.color]));
+    if (this.game.world.biome === 'tundra') COLOR.forest = 0xdbe4ea;
+    const dirs: [number, number][] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        const k = key(x, y);
+        const px = x * TILE, py = y * TILE;
+        const pk = PRI[k];
+        if (pk !== undefined && pk > 1) {
+          for (const [dx, dy] of dirs) {
+            const nk = key(x + dx, y + dy);
+            const pn = PRI[nk];
+            if (pn === undefined || pn <= pk) continue;
+            const col = COLOR[nk];
+            for (let s = 0; s < 3; s++) {
+              const t = (s + 0.5) / 3 + (tileNoise(x * 3 + s, y + dx * 7 + dy * 13) - 0.5) * 0.15;
+              const r = TILE * (0.13 + tileNoise(x + s * 5, y * 3 + dy) * 0.1);
+              const cx = dx === 0 ? px + t * TILE : dx < 0 ? px : px + TILE;
+              const cy = dy === 0 ? py + t * TILE : dy < 0 ? py : py + TILE;
+              g.circle(cx, cy, r).fill(col);
+            }
+          }
+        }
+        if (wet(k)) {
+          // 陸と接する辺に白い波打ち際
+          if (key(x, y - 1) && !wet(key(x, y - 1))) g.rect(px, py, TILE, 3).fill({ color: 0xe8f4ff, alpha: 0.55 });
+          if (key(x, y + 1) && !wet(key(x, y + 1))) g.rect(px, py + TILE - 3, TILE, 3).fill({ color: 0xe8f4ff, alpha: 0.55 });
+          if (key(x - 1, y) && !wet(key(x - 1, y))) g.rect(px, py, 3, TILE).fill({ color: 0xe8f4ff, alpha: 0.55 });
+          if (key(x + 1, y) && !wet(key(x + 1, y))) g.rect(px + TILE - 3, py, 3, TILE).fill({ color: 0xe8f4ff, alpha: 0.55 });
+          if (k === 'water' && key(x, y - 1) === 'shallow') g.rect(px, py, TILE, 4).fill({ color: 0x2a5a90, alpha: 0.35 });
+        } else if (!rocky(k) && rocky(key(x, y - 1))) {
+          g.rect(px, py, TILE, 6).fill({ color: 0x000000, alpha: 0.22 }); // 崖の影
+        }
+        if (rocky(k) && key(x, y + 1) && !rocky(key(x, y + 1))) g.rect(px, py + TILE - 4, TILE, 4).fill({ color: 0x4a4a50, alpha: 0.9 });
+      }
+    }
+  }
+
+  private treeStyle(): string {
+    const b = this.game.world.biome;
+    return b === 'tundra' ? 'pine' : b === 'desert' ? 'palm' : 'round';
+  }
+
+  /** 物の見た目のキー（状態が変わったら絵を差し替える） */
+  private thingKey(th: Thing): string {
+    const d = THING_BY_KEY[th.def];
+    if (d.crop) return `crop:${CROP_BY_KEY[d.crop].key}:${Math.min(3, Math.floor((th.growth ?? 0) * 4))}`;
+    switch (th.def) {
+      case 'tree':
+        return `tree:${this.treeStyle()}:${th.id % 4}`;
+      case 'bush':
+        return `bush:${(th.growth ?? 0) >= 1 ? 1 : 0}`;
+      case 'bed':
+        return th.prisoner ? 'b:bed_prisoner' : 'b:bed';
+      case 'stove':
+      case 'craftbench':
+        return `b:${th.def}_${th.craft && !th.bp ? 'on' : 'off'}`;
+      case 'trough':
+        return `b:trough_${th.bp ? 0 : Math.min(3, Math.ceil(((th.feed ?? 0) / 6) * 3))}`;
+      case 'lamp':
+      case 'climate':
+      case 'growth':
+      case 'healing':
+        return `b:${th.def}_${th.bp ? 'off' : (th.fuel ?? 0) > 0 ? 'on' : 'empty'}`;
+      default:
+        return `b:${th.def}`;
     }
   }
 
   private drawObjects(): void {
     const w = this.game.world;
-    const g = this.objects.clear();
-    // 床 → ゾーン → 物 → アイテム → 指定
-    for (const th of w.things.values()) if (THING_BY_KEY[th.def].layer === 'floor') drawThing(g, th, th.x * TILE, th.y * TILE, TILE);
+    // 物（差分だけ更新）
+    const live = new Set<number>();
+    for (const th of w.things.values()) {
+      live.add(th.id);
+      const key = this.thingKey(th);
+      const bp = !!th.bp;
+      let e = this.thingSprites.get(th.id);
+      if (e && e.key === key && e.bp === bp) continue;
+      if (!e) {
+        const floor = THING_BY_KEY[th.def].layer === 'floor';
+        const s = new Sprite();
+        s.cullable = true;
+        (floor ? this.floors : this.thingLayer).addChild(s);
+        e = { s, key: '', bp };
+        this.thingSprites.set(th.id, e);
+      }
+      const tex = T(key);
+      e.s.texture = tex;
+      e.s.width = TILE;
+      e.s.height = (TILE * tex.height) / tex.width;
+      if (key.startsWith('tree:')) {
+        // 木はタイルより背が高い（根元をタイルの下寄りに）
+        // 木は位置と大きさを少しずらして、並木っぽさを消す
+        const jx = (tileNoise(th.x + 17, th.y) - 0.5) * 0.3, jy = (tileNoise(th.x, th.y + 23) - 0.5) * 0.2;
+        const sc = 0.9 + tileNoise(th.x + 5, th.y + 5) * 0.3;
+        e.s.width = TILE * sc;
+        e.s.height = ((TILE * tex.height) / tex.width) * sc;
+        e.s.anchor.set(0.5, 1);
+        e.s.position.set((th.x + 0.5 + jx) * TILE, (th.y + 1.05 + jy) * TILE);
+      } else {
+        e.s.anchor.set(0);
+        e.s.position.set(th.x * TILE, th.y * TILE);
+      }
+      e.s.zIndex = th.y * 2 + (key.startsWith('tree:') ? 1 : 0);
+      e.s.tint = bp ? 0x6aa8ff : 0xffffff;
+      e.s.alpha = bp ? 0.5 : 1;
+      e.key = key;
+      e.bp = bp;
+    }
+    for (const [id, e] of this.thingSprites) if (!live.has(id)) (e.s.destroy(), this.thingSprites.delete(id));
+
+    // アイテム（1〜3個重ねて量を表す）
+    const liveI = new Set<number>();
+    for (const [i, s] of w.items) {
+      liveI.add(i);
+      const d = ITEM_BY_KEY[s.def];
+      const n = d.stackMax <= 1 ? 1 : s.count / d.stackMax > 0.5 ? 3 : s.count / d.stackMax > 0.15 ? 2 : 1;
+      const key = `${s.def}:${n}`;
+      let e = this.itemSprites.get(i);
+      if (e && e.key === key) continue;
+      if (e) e.c.destroy({ children: true });
+      const [x, y] = w.xy(i);
+      const c = new Container();
+      c.position.set(x * TILE, y * TILE);
+      const offs = [[0, 0], [-5, -4], [5, -6]];
+      for (let k = n - 1; k >= 0; k--) {
+        const sp = sprite(T(`i:${s.def}`), TILE * 0.8);
+        sp.position.set(TILE * 0.1 + offs[k][0], TILE * 0.12 + offs[k][1]);
+        c.addChild(sp);
+      }
+      this.itemLayer.addChild(c);
+      this.itemSprites.set(i, { c, key });
+    }
+    for (const [i, e] of this.itemSprites) if (!liveI.has(i)) (e.c.destroy({ children: true }), this.itemSprites.delete(i));
+
+    // ゾーン・指定・建設の進み具合
+    const g = this.zones.clear();
     for (const i of w.fields.keys()) {
       const [x, y] = w.xy(i);
       drawField(g, x * TILE, y * TILE, TILE);
@@ -202,109 +434,101 @@ export class MapView {
       const [x, y] = w.xy(i);
       g.rect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2).fill({ color: 0xffe9a8, alpha: 0.22 });
     }
-    for (const th of w.things.values()) if (THING_BY_KEY[th.def].layer === 'main') drawThing(g, th, th.x * TILE, th.y * TILE, TILE);
-    for (const [i, s] of w.items) {
-      const [x, y] = w.xy(i);
-      drawItem(g, s.def, s.count, x * TILE, y * TILE, TILE);
+    const m = this.marks.clear();
+    for (const th of w.things.values()) {
+      if (th.bp && th.bp.progress > 0) m.rect(th.x * TILE + 3, th.y * TILE + TILE - 6, (TILE - 6) * th.bp.progress, 3).fill(0xffe066);
     }
     for (const [i, d] of w.designations) {
       const [x, y] = w.xy(i);
-      drawDesignation(g, d, x * TILE, y * TILE, TILE);
+      drawDesignation(m, d, x * TILE, y * TILE, TILE);
     }
+    this.updateDecorVisibility();
+  }
+
+  /** 物や畑がある場所の装飾は隠す（ときどきだけ確認） */
+  private updateDecorVisibility(): void {
+    const now = performance.now();
+    if (now < this.decorCheckAt) return;
+    this.decorCheckAt = now + 400;
+    const w = this.game.world;
+    for (const [i, d] of this.decorAt) d.visible = !w.mainGrid[i] && !w.floorGrid[i] && !w.fields.has(i);
+  }
+
+  /** キャラの絵（タイルより少し大きく、足元がタイル中央より少し下） */
+  private charPic(key: string): Sprite {
+    const pic = sprite(T(key), TILE * 1.15);
+    pic.anchor.set(0.5, 0.6);
+    return pic;
+  }
+
+  private label(text: string, color: number): Text {
+    const t = new Text({ text, style: { fontSize: 10, fill: color, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' }, resolution: 3 });
+    t.anchor.set(0.5, 0);
+    t.y = TILE * 0.42;
+    return t;
+  }
+
+  private emoteText(color: number): Text {
+    const t = new Text({ text: '', style: { fontSize: 12, fill: color, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } }, resolution: 3 });
+    t.anchor.set(0.5, 1);
+    t.y = -TILE * 0.62;
+    return t;
+  }
+
+  private colonistKey(c: Colonist): string {
+    return `kemo:${c.species}:${outfitOf(c.id)}:${c.asleep || c.downed ? 1 : 0}`;
   }
 
   private makeSprite(c: Colonist): ColonistSprite {
-    const sp = SPECIES_BY_KEY[c.species];
     const root = new Container();
     const body = new Container();
-    const g = new Graphics();
-    const r = TILE * 0.32;
-    g.poly([-r * 0.9, -r * 0.4, -r * 0.55, -r * 1.45, -r * 0.1, -r * 0.8]).fill(sp.earColor);
-    g.poly([r * 0.9, -r * 0.4, r * 0.55, -r * 1.45, r * 0.1, -r * 0.8]).fill(sp.earColor);
-    g.circle(0, 0, r).fill(sp.color).stroke({ width: 2, color: 0x3a2a20 });
-    body.addChild(g);
-    const label = new Text({
-      text: c.name,
-      style: { fontSize: 11, fill: 0xffffff, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' },
-      resolution: 3,
-    });
-    label.anchor.set(0.5, 0);
-    label.y = r + 1;
+    const pic = this.charPic(this.colonistKey(c));
+    body.addChild(pic);
+    const label = this.label(c.name, 0xffffff);
+    label.style.fontSize = 11;
     const carry = new Graphics();
-    const emote = new Text({
-      text: '',
-      style: { fontSize: 12, fill: 0x3a2a20, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } },
-      resolution: 3,
-    });
-    emote.anchor.set(0.5, 1);
-    emote.y = -r * 1.5;
+    const emote = this.emoteText(0x3a2a20);
     const hp = new Graphics();
     const flag = new Text({ text: '⚑', style: { fontSize: 12, fill: 0xff5a4a, stroke: { color: 0xffffff, width: 3 } }, resolution: 3 });
     flag.anchor.set(0.5, 1);
-    flag.position.set(r * 1.1, -r * 0.6);
+    flag.position.set(TILE * 0.4, -TILE * 0.2);
     root.addChild(body, carry, label, hp, flag, emote);
     this.units.addChild(root);
-    return { root, body, carry, emote, hp, flag };
+    return { root, body, pic, carry, emote, hp, flag };
+  }
+
+  private enemyKey(e: Enemy): string {
+    if (!ENEMY_BY_KEY[e.def].humanoid) return `m:${e.def}`;
+    const down = e.state === 'downed' || e.state === 'prisoner';
+    return `foe:${e.species ?? 'inu'}:${e.def}:${down ? 1 : 0}`;
   }
 
   private makeEnemySprite(e: Enemy): EnemySprite {
-    const d = ENEMY_BY_KEY[e.def];
     const root = new Container();
     const body = new Container();
-    const g = new Graphics();
-    const r = TILE * 0.32;
-    if (e.def === 'slime') {
-      g.ellipse(0, r * 0.2, r * 1.05, r * 0.8).fill({ color: d.color, alpha: 0.9 }).stroke({ width: 2, color: 0x2f6b2e });
-      g.circle(-r * 0.3, 0, r * 0.12).fill(0x1a1a1a);
-      g.circle(r * 0.3, 0, r * 0.12).fill(0x1a1a1a);
-    } else if (e.def === 'wolf') {
-      g.ellipse(0, 0, r * 1.2, r * 0.7).fill(d.color).stroke({ width: 2, color: 0x3a3440 });
-      g.circle(r * 1.0, -r * 0.35, r * 0.5).fill(d.color);
-      g.poly([r * 0.8, -r * 0.8, r * 0.95, -r * 1.3, r * 1.15, -r * 0.8]).fill(0x5a5460);
-      g.circle(r * 1.2, -r * 0.4, r * 0.1).fill(0xffd84a);
-    } else {
-      const sp = e.species ? SPECIES_BY_KEY[e.species] : undefined;
-      if (sp) {
-        g.poly([-r * 0.9, -r * 0.4, -r * 0.55, -r * 1.45, -r * 0.1, -r * 0.8]).fill(sp.earColor);
-        g.poly([r * 0.9, -r * 0.4, r * 0.55, -r * 1.45, r * 0.1, -r * 0.8]).fill(sp.earColor);
-      }
-      g.circle(0, 0, r).fill(sp?.color ?? 0xe8c8a8).stroke({ width: 2.5, color: d.color });
-      g.rect(-r * 0.95, -r * 0.35, r * 1.9, r * 0.28).fill(d.color); // 覆面
-    }
-    body.addChild(g);
-    const tag = new Text({ text: e.name, style: { fontSize: 10, fill: 0xffb0a0, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' }, resolution: 3 });
-    tag.anchor.set(0.5, 0);
-    tag.y = r + 1;
-    const emote = new Text({ text: '', style: { fontSize: 12, fill: 0xd0302a, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } }, resolution: 3 });
-    emote.anchor.set(0.5, 1);
-    emote.y = -r * 1.3;
+    const key = this.enemyKey(e);
+    const pic = this.charPic(key);
+    body.addChild(pic);
+    const tag = this.label(e.name, 0xffb0a0);
+    const emote = this.emoteText(0xd0302a);
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, emote, hp, tag };
+    return { root, body, pic, key, emote, hp, tag };
   }
 
   private makeVisitorSprite(v: Visitor): EnemySprite {
-    const sp = SPECIES_BY_KEY[v.species];
     const root = new Container();
     const body = new Container();
-    const g = new Graphics();
-    const r = TILE * 0.32;
-    g.roundRect(-r * 1.25, -r * 0.2, r * 0.7, r * 1.0, 3).fill(0x9a6a3a).stroke({ width: 1.5, color: 0x4a3018 }); // 背負い袋
-    g.poly([-r * 0.9, -r * 0.4, -r * 0.55, -r * 1.45, -r * 0.1, -r * 0.8]).fill(sp.earColor);
-    g.poly([r * 0.9, -r * 0.4, r * 0.55, -r * 1.45, r * 0.1, -r * 0.8]).fill(sp.earColor);
-    g.circle(0, 0, r).fill(sp.color).stroke({ width: 2.5, color: FACTION_BY_KEY[v.faction].color });
-    body.addChild(g);
-    const tag = new Text({ text: `🛒${v.name}`, style: { fontSize: 10, fill: 0xbfe6ff, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' }, resolution: 3 });
-    tag.anchor.set(0.5, 0);
-    tag.y = r + 1;
-    const emote = new Text({ text: '', style: { fontSize: 12, fill: 0x2a5a8a, fontWeight: 'bold', stroke: { color: 0xffffff, width: 4 } }, resolution: 3 });
-    emote.anchor.set(0.5, 1);
-    emote.y = -r * 1.5;
+    const key = `vis:${v.species}:${v.faction}`;
+    const pic = this.charPic(key);
+    body.addChild(pic);
+    const tag = this.label(`🛒${v.name}`, 0xbfe6ff);
+    const emote = this.emoteText(0x2a5a8a);
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, emote, hp, tag };
+    return { root, body, pic, key, emote, hp, tag };
   }
 
   private drawHp(g: Graphics, hp: number, max: number, color: number): void {
@@ -321,15 +545,18 @@ export class MapView {
       s?.root.destroy({ children: true });
       const d = ANIMAL_BY_KEY[a.def];
       const root = new Container();
-      const body = new Graphics();
-      drawAnimal(body, a.def, d.color, d.size, a.tame, TILE);
+      const body = new Container();
+      const pic = sprite(T(`a:${a.def}`), TILE * d.size * 3.2);
+      pic.anchor.set(0.5, 0.62);
+      body.addChild(pic);
+      if (a.tame) body.addChild(new Text({ text: '♥', style: { fontSize: 9, fill: 0xff6a9a, stroke: { color: 0xffffff, width: 2 } }, resolution: 3, x: -TILE * 0.35, y: -TILE * 0.5 }));
       const label = new Text({
         text: a.tame ? a.name : d.name,
         style: { fontSize: 10, fill: a.tame ? 0xffe0ee : 0xffffff, stroke: { color: 0x000000, width: 3 } },
         resolution: 3,
       });
       label.anchor.set(0.5, 0);
-      label.y = TILE * d.size + 2;
+      label.y = TILE * d.size * 1.3 + 2;
       label.alpha = 0.9;
       root.addChild(body, label);
       this.units.addChildAt(root, 0);
@@ -439,7 +666,10 @@ export class MapView {
       if (!s) this.sprites.set(c.id, (s = this.makeSprite(c)));
       const [px, py] = this.colonistPos(c);
       s.root.position.set(px, py);
+      const ck = this.colonistKey(c);
+      if (s.pic.texture !== T(ck)) s.pic.texture = T(ck);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
+      if (!c.asleep && !c.downed && c.x !== c.fromX) s.body.scale.x = c.x < c.fromX ? -1 : 1;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
       s.flag.visible = c.drafted;
       this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a);
@@ -457,6 +687,8 @@ export class MapView {
       const [px, py] = this.colonistPos(e);
       s.root.position.set(px, py);
       const down = e.state === 'downed' || e.state === 'prisoner';
+      const ek = this.enemyKey(e);
+      if (s.key !== ek) (s.pic.texture = T(ek)), (s.key = ek);
       s.body.rotation = down ? Math.PI / 2 : 0;
       s.body.alpha = down ? 0.6 : 1;
       const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : '');

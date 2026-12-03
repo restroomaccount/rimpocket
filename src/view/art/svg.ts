@@ -1,0 +1,409 @@
+/**
+ * SVGで描くゲーム素材。すべてコードで生成する（外部画像なし）。
+ * 座標は 1タイル = 32 の viewBox。テクスチャ化するときに2倍で書き出す。
+ */
+
+/** 素材生成用の小さな乱数（決定的） */
+export function rand(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+export function mix(a: number, b: number, t: number): string {
+  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
+  return hex((ch(16) << 16) | (ch(8) << 8) | ch(0));
+}
+const f = (n: number) => +n.toFixed(2);
+
+export function svg(w: number, h: number, body: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+}
+
+// =====================================================================
+// 地形タイル
+// =====================================================================
+export const TERRAIN_VARIANTS = 4;
+
+export function terrainSvg(key: string, v: number): string {
+  const r = rand(1000 + v * 97 + key.length * 13 + key.charCodeAt(0) * 7);
+  let b = '';
+  const rect = (c: string) => `<rect width="32" height="32" fill="${c}"/>`;
+  const dots = (n: number, col: string, rmin: number, rmax: number, op = 1) => {
+    let s = '';
+    for (let i = 0; i < n; i++) s += `<circle cx="${f(r() * 32)}" cy="${f(r() * 32)}" r="${f(rmin + r() * (rmax - rmin))}" fill="${col}" opacity="${op}"/>`;
+    return s;
+  };
+  switch (key) {
+    case 'grass': {
+      b += rect(mix(0x6fa255, 0x7aae5c, r() * 0.6));
+      b += dots(5, '#86b866', 2, 4.5, 0.35) + dots(4, '#5c8f46', 1.5, 3.5, 0.35);
+      for (let i = 0; i < 9; i++) {
+        const x = r() * 30 + 1, y = r() * 28 + 3, h = 2 + r() * 2.5, lean = (r() - 0.5) * 2;
+        b += `<path d="M${f(x)} ${f(y)} q${f(lean)} ${f(-h / 2)} ${f(lean * 1.5)} ${f(-h)}" stroke="${r() < 0.5 ? '#4f8a3c' : '#8cc46a'}" stroke-width="0.9" fill="none" stroke-linecap="round"/>`;
+      }
+      break;
+    }
+    case 'soil': {
+      b += rect(mix(0x7f6a45, 0x86704a, r()));
+      b += dots(7, '#6a5636', 1, 2.6, 0.6) + dots(8, '#9a8458', 0.5, 1.2, 0.7);
+      break;
+    }
+    case 'forest': {
+      b += rect(mix(0x3f7a3c, 0x447f40, r()));
+      b += dots(6, '#356a32', 2, 5, 0.5);
+      for (let i = 0; i < 4; i++) {
+        const x = r() * 30, y = r() * 30, a = r() * 180;
+        b += `<ellipse cx="${f(x)}" cy="${f(y)}" rx="1.6" ry="0.8" transform="rotate(${f(a)} ${f(x)} ${f(y)})" fill="${r() < 0.5 ? '#6b8a3a' : '#2e5e2c'}" opacity="0.8"/>`;
+      }
+      break;
+    }
+    case 'sand': {
+      b += rect(mix(0xd8c690, 0xdccb98, r()));
+      for (let i = 0; i < 3; i++) {
+        const y = 5 + i * 10 + r() * 4, x = r() * 10;
+        b += `<path d="M${f(x)} ${f(y)} q6 -2 12 0 t12 0" stroke="#c4b07a" stroke-width="0.8" fill="none" opacity="0.7"/>`;
+      }
+      b += dots(6, '#b8a46e', 0.4, 0.9, 0.8);
+      break;
+    }
+    case 'water': {
+      b += rect(mix(0x3b6fa8, 0x3a6aa2, r()));
+      for (let i = 0; i < 3; i++) {
+        const x = r() * 24, y = 4 + r() * 26;
+        b += `<path d="M${f(x)} ${f(y)} q2 -1.6 4 0 t4 0" stroke="#7fb0e0" stroke-width="0.9" fill="none" opacity="0.6" stroke-linecap="round"/>`;
+      }
+      break;
+    }
+    case 'shallow': {
+      b += rect(mix(0x5a8fc0, 0x6096c4, r()));
+      b += dots(4, '#c9c08a', 1.5, 3, 0.25);
+      for (let i = 0; i < 2; i++) {
+        const x = r() * 24, y = 4 + r() * 26;
+        b += `<path d="M${f(x)} ${f(y)} q2 -1.4 4 0" stroke="#bfe0ff" stroke-width="0.8" fill="none" opacity="0.7" stroke-linecap="round"/>`;
+      }
+      break;
+    }
+    case 'rock':
+    case 'manavein': {
+      b += rect(mix(0x7b7b80, 0x75757c, r()));
+      // 岩の面（左上が明るい）
+      for (let i = 0; i < 3; i++) {
+        const x = r() * 22, y = r() * 22, w = 8 + r() * 10, h = 6 + r() * 8;
+        b += `<path d="M${f(x)} ${f(y + h)} L${f(x + w * 0.2)} ${f(y)} L${f(x + w)} ${f(y + h * 0.2)} L${f(x + w * 0.9)} ${f(y + h)} Z" fill="#8c8c92" opacity="0.8"/>`;
+        b += `<path d="M${f(x + w * 0.9)} ${f(y + h)} L${f(x + w)} ${f(y + h * 0.2)}" stroke="#5c5c62" stroke-width="0.8"/>`;
+      }
+      b += `<path d="M${f(r() * 32)} ${f(r() * 32)} l${f(r() * 6 - 3)} ${f(r() * 6)} l${f(r() * 6 - 3)} ${f(r() * 5)}" stroke="#55555a" stroke-width="0.7" fill="none"/>`;
+      if (key === 'manavein') {
+        for (let i = 0; i < 3; i++) {
+          const x = 4 + r() * 24, y = 6 + r() * 22, s = 2.5 + r() * 2.5;
+          b += `<path d="M${f(x)} ${f(y - s * 1.4)} L${f(x + s * 0.6)} ${f(y)} L${f(x)} ${f(y + s * 0.6)} L${f(x - s * 0.6)} ${f(y)} Z" fill="#b48cff" stroke="#6a3cc0" stroke-width="0.6"/>`;
+          b += `<path d="M${f(x)} ${f(y - s * 1.4)} L${f(x - s * 0.6)} ${f(y)}" stroke="#e8dcff" stroke-width="0.6"/>`;
+        }
+      }
+      break;
+    }
+    case 'rockfloor': {
+      b += rect(mix(0x8f8a80, 0x958f84, r()));
+      b += dots(6, '#7a756c', 0.6, 1.6, 0.8) + dots(4, '#a8a296', 0.6, 1.4, 0.8);
+      break;
+    }
+    case 'snow': {
+      b += rect(mix(0xe6edf2, 0xeef3f6, r()));
+      for (let i = 0; i < 3; i++) {
+        const x = r() * 22, y = 5 + r() * 24;
+        b += `<path d="M${f(x)} ${f(y)} q5 -2.5 10 0" stroke="#c6d4e0" stroke-width="1.2" fill="none" opacity="0.8" stroke-linecap="round"/>`;
+      }
+      b += dots(4, '#ffffff', 0.4, 0.8, 1);
+      break;
+    }
+    default:
+      b += rect('#888');
+  }
+  return svg(32, 32, b);
+}
+
+// =====================================================================
+// 装飾（地形の上にランダムに散らす。当たり判定なし）
+// =====================================================================
+export const DECOR: Record<string, string> = {
+  flower_red: flower('#e8506a'),
+  flower_yellow: flower('#f4c430'),
+  flower_white: flower('#fafafa'),
+  flower_purple: flower('#a878e0'),
+  flower_blue: flower('#6aa8f0'),
+  tuft: svg(32, 32, [[-6, 0], [-2, -2], [2, -1], [6, 1]].map(([dx, l], i) =>
+    `<path d="M${16 + dx} 26 q${dx * 0.3} -6 ${dx * 0.7 + (i % 2 ? 1 : -1)} ${-10 + l}" stroke="${i % 2 ? '#4f8a3c' : '#6faa4c'}" stroke-width="2" fill="none" stroke-linecap="round"/>`).join('')),
+  pebbles: svg(32, 32, '<ellipse cx="12" cy="20" rx="4" ry="2.8" fill="#9a968c"/><ellipse cx="12" cy="19" rx="2.6" ry="1.4" fill="#b8b4aa"/><ellipse cx="20" cy="23" rx="2.6" ry="1.9" fill="#85817a"/>'),
+  mushroom: svg(32, 32, '<rect x="14.5" y="17" width="3" height="7" rx="1.2" fill="#f4ead8"/><path d="M9 18 a7 6 0 0 1 14 0 Z" fill="#d84a3a"/><circle cx="13" cy="15" r="1.1" fill="#fff"/><circle cx="18" cy="14" r="1" fill="#fff"/>'),
+  leaves: svg(32, 32, '<ellipse cx="12" cy="18" rx="3" ry="1.6" transform="rotate(30 12 18)" fill="#c8823a"/><ellipse cx="19" cy="21" rx="3" ry="1.6" transform="rotate(-20 19 21)" fill="#a8622a"/><ellipse cx="15" cy="13" rx="2.6" ry="1.4" fill="#d8a040"/>'),
+  reeds: svg(32, 32, [[11, 6], [15, 2], [19, 5], [22, 9]].map(([x, t]) =>
+    `<path d="M${x} 28 L${x + 1} ${t + 6}" stroke="#5a8a3a" stroke-width="1.4"/><rect x="${x}" y="${t}" width="2.4" height="6" rx="1.2" fill="#8a5a2a"/>`).join('')),
+  lily: svg(32, 32, '<path d="M16 16 L23 13 A8 7 0 1 1 22 20 Z" fill="#4a9a4a" stroke="#357a35" stroke-width="0.8"/><circle cx="12" cy="15" r="2.2" fill="#ffb0c8"/><circle cx="12" cy="15" r="0.9" fill="#ffe27a"/>'),
+  snowdrift: svg(32, 32, '<path d="M4 24 q6 -8 12 -4 q6 -6 12 4 Z" fill="#ffffff"/><path d="M8 24 q8 -3 16 0" stroke="#c6d4e0" stroke-width="1.2" fill="none"/>'),
+  icecrystal: svg(32, 32, '<g stroke="#a8d8ff" stroke-width="1.2" stroke-linecap="round"><path d="M16 10 V22"/><path d="M11 13 L21 19"/><path d="M11 19 L21 13"/></g>'),
+  dryshrub: svg(32, 32, '<g stroke="#8a6a3a" stroke-width="1.2" fill="none" stroke-linecap="round"><path d="M16 26 L16 16 L12 10"/><path d="M16 18 L21 11"/><path d="M16 21 L10 17"/><path d="M16 22 L22 18"/></g>'),
+  cactus: svg(32, 32, '<rect x="13.5" y="8" width="5" height="18" rx="2.5" fill="#5a9a4a" stroke="#3a7a32" stroke-width="0.8"/><path d="M13.5 17 h-3 a1.5 1.5 0 0 1 -1.5 -1.5 v-4" stroke="#5a9a4a" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M18.5 15 h2.5 a1.5 1.5 0 0 0 1.5 -1.5 v-3" stroke="#5a9a4a" stroke-width="3.2" fill="none" stroke-linecap="round"/><circle cx="16" cy="8" r="1.4" fill="#ff7aa8"/>'),
+  crystal: svg(32, 32, '<path d="M14 24 L16 12 L19 24 Z" fill="#b48cff" stroke="#6a3cc0" stroke-width="0.7"/><path d="M18 24 L21 16 L23 24 Z" fill="#9b6cf0" stroke="#6a3cc0" stroke-width="0.7"/>'),
+};
+
+function flower(c: string): string {
+  let p = '';
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    p += `<circle cx="${f(16 + Math.cos(a) * 3)}" cy="${f(16 + Math.sin(a) * 3)}" r="2.4" fill="${c}"/>`;
+  }
+  return svg(32, 32, `<path d="M16 18 L16 27" stroke="#4f8a3c" stroke-width="1.2"/>${p}<circle cx="16" cy="16" r="1.6" fill="#f4d03f"/>`);
+}
+
+// =====================================================================
+// 植物・作物
+// =====================================================================
+/** 木: style = round / pine / palm。高さ 40（タイルより上にはみ出す） */
+export function treeSvg(style: string, v: number): string {
+  const r = rand(500 + v * 31 + style.length);
+  const shadow = '<ellipse cx="16" cy="37" rx="10" ry="3" fill="#000" opacity="0.18"/>';
+  if (style === 'pine') {
+    const snow = '#f4f8fb';
+    return svg(32, 40, `${shadow}<rect x="14" y="30" width="4" height="8" fill="#6b4a2b"/>` +
+      [[24, 11], [17, 9], [10, 7]].map(([y, w], i) =>
+        `<path d="M${16 - w} ${y + 8} L16 ${y - 5} L${16 + w} ${y + 8} Z" fill="${i % 2 ? '#2e5e3a' : '#356a40'}"/><path d="M${16 - w * 0.6} ${y + 1} L16 ${y - 5} L${16 + w * 0.5} ${y + 1} q-3 2 -5 0 q-3 2 -5 0 Z" fill="${snow}"/>`).join(''));
+  }
+  if (style === 'palm') {
+    const leaf = (a: number) => `<path d="M16 12 q${f(Math.cos(a) * 8)} ${f(Math.sin(a) * 8 - 6)} ${f(Math.cos(a) * 14)} ${f(Math.sin(a) * 10)}" stroke="#4a9a3a" stroke-width="3.2" fill="none" stroke-linecap="round"/>`;
+    return svg(32, 40, `${shadow}<path d="M16 38 q-3 -12 0 -26" stroke="#9a7040" stroke-width="3" fill="none"/>${[0.2, 1.2, 2.2, 3.0, -0.6].map((a) => leaf(a + r() * 0.3)).join('')}<circle cx="15" cy="13" r="1.6" fill="#7a5a2a"/><circle cx="18" cy="14" r="1.6" fill="#7a5a2a"/>`);
+  }
+  const base = ['#2f6b2e', '#336f30', '#2c6630'][v % 3];
+  const hi = ['#4f8f45', '#58964a', '#4a8a48'][v % 3];
+  let blobs = '';
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + r();
+    blobs += `<circle cx="${f(16 + Math.cos(a) * 6)}" cy="${f(16 + Math.sin(a) * 5)}" r="${f(7 + r() * 2)}" fill="${base}"/>`;
+  }
+  let fruit = '';
+  if (v % 4 === 3) for (let i = 0; i < 3; i++) fruit += `<circle cx="${f(10 + r() * 12)}" cy="${f(12 + r() * 10)}" r="1.3" fill="#e8506a"/>`;
+  return svg(32, 40, `${shadow}<path d="M14 38 L14.5 24 L17.5 24 L18 38 Z" fill="#6b4a2b"/>${blobs}<circle cx="16" cy="16" r="8" fill="${base}"/><circle cx="12.5" cy="12" r="5" fill="${hi}" opacity="0.85"/><circle cx="11" cy="10.5" r="2" fill="#7ab86a" opacity="0.7"/>${fruit}`);
+}
+
+export function bushSvg(berries: boolean): string {
+  let b = '<ellipse cx="16" cy="27" rx="10" ry="2.6" fill="#000" opacity="0.15"/>';
+  for (const [x, y, rr] of [[10, 19, 6], [22, 19, 6], [16, 15, 7], [16, 21, 7]]) b += `<circle cx="${x}" cy="${y}" r="${rr}" fill="#3f7f3a"/>`;
+  b += '<circle cx="13" cy="13.5" r="3.5" fill="#5a9a4a" opacity="0.8"/>';
+  if (berries) for (const [x, y] of [[11, 18], [19, 15], [15, 22], [22, 21], [9, 23], [17, 18]]) b += `<circle cx="${x}" cy="${y}" r="1.8" fill="#d8324f"/><circle cx="${x - 0.5}" cy="${y - 0.6}" r="0.6" fill="#ffb0c0"/>`;
+  return svg(32, 32, b);
+}
+
+/** 作物 4段階 */
+export function cropSvg(crop: string, stage: number): string {
+  const s = [0.35, 0.6, 0.85, 1][stage];
+  let b = '';
+  const plant = (cx: number, cy: number) => {
+    let p = '';
+    if (crop === 'wheat') {
+      const col = stage >= 3 ? '#e0b84a' : stage >= 2 ? '#b8c25a' : '#7ab04a';
+      for (const dx of [-2.5, 0, 2.5]) {
+        p += `<path d="M${cx + dx} ${cy} L${cx + dx * 1.3} ${f(cy - 11 * s)}" stroke="${col}" stroke-width="1.1"/>`;
+        if (stage >= 2) p += `<ellipse cx="${f(cx + dx * 1.3)}" cy="${f(cy - 11 * s)}" rx="1.3" ry="2.6" fill="${col}"/>`;
+      }
+    } else if (crop === 'potato') {
+      for (const a of [-0.9, -0.3, 0.3, 0.9]) p += `<ellipse cx="${f(cx + Math.sin(a) * 4 * s)}" cy="${f(cy - 3 * s - Math.cos(a) * 2 * s)}" rx="${f(2.6 * s + 0.6)}" ry="${f(1.6 * s + 0.4)}" transform="rotate(${f(a * 50)} ${f(cx + Math.sin(a) * 4 * s)} ${f(cy - 3 * s)})" fill="#5e9a3a"/>`;
+      if (stage >= 3) p += `<circle cx="${cx}" cy="${cy - 5}" r="1.4" fill="#f4f0e6"/><circle cx="${cx}" cy="${cy - 5}" r="0.6" fill="#f4d03f"/>`;
+    } else {
+      for (const dx of [-2, 0, 2]) {
+        p += `<path d="M${cx + dx} ${cy} q${dx} ${f(-5 * s)} ${dx * 0.5} ${f(-9 * s)}" stroke="#3f9a5a" stroke-width="1" fill="none"/>`;
+        p += `<ellipse cx="${f(cx + dx * 1.2)}" cy="${f(cy - 6 * s)}" rx="${f(1.6 * s + 0.5)}" ry="${f(1 * s + 0.4)}" fill="#5ac07a"/>`;
+      }
+      if (stage >= 3) p += `<circle cx="${cx}" cy="${f(cy - 9)}" r="1.2" fill="#c8a0ff"/>`;
+    }
+    return p;
+  };
+  b += plant(10, 14) + plant(22, 14) + plant(10, 28) + plant(22, 28);
+  return svg(32, 32, b);
+}
+
+// =====================================================================
+// 建物・家具
+// =====================================================================
+const wood = '#a8723e', woodDark = '#6e4626', woodLight = '#c89058';
+
+export const BUILD: Record<string, string> = {
+  wall: svg(32, 32, `<rect width="32" height="32" fill="${wood}"/>${[0, 8, 16, 24].map((y, i) =>
+    `<rect x="0" y="${y}" width="32" height="8" fill="${i % 2 ? '#9e6a38' : wood}"/><path d="M0 ${y + 7.5} H32" stroke="${woodDark}" stroke-width="1"/><circle cx="${i % 2 ? 6 : 26}" cy="${y + 4}" r="0.9" fill="${woodDark}"/>`).join('')}<rect x="0" y="0" width="32" height="2" fill="${woodLight}"/><rect x="0.5" y="0.5" width="31" height="31" fill="none" stroke="${woodDark}"/>`),
+  stonewall: svg(32, 32, `<rect width="32" height="32" fill="#9a9aa2"/>${[0, 8, 16, 24].map((y, i) =>
+    (i % 2 ? [-8, 8, 24] : [0, 16]).map((x) => `<rect x="${x + 0.6}" y="${y + 0.6}" width="14.8" height="6.8" rx="1.2" fill="${['#a6a6ae', '#9a9aa4', '#b0b0b8'][(x + y) % 3 === 0 ? 0 : (x + y) % 3]}" stroke="#6e6e76" stroke-width="0.8"/>`).join('')).join('')}`),
+  door: svg(32, 32, `<rect x="2" y="2" width="28" height="28" rx="2" fill="${woodDark}"/><rect x="4" y="4" width="24" height="24" rx="1.5" fill="${woodLight}"/>${[9, 16, 23].map((x) => `<path d="M${x} 4 V28" stroke="#a8723e" stroke-width="1"/>`).join('')}<circle cx="24" cy="17" r="1.6" fill="#f4d03f" stroke="#8a6a20" stroke-width="0.5"/>`),
+  woodfloor: svg(32, 32, `<rect width="32" height="32" fill="#b98b56"/>${[0, 8, 16, 24].map((y, i) =>
+    `<path d="M0 ${y} H32" stroke="#9a7044" stroke-width="0.9"/><path d="M${i % 2 ? 10 : 22} ${y} V${y + 8}" stroke="#9a7044" stroke-width="0.8"/><rect x="${i * 5 + 2}" y="${y + 3}" width="4" height="0.8" fill="#a67a4a"/>`).join('')}`),
+  stonefloor: svg(32, 32, `<rect width="32" height="32" fill="#8f8b82"/>${[[1, 1, 14, 14], [17, 1, 14, 9], [17, 12, 14, 19], [1, 17, 14, 14]].map(([x, y, w, h], i) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="${['#b4b0a6', '#aca89e', '#bab6ac', '#b0aca2'][i]}"/>`).join('')}`),
+  bed: bedSvg('#7a8fd0', '#5a6fb0'),
+  bed_prisoner: bedSvg('#e0a04a', '#b07a2a', true),
+  stove_off: stoveSvg(false),
+  stove_on: stoveSvg(true),
+  craftbench_off: craftSvg(false),
+  craftbench_on: craftSvg(true),
+  researchbench: svg(32, 32, `<rect x="2" y="6" width="28" height="20" rx="2" fill="#8a6a48"/><rect x="2" y="6" width="28" height="3" fill="#a8845e"/><rect x="5" y="10" width="11" height="8" fill="#f4f0e6" transform="rotate(-6 10 14)"/><path d="M7 12 h7 M7 14 h6 M7 16 h7" stroke="#8a8070" stroke-width="0.6" transform="rotate(-6 10 14)"/><path d="M21 8 h4 v4 l3 7 a2 2 0 0 1 -2 2.5 h-6 a2 2 0 0 1 -2 -2.5 l3 -7 Z" fill="#cfe8ff" stroke="#5a8ad8" stroke-width="0.8"/><path d="M19.5 17 h9" stroke="#5a8ad8" stroke-width="0"/><path d="M19.8 16 l8.4 0 l0.8 2.5 a1.6 1.6 0 0 1 -1.6 2 h-6.8 a1.6 1.6 0 0 1 -1.6 -2 Z" fill="#7ab8ff" opacity="0.8"/><rect x="4" y="24" width="3" height="6" fill="#6e4e30"/><rect x="25" y="24" width="3" height="6" fill="#6e4e30"/>`),
+};
+for (let k = 0; k <= 3; k++) BUILD[`trough_${k}`] = troughSvg(k);
+for (const [dev, col] of [['lamp', '#ffe27a'], ['climate', '#7ad8ff'], ['growth', '#8ef07a'], ['healing', '#ff9ad0']] as const) {
+  BUILD[`${dev}_on`] = deviceSvg(col, 'on');
+  BUILD[`${dev}_off`] = deviceSvg(col, 'off');
+  BUILD[`${dev}_empty`] = deviceSvg(col, 'empty');
+}
+
+function bedSvg(blanket: string, dark: string, bars = false): string {
+  let b = `<rect x="4" y="2" width="24" height="28" rx="3" fill="${woodDark}"/><rect x="5.5" y="3.5" width="21" height="25" rx="2" fill="#f4f0e6"/>`;
+  b += `<rect x="8" y="5" width="16" height="6" rx="3" fill="#ffffff" stroke="#d8d0c0" stroke-width="0.6"/>`;
+  b += `<rect x="5.5" y="12" width="21" height="16.5" rx="2" fill="${blanket}"/><path d="M5.5 14 H26.5" stroke="${dark}" stroke-width="1.2"/>`;
+  if (bars) b += [10, 16, 22].map((x) => `<path d="M${x} 15 V28" stroke="${dark}" stroke-width="1.4"/>`).join('');
+  else b += `<path d="M9 20 q3 -2 6 0 t6 0" stroke="${dark}" stroke-width="0.8" fill="none"/>`;
+  return svg(32, 32, b);
+}
+
+function stoveSvg(on: boolean): string {
+  let b = `<rect x="2" y="3" width="28" height="26" rx="3" fill="#5d5f68"/><rect x="2" y="3" width="28" height="4" rx="2" fill="#7d7f88"/>`;
+  for (const x of [10, 22]) b += `<circle cx="${x}" cy="13" r="5" fill="#2b2b30"/><circle cx="${x}" cy="13" r="3" fill="none" stroke="#45454c" stroke-width="0.8"/>`;
+  b += `<rect x="8" y="20" width="16" height="7" rx="1.5" fill="#2b2b30"/>`;
+  if (on) {
+    b += `<path d="M11 27 q2 -6 4 -2 q1 -5 3 0 q2 -4 3 2 Z" fill="#ff9a3c"/><path d="M14 27 q1 -3 2 -1 q1 -3 2 1 Z" fill="#ffe27a"/>`;
+    b += `<ellipse cx="22" cy="10" rx="6" ry="3.5" fill="#c0c4cc"/><rect x="16" y="10" width="12" height="5" fill="#a8acb4"/><path d="M19 6 q1 -2 0 -4 M23 6 q1 -2 0 -4" stroke="#fff" stroke-width="0.8" opacity="0.7" fill="none"/>`;
+  }
+  return svg(32, 32, b);
+}
+
+function craftSvg(on: boolean): string {
+  let b = `<rect x="2" y="5" width="28" height="18" rx="2" fill="#9a6b3f"/><rect x="2" y="5" width="28" height="3" fill="#b8854f"/><rect x="4" y="23" width="3" height="7" fill="${woodDark}"/><rect x="25" y="23" width="3" height="7" fill="${woodDark}"/>`;
+  b += `<rect x="6" y="10" width="2.2" height="9" rx="1" fill="#6e4626" transform="rotate(-25 7 14)"/><rect x="3.8" y="8.5" width="7" height="3.4" rx="1" fill="#8a8d96" transform="rotate(-25 7 14)"/>`;
+  b += `<path d="M16 10 l9 0 l-1 4 l-7 0 Z" fill="#d8c39a"/><circle cx="24" cy="18" r="2.5" fill="none" stroke="#8a8d96" stroke-width="1.2"/>`;
+  if (on) b += `<path d="M20 16 l1 -3 l1 3 l3 1 l-3 1 l-1 3 l-1 -3 l-3 -1 Z" fill="#ffe27a"/>`;
+  return svg(32, 32, b);
+}
+
+function troughSvg(k: number): string {
+  let b = `<path d="M3 10 H29 L27 24 H5 Z" fill="#8a5a32" stroke="${woodDark}" stroke-width="1"/><path d="M5 12 H27 L25.5 22 H6.5 Z" fill="#5e3b1f"/>`;
+  if (k > 0) {
+    const top = 22 - k * 3.2;
+    b += `<path d="M${6.5 - (22 - top) * 0.1} ${top} H${25.5 + (22 - top) * 0.1} L25.5 22 H6.5 Z" fill="#e6cf6a"/>`;
+    for (let i = 0; i < k * 3; i++) b += `<path d="M${8 + ((i * 5) % 16)} ${top + 1} l1.5 -1" stroke="#c8a83a" stroke-width="0.8"/>`;
+  }
+  b += `<rect x="5" y="24" width="3" height="5" fill="${woodDark}"/><rect x="24" y="24" width="3" height="5" fill="${woodDark}"/>`;
+  return svg(32, 32, b);
+}
+
+function deviceSvg(col: string, state: 'on' | 'off' | 'empty'): string {
+  const lit = state === 'on';
+  let b = '';
+  if (lit) b += `<circle cx="16" cy="12" r="11" fill="${col}" opacity="0.28"/>`;
+  b += `<path d="M10 30 L12 20 H20 L22 30 Z" fill="#5a5a66"/><rect x="9" y="19" width="14" height="3" rx="1" fill="#74747e"/>`;
+  b += `<path d="M16 2 L22 11 L16 20 L10 11 Z" fill="${lit ? col : '#7a7480'}" stroke="${lit ? '#ffffff' : '#55505a'}" stroke-width="0.8"/>`;
+  b += `<path d="M16 2 L10 11 L16 9 Z" fill="#ffffff" opacity="${lit ? 0.55 : 0.2}"/>`;
+  if (state === 'empty') b += `<circle cx="25" cy="6" r="4" fill="#d0544a" stroke="#fff" stroke-width="1"/><path d="M25 3.8 V6.6 M25 8 V8.2" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`;
+  return svg(32, 32, b);
+}
+
+// =====================================================================
+// アイテム（地面に置かれた物）
+// =====================================================================
+const plate = (inner: string) => `<ellipse cx="16" cy="20" rx="11" ry="6.5" fill="#f4f0e6" stroke="#bdb4a2" stroke-width="0.8"/>${inner}`;
+const bowl = (c: string, top = '') => `<path d="M6 17 h20 a10 8 0 0 1 -20 0 Z" fill="#e8dcc6" stroke="#a89a80" stroke-width="0.8"/><ellipse cx="16" cy="17" rx="10" ry="3" fill="${c}"/>${top}`;
+
+export const ITEM_ART: Record<string, string> = {
+  wood: svg(32, 32, [[9, 22], [16, 22], [12.5, 16]].map(([x, y]) =>
+    `<rect x="${x - 3}" y="${y - 9}" width="6" height="14" rx="3" fill="#a0703c" stroke="#6e4626" stroke-width="0.8" transform="rotate(90 ${x} ${y})"/><circle cx="${x + 7}" cy="${y}" r="2.8" fill="#d8b080" stroke="#6e4626" stroke-width="0.6"/>`).join('')),
+  stone: svg(32, 32, '<path d="M5 24 L8 15 L16 13 L18 24 Z" fill="#a9a9b0" stroke="#6e6e76"/><path d="M15 25 L17 17 L25 16 L28 25 Z" fill="#9a9aa2" stroke="#6e6e76"/><path d="M9 15 L16 13 L14 17 Z" fill="#c8c8cf"/>'),
+  manastone: svg(32, 32, '<path d="M16 6 L22 16 L16 27 L10 16 Z" fill="#9b6cf0" stroke="#5a2cb0"/><path d="M16 6 L10 16 L16 14 Z" fill="#d8c4ff"/><path d="M22 18 L26 22 L23 27 L19 23 Z" fill="#b48cff" stroke="#5a2cb0" stroke-width="0.7"/>'),
+  wool: svg(32, 32, [[11, 19], [19, 18], [15, 14], [15, 22], [21, 23], [10, 24]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#f8f5ee" stroke="#d8d2c4" stroke-width="0.7"/>`).join('')),
+  silver: svg(32, 32, [[12, 22], [20, 22], [16, 17]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="6" ry="4" fill="#c8cdd6" stroke="#8a909c"/><ellipse cx="${x}" cy="${y - 0.6}" rx="3.6" ry="2.2" fill="#e8ecf2"/>`).join('')),
+  berry: svg(32, 32, [[12, 18], [18, 17], [15, 22], [21, 22], [10, 23]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#c8304a"/><circle cx="${x - 1}" cy="${y - 1}" r="1" fill="#ffa0b0"/>`).join('') + '<path d="M15 14 q2 -4 6 -4" stroke="#4f8a3c" stroke-width="1.2" fill="none"/>'),
+  potato: svg(32, 32, '<ellipse cx="12" cy="20" rx="6" ry="4.5" fill="#c9a25a" stroke="#8a6a32"/><ellipse cx="20" cy="22" rx="5.5" ry="4" fill="#bf985a" stroke="#8a6a32"/><circle cx="10" cy="19" r="0.7" fill="#8a6a32"/><circle cx="21" cy="21" r="0.7" fill="#8a6a32"/>'),
+  wheat: svg(32, 32, '<g transform="rotate(-20 16 18)">' + [-4, 0, 4].map((dx) => `<path d="M${16 + dx} 28 L${16 + dx * 0.4} 12" stroke="#c8a83a" stroke-width="1.2"/><ellipse cx="${16 + dx * 0.4}" cy="10" rx="2" ry="4" fill="#e6cf6a" stroke="#b89a3a" stroke-width="0.6"/>`).join('') + '<rect x="11" y="19" width="10" height="2.4" fill="#a05a2a"/></g>'),
+  herb: svg(32, 32, [-4, 0, 4].map((dx) => `<path d="M${16 + dx} 27 q${dx} -7 ${dx * 0.3} -14" stroke="#3f8a4a" stroke-width="1.2" fill="none"/><ellipse cx="${16 + dx * 1.2}" cy="16" rx="2.6" ry="1.5" fill="#62b35a"/><ellipse cx="${16 + dx * 0.6}" cy="11" rx="2.2" ry="1.3" fill="#7ac86a"/>`).join('')),
+  egg: svg(32, 32, '<ellipse cx="13" cy="20" rx="4.5" ry="5.6" fill="#fff3c4" stroke="#c8b47a"/><ellipse cx="20" cy="21" rx="4.2" ry="5.2" fill="#fff8dc" stroke="#c8b47a"/><ellipse cx="12" cy="18" rx="1.3" ry="2" fill="#fff" opacity="0.8"/>'),
+  milk: svg(32, 32, '<path d="M13 8 h6 v4 l3 4 v11 a2 2 0 0 1 -2 2 h-8 a2 2 0 0 1 -2 -2 v-11 l3 -4 Z" fill="#e8f0ff" stroke="#8a9ab8"/><rect x="12.5" y="6" width="7" height="3" rx="1" fill="#6a8ad8"/><rect x="10" y="19" width="12" height="5" fill="#b8c8f0"/><circle cx="16" cy="21.5" r="1.4" fill="#fff8c0"/>'),
+  soup: svg(32, 32, bowl('#e08a3c', '<circle cx="13" cy="17" r="1.2" fill="#f4d03f"/><circle cx="18" cy="16.5" r="1.2" fill="#6e9e3e"/>')),
+  bread: svg(32, 32, plate('<path d="M8 19 a8 6 0 0 1 16 0 v1.5 a1 1 0 0 1 -1 1 h-14 a1 1 0 0 1 -1 -1 Z" fill="#d9a35e" stroke="#a06a2a" stroke-width="0.8"/><path d="M12 14.5 l1.5 2.5 M16 13.5 l1.5 2.5 M20 14.5 l1.5 2.5" stroke="#a06a2a" stroke-width="0.8"/>')),
+  herbstew: svg(32, 32, bowl('#8fbf5a', '<ellipse cx="13" cy="17" rx="2" ry="1" fill="#c9a25a"/><circle cx="19" cy="16.5" r="1.1" fill="#3f8a4a"/>')),
+  pie: svg(32, 32, plate('<path d="M7 20 a9 6 0 0 1 18 0 Z" fill="#e8b46a" stroke="#a8722a" stroke-width="0.8"/><path d="M10 18 h12 M12 15.5 h8" stroke="#b8456a" stroke-width="1.6"/>')),
+  omelette: svg(32, 32, plate('<path d="M8 21 a8 5.5 0 0 1 16 -1 Z" fill="#f2d35a" stroke="#c8a830" stroke-width="0.8"/><path d="M14 16 q2 2 5 1" stroke="#d84a3a" stroke-width="1.4" fill="none" stroke-linecap="round"/>')),
+  porridge: svg(32, 32, bowl('#f0eadc', '<circle cx="18" cy="16.5" r="1.3" fill="#c8304a"/>')),
+  feast: svg(32, 32, plate('<ellipse cx="13" cy="18" rx="5" ry="3" fill="#d9a35e"/><circle cx="20" cy="18" r="3" fill="#e0603c"/><ellipse cx="17" cy="22" rx="4" ry="1.6" fill="#62b35a"/><circle cx="11" cy="21" r="1.4" fill="#c8304a"/>')),
+  woodsword: svg(32, 32, '<g transform="rotate(-45 16 16)"><rect x="14.5" y="3" width="3" height="18" rx="1.2" fill="#d8b080" stroke="#8a6a3a" stroke-width="0.7"/><rect x="10" y="20" width="12" height="2.5" rx="1" fill="#8a5a32"/><rect x="14.8" y="22" width="2.4" height="6" fill="#6e4626"/></g>'),
+  stonehammer: svg(32, 32, '<g transform="rotate(-35 16 16)"><rect x="15" y="9" width="2.4" height="20" fill="#8a5a32"/><rect x="9" y="4" width="14" height="8" rx="1.5" fill="#9a9aa4" stroke="#6e6e76"/></g>'),
+  shortbow: svg(32, 32, '<path d="M10 5 q14 11 0 22" stroke="#9a6a3a" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M10 5 L10 27" stroke="#f4f0e6" stroke-width="0.7"/>'),
+  longbow: svg(32, 32, '<path d="M9 2 q18 14 0 28" stroke="#c9a46a" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M9 2 L9 30" stroke="#fff" stroke-width="0.7"/><circle cx="17" cy="16" r="2" fill="#f8f5ee"/>'),
+  staff: svg(32, 32, '<g transform="rotate(-30 16 16)"><rect x="15" y="9" width="2.4" height="21" rx="1" fill="#6e4626"/><path d="M16.2 2 L20 7 L16.2 12 L12.4 7 Z" fill="#9b6cf0" stroke="#5a2cb0" stroke-width="0.8"/><circle cx="16.2" cy="7" r="5.5" fill="#b48cff" opacity="0.25"/></g>'),
+  woolcoat: svg(32, 32, '<path d="M10 7 L16 9 L22 7 L28 13 L24 16 L23 28 H9 L8 16 L4 13 Z" fill="#f0ece0" stroke="#bdb4a2"/><path d="M16 9 V28" stroke="#bdb4a2"/><circle cx="17.5" cy="15" r="0.9" fill="#a8722a"/><circle cx="17.5" cy="21" r="0.9" fill="#a8722a"/>'),
+  woodarmor: svg(32, 32, '<path d="M8 7 H24 L26 13 L24 28 H8 L6 13 Z" fill="#9a6a3a" stroke="#5e3b1f"/>' + [11, 16, 21].map((y) => `<path d="M7.5 ${y} H24.5" stroke="#5e3b1f" stroke-width="0.8"/>`).join('') + '<rect x="12" y="4" width="8" height="4" rx="2" fill="#7a4a2a"/>'),
+  charm: svg(32, 32, '<path d="M16 6 V10" stroke="#c88aa8" stroke-width="1.2"/><rect x="10" y="10" width="12" height="16" rx="3" fill="#ff9ad0" stroke="#c0507a"/><path d="M13 15 h6 M13 18 h6 M13 21 h4" stroke="#fff" stroke-width="1"/>'),
+  feather: svg(32, 32, '<path d="M8 28 C10 16 18 6 26 4 C24 12 18 22 8 28 Z" fill="#9fe0ff" stroke="#5aa8d0"/><path d="M8 28 L24 6" stroke="#5aa8d0" stroke-width="0.8"/>'),
+  ring: svg(32, 32, '<circle cx="16" cy="19" r="7" fill="none" stroke="#e6c35a" stroke-width="3"/><path d="M16 7 L19.5 11.5 L16 15 L12.5 11.5 Z" fill="#b48cff" stroke="#6a3cc0" stroke-width="0.8"/>'),
+};
+
+// =====================================================================
+// キャラクター
+// =====================================================================
+export interface Look {
+  skin: string;
+  ear: string;
+  hair: string;
+  outfit: string;
+  species: string;
+}
+
+/** けもみみの住人（ちびキャラ）。sleep で目を閉じる。extra で頭巾・覆面・背負い袋など */
+export function kemoSvg(l: Look, opt: { sleep?: boolean; hood?: string; mask?: string; pack?: string } = {}): string {
+  const tail: Record<string, string> = {
+    neko: `<path d="M22 27 q8 -1 7 -9" stroke="${l.ear}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
+    kitsune: `<path d="M20 27 q11 2 10 -9 q-6 1 -10 9 Z" fill="${l.ear}"/><path d="M28.5 19 q1 -1 1.5 -1 q-0.5 3 -2.5 3 Z" fill="#fff"/>`,
+    usagi: `<circle cx="23" cy="28" r="2.6" fill="#ffffff" stroke="#e0d8d0" stroke-width="0.6"/>`,
+    inu: `<path d="M22 27 q7 0 6 -6 q-2 2 -4 1" stroke="${l.ear}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`,
+  };
+  const ears: Record<string, string> = {
+    neko: `<path d="M7 9 L8.5 1.5 L13.5 6 Z" fill="${l.ear}"/><path d="M25 9 L23.5 1.5 L18.5 6 Z" fill="${l.ear}"/><path d="M8.6 7.5 L9.3 3.6 L12 6 Z" fill="#f4a8b8"/><path d="M23.4 7.5 L22.7 3.6 L20 6 Z" fill="#f4a8b8"/>`,
+    kitsune: `<path d="M6.5 10 L7.5 0.5 L14 6 Z" fill="${l.ear}"/><path d="M25.5 10 L24.5 0.5 L18 6 Z" fill="${l.ear}"/><path d="M8.2 7.8 L8.6 3 L12.2 6.2 Z" fill="#fff4e0"/><path d="M23.8 7.8 L23.4 3 L19.8 6.2 Z" fill="#fff4e0"/>`,
+    usagi: `<ellipse cx="11.5" cy="1" rx="2.6" ry="7" fill="${l.ear}" stroke="#e0d8d0" stroke-width="0.6" transform="rotate(-10 11.5 4)"/><ellipse cx="20.5" cy="1" rx="2.6" ry="7" fill="${l.ear}" stroke="#e0d8d0" stroke-width="0.6" transform="rotate(10 20.5 4)"/><ellipse cx="11.5" cy="1.5" rx="1.2" ry="5" fill="#f4b8c8" transform="rotate(-10 11.5 4)"/><ellipse cx="20.5" cy="1.5" rx="1.2" ry="5" fill="#f4b8c8" transform="rotate(10 20.5 4)"/>`,
+    inu: `<path d="M8 6 q-5 1 -4 9 q3 0 5 -4 Z" fill="${l.ear}"/><path d="M24 6 q5 1 4 9 q-3 0 -5 -4 Z" fill="${l.ear}"/>`,
+  };
+  const eyes = opt.sleep
+    ? `<path d="M11 15 q1.6 1.4 3.2 0 M17.8 15 q1.6 1.4 3.2 0" stroke="#3a2a20" stroke-width="1" fill="none" stroke-linecap="round"/>`
+    : `<ellipse cx="12.6" cy="15" rx="1.5" ry="1.9" fill="#3a2a20"/><ellipse cx="19.4" cy="15" rx="1.5" ry="1.9" fill="#3a2a20"/><circle cx="13.1" cy="14.3" r="0.6" fill="#fff"/><circle cx="19.9" cy="14.3" r="0.6" fill="#fff"/>`;
+  let b = '<ellipse cx="16" cy="31" rx="8" ry="1.8" fill="#000" opacity="0.2"/>';
+  b += tail[l.species] ?? '';
+  if (opt.pack) b += `<rect x="3" y="18" width="9" height="11" rx="2.5" fill="${opt.pack}" stroke="#4a3018" stroke-width="0.8"/>`;
+  // からだ
+  b += `<path d="M10 22 q6 -3 12 0 l1.5 8 h-15 Z" fill="${l.outfit}" stroke="#00000033" stroke-width="0.6"/>`;
+  b += `<path d="M14 22.5 L16 25 L18 22.5" stroke="#ffffff" stroke-width="0.9" fill="none" opacity="0.7"/>`;
+  // あたま
+  if (!opt.hood) b += ears[l.species] ?? '';
+  b += `<circle cx="16" cy="13" r="9" fill="${l.skin}" stroke="#3a2a20" stroke-width="0.9"/>`;
+  if (opt.hood) {
+    b += `<path d="M6.5 14 a9.5 9.5 0 0 1 19 0 q-2 -5 -9.5 -5 q-7.5 0 -9.5 5 Z" fill="${opt.hood}" stroke="#00000055" stroke-width="0.6"/>`;
+    b += `<path d="M7 9 L8 3 L12.5 6 Z M25 9 L24 3 L19.5 6 Z" fill="${opt.hood}"/>`;
+  } else {
+    b += `<path d="M7.2 12 q2 -6.5 8.8 -6.5 q6.8 0 8.8 6.5 q-3 -2.5 -5 -2 q-1 1.5 -3.8 1.6 q-2.8 -0.1 -3.8 -1.6 q-2 -0.5 -5 2 Z" fill="${l.hair}"/>`;
+  }
+  b += eyes;
+  b += `<ellipse cx="10.8" cy="17.6" rx="1.5" ry="0.8" fill="#ff8a9a" opacity="0.45"/><ellipse cx="21.2" cy="17.6" rx="1.5" ry="0.8" fill="#ff8a9a" opacity="0.45"/>`;
+  if (opt.mask) b += `<path d="M9 16.5 h14 v3 q-7 3 -14 0 Z" fill="${opt.mask}"/>`;
+  else b += `<path d="M15 18.6 q1 0.8 2 0" stroke="#3a2a20" stroke-width="0.7" fill="none" stroke-linecap="round"/>`;
+  return svg(32, 32, b);
+}
+
+export const MONSTER: Record<string, string> = {
+  slime: svg(32, 32, '<ellipse cx="16" cy="29" rx="11" ry="2.4" fill="#000" opacity="0.2"/><path d="M4 26 q0 -14 12 -16 q12 2 12 16 q-12 4 -24 0 Z" fill="#7ad86a" stroke="#2f8a2e" stroke-width="1" opacity="0.92"/><ellipse cx="11" cy="16" rx="3" ry="2" fill="#ffffff" opacity="0.55"/><circle cx="12" cy="21" r="1.8" fill="#1a2a1a"/><circle cx="20" cy="21" r="1.8" fill="#1a2a1a"/><path d="M14 24.5 q2 1.5 4 0" stroke="#1a2a1a" stroke-width="0.8" fill="none"/>'),
+  wolf: svg(32, 32, '<ellipse cx="16" cy="29" rx="12" ry="2.2" fill="#000" opacity="0.2"/><path d="M3 17 q-2 -4 1 -6 q1 3 3 4" fill="#7a7480"/><ellipse cx="14" cy="19" rx="10" ry="6" fill="#7a7480" stroke="#3a3440" stroke-width="0.8"/><rect x="7" y="23" width="3" height="6" rx="1" fill="#6a6470"/><rect x="18" y="23" width="3" height="6" rx="1" fill="#6a6470"/><circle cx="24" cy="14" r="5.5" fill="#7a7480" stroke="#3a3440" stroke-width="0.8"/><path d="M27 15 l4 1.5 l-4 1.8 Z" fill="#6a6470"/><path d="M21 10 l1 -5 l3 4 Z M25 9.5 l2 -4.5 l1.5 5 Z" fill="#5a5460"/><circle cx="25.5" cy="13.5" r="1" fill="#ffd84a"/><path d="M8 17 q4 -2 9 0" stroke="#a8a2ae" stroke-width="1" fill="none"/>'),
+};
+
+export const ANIMAL_ART: Record<string, string> = {
+  piyo: svg(32, 32, '<ellipse cx="16" cy="29" rx="8" ry="1.8" fill="#000" opacity="0.2"/><circle cx="15" cy="19" r="9" fill="#ffd84a" stroke="#c8a020" stroke-width="0.8"/><path d="M5 17 q-2 -3 1 -4 q0 2 2 3" fill="#ffd84a"/><ellipse cx="12" cy="21" rx="4" ry="2.6" fill="#f4c430"/><circle cx="19.5" cy="16" r="1.4" fill="#2a2018"/><circle cx="19.9" cy="15.6" r="0.4" fill="#fff"/><path d="M23 18 l5 1.2 l-5 1.6 Z" fill="#f0902a"/><path d="M13 28 v2 M17 28 v2" stroke="#f0902a" stroke-width="1.2"/><path d="M15 10 q1 -3 3 -2" stroke="#c8a020" stroke-width="1" fill="none"/>'),
+  moongoat: svg(32, 32, '<ellipse cx="16" cy="29.5" rx="11" ry="1.8" fill="#000" opacity="0.2"/><ellipse cx="14" cy="19" rx="10" ry="6.5" fill="#d8dce8" stroke="#6a6f80" stroke-width="0.8"/><rect x="7" y="23" width="2.6" height="6.5" rx="1" fill="#b8bcc8"/><rect x="18" y="23" width="2.6" height="6.5" rx="1" fill="#b8bcc8"/><circle cx="24.5" cy="13" r="5" fill="#d8dce8" stroke="#6a6f80" stroke-width="0.8"/><path d="M22 9 q-1 -6 -5 -6 q3 2 3 6 Z M25.5 8.5 q2 -5 6 -4 q-3 1.5 -4 5 Z" fill="#c9b57a"/><circle cx="26" cy="12.5" r="1" fill="#2a2018"/><path d="M26 17 q0 3 -1 4" stroke="#b8bcc8" stroke-width="1.4"/><path d="M12 16 a3 3 0 1 0 2.5 4.5 a2.4 2.4 0 1 1 -2.5 -4.5 Z" fill="#fff6c0"/>'),
+  cloudsheep: svg(32, 32, '<ellipse cx="16" cy="29.5" rx="11" ry="1.8" fill="#000" opacity="0.2"/><rect x="9" y="23" width="2.6" height="6.5" rx="1" fill="#6a5f58"/><rect x="19" y="23" width="2.6" height="6.5" rx="1" fill="#6a5f58"/>' +
+    [[9, 18], [15, 15], [21, 17], [12, 22], [19, 22], [6, 21]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.5" fill="#fafafa" stroke="#dcdcdc" stroke-width="0.6"/>`).join('') +
+    '<ellipse cx="26" cy="16" rx="4" ry="4.6" fill="#6a5f58"/><circle cx="27.3" cy="15.4" r="0.9" fill="#fff"/><path d="M23.5 13 q-2 -1 -2.5 1" stroke="#6a5f58" stroke-width="1.6" fill="none"/>'),
+};
