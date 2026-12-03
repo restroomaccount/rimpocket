@@ -14,7 +14,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -400,6 +400,16 @@ export function findBed(c: Colonist, w: World): Job | null {
   cands.sort((a, b) => Number(w.mainAt(b.i)?.ownerId === c.id) - Number(w.mainAt(a.i)?.ownerId === c.id));
   const own = cands.filter((cd) => w.mainAt(cd.i)?.ownerId === c.id);
   return pickReachable(c, w, own.length ? own : cands);
+}
+
+/** 魔導義肢を取りに行って自分に取り付ける */
+export function findProsthetic(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const [i, s] of w.items) {
+    if (s.def !== 'prosthetic' || w.isReserved(`item:${i}`, c.id)) continue;
+    cands.push({ i, adjacent: false, make: () => makeJob('prosthetic', i, { reserve: [`item:${i}`] }) });
+  }
+  return pickReachable(c, w, cands);
 }
 
 /** 娯楽: 近くの空いている娯楽家具へ。なければその場でひと休み（のんびり眺める） */

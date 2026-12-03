@@ -9,7 +9,7 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, XP_PER_LEVEL, type SkillKey 
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, findBed, findFood, findJoy, findPet, makeJob } from './jobs';
+import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
 import { tameAnimal, type Animal } from './animals';
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
@@ -18,6 +18,7 @@ import { GEAR_BY_KEY } from '../data/gear';
 import { attack, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import type { World } from './world';
+import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, untended, type PartKey } from './health';
 
 const TICKS_PER_TILE = 18;
 const FOOD_PER_TICK = 1 / (0.9 * TICKS_PER_DAY);
@@ -90,7 +91,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const mood = 0.8 + c.needs.mood * 0.4;
   const food = c.needs.food < 0.05 ? 0.7 : 1;
   const dark = c.env?.dark ? 0.85 : 1; // 夜に明かりがないと少し遅い
-  return mood * food * dark * (skill ? skillSpeed(c.skills[skill].level) : 1);
+  return mood * food * dark * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level) : 1);
 }
 
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
@@ -105,15 +106,29 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
   }
 }
 
+/** 義肢を取り付ける（失った部位の傷もふさがる） */
+export function installProsthetic(c: Colonist, w: World, part: PartKey): void {
+  c.health.lost[part] = 'prosthetic';
+  c.health.injuries = c.health.injuries.filter((i) => i.part !== part);
+  if (!untended(c.health)) c.tended = true;
+  c.thoughts = c.thoughts.filter((t) => t.key !== 'lostPart');
+  addThought(c, w, 'gotProsthetic');
+  emote(c, w, '動く！', 200);
+  w.onLog(`${c.name}の${PART_BY_KEY[part].name}に魔導義肢を取り付けた`);
+}
+
 // ---------- メイン ----------
 const ENGAGE_RANGE = 12;
 const FLEE_HP = 35;
-/** 薬草軟膏で手当てしたときの追加回復 */
-const SALVE_HEAL = 25;
+/** 薬草軟膏で手当てしたときの手当ての質の上乗せ */
+const SALVE_TQ = 0.3;
+/** 体の状態を更新する間隔 */
+const HEALTH_INTERVAL = 60;
 
 export function tickColonist(c: Colonist, w: World): void {
   if (c.downed) return tickDowned(c, w);
   updateNeeds(c, w);
+  if (c.downed || !w.colonists.includes(c)) return; // 出血でダウン・死亡した
   tickSocial(c, w);
   if (c.cooldown > 0) c.cooldown--;
   syncCarried(c, w);
@@ -233,19 +248,27 @@ function tickDowned(c: Colonist, w: World): void {
   const n = c.needs;
   n.food = Math.max(0, n.food - FOOD_PER_TICK * 0.5);
   if (c.emote && c.emote.until <= w.tick) c.emote = null;
+  if (w.tick % HEALTH_INTERVAL === c.id % HEALTH_INTERVAL) {
+    if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return w.killColonist(c, '血を流しすぎて');
+  }
   if (c.carriedBy) return;
-  if (!c.tended && w.tick >= c.bleedAt) return w.killColonist(c);
-  if (!c.tended) return;
   const bed = c.bedId ? w.things.get(c.bedId) : undefined;
-  n.hp = Math.min(100, n.hp + (bed ? 70 : 25) / TICKS_PER_DAY);
   if (bed) n.rest = Math.min(1, n.rest + REST_GAIN_BED);
-  if (n.hp >= 25) {
+  if (canGetUp(c)) {
     c.downed = false;
     c.bedId = 0;
     c.moveProgress = 1;
     emote(c, w, 'もう平気！', 200);
     w.onLog(`${c.name}が回復して起き上がった`);
   }
+}
+
+/** けがの治りやすさ（ベッドで寝ると早く、癒しの魔晶でさらに早い） */
+function healRate(c: Colonist, w: World): number {
+  const bedId = c.downed ? c.bedId : c.asleep && c.job?.kind === 'sleep' ? c.job.targetId : 0;
+  const inBed = !!bedId && w.mainAt(w.idx(c.x, c.y))?.id === bedId;
+  if (!inBed) return c.asleep || c.downed ? 1.1 : 1;
+  return w.nearMagic('heal', c.x, c.y) ? 2 : 1.6;
 }
 
 /** 運んでいる相手を自分の位置に合わせる */
@@ -307,8 +330,11 @@ function updateEnv(c: Colonist, w: World): void {
 
 function updateNeeds(c: Colonist, w: World): void {
   const n = c.needs;
-  // けがは時間で治る（ベッドで寝ると早い）
-  if (n.hp < 100) n.hp = Math.min(100, n.hp + (c.asleep ? 40 : 15) / TICKS_PER_DAY);
+  // けがは時間で治る（ベッドで寝ると早い）。切り傷を放っておくと出血する
+  if (w.tick % HEALTH_INTERVAL === c.id % HEALTH_INTERVAL && (c.health.injuries.length || c.health.blood < 1)) {
+    if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return w.killColonist(c, '血を流しすぎて');
+    if (shouldDown(c)) return w.downColonist(c);
+  }
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
   n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1));
   if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
@@ -343,6 +369,14 @@ function think(c: Colonist, w: World): Job | null {
   }
   if (n.rest < 0.25 || (isNight(w) && n.rest < 0.75)) {
     return findBed(c, w) ?? makeJob('sleep', w.idx(c.x, c.y));
+  }
+  // けがの手当て（出血しているか痛みが強いときは自分で）
+  const h = c.health;
+  if (untended(h) && (bleedRate(h) > 0 || pain(h) >= 15)) return makeJob('tend', w.idx(c.x, c.y), { targetId: c.id });
+  // 失った部位があり、魔導義肢があれば取り付けに行く
+  if (missingParts(h).length) {
+    const j = findProsthetic(c, w);
+    if (j) return j;
   }
   // 娯楽が足りないと遊びに行く
   if (n.joy < 0.35 && w.rng.next() < 0.6) return findJoy(c, w);
@@ -478,7 +512,6 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const inBed = !!job.targetId && w.mainAt(w.idx(c.x, c.y))?.id === job.targetId;
       const healed = inBed && w.nearMagic('heal', c.x, c.y);
       c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED : REST_GAIN_GROUND) * (healed ? 1.3 : 1));
-      if (healed) c.needs.hp = Math.min(100, c.needs.hp + 0.01);
       if (w.tick % 300 === 0 && !c.emote) emote(c, w, 'Zz', 200);
       const wake = c.needs.rest >= 1 && !(isNight(w) && c.needs.rest < 1) || (c.needs.food < 0.08 && hasFood(w));
       if (!wake) return 'continue';
@@ -680,8 +713,9 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     case 'tend': {
       const u = findUnit(w, job.targetId!);
       if (!u || u.tended || u.carriedBy) return 'fail';
-      if ('needs' in u ? !u.downed : u.state !== 'prisoner') return 'fail';
-      if (job.stage === 0) {
+      const self = u === c;
+      if ('needs' in u ? !u.downed && !self : u.state !== 'prisoner') return 'fail';
+      if (job.stage === 0 && !self) {
         const g = goto(c, w, job, w.idx(u.x, u.y), true);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
@@ -690,12 +724,15 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!work(c, w, job, 180, 'medicine')) return 'continue';
       u.tended = true;
       if ('needs' in u) {
-        // 薬草軟膏があれば使う（備蓄所の外にあるものも可）
+        // 薬草軟膏があれば使う（備蓄所の外にあるものも可）。自分での手当ては質が落ちる
         const salve = w.removeFree('salve', 1, undefined, false) > 0;
-        u.needs.hp = Math.min(100, u.needs.hp + 5 + c.skills.medicine.level + (salve ? SALVE_HEAL : 0));
+        const tq = Math.min(1, (0.3 + c.skills.medicine.level * 0.035 + (salve ? SALVE_TQ : 0)) * (self ? 0.7 : 1));
+        tendAll(u, tq);
         if (salve) emote(c, w, '軟膏で手当て');
-        addThought(u, w, 'rescued');
-        addOpinion(u, c.id, 10);
+        if (!self) {
+          addThought(u, w, 'rescued');
+          addOpinion(u, c.id, 10);
+        }
       } else {
         u.hp = Math.min(u.maxHp, u.hp + 5 + c.skills.medicine.level);
       }
@@ -813,6 +850,24 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       c.gear[slot] = { def: got.def, q: got.q ?? 0 };
       if (old) w.dropItem(c.x, c.y, old.def, 1, old.q);
       emote(c, w, '装備した！');
+      return 'done';
+    }
+
+    case 'prosthetic': {
+      const part = missingParts(c.health)[0];
+      if (!part) return 'fail';
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (!s || s.def !== 'prosthetic') return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        w.takeItem(job.target, 1);
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+      }
+      if (!work(c, w, job, 400, 'medicine')) return 'continue';
+      installProsthetic(c, w, part);
       return 'done';
     }
 
@@ -982,7 +1037,7 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
 
 /** UI表示用: 今していること */
 export function activityLabel(c: Colonist, w?: World): string {
-  if (c.downed) return c.carriedBy ? '運ばれている' : c.tended ? (c.bedId ? 'ベッドで療養中' : '手当て済み・療養中') : 'ダウン（出血中）';
+  if (c.downed) return c.carriedBy ? '運ばれている' : c.tended ? (c.bedId ? 'ベッドで療養中' : '手当て済み・療養中') : bleedRate(c.health) > 0 ? 'ダウン（出血中）' : 'ダウン（手当て待ち）';
   if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : '命令モード待機';
   if (!c.job) return 'ひと休み';
   const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
@@ -990,7 +1045,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中' }[c.job.kind];
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const j = c.job.targetId ? THING_BY_KEY[w.things.get(c.job.targetId)?.def ?? '']?.joy : undefined;
     return j ? `${j.label}中` : 'のんびり中';

@@ -115,6 +115,13 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .bar-label { width: 28px; color: var(--muted); }
 .bar-track { flex: 1; height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
 .bar-fill { display: block; height: 100%; border-radius: 4px; }
+.health h3 { margin-bottom: 2px; }
+.parts { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin-bottom: 4px; }
+.part { display: flex; align-items: center; gap: 5px; font-size: 12px; min-width: 0; }
+.part .pname { width: 28px; color: var(--muted); flex: none; }
+.part .bar-track { flex: 1; max-width: 70px; height: 6px; }
+.part .pinj { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+.part.lost .pname { color: #c0543c; }
 .bar-num { width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
 .cols h3 { margin-top: 4px; }

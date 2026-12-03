@@ -3,9 +3,18 @@ import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core
 import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { findPath } from '../src/sim/pathfind';
+import { armMult, bleedRate, eyeMult, legMult, pain } from '../src/sim/health';
+import type { Colonist } from '../src/sim/types';
 
 const run = (w: World, ticks: number) => {
   for (let i = 0; i < ticks; i++) w.step();
+};
+/** 切り傷を何か所か負わせてダウンさせる（致命傷にはならない量） */
+const woundDown = (w: World, c: Colonist) => {
+  w.hurtColonist(c, 20, 'cut', 'lleg');
+  w.hurtColonist(c, 20, 'cut', 'rleg');
+  w.hurtColonist(c, 20, 'cut', 'larm');
+  w.hurtColonist(c, 18, 'cut', 'torso');
 };
 
 describe('time', () => {
@@ -368,7 +377,8 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
     const a = World.create(14);
     const v = a.colonists[0];
     for (const k of a.colonists) k.priorities.doctor = 1;
-    a.downColonist(v);
+    woundDown(a, v);
+    expect(v.downed).toBe(true);
     run(a, 8000);
     expect(v.tended).toBe(true);
     expect(a.colonists).toContain(v);
@@ -376,7 +386,7 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
     const b = World.create(14);
     for (const k of b.colonists) k.priorities.doctor = 0;
     const u = b.colonists[0];
-    b.downColonist(u);
+    woundDown(b, u);
     run(b, TICKS_PER_DAY + 100);
     expect(b.colonists).not.toContain(u);
   });
@@ -626,15 +636,14 @@ describe('M6 中盤の備え', () => {
       for (const k of w.colonists) k.priorities.doctor = 1;
       const v = w.colonists[0];
       if (salve) w.dropItem(v.x + 2, v.y, 'salve', 2);
-      v.needs.hp = 10;
-      w.downColonist(v);
+      woundDown(w, v);
       run(w, 8000);
       expect(v.tended).toBe(true);
-      return { hp: v.needs.hp, left: w.countItem('salve') };
+      return { tq: v.health.injuries[0].tq!, left: w.countItem('salve') };
     };
     const a = heal(false), b = heal(true);
     expect(b.left).toBe(1);
-    expect(b.hp).toBeGreaterThan(a.hp + 15);
+    expect(b.tq).toBeGreaterThan(a.tq + 0.2);
   });
 
   it('古いセーブ（v7）を読むと岩山の一部が鉄の鉱脈になる', () => {
@@ -836,5 +845,105 @@ describe('娯楽', () => {
     c.drafted = true; // 遊びに行かないように
     run(w, 3000);
     expect(c.needs.joy).toBeLessThan(j);
+  });
+});
+
+describe('部位ごとの体力', () => {
+  it('攻撃は部位に怪我を残し、切り傷は出血する。手当てで止まる', () => {
+    const w = World.create(111);
+    const c = w.colonists[0];
+    w.hurtColonist(c, 10, 'cut', 'torso');
+    w.hurtColonist(c, 8, 'bruise', 'lleg');
+    expect(c.health.injuries.length).toBe(2);
+    expect(c.needs.hp).toBeCloseTo(100 - 10 - 8 * 0.8);
+    expect(bleedRate(c.health)).toBeGreaterThan(0);
+    expect(c.downed).toBe(false);
+    expect(legMult(c.health)).toBeLessThan(1);
+    // 自分で手当てする
+    run(w, 3000);
+    expect(c.tended).toBe(true);
+    expect(bleedRate(c.health)).toBe(0);
+    // しばらくすると治る
+    run(w, TICKS_PER_DAY * 2);
+    expect(c.health.injuries.length).toBe(0);
+    expect(c.needs.hp).toBe(100);
+    expect(c.health.blood).toBe(1);
+  });
+
+  it('腕を失うと作業と攻撃が落ち、魔導義肢で補える', () => {
+    const w = World.create(112);
+    const c = w.colonists[0];
+    const r = w.hurtColonist(c, 40, 'cut', 'rarm');
+    expect(r.lost).toBe(true);
+    expect(c.health.lost.rarm).toBe('lost');
+    const m = armMult(c.health);
+    expect(m).toBeLessThan(0.75);
+    // 失った部位にはもう当たらない
+    for (let k = 0; k < 30; k++) w.hurtColonist(c, 0.01, 'bruise');
+    expect(c.health.injuries.every((i) => i.part !== 'rarm' || i.kind === 'cut')).toBe(true);
+    const [hx, hy] = w.home();
+    w.dropItem(hx + 1, hy, 'prosthetic', 1);
+    let ok = false;
+    for (let i = 0; i < TICKS_PER_DAY && !ok; i++) {
+      w.step();
+      ok = c.health.lost.rarm === 'prosthetic';
+    }
+    expect(ok).toBe(true);
+    expect(armMult(c.health)).toBeGreaterThan(m);
+    expect(w.countItem('prosthetic')).toBe(0);
+  });
+
+  it('目を失うと命中が落ちる', () => {
+    const w = World.create(113);
+    const c = w.colonists[0];
+    w.hurtColonist(c, 20, 'burn', 'eyes');
+    expect(c.health.lost.eyes).toBe('lost');
+    expect(eyeMult(c.health)).toBeCloseTo(0.4);
+  });
+
+  it('打撲では部位はちぎれない', () => {
+    const w = World.create(118);
+    const c = w.colonists[0];
+    w.hurtColonist(c, 25, 'bruise', 'larm');
+    w.hurtColonist(c, 25, 'bruise', 'larm');
+    expect(c.health.lost.larm).toBeUndefined();
+  });
+
+  it('頭に致命傷を負うと死ぬ', () => {
+    const w = World.create(114);
+    const c = w.colonists[0];
+    const r = w.hurtColonist(c, 40, 'bruise', 'head');
+    expect(r.fatal).toBe(true);
+    expect(w.colonists).not.toContain(c);
+  });
+
+  it('ダウンして手当てされると回復して起き上がる', () => {
+    const w = World.create(115);
+    for (const k of w.colonists) k.priorities.doctor = 1;
+    const v = w.colonists[0];
+    woundDown(w, v);
+    expect(v.downed).toBe(true);
+    expect(pain(v.health)).toBeGreaterThanOrEqual(75);
+    run(w, TICKS_PER_DAY * 2);
+    expect(w.colonists).toContain(v);
+    expect(v.downed).toBe(false);
+  });
+
+  it('セーブ・ロードで怪我が残り、古いセーブの体力は怪我に変換される', () => {
+    const w = World.create(116);
+    const c = w.colonists[0];
+    w.hurtColonist(c, 30, 'cut', 'larm');
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.colonists[0].health).toEqual(c.health);
+    const d = JSON.parse(JSON.stringify(World.create(117).serialize()));
+    d.version = 10;
+    for (const k of d.colonists) {
+      delete k.health;
+      k.needs.hp = 40;
+    }
+    const o = World.deserialize(d);
+    expect(o.colonists[0].health.injuries.length).toBeGreaterThan(0);
+    expect(o.colonists[0].needs.hp).toBeCloseTo(40);
+    expect(o.colonists[0].health.lost).toEqual({});
   });
 });

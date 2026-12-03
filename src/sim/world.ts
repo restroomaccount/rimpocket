@@ -20,6 +20,7 @@ import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
 import { ENEMY_BY_KEY, raidCandidates } from '../data/enemies';
 import { guardShot } from './combat';
 import { addThought } from './colonist';
+import { healthFromHp, injure, newHealth, PART_BY_KEY, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
 import type { Role } from '../data/gear';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { tickVisitor, type Visitor } from './visitors';
@@ -28,7 +29,7 @@ import { decayOpinions, onColonistDied } from './social';
 
 import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -547,12 +548,25 @@ export class World implements PathGrid {
     if (c.downed) return;
     releaseJob(c, this);
     c.downed = true;
-    c.tended = false;
-    c.bleedAt = this.tick + TICKS_PER_DAY;
+    c.tended = !untended(c.health);
     c.path = [];
     c.order = null;
     c.asleep = false;
-    this.onLog(`${c.name}がダウンした！ 医療係が手当てしないと危険です`);
+    this.onLog(c.tended ? `${c.name}がダウンした（ベッドで休ませよう）` : `${c.name}がダウンした！ 出血しているので医療係の手当てが必要です`);
+  }
+  /** 住人にけがを負わせる（部位は省略でランダム）。部位を失う・致命傷・ダウンの処理もここで */
+  hurtColonist(c: Colonist, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
+    const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
+    if (r.fatal) {
+      this.killColonist(c, `${PART_BY_KEY[r.part].name}に致命傷を負い`);
+      return r;
+    }
+    if (r.lost) {
+      this.onLog(`${c.name}は${PART_BY_KEY[r.part].name}を失ってしまった…`);
+      addThought(c, this, 'lostPart');
+    }
+    if (!c.downed && shouldDown(c)) this.downColonist(c);
+    return r;
   }
   downEnemy(e: Enemy): void {
     if (e.state === 'downed' || e.state === 'prisoner') return;
@@ -573,13 +587,13 @@ export class World implements PathGrid {
     }
     this.onLog(`${e.name}をダウンさせた${ENEMY_BY_KEY[e.def].humanoid ? '（タップで捕縛指定できます）' : ''}`);
   }
-  killColonist(c: Colonist): void {
+  killColonist(c: Colonist, cause = ''): void {
     releaseJob(c, this);
     for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
     this.colonists = this.colonists.filter((o) => o !== c);
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
     onColonistDied(c, this);
-    this.onLog(`${c.name}は力尽きてしまった…`);
+    this.onLog(`${c.name}は${cause}力尽きてしまった…`);
     this.version++;
   }
   edgeTile(side: number): number | null {
@@ -1123,6 +1137,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
   return {
     id: w.nextId++, name, species, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
     needs: { food: 0.8 + w.rng.next() * 0.2, rest: 0.8 + w.rng.next() * 0.2, mood: 0.6, hp: 100, joy: 0.7 },
+    health: newHealth(),
     skills, priorities, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
     gear: { weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 }, armor: null, accessory: null },
@@ -1130,10 +1145,10 @@ export function newColonist(w: World, name: string, species: string, x: number, 
   };
 }
 
-function combatDefaults(): Pick<Colonist, 'gear' | 'drafted' | 'order' | 'cooldown' | 'downed' | 'bleedAt' | 'tended' | 'carriedBy' | 'bedId'> {
+function combatDefaults(): Pick<Colonist, 'gear' | 'drafted' | 'order' | 'cooldown' | 'downed' | 'tended' | 'carriedBy' | 'bedId'> {
   return {
     gear: { weapon: { def: 'woodsword', q: 0 }, armor: null, accessory: null },
-    drafted: false, order: null, cooldown: 0, downed: false, bleedAt: 0, tended: false, carriedBy: 0, bedId: 0,
+    drafted: false, order: null, cooldown: 0, downed: false, tended: false, carriedBy: 0, bedId: 0,
   };
 }
 
@@ -1150,6 +1165,9 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };
   for (const wt of WORK_TYPES) c.priorities[wt.key] ??= DEFAULT_PRIORITY;
   c.needs.joy ??= 0.7; // 娯楽ゲージ追加前のセーブ
+  c.health ??= healthFromHp(c); // 部位ごとの体力より前のセーブ（v10以前）
+  delete (c as Partial<Colonist> & { bleedAt?: number }).bleedAt;
+  syncHp(c);
   return c;
 }
 

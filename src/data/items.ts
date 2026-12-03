@@ -20,6 +20,7 @@ export const ITEMS: ItemDef[] = [
   { key: 'manastone', name: '魔石', group: 'material', color: 0x9b6cf0, stackMax: 50 },
   { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 75 },
   { key: 'iron', name: '鉄', group: 'material', color: 0x8a8f9a, stackMax: 75 },
+  { key: 'prosthetic', name: '魔導義肢', group: 'material', color: 0xb48cff, stackMax: 5 },
   { key: 'salve', name: '薬草軟膏', group: 'material', color: 0x6ac08a, stackMax: 25 },
   { key: 'silver', name: '銀貨', group: 'material', color: 0xd8dde6, stackMax: 500 },
   { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry', spoilDays: 6 },

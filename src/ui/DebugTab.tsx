@@ -93,9 +93,20 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={act(() => w.enemies.filter((e) => e.state === 'raid').forEach((e) => w.downEnemy(e)), '敵を全員ダウンさせました')}>
           敵を全員ダウン
         </button>
-        <button class="tool" onClick={act(() => w.colonists[0] && w.downColonist(w.colonists[0]), '住人1人をダウンさせました')}>
+        <button
+          class="tool"
+          onClick={act(() => {
+            const c = w.colonists[0];
+            if (!c) return;
+            for (const p of ['lleg', 'rleg', 'larm', 'torso'] as const) w.hurtColonist(c, 19, 'cut', p);
+          }, '住人1人にけがを負わせてダウンさせました')}
+        >
           住人をダウン
         </button>
+        <button class="tool" onClick={act(() => w.colonists[0] && w.hurtColonist(w.colonists[0], 50, 'cut', 'rarm'), '住人1人の右腕を失わせました')}>
+          右腕を失う
+        </button>
+        <button class="tool" onClick={() => give({ prosthetic: 2 }, '魔導義肢')}>魔導義肢</button>
         <button class="tool" onClick={() => give({ woodsword: 1, shortbow: 1, staff: 1, woodarmor: 1, charm: 1 }, '装備セット')}>
           装備セット
         </button>

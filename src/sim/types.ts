@@ -1,3 +1,4 @@
+import type { Health } from './health';
 import type { Priority, SkillKey, WorkType } from '../data/work';
 
 export interface ItemStack {
@@ -33,7 +34,7 @@ export type JobKind =
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
-  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax';
+  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -54,7 +55,7 @@ export interface Needs {
   rest: number; // 睡眠 0..1
   mood: number; // 気分 0..1
   joy: number; // 娯楽 0..1（遊ぶと増え、起きていると減る）
-  hp: number; // 体力 0..100
+  hp: number; // 体力の要約 0..100（100 - 痛み。部位ごとの怪我は Colonist.health）
 }
 
 export interface Colonist {
@@ -69,6 +70,8 @@ export interface Colonist {
   stepTicks: number; // 今の1歩にかかるtick
   path: number[];
   needs: Needs;
+  /** 部位ごとの怪我・出血・失った部位 */
+  health: Health;
   skills: Record<SkillKey, { level: number; xp: number }>;
   priorities: Record<WorkType, Priority>;
   thoughts: ThoughtEntry[];
@@ -85,7 +88,6 @@ export interface Colonist {
   order: { kind: 'move'; target: number } | { kind: 'attack'; id: number } | null;
   cooldown: number; // 次の攻撃までのtick
   downed: boolean;
-  bleedAt: number; // ダウン中、手当てされないとこの時刻に力尽きる
   tended: boolean;
   carriedBy: number; // 運ばれている（住人ID）
   bedId: number; // ダウン中に寝かされているベッド

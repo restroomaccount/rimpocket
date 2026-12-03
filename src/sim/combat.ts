@@ -3,6 +3,7 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import type { Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
+import { PART_BY_KEY, armMult, eyeMult, legMult, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
 export const isColonist = (u: Unit): u is Colonist => 'needs' in u;
@@ -17,6 +18,16 @@ export interface CombatStats {
   armor: number;
   evasion: number;
   moveMult: number;
+  /** 与える怪我の種類（住人が受けるとき） */
+  wound: WoundKind;
+}
+
+/** 武器・攻撃の種類から怪我の種類を決める（魔法=やけど、鈍器・素手・体当たり=打撲、刃物・矢・牙=切り傷） */
+const BLUNT = new Set(['stonehammer', 'fists']);
+function woundOf(role: Role, weapon: string | null, def?: string): WoundKind {
+  if (role === 'magic') return 'burn';
+  if (weapon) return BLUNT.has(weapon) ? 'bruise' : 'cut';
+  return def === 'slime' ? 'burn' : def === 'ogre' ? 'bruise' : 'cut';
 }
 
 const ROLE_SKILL = { melee: 'melee', ranged: 'shooting', magic: 'magic' } as const;
@@ -32,16 +43,18 @@ export function statsOf(u: Unit): CombatStats {
     const lv = u.skills[ROLE_SKILL[role]].level;
     const wp = QUALITY_POWER[wq?.q ?? 0];
     const magic = role === 'magic' ? xd?.magicMult ?? 1 : 1;
+    const h = u.health;
     return {
       role,
       weaponName: wd.name,
-      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic,
+      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * armMult(h),
       range: wd.range!,
       cooldown: wd.cooldown!,
-      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025)),
+      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025)) * eyeMult(h),
       armor: (ad?.armor ?? 0) * QUALITY_POWER[u.gear.armor?.q ?? 0],
       evasion: xd?.evasion ?? 0,
-      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1),
+      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h),
+      wound: woundOf(role, wq?.def ?? 'fists'),
     };
   }
   const d = ENEMY_BY_KEY[u.def];
@@ -54,6 +67,7 @@ export function statsOf(u: Unit): CombatStats {
     armor: u.armor ? GEAR_BY_KEY[u.armor].armor ?? 0 : 0,
     evasion: 0,
     moveMult: 1,
+    wound: woundOf(wd?.role ?? 'melee', u.weapon, u.def),
   };
 }
 
@@ -89,8 +103,8 @@ export function attack(w: World, a: Unit, t: Unit): void {
   const dmg = Math.max(1, Math.round(sa.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (isColonist(t)) {
-    t.needs.hp = Math.max(0, t.needs.hp - dmg);
-    if (t.needs.hp <= 0) w.downColonist(t);
+    const r = w.hurtColonist(t, dmg, sa.wound);
+    if (r.lost) t.emote = { text: `-${dmg} ${PART_BY_KEY[r.part].name}を失った`, until: w.tick + 120 };
   } else {
     t.hp = Math.max(0, t.hp - dmg);
     if (t.hp <= 0) w.downEnemy(t);

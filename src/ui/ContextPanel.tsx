@@ -1,3 +1,4 @@
+import { PARTS, WOUNDS, armMult, bleedRate, eyeMult, legMult, partHp } from '../sim/health';
 import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
@@ -253,7 +254,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         </button>
       </div>
       {c.drafted && <p class="small hint">マップをタップで移動・敵をタップで攻撃。命令モード中は食事も睡眠もとりません</p>}
-      {c.downed && !c.tended && <p class="small neg">出血中！ 医療係が手当てしないと力尽きます</p>}
+      {c.downed && !c.tended && <p class="small neg">{bleedRate(c.health) > 0 ? '出血中！ 医療係が手当てしないと力尽きます' : '医療係の手当てを待っています'}</p>}
       <div class="bars">
         <Bar label="満腹" value={n.food} color="#e0954a" />
         <Bar label="睡眠" value={n.rest} color="#6c8fd8" />
@@ -261,6 +262,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         <Bar label="気分" value={n.mood} color={moodColor(n.mood)} />
         <Bar label="体力" value={n.hp / 100} color="#d0644a" />
       </div>
+      <HealthView c={c} />
       <div class="cols">
         <div>
           <h3>スキル</h3>
@@ -288,6 +290,53 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
       {(['weapon', 'armor', 'accessory'] as Slot[]).map((s) => <GearRow game={game} c={c} slot={s} />)}
       <Relations game={game} c={c} />
     </>
+  );
+}
+
+/** からだ: 部位ごとの耐久と怪我、血の量、能力への影響 */
+function HealthView({ c }: { c: Colonist }) {
+  const h = c.health;
+  const bleed = bleedRate(h);
+  const caps = [
+    ['作業', armMult(h)],
+    ['移動', legMult(h)],
+    ['命中', eyeMult(h)],
+  ].filter(([, v]) => (v as number) < 0.995) as [string, number][];
+  return (
+    <div class="health">
+      <h3>
+        からだ
+        {h.blood < 1 && <span class={`small ${bleed > 0 ? 'neg' : 'muted'}`}> 🩸血 {Math.round(h.blood * 100)}%{bleed > 0 && `（出血中 −${Math.round(bleed * 100)}%/日）`}</span>}
+      </h3>
+      <div class="parts">
+        {PARTS.map((p) => {
+          const lost = h.lost[p.key];
+          const hp = partHp(h, p.key), r = hp / p.max;
+          const inj = h.injuries.filter((i) => i.part === p.key);
+          return (
+            <div class={`part ${lost ? lost : ''}`}>
+              <span class="pname">{p.name}</span>
+              {lost === 'lost' ? (
+                <span class="neg small">失った</span>
+              ) : lost === 'prosthetic' ? (
+                <span class="small pos">魔導義肢</span>
+              ) : (
+                <span class="bar-track">
+                  <span class="bar-fill" style={{ width: `${r * 100}%`, background: r > 0.7 ? '#5bb86a' : r > 0.35 ? '#d8a040' : '#d0644a' }} />
+                </span>
+              )}
+              <span class="small muted pinj">
+                {inj.map((i) => `${WOUNDS[i.kind].name}${i.tq === undefined ? '' : '✚'}`).join(' ')}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div class="small muted">
+        {caps.map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join('・')}
+        {h.injuries.some((i) => i.tq !== undefined) && <span>{caps.length ? '　' : ''}✚ = 手当て済み</span>}
+      </div>
+    </div>
   );
 }
 

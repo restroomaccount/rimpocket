@@ -34,6 +34,8 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'friends', label: '友だちがいる', mood: 0.03 },
   { key: 'rival', label: 'いやなやつがいる', mood: -0.04 },
   { key: 'injured', label: 'けがが痛い', mood: -0.06 },
+  { key: 'lostPart', label: '体の一部を失った', mood: -0.12, days: 8 },
+  { key: 'gotProsthetic', label: '義肢で動けるようになった', mood: 0.06, days: 3 },
   { key: 'cold', label: 'さむい', mood: -0.07 },
   { key: 'freezing', label: 'こごえる', mood: -0.15 },
   { key: 'hot', label: 'あつい', mood: -0.07 },
