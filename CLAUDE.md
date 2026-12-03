@@ -17,7 +17,7 @@
 - 乱数はシード付き（`src/core/rng.ts`）で決定的。**ロード時の正規化や描画で RNG を消費しない**（相性など見た目用はハッシュで決める）。
 - 定義はデータ駆動で `src/data` に置く（地形・種族・アイテム・研究・勢力・バイオーム…）。
 - 仕事は段階ステートマシン＋予約（`src/sim/jobs.ts` で探し、`src/sim/colonist.ts` で実行）。
-- セーブ：IndexedDB の自動セーブ＋テキスト書き出し。形式を変えたら `src/sim/world.ts` の `SAVE_VERSION`（現在 14）を上げ、古いセーブの移行処理を load に書く。
+- セーブ：IndexedDB の自動セーブ＋テキスト書き出し。形式を変えたら `src/sim/world.ts` の `SAVE_VERSION`（現在 15）を上げ、古いセーブの移行処理を load に書く。
 - 通知：`world.notice()` → `game.pushNotice`。メッセージや操作が必要な表示（行商人・判断待ち・襲撃アラート）は**画面右下**にまとめる（`Notices` in `src/ui/App.tsx`）。
 - 見た目：SVG で描いた絵を起動時に 2倍解像度でテクスチャ化（`src/view/art/svg.ts`, `textures.ts`、`T(key)` で取得）。地形は 25×25 マスのチャンクに焼き込み、スプライトはテクスチャキーで差分更新、カリング有効。性能目標は iPhone 13 相当で 60fps。
 - 遠景ズーム（scale 0.5→0.38）でポーンは丸マーカーに切り替わる：入植者=青、敵=赤、その他=緑（`drawMarkers` in `src/view/mapView.ts`）。

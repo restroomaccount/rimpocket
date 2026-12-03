@@ -4,7 +4,6 @@ import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { THING_BY_KEY, DIR_NAME, footprint } from '../data/things';
 import { ITEM_BY_KEY, itemName } from '../data/items';
-import { CROP_BY_KEY } from '../data/crops';
 import { RECIPE_BY_KEY } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { SKILLS } from '../data/work';
@@ -14,6 +13,7 @@ import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
 import { ANIMAL_BY_KEY, HUNGRY, TROUGH_CAPACITY } from '../data/animals';
 import { animalStatus } from './animalStatus';
+import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
 import { setDrafted, unequip } from '../sim/colonist';
@@ -399,6 +399,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
   const item = w.items.get(i);
   const des = w.designations.get(i) ?? (w.mainAt(i) ? w.designations.get(w.idx(w.mainAt(i)!.x, w.mainAt(i)!.y)) : undefined);
   const c = w.colonistAt(x, y);
+  const zone = w.zoneAt(i);
   const act = (fn: () => void) => () => {
     fn();
     game.changed.emit();
@@ -408,8 +409,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
     <>
       <h2>{title}</h2>
       <p class="muted small">
-        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''} ・ ({x}, {y}){w.stockpile[i] ? ' ・ 備蓄所' : ''}
-        {w.pasture[i] ? ' ・ 放牧地' : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃
+        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃
       </p>
       {[main, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);
@@ -419,12 +419,6 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         <p class="small">
           {itemName(item.def, item.q)} ×{item.count}
           {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
-        </p>
-      )}
-      {w.fields.has(i) && (
-        <p class="small">
-          畑：{CROP_BY_KEY[w.fields.get(i)!]?.name}
-          {w.noSow.has(i) ? '（種まき停止中・収穫はする）' : !main && '（種まき待ち）'}
         </p>
       )}
       {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '撤去' }[des]}</p>}
@@ -441,11 +435,6 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (floor && !floor.bp)) && !des && (
           <button class="btn" onClick={act(() => w.designate('deconstruct', x, y))}>撤去する</button>
         )}
-        {w.fields.has(i) && (
-          <button class="btn" onClick={act(() => w.setSowing(x, y, w.noSow.has(i)))}>
-            {w.noSow.has(i) ? 'この畑の種まきを再開' : 'この畑の種まきを止める'}
-          </button>
-        )}
         {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
         {main?.def === 'bed' && !main.bp && (
           <button
@@ -460,6 +449,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         )}
         {c && <button class="btn" onClick={() => game.select({ kind: 'colonist', id: c.id })}>{c.name} を選択</button>}
       </div>
+      {zone && <ZonePanel game={game} zone={zone} />}
     </>
   );
 }

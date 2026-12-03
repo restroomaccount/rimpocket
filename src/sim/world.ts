@@ -7,6 +7,7 @@ import { ITEM_BY_KEY } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
 import { CROP_BY_KEY } from '../data/crops';
+import { clearZoneTiles, migrateZones, paintZone, storeAllows, type Zone, type ZoneKind } from './zones';
 import { RECIPES, RECIPE_BY_KEY } from '../data/recipes';
 import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
@@ -34,7 +35,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -56,6 +57,9 @@ export interface SaveData {
   things?: Thing[];
   items?: [number, ItemStack][];
   designations?: [number, Designation][];
+  zones?: Zone[];
+  nextZoneId?: number;
+  /** v14以前 */
   stockpile?: number[];
   fields?: [number, string][];
   noSow?: number[];
@@ -119,18 +123,16 @@ export class World implements PathGrid {
   floorGrid: Int32Array;
   items = new Map<number, ItemStack>();
   designations = new Map<number, Designation>();
-  stockpile: Uint8Array;
-  /** 畑: タイル → 作物key */
-  fields = new Map<number, string>();
-  /** 種まきを止めている畑のマス（収穫はする） */
-  noSow = new Set<number>();
+  /** ゾーン（備蓄所・農業ゾーン・放牧地）。zoneGrid: マス → ゾーンID（0 はなし） */
+  zones = new Map<number, Zone>();
+  zoneGrid: Int32Array;
+  nextZoneId = 1;
   /** 料理の目標数（常にこの数だけ用意する） */
   cookTargets: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, r.defaultTarget]));
   /** 予約: キー → 住人ID（ジョブから再構築できるので保存しない） */
   reservations = new Map<string, number>();
   animals: Animal[] = [];
   research: ResearchState = { done: [], current: null, progress: {} };
-  pasture: Uint8Array;
   nextStrayAt = 1.5 * TICKS_PER_DAY;
   /** 部屋（壁などの変化で再計算） */
   structureVersion = 0;
@@ -173,8 +175,7 @@ export class World implements PathGrid {
     const n = map.width * map.height;
     this.mainGrid = new Int32Array(n);
     this.floorGrid = new Int32Array(n);
-    this.stockpile = new Uint8Array(n);
-    this.pasture = new Uint8Array(n);
+    this.zoneGrid = new Int32Array(n);
   }
 
   // ---------- 生成 ----------
@@ -249,7 +250,7 @@ export class World implements PathGrid {
     }
   }
   private canSprout(i: number, maxNear: number): boolean {
-    if (this.mainGrid[i] || this.floorGrid[i] || this.items.has(i) || this.fields.has(i) || this.stockpile[i] || this.pasture[i]) return false;
+    if (this.mainGrid[i] || this.floorGrid[i] || this.items.has(i) || this.zoneGrid[i]) return false;
     if (this.designations.has(i) || this.roomAt(i) || growthTempFactor(this.tempAt(i)) <= 0) return false;
     if (this.colonists.some((c) => this.idx(c.x, c.y) === i)) return false;
     const [x, y] = this.xy(i);
@@ -464,12 +465,18 @@ export class World implements PathGrid {
   countStored(filter: string | ((def: string) => boolean)): number {
     const f = typeof filter === 'string' ? (d: string) => d === filter : filter;
     let n = 0;
-    for (const [i, s] of this.items) if (this.stockpile[i] && f(s.def)) n += s.count;
+    for (const [i, s] of this.items) if (this.isStockpile(i) && f(s.def)) n += s.count;
     return n;
   }
-  /** 備蓄所でこのアイテムを受け入れられる量 */
+  /** 備蓄所でこのアイテムを受け入れられる量（備蓄設定で許可されていなければ0） */
   stockpileRoom(i: number, def: string, q = 0): number {
-    return this.stockpile[i] ? this.canHold(i, def, q) : 0;
+    const z = this.zoneAt(i);
+    return z && storeAllows(z, def) ? this.canHold(i, def, q) : 0;
+  }
+  /** このマスのアイテムがいる備蓄所の優先度（備蓄所の外・許可されていないなら -1） */
+  storePriority(i: number, def: string): number {
+    const z = this.zoneAt(i);
+    return z && storeAllows(z, def) ? (z.priority ?? 0) : -1;
   }
   /** マップ上の食べ物の満腹度合計 */
   totalNutrition(): number {
@@ -684,7 +691,7 @@ export class World implements PathGrid {
   countFree(f: (def: string) => boolean, storedOnly: boolean, q?: number): number {
     let n = 0;
     for (const [i, s] of this.items) {
-      if (storedOnly && !this.stockpile[i]) continue;
+      if (storedOnly && !this.isStockpile(i)) continue;
       if (!f(s.def) || (q !== undefined && (s.q ?? 0) !== q) || this.reservations.has(`item:${i}`)) continue;
       n += s.count;
     }
@@ -695,7 +702,7 @@ export class World implements PathGrid {
     let left = n;
     for (const [i, s] of [...this.items]) {
       if (left <= 0) break;
-      if (s.def !== def || (storedOnly && !this.stockpile[i]) || (q !== undefined && (s.q ?? 0) !== q)) continue;
+      if (s.def !== def || (storedOnly && !this.isStockpile(i)) || (q !== undefined && (s.q ?? 0) !== q)) continue;
       if (this.reservations.has(`item:${i}`)) continue;
       left -= this.takeItem(i, left)?.count ?? 0;
     }
@@ -847,18 +854,7 @@ export class World implements PathGrid {
     return c ? [c.x, c.y] : [this.width >> 1, this.height >> 1];
   }
   pastureTiles(): number[] {
-    const out: number[] = [];
-    for (let i = 0; i < this.pasture.length; i++) if (this.pasture[i]) out.push(i);
-    return out;
-  }
-  setPasture(x: number, y: number, on: boolean): boolean {
-    if (!this.inBounds(x, y)) return false;
-    const i = this.idx(x, y);
-    if (on && !TERRAINS[this.map.tiles[i]].passable) return false;
-    if (!!this.pasture[i] === on) return false;
-    this.pasture[i] = on ? 1 : 0;
-    this.version++;
-    return true;
+    return [...this.zones.values()].filter((z) => z.kind === 'pasture').flatMap((z) => z.tiles);
   }
 
   private growPlants(): void {
@@ -1025,77 +1021,79 @@ export class World implements PathGrid {
     if (changed) this.version++;
     return changed;
   }
+  // ---------- ゾーン ----------
+  zoneAt(i: number): Zone | undefined {
+    const id = this.zoneGrid[i];
+    return id ? this.zones.get(id) : undefined;
+  }
+  isStockpile(i: number): boolean {
+    return this.zoneAt(i)?.kind === 'stockpile';
+  }
+  isPasture(i: number): boolean {
+    return this.zoneAt(i)?.kind === 'pasture';
+  }
+  /** 農業ゾーンのマスなら育てる作物 */
+  cropAt(i: number): string | undefined {
+    const z = this.zoneAt(i);
+    return z?.kind === 'farm' ? z.crop : undefined;
+  }
+  hasZone(kind: ZoneKind): boolean {
+    for (const z of this.zones.values()) if (z.kind === kind) return true;
+    return false;
+  }
+  paintZone(kind: ZoneKind, tiles: number[]): number {
+    return paintZone(this, kind, tiles);
+  }
+  clearZones(tiles: number[]): number {
+    return clearZoneTiles(this, tiles);
+  }
+  /** 1マスだけ備蓄所を塗る（テスト・デバッグ用） */
   setStockpile(x: number, y: number, on: boolean): boolean {
     if (!this.inBounds(x, y)) return false;
     const i = this.idx(x, y);
-    if (on && (!TERRAINS[this.map.get(x, y)].passable || this.fields.has(i))) return false;
-    if (!!this.stockpile[i] === on) return false;
-    this.stockpile[i] = on ? 1 : 0;
-    this.version++;
-    return true;
+    return (on ? paintZone(this, 'stockpile', [i]) : this.isStockpile(i) ? clearZoneTiles(this, [i]) : 0) > 0;
   }
   canFarm(x: number, y: number): boolean {
     return this.inBounds(x, y) && (TERRAINS[this.map.get(x, y)].fertility ?? 0) > 0;
   }
-  setField(x: number, y: number, crop: string | null): boolean {
-    if (!this.inBounds(x, y)) return false;
-    const i = this.idx(x, y);
-    if (crop === null) {
-      if (!this.fields.delete(i)) return false;
-      this.noSow.delete(i);
-      this.version++;
-      return true;
-    }
-    if (!this.canFarm(x, y) || this.stockpile[i] || this.fields.get(i) === crop) return false;
-    this.fields.set(i, crop);
+  setZoneCrop(z: Zone, crop: string): void {
+    z.crop = crop;
     this.version++;
-    return true;
   }
-  /** (x,y) とつながった同じ作物の畑（上下左右） */
-  fieldGroup(x: number, y: number): number[] {
-    const start = this.idx(x, y), crop = this.fields.get(start);
-    if (!crop) return [];
-    const seen = new Set([start]), stack = [start];
-    while (stack.length) {
-      const i = stack.pop()!;
-      const [cx, cy] = this.xy(i);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (!this.inBounds(cx + dx, cy + dy)) continue;
-        const j = this.idx(cx + dx, cy + dy);
-        if (!seen.has(j) && this.fields.get(j) === crop) (seen.add(j), stack.push(j));
-      }
-    }
-    return [...seen];
-  }
-  /** つながった畑ぜんぶの種まきを許可/停止 */
-  setSowing(x: number, y: number, allow: boolean): number {
-    const g = this.fieldGroup(x, y);
-    for (const i of g) allow ? this.noSow.delete(i) : this.noSow.add(i);
+  setZoneSowing(z: Zone, allow: boolean): void {
+    z.noSow = !allow;
     this.version++;
-    return g.length;
   }
-  /** ゾーン（備蓄所・畑）を消す */
-  clearZone(x: number, y: number): boolean {
-    const a = this.setStockpile(x, y, false);
-    const b = this.setField(x, y, null);
-    const c = this.setPasture(x, y, false);
-    return a || b || c;
+  setZonePriority(z: Zone, p: number): void {
+    z.priority = Math.max(0, Math.min(4, p));
+    this.version++;
+  }
+  /** 備蓄所の許可を切り替える（defs をまとめて） */
+  setZoneAllow(z: Zone, defs: string[], allow: boolean): void {
+    const deny = new Set(z.deny ?? []);
+    for (const d of defs) allow ? deny.delete(d) : deny.add(d);
+    z.deny = [...deny].sort();
+    this.version++;
+  }
+  deleteZone(z: Zone): void {
+    clearZoneTiles(this, z.tiles);
   }
 
   placeTemplate(key: string, cx: number, cy: number): number {
     const t = TEMPLATE_BY_KEY[key];
     const ox = cx - Math.floor(t.rows[0].length / 2), oy = cy - Math.floor(t.rows.length / 2);
     let n = 0;
+    const store: number[] = [];
     t.rows.forEach((row, dy) => {
       [...row].forEach((ch, dx) => {
         const x = ox + dx, y = oy + dy;
         const main = ch === '#' ? 'wall' : ch === 'D' ? 'door' : ch === 'B' ? 'bed' : null;
         if (main && this.placeBlueprint(main, x, y)) n++;
         if ((ch === '.' || (t.floorUnder && (ch === 'B' || ch === 'D'))) && this.placeBlueprint('woodfloor', x, y)) n++;
-        if (ch === 'S' && this.setStockpile(x, y, true)) n++;
+        if (ch === 'S' && this.inBounds(x, y)) store.push(this.idx(x, y));
       });
     });
-    return n;
+    return n + paintZone(this, 'stockpile', store);
   }
 
   // ---------- 結果系（ジョブ完了時） ----------
@@ -1140,13 +1138,11 @@ export class World implements PathGrid {
       things: structuredClone([...this.things.values()]),
       items: [...this.items.entries()].map(([i, s]) => [i, { ...s }]),
       designations: [...this.designations.entries()],
-      stockpile: [...this.stockpile.keys()].filter((i) => this.stockpile[i]),
-      fields: [...this.fields.entries()],
-      noSow: [...this.noSow],
+      zones: structuredClone([...this.zones.values()]),
+      nextZoneId: this.nextZoneId,
       cookTargets: { ...this.cookTargets },
       animals: structuredClone(this.animals),
       research: structuredClone(this.research),
-      pasture: [...this.pasture.keys()].filter((i) => this.pasture[i]),
       nextStrayAt: this.nextStrayAt,
       roomTemps: this.roomTempSamples(),
       enemies: structuredClone(this.enemies),
@@ -1208,15 +1204,21 @@ export class World implements PathGrid {
     }
     for (const [i, s] of d.items ?? []) w.items.set(i, s);
     for (const [i, t] of d.designations ?? []) w.designations.set(i, t);
-    for (const i of d.stockpile ?? []) w.stockpile[i] = 1;
-    for (const [i, c] of d.fields ?? []) w.fields.set(i, c);
-    for (const i of d.noSow ?? []) if (w.fields.has(i)) w.noSow.add(i);
+    if (d.zones) {
+      for (const z of d.zones) {
+        w.zones.set(z.id, z);
+        for (const i of z.tiles) w.zoneGrid[i] = z.id;
+      }
+      w.nextZoneId = d.nextZoneId ?? Math.max(0, ...d.zones.map((z) => z.id)) + 1;
+    } else {
+      // v14以前: マスごとの印 → つながったかたまりごとのゾーン
+      migrateZones(w, d.stockpile ?? [], d.fields ?? [], d.noSow ?? [], d.pasture ?? []);
+    }
     Object.assign(w.cookTargets, d.cookTargets ?? {});
     w.animals = d.animals ?? [];
     if (d.research) w.research = d.research;
     // v11以前: 研究ポイントの単位を1/10に（研究コストを1/10にしたため）
     if (d.version < 12) for (const k of Object.keys(w.research.progress)) w.research.progress[k] /= 10;
-    for (const i of d.pasture ?? []) w.pasture[i] = 1;
     if (d.nextStrayAt !== undefined) w.nextStrayAt = d.nextStrayAt;
     w.enemies = d.enemies ?? [];
     for (const f of Object.keys(w.factions)) if (d.factions?.[f]) w.factions[f] = d.factions[f];

@@ -2,6 +2,19 @@
 export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear';
 import { GEAR } from './gear';
 
+/** 備蓄設定のカテゴリ。新しいアイテムは store（なければ group から決まる）で自動的にどれかに入る */
+export type StoreCat = 'material' | 'mineral' | 'ingredient' | 'meal' | 'medical' | 'weapon' | 'apparel' | 'silver';
+export const STORE_CATEGORIES: { key: StoreCat; name: string }[] = [
+  { key: 'material', name: '資材' },
+  { key: 'mineral', name: '鉱石・金属' },
+  { key: 'ingredient', name: '食材' },
+  { key: 'meal', name: '料理' },
+  { key: 'medical', name: '医療' },
+  { key: 'weapon', name: '武器' },
+  { key: 'apparel', name: '防具・装飾品' },
+  { key: 'silver', name: '銀貨' },
+];
+
 export interface ItemDef {
   key: string;
   name: string;
@@ -11,18 +24,19 @@ export interface ItemDef {
   nutrition?: number; // 食べられるなら1個あたりの満腹度回復
   eatThought?: string; // 生食時の思い
   mealMood?: number; // 料理なら食べたときの気分ボーナス（品質で倍率）
+  store?: StoreCat; // 備蓄設定のカテゴリ（省略時は group から）
   spoilDays?: number; // 常温（5℃より上）で腐るまでの日数。5℃以下（冷蔵）で2倍、0℃以下（冷凍）で腐らない
 }
 
 export const ITEMS: ItemDef[] = [
   { key: 'wood', name: '木材', group: 'material', color: 0xa0703c, stackMax: 75 },
-  { key: 'stone', name: '石材', group: 'material', color: 0xa9a9b0, stackMax: 75 },
-  { key: 'manastone', name: '魔石', group: 'material', color: 0x9b6cf0, stackMax: 50 },
+  { key: 'stone', name: '石材', group: 'material', store: 'mineral', color: 0xa9a9b0, stackMax: 75 },
+  { key: 'manastone', name: '魔石', group: 'material', store: 'mineral', color: 0x9b6cf0, stackMax: 50 },
   { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 75 },
-  { key: 'iron', name: '鉄', group: 'material', color: 0x8a8f9a, stackMax: 75 },
-  { key: 'prosthetic', name: '魔導義肢', group: 'material', color: 0xb48cff, stackMax: 5 },
-  { key: 'salve', name: '薬草軟膏', group: 'material', color: 0x6ac08a, stackMax: 25 },
-  { key: 'silver', name: '銀貨', group: 'material', color: 0xd8dde6, stackMax: 500 },
+  { key: 'iron', name: '鉄', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 75 },
+  { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 5 },
+  { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 25 },
+  { key: 'silver', name: '銀貨', group: 'material', store: 'silver', color: 0xd8dde6, stackMax: 500 },
   { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 75, nutrition: 0.1, eatThought: 'ateBerry', spoilDays: 15 },
   { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 75, nutrition: 0.06, eatThought: 'ateRaw', spoilDays: 15 },
   { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 75, spoilDays: 15 },
@@ -37,7 +51,7 @@ export const ITEMS: ItemDef[] = [
   { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 20, nutrition: 0.5, mealMood: 0.08, spoilDays: 4 },
   { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 20, nutrition: 0.9, mealMood: 0.22, spoilDays: 4 },
   // 装備（1マス1個）
-  ...GEAR.map((g): ItemDef => ({ key: g.key, name: g.name, group: 'gear', color: g.color, stackMax: 1 })),
+  ...GEAR.map((g): ItemDef => ({ key: g.key, name: g.name, group: 'gear', store: g.slot === 'weapon' ? 'weapon' : 'apparel', color: g.color, stackMax: 1 })),
 ];
 
 export const ITEM_BY_KEY = Object.fromEntries(ITEMS.map((i) => [i.key, i])) as Record<string, ItemDef>;
@@ -55,4 +69,11 @@ export const QUALITY_MOOD = [1, 1.5, 2];
 
 export function itemName(def: string, q = 0): string {
   return `${QUALITY_LABEL[q] ?? ''}${ITEM_BY_KEY[def]?.name ?? def}`;
+}
+
+/** アイテムの備蓄カテゴリ */
+export function storeCat(def: string): StoreCat {
+  const d = ITEM_BY_KEY[def];
+  if (d?.store) return d.store;
+  return d?.group === 'gear' ? 'apparel' : (d?.group ?? 'material');
 }

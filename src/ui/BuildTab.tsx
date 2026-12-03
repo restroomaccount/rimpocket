@@ -2,7 +2,7 @@ import type { Game, Tool } from '../game';
 import { BUILDABLE, DIR_NAME, THING_BY_KEY, footprint } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { TEMPLATES } from '../data/templates';
-import { CROPS, CROP_BY_KEY } from '../data/crops';
+import { ZONE_KIND_NAME } from '../sim/zones';
 import { RESEARCH_BY_KEY } from '../data/research';
 
 function toolName(t: Tool): string {
@@ -10,7 +10,7 @@ function toolName(t: Tool): string {
     case 'build': return BUILDABLE.find((b) => b.key === t.def)?.name ?? '';
     case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '撤去指定' }[t.type];
     case 'cancel': return '指定の取り消し';
-    case 'zone': return t.zone === 'stockpile' ? '備蓄所ゾーン' : t.zone === 'field' ? `畑（${CROP_BY_KEY[t.crop!].name}）` : t.zone === 'pasture' ? '放牧地' : 'ゾーン削除';
+    case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : ZONE_KIND_NAME[t.zone];
     case 'template': return TEMPLATES.find((x) => x.key === t.key)?.name ?? '';
   }
 }
@@ -111,8 +111,8 @@ export function BuildTab({ game }: { game: Game }) {
       </div>
       <h3>ゾーン</h3>
       <div class="tools">
-        <Btn t={{ kind: 'zone', zone: 'stockpile' }} label="備蓄所" />
-        {CROPS.map((c) => <Btn t={{ kind: 'zone', zone: 'field', crop: c.key }} label={`畑：${c.name}`} sub={`約${c.growDays}日`} />)}
+        <Btn t={{ kind: 'zone', zone: 'stockpile' }} label="備蓄所" sub="置くもの・優先度を設定" />
+        <Btn t={{ kind: 'zone', zone: 'farm' }} label="農業ゾーン" sub="作物はゾーンを選んで設定" />
         <Btn t={{ kind: 'zone', zone: 'pasture' }} label="放牧地" lock="husbandry" sub="家畜がここで過ごす" />
         <Btn t={{ kind: 'zone', zone: 'clear' }} label="ゾーン削除" />
       </div>

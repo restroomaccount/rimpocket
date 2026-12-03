@@ -9,5 +9,5 @@ export function animalStatus(w: World, a: Animal): string {
   if (a.trough !== undefined) return '餌箱へ向かっている';
   if (a.food < HUNGRY) return 'おなかぺこぺこ';
   if (a.path.length) return 'おさんぽ中';
-  return w.pasture[w.idx(a.x, a.y)] ? '草をもぐもぐ' : 'のんびり';
+  return w.isPasture(w.idx(a.x, a.y)) ? '草をもぐもぐ' : 'のんびり';
 }

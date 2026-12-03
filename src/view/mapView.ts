@@ -20,9 +20,12 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf } from '../sim/combat';
 import { DIRS, THING_BY_KEY, footprint } from '../data/things';
+import type { Zone, ZoneKind } from '../sim/zones';
 
 export const TILE = 32;
 /** 遠景の丸: この倍率から出始めて、ここで完全に丸になる。丸の半径（画面px） */
+/** ゾーンの境目の線の色 */
+const ZONE_EDGE: Record<ZoneKind, number> = { stockpile: 0xf0d070, farm: 0x8a6a3a, pasture: 0x9ed060 };
 const MARKER_FROM = 0.5;
 const MARKER_FULL = 0.38;
 const MARKER_PX = 7;
@@ -482,21 +485,18 @@ export class MapView {
 
     // ゾーン・指定・建設の進み具合
     const g = this.zones.clear();
-    for (const i of w.fields.keys()) {
-      const [x, y] = w.xy(i);
-      drawField(g, x * TILE, y * TILE, TILE);
-      // 種まき停止中の畑は灰色の斜線
-      if (w.noSow.has(i)) g.moveTo(x * TILE + 4, y * TILE + TILE - 4).lineTo(x * TILE + TILE - 4, y * TILE + 4).stroke({ width: 2, color: 0x8a8070, alpha: 0.7 });
-    }
-    for (let i = 0; i < w.pasture.length; i++) {
-      if (!w.pasture[i]) continue;
-      const [x, y] = w.xy(i);
-      drawPasture(g, x * TILE, y * TILE, TILE);
-    }
-    for (let i = 0; i < w.stockpile.length; i++) {
-      if (!w.stockpile[i]) continue;
-      const [x, y] = w.xy(i);
-      g.rect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2).fill({ color: 0xffe9a8, alpha: 0.22 });
+    for (const z of w.zones.values()) {
+      for (const i of z.tiles) {
+        const [x, y] = w.xy(i);
+        if (z.kind === 'farm') {
+          drawField(g, x * TILE, y * TILE, TILE);
+          // 種まき停止中の農業ゾーンは灰色の斜線
+          if (z.noSow) g.moveTo(x * TILE + 4, y * TILE + TILE - 4).lineTo(x * TILE + TILE - 4, y * TILE + 4).stroke({ width: 2, color: 0x8a8070, alpha: 0.7 });
+        } else if (z.kind === 'pasture') drawPasture(g, x * TILE, y * TILE, TILE);
+        else g.rect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2).fill({ color: 0xffe9a8, alpha: 0.22 });
+      }
+      // ゾーンの境目（隣り合う別のゾーンと見分けられるように）
+      this.zoneEdges(g, z, ZONE_EDGE[z.kind], 1.5, 0.75);
     }
     const m = this.marks.clear();
     for (const th of w.things.values()) {
@@ -509,13 +509,28 @@ export class MapView {
     this.updateDecorVisibility();
   }
 
+  /** ゾーンの外周を線で描く */
+  private zoneEdges(g: Graphics, z: Zone, color: number, width: number, alpha: number): void {
+    const w = this.game.world;
+    for (const i of z.tiles) {
+      const [x, y] = w.xy(i);
+      const px = x * TILE, py = y * TILE;
+      const other = (nx: number, ny: number) => !w.inBounds(nx, ny) || w.zoneGrid[w.idx(nx, ny)] !== z.id;
+      if (other(x, y - 1)) g.moveTo(px, py).lineTo(px + TILE, py);
+      if (other(x, y + 1)) g.moveTo(px, py + TILE).lineTo(px + TILE, py + TILE);
+      if (other(x - 1, y)) g.moveTo(px, py).lineTo(px, py + TILE);
+      if (other(x + 1, y)) g.moveTo(px + TILE, py).lineTo(px + TILE, py + TILE);
+    }
+    g.stroke({ width, color, alpha });
+  }
+
   /** 物や畑がある場所の装飾は隠す（ときどきだけ確認） */
   private updateDecorVisibility(): void {
     const now = performance.now();
     if (now < this.decorCheckAt) return;
     this.decorCheckAt = now + 400;
     const w = this.game.world;
-    for (const [i, d] of this.decorAt) d.visible = !w.mainGrid[i] && !w.floorGrid[i] && !w.fields.has(i);
+    for (const [i, d] of this.decorAt) d.visible = !w.mainGrid[i] && !w.floorGrid[i] && !w.cropAt(i);
   }
 
   /** キャラの絵（タイルより少し大きく、足元がタイル中央より少し下） */
@@ -833,6 +848,9 @@ export class MapView {
       const th = world.inBounds(sel.x, sel.y) ? world.mainAt(world.idx(sel.x, sel.y)) : undefined;
       const [fw, fh] = th ? footprint(th.def, th.rot) : [1, 1];
       const [ox, oy] = th ? [th.x, th.y] : [sel.x, sel.y];
+      // 選んだマスのゾーン全体をふちどり
+      const z = world.inBounds(sel.x, sel.y) ? world.zoneAt(world.idx(sel.x, sel.y)) : undefined;
+      if (z) this.zoneEdges(og, z, 0xffe066, lw * 1.2, 0.8);
       og.rect(ox * TILE, oy * TILE, fw * TILE, fh * TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
       // 向きのある家具は向きを矢印で。作業台は立ち位置も
       if (th && THING_BY_KEY[th.def].workSpot) {

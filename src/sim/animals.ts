@@ -32,7 +32,7 @@ export interface Animal {
 export function canGraze(w: World, a: Animal): boolean {
   const i = w.idx(a.x, a.y);
   if ((TERRAINS[w.map.tiles[i]].fertility ?? 0) <= 0) return false;
-  return !a.tame || !!w.pasture[i];
+  return !a.tame || w.isPasture(i);
 }
 
 export function grazeRate(w: World): number {

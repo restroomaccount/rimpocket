@@ -318,3 +318,24 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .build { margin: 0 0 8px; font-size: 12px; color: #8a7a68; }
 .tool-banner > div:first-child { flex: 1; min-width: 0; }
 .btn.ok { background: #4a9a5c; }
+
+/* ---------- ゾーン設定 ---------- */
+.zone-box { border-top: 1px solid var(--panel-2); margin-top: 8px; padding-top: 4px; }
+.zone-box h3 { margin: 4px 0; }
+.zone-label { margin: 8px 0 4px; }
+.zone-note { align-self: center; }
+.seg { display: flex; border-radius: 10px; overflow: hidden; border: 1.5px solid var(--panel-2); }
+.seg button { flex: 1; height: 36px; border: 0; background: #fff; color: var(--ink); font-size: 13px; font-weight: 700; }
+.seg button + button { border-left: 1px solid var(--panel-2); }
+.seg button.on { background: var(--accent); color: var(--accent-ink); }
+.mini { border: 0; border-radius: 8px; height: 28px; padding: 0 9px; font-size: 12px; font-weight: 700; background: var(--panel-2); color: var(--ink); }
+.store-cat { border-bottom: 1px solid var(--panel-2); }
+.store-cat summary { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-size: 14px; font-weight: 600; list-style: none; }
+.store-cat summary::-webkit-details-marker { display: none; }
+.store-cat summary .grow { flex: 1; }
+.store-cat summary .grow::before { content: '▸ '; color: var(--muted); }
+.store-cat[open] summary .grow::before { content: '▾ '; }
+.part-on { color: var(--accent); font-weight: 700; }
+.store-items { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 0 8px; }
+.sitem { border: 1.5px solid var(--panel-2); background: #f3eee5; color: var(--muted); border-radius: 14px; height: 30px; padding: 0 10px; font-size: 12px; font-weight: 600; }
+.sitem.on { background: #fff; border-color: var(--accent); color: var(--ink); }

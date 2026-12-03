@@ -155,25 +155,49 @@ function findRefuel(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+/**
+ * 運搬: 備蓄所の外のもの・置けない備蓄所にあるもの・もっと優先度の高い備蓄所に置けるものを運ぶ。
+ * 置き先は 優先度の高い備蓄所 → 同じ種類の山 → 近い順
+ */
 function findHauling(c: Colonist, w: World): Job | null {
   const r = findRefuel(c, w);
   if (r) return r;
-  const zone: number[] = [];
-  for (let i = 0; i < w.stockpile.length; i++) if (w.stockpile[i]) zone.push(i);
-  if (!zone.length) return null;
+  const stores = [...w.zones.values()].filter((z) => z.kind === 'stockpile');
+  if (!stores.length) return null;
+  const free = (z: number) => !w.isReserved(`drop:${z}`, c.id);
+  // アイテムの種類ごとに、空きのある備蓄所の最高優先度
+  const bestCache = new Map<string, number>();
+  const bestPri = (def: string, q: number): number => {
+    const key = `${def}:${q}`;
+    let b = bestCache.get(key);
+    if (b === undefined) {
+      b = -1;
+      for (const z of stores) {
+        const p = z.priority ?? 0;
+        if (p > b && z.tiles.some((t) => free(t) && w.stockpileRoom(t, def, q) > 0)) b = p;
+      }
+      bestCache.set(key, b);
+    }
+    return b;
+  };
   const cands: Candidate[] = [];
   for (const [i, s] of w.items) {
-    if (w.stockpile[i] || w.isReserved(`item:${i}`, c.id)) continue;
+    if (w.isReserved(`item:${i}`, c.id)) continue;
+    const q = s.q ?? 0;
+    const target = bestPri(s.def, q);
+    if (target <= w.storePriority(i, s.def)) continue;
     cands.push({
       i, adjacent: false,
       make: () => {
-        // 置き場所: 同じ種類の山を優先、なければ空きマス
         let best = -1, bestScore = Infinity;
-        for (const z of zone) {
-          if (w.isReserved(`drop:${z}`, c.id) || w.stockpileRoom(z, s.def, s.q) <= 0) continue;
-          const same = w.items.get(z)?.def === s.def ? -1000 : 0;
-          const sc = octile(w, i, z) + same;
-          if (sc < bestScore) (bestScore = sc), (best = z);
+        for (const z of stores) {
+          if ((z.priority ?? 0) !== target) continue;
+          for (const t of z.tiles) {
+            if (!free(t) || w.stockpileRoom(t, s.def, q) <= 0) continue;
+            const same = w.items.get(t)?.def === s.def ? -1000 : 0;
+            const sc = octile(w, i, t) + same;
+            if (sc < bestScore) (bestScore = sc), (best = t);
+          }
         }
         if (best < 0) return null;
         return makeJob('haul', i, { dest: best, def: s.def, reserve: [`item:${i}`, `drop:${best}`] });
@@ -185,18 +209,22 @@ function findHauling(c: Colonist, w: World): Job | null {
 
 function findGrowing(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
-  for (const [i, crop] of w.fields) {
-    if (w.isReserved(`tile:${i}`, c.id)) continue;
-    const th = w.mainAt(i);
-    if (th) {
-      // 実った作物を収穫（違う作物に変えた畑でも、今あるものは収穫する）
-      if (THING_BY_KEY[th.def].crop && (th.growth ?? 0) >= 1) {
-        cands.push({ i, adjacent: true, make: () => makeJob('harvest', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
+  for (const z of w.zones.values()) {
+    if (z.kind !== 'farm') continue;
+    for (const i of z.tiles) {
+      if (w.isReserved(`tile:${i}`, c.id)) continue;
+      const th = w.mainAt(i);
+      if (th) {
+        // 実った作物を収穫（作物を変えたゾーンでも、今あるものは収穫する）
+        if (THING_BY_KEY[th.def].crop && (th.growth ?? 0) >= 1) {
+          cands.push({ i, adjacent: true, make: () => makeJob('harvest', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
+        }
+        continue;
       }
-      continue;
+      if (!z.crop || !CROP_BY_KEY[z.crop] || !w.walkable(i) || z.noSow) continue;
+      const crop = z.crop;
+      cands.push({ i, adjacent: true, make: () => makeJob('sow', i, { def: cropThingKey(crop), reserve: [`tile:${i}`] }) });
     }
-    if (!CROP_BY_KEY[crop] || !w.walkable(i) || w.noSow.has(i)) continue;
-    cands.push({ i, adjacent: true, make: () => makeJob('sow', i, { def: cropThingKey(crop), reserve: [`tile:${i}`] }) });
   }
   return pickReachable(c, w, cands);
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core/time';
 import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
+import { ITEMS, STORE_CATEGORIES, storeCat } from '../src/data/items';
 import { findPath } from '../src/sim/pathfind';
 import { armMult, bleedRate, eyeMult, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
@@ -86,7 +87,7 @@ describe('world', () => {
     const before = w.countItem('wood');
     run(w, TICKS_PER_DAY / 2);
     expect(w.countItem('wood')).toBeGreaterThan(before);
-    const inZone = [...w.items.entries()].filter(([i, s]) => w.stockpile[i] && s.def === 'wood');
+    const inZone = [...w.items.entries()].filter(([i, s]) => w.isStockpile(i) && s.def === 'wood');
     expect(inZone.length).toBeGreaterThan(0);
   });
 
@@ -141,7 +142,7 @@ describe('M3a 農業・料理', () => {
   it('畑は元手なしで種まき→成長→収穫できる', () => {
     const w = World.create(21);
     const tiles = fertileNear(w, 6);
-    for (const [x, y] of tiles) expect(w.setField(x, y, 'potato')).toBe(true);
+    expect(w.paintZone('farm', tiles.map(([x, y]) => w.idx(x, y)))).toBe(tiles.length);
     run(w, TICKS_PER_DAY * 4);
     expect(w.countItem('potato')).toBeGreaterThan(0);
   });
@@ -254,7 +255,9 @@ describe('M3b 家畜', () => {
     expect(a.name).not.toBe('');
     // 放牧地を用意（家畜は放牧地の草で食事）
     const [hx, hy] = w.home();
-    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) w.setPasture(hx + x, hy + y, true);
+    const pt: number[] = [];
+    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) if (w.inBounds(hx + x, hy + y)) pt.push(w.idx(hx + x, hy + y));
+    w.paintZone('pasture', pt);
     a.food = 1;
     const before = w.countItem('egg');
     run(w, TICKS_PER_DAY + 100);
@@ -441,7 +444,7 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
     w.nextEventAt = Infinity;
     const c = w.colonists[0];
     // 備蓄所を作って木材を置く
-    for (let dx = 0; dx < 3; dx++) w.stockpile[w.idx(c.x + dx, c.y + 6)] = 1;
+    w.paintZone('stockpile', [0, 1, 2].map((dx) => w.idx(c.x + dx, c.y + 6)));
     w.addItemAt(w.idx(c.x, c.y + 6), 'wood', 50);
     const v = spawnTrader(w, 'guild')!;
     expect(v).toBeTruthy();
@@ -674,23 +677,21 @@ describe('M6 中盤の備え', () => {
 });
 
 describe('要望対応（操作まわり）', () => {
-  it('種まきを止めた畑には種をまかず、つながった畑ごと切り替わる', () => {
+  it('種まきを止めた農業ゾーンには種をまかず、セーブ後も設定が残る', () => {
     const w = World.create(51);
     const [hx, hy] = w.home();
-    const tiles: [number, number][] = [];
-    for (let dx = 2; dx < 6; dx++) for (const dy of [3, 4]) if (w.canFarm(hx + dx, hy + dy) && !w.mainAt(w.idx(hx + dx, hy + dy))) tiles.push([hx + dx, hy + dy]);
-    for (const [x, y] of tiles) w.setField(x, y, 'potato');
-    const [x0, y0] = tiles[0];
-    const n = w.setSowing(x0, y0, false);
-    expect(n).toBeGreaterThan(1);
+    const tiles: number[] = [];
+    for (let dx = 2; dx < 6; dx++) for (const dy of [3, 4]) if (w.canFarm(hx + dx, hy + dy) && !w.mainAt(w.idx(hx + dx, hy + dy))) tiles.push(w.idx(hx + dx, hy + dy));
+    expect(w.paintZone('farm', tiles)).toBeGreaterThan(1);
+    const z = w.zoneAt(tiles[0])!;
+    w.setZoneSowing(z, false);
     for (const k of w.colonists) k.priorities.growing = 1;
     run(w, 6000);
-    const sown = w.fieldGroup(x0, y0).filter((i) => w.mainAt(i));
-    expect(sown).toHaveLength(0);
+    expect(z.tiles.filter((i) => w.mainAt(i))).toHaveLength(0);
     const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
-    expect(b.noSow.size).toBe(w.noSow.size);
-    b.setSowing(x0, y0, true);
-    expect(b.noSow.size).toBe(0);
+    const bz = b.zoneAt(tiles[0])!;
+    expect(bz.noSow).toBe(true);
+    expect(bz.tiles).toEqual(z.tiles);
   });
 
   it('研究が終わると通知が呼ばれる', () => {
@@ -1152,5 +1153,142 @@ describe('作業台の立ち位置', () => {
     const b = World.deserialize(d);
     const t = b.mainAt(b.idx(x, y))!;
     expect(t.rot).toBe(1);
+  });
+});
+
+describe('ゾーン', () => {
+  /** 地形に関係なくゾーンを置けるよう、草地の平らなマップを用意 */
+  const flat = (seed = 61) => {
+    const w = World.create(seed);
+    w.map.tiles.fill(TERRAIN_BY_KEY.soil.id);
+    for (const th of [...w.things.values()]) w.removeThing(th.id);
+    w.items.clear();
+    w.resetJobs();
+    return w;
+  };
+  const rect = (w: World, x0: number, y0: number, x1: number, y1: number) => {
+    const out: number[] = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push(w.idx(x, y));
+    return out;
+  };
+
+  it('隣に塗り足すと同じゾーンに合流し、設定の違うゾーン同士は別々のまま', () => {
+    const w = flat();
+    w.paintZone('stockpile', rect(w, 10, 10, 12, 12));
+    const a = w.zoneAt(w.idx(10, 10))!;
+    w.paintZone('stockpile', rect(w, 13, 10, 14, 12));
+    expect(w.zoneAt(w.idx(14, 12))).toBe(a);
+    expect(a.tiles).toHaveLength(15);
+    // 離れた所に別の備蓄所（優先度を変える）
+    w.paintZone('stockpile', rect(w, 17, 10, 18, 12));
+    const b = w.zoneAt(w.idx(17, 10))!;
+    expect(b).not.toBe(a);
+    w.setZonePriority(b, 4);
+    // 間を塗ってつないでも、設定が違うので b は別のまま（つないだマスは大きい a に入る）
+    w.paintZone('stockpile', rect(w, 15, 10, 16, 12));
+    expect(w.zoneAt(w.idx(16, 11))).toBe(a);
+    expect(w.zoneAt(w.idx(17, 11))).toBe(b);
+    // 設定が同じならつないだときに一つになる
+    w.setZonePriority(b, a.priority!);
+    w.clearZones([w.idx(16, 11)]);
+    w.paintZone('stockpile', [w.idx(16, 11)]);
+    expect(w.zoneAt(w.idx(17, 11))).toBe(a);
+    expect(w.zones.has(b.id)).toBe(false);
+  });
+
+  it('ゾーンは重ならない', () => {
+    const w = flat();
+    w.paintZone('farm', rect(w, 10, 10, 12, 12));
+    expect(w.paintZone('stockpile', rect(w, 11, 11, 14, 14))).toBe(16 - 4);
+    expect(w.zoneAt(w.idx(12, 12))!.kind).toBe('farm');
+    expect(w.paintZone('pasture', rect(w, 10, 10, 12, 12))).toBe(0);
+  });
+
+  it('途中を消して分断されたら、いちばん大きいかたまりだけ残る', () => {
+    const w = flat();
+    w.paintZone('pasture', rect(w, 10, 10, 19, 10));
+    const z = w.zoneAt(w.idx(10, 10))!;
+    w.clearZones([w.idx(13, 10)]); // 左3マス / 右6マス
+    expect(z.tiles).toHaveLength(6);
+    expect(w.zoneAt(w.idx(10, 10))).toBeUndefined();
+    expect(w.zoneAt(w.idx(19, 10))).toBe(z);
+    expect(w.zones.size).toBe(1);
+  });
+
+  it('農業ゾーンの作物を変えると、その作物をまく', () => {
+    const w = flat();
+    const c = w.colonists[0];
+    w.paintZone('farm', rect(w, c.x + 2, c.y, c.x + 3, c.y + 1));
+    const z = w.zoneAt(w.idx(c.x + 2, c.y))!;
+    w.setZoneCrop(z, 'wheat');
+    for (const k of w.colonists) k.priorities.growing = 1;
+    run(w, 6000);
+    const sown = z.tiles.map((i) => w.mainAt(i)).filter(Boolean);
+    expect(sown.length).toBeGreaterThan(0);
+    expect(sown.every((th) => th!.def === 'crop_wheat')).toBe(true);
+  });
+
+  it('置かない設定のものは運ばず、置いてあったものは別の備蓄所へ運び出す', () => {
+    const w = flat();
+    const c = w.colonists[0];
+    w.paintZone('stockpile', rect(w, c.x + 3, c.y, c.x + 4, c.y + 1));
+    const z = w.zoneAt(w.idx(c.x + 3, c.y))!;
+    w.setZoneAllow(z, ['stone'], false);
+    w.addItemAt(w.idx(c.x - 3, c.y), 'stone', 10);
+    w.addItemAt(w.idx(c.x - 3, c.y + 1), 'wood', 10);
+    run(w, 3000);
+    expect(w.countStored('wood')).toBe(10);
+    expect(w.countStored('stone')).toBe(0);
+    // 木材を外して別の備蓄所を作ると、そちらへ運び直す
+    w.paintZone('stockpile', rect(w, c.x - 6, c.y + 4, c.x - 5, c.y + 5));
+    const z2 = w.zoneAt(w.idx(c.x - 6, c.y + 4))!;
+    w.setZoneAllow(z, ['wood'], false);
+    run(w, 4000);
+    const inZ2 = (def: string) => z2.tiles.reduce((n, i) => n + (w.items.get(i)?.def === def ? w.items.get(i)!.count : 0), 0);
+    expect(inZ2('wood')).toBe(10);
+    expect(inZ2('stone')).toBe(10);
+  });
+
+  it('優先度の高い備蓄所へ先に置き、あとから高い備蓄所ができたら運び直す', () => {
+    const w = flat();
+    const c = w.colonists[0];
+    w.paintZone('stockpile', rect(w, c.x + 2, c.y, c.x + 3, c.y + 1));
+    const mid = w.zoneAt(w.idx(c.x + 2, c.y))!;
+    w.paintZone('stockpile', rect(w, c.x + 8, c.y, c.x + 9, c.y + 1));
+    const far = w.zoneAt(w.idx(c.x + 8, c.y))!;
+    w.setZonePriority(far, 3);
+    w.addItemAt(w.idx(c.x - 2, c.y), 'wood', 20);
+    run(w, 3000);
+    const count = (z: typeof mid) => z.tiles.reduce((n, i) => n + (w.items.get(i)?.count ?? 0), 0);
+    expect(count(far)).toBe(20); // 近くの「中」より遠くの「高」へ
+    // 「中」に置いてある石材は、「最高」の備蓄所ができると運び直す
+    w.addItemAt(mid.tiles[0], 'stone', 15);
+    w.paintZone('stockpile', rect(w, c.x - 6, c.y, c.x - 5, c.y + 1));
+    const top = w.zoneAt(w.idx(c.x - 6, c.y))!;
+    w.setZonePriority(top, 4);
+    run(w, 4000);
+    expect(count(mid)).toBe(0);
+    expect(count(top)).toBe(35);
+  });
+
+  it('v14のセーブ（マスごとの印）をゾーンに移行する', () => {
+    const w = flat();
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    delete d.zones;
+    delete d.nextZoneId;
+    d.version = 14;
+    d.stockpile = rect(w, 10, 10, 11, 11).concat(rect(w, 20, 20, 20, 20));
+    d.fields = [...rect(w, 30, 30, 31, 30).map((i) => [i, 'potato']), [w.idx(32, 30), 'wheat']];
+    d.noSow = [w.idx(32, 30)];
+    d.pasture = rect(w, 10, 10, 10, 13); // 備蓄所と重なる所は備蓄所が残る
+    const b = World.deserialize(d);
+    const kinds = [...b.zones.values()].map((z) => `${z.kind}:${z.tiles.length}:${z.crop ?? ''}:${!!z.noSow}`).sort();
+    expect(kinds).toEqual(['farm:1:wheat:true', 'farm:2:potato:false', 'pasture:2::false', 'stockpile:1::false', 'stockpile:4::false']);
+    expect(b.zoneAt(w.idx(10, 10))!.kind).toBe('stockpile');
+  });
+
+  it('すべてのアイテムがどれかの備蓄カテゴリに入る', () => {
+    const cats = new Set(STORE_CATEGORIES.map((c) => c.key));
+    for (const it of ITEMS) expect(cats.has(storeCat(it.key))).toBe(true);
   });
 });

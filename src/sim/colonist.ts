@@ -1,7 +1,7 @@
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { recruitPrisoner } from './enemies';
 import { ITEM_BY_KEY, QUALITY_MOOD, itemName } from '../data/items';
-import { CROP_HARVEST_WORK, SOW_WORK } from '../data/crops';
+import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
 import { THING_BY_KEY, joyOf } from '../data/things';
 import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
@@ -640,7 +640,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     }
 
     case 'sow': {
-      if (w.mainAt(job.target) || !w.fields.has(job.target)) return 'fail';
+      const crop = w.cropAt(job.target);
+      if (w.mainAt(job.target) || !crop || cropThingKey(crop) !== job.def || w.zoneAt(job.target)?.noSow) return 'fail';
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';
@@ -1011,7 +1012,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
-        const room = w.stockpileRoom(job.dest!, s.def);
+        const room = w.stockpileRoom(job.dest!, s.def, s.q ?? 0);
         if (room <= 0) return 'fail';
         c.carry = w.takeItem(job.target, room);
         w.reservations.delete(`item:${job.target}`);

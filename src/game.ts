@@ -5,6 +5,7 @@ import { THING_BY_KEY } from './data/things';
 import { World } from './sim/world';
 import { BIOME_BY_KEY } from './data/biomes';
 import type { Designation } from './sim/types';
+import type { ZoneKind } from './sim/zones';
 import { endTrade, negotiatorOf, type Visitor } from './sim/visitors';
 
 export type Selection =
@@ -20,7 +21,7 @@ export type Tool =
   | { kind: 'build'; def: string; rot?: number }
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
-  | { kind: 'zone'; zone: 'stockpile' | 'field' | 'pasture' | 'clear'; crop?: string }
+  | { kind: 'zone'; zone: ZoneKind | 'clear' }
   | { kind: 'template'; key: string };
 
 export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
@@ -222,11 +223,13 @@ export class Game {
         case 'build': n += +w.placeBlueprint(t.def, x, y, t.rot ?? 0); break;
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
-        case 'zone':
-          n += +(t.zone === 'stockpile' ? w.setStockpile(x, y, true) : t.zone === 'field' ? w.setField(x, y, t.crop!) : t.zone === 'pasture' ? w.setPasture(x, y, true) : w.clearZone(x, y));
-          break;
+        case 'zone': break; // まとめて下で
         case 'template': n += w.placeTemplate(t.key, x, y); break;
       }
+    }
+    if (t.kind === 'zone') {
+      const idx = tiles.filter(([x, y]) => w.inBounds(x, y)).map(([x, y]) => w.idx(x, y));
+      n = t.zone === 'clear' ? w.clearZones(idx) : w.paintZone(t.zone, idx);
     }
     this.changed.emit();
     return n;
