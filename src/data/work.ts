@@ -45,7 +45,15 @@ export const DEFAULT_PRIORITY: Priority = 3;
 export const XP_PER_LEVEL = 1500;
 export const MAX_SKILL = 20;
 
-/** スキルLv → 作業速度倍率 (Lv0: 0.6, Lv10: 1.2, Lv20: 1.8) */
-export function skillSpeed(level: number): number {
+/** レベルがそのまま作業速度に効くスキル（1Lvごとに+15%） */
+export const DIRECT_SPEED_SKILLS: readonly string[] = ['construction', 'mining', 'plants', 'crafting', 'medicine', 'intellect'];
+
+/**
+ * スキルLv → 作業速度倍率。
+ * 建設・採掘・植物・製作・医術・知識は Lv0: 40% から1Lvごとに+15%（Lv4: 100%・Lv10: 190%・Lv20: 340%）。
+ * それ以外（料理など）は Lv0: 0.6, Lv10: 1.2, Lv20: 1.8
+ */
+export function skillSpeed(level: number, skill?: string): number {
+  if (skill && DIRECT_SPEED_SKILLS.includes(skill)) return 0.4 + level * 0.15;
   return 0.6 + level * 0.06;
 }

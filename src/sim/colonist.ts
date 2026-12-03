@@ -91,7 +91,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const mood = 0.8 + c.needs.mood * 0.4;
   const food = c.needs.food < 0.05 ? 0.7 : 1;
   const dark = c.env?.dark ? 0.85 : 1; // 夜に明かりがないと少し遅い
-  return mood * food * dark * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level) : 1);
+  return mood * food * dark * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
@@ -944,7 +944,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      w.addResearch((workSpeed(c, 'intellect') / skillSpeed(5)) * RESEARCH_PER_TICK);
+      w.addResearch(workSpeed(c, 'intellect') * RESEARCH_PER_TICK); // 知識Lv4で100%
       gainXp(c, w, 'intellect', 1);
       // 1時間ごとに区切って欲求を見直す
       return ++job.work >= TICKS_PER_HOUR ? 'done' : 'continue';

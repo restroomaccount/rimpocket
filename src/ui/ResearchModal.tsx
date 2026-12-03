@@ -78,7 +78,7 @@ export function ResearchModal({ game }: { game: Game }) {
             <b>{r.name}</b> {st === 'done' && <span class="pos small">完了</span>}
             <div class="muted small">{r.desc}</div>
             {st === 'locked' && <div class="small neg">必要: {r.requires.map((k) => RESEARCH_BY_KEY[k].name).join('・')}</div>}
-            {st !== 'done' && <div class="small muted">研究ポイント {pts(sel)} / {r.cost}（研究机で知識Lv5の住人が1時間に約{Math.round(TICKS_PER_HOUR * RESEARCH_PER_TICK)}pt）</div>}
+            {st !== 'done' && <div class="small muted">研究ポイント {pts(sel)} / {r.cost}（研究机で知識Lv4の住人が1時間に約{Math.round(TICKS_PER_HOUR * RESEARCH_PER_TICK)}pt）</div>}
           </div>
           {(st === 'can' || st === 'cur') && (
             <button

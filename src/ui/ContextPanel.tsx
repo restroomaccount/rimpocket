@@ -6,7 +6,7 @@ import { THING_BY_KEY, DIR_NAME, footprint } from '../data/things';
 import { ITEM_BY_KEY, carryLimit, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
-import { SKILLS, workLabel } from '../data/work';
+import { DIRECT_SPEED_SKILLS, SKILLS, skillSpeed, workLabel } from '../data/work';
 import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import type { World } from '../sim/world';
@@ -273,6 +273,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           {SKILLS.map((s) => (
             <div class="small">
               {s.name} <b>Lv{c.skills[s.key].level}</b>
+              {DIRECT_SPEED_SKILLS.includes(s.key) && <span class="muted"> 速さ{Math.round(skillSpeed(c.skills[s.key].level, s.key) * 100)}%</span>}
             </div>
           ))}
         </div>

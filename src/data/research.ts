@@ -1,4 +1,4 @@
-/** 研究ツリー（シンプル）。cost は研究ポイント（知識Lv5の住人が研究机で1時間作業して約36pt。RESEARCH_PER_TICK in world.ts） */
+/** 研究ツリー（シンプル）。cost は研究ポイント（知識Lv4の住人が研究机で1時間作業して約36pt。1Lvごとに+15%。RESEARCH_PER_TICK in world.ts） */
 export interface ResearchDef {
   key: string;
   name: string;
