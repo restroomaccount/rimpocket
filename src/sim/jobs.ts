@@ -14,7 +14,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '撤去', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -85,6 +85,19 @@ function findConstruct(c: Colonist, w: World): Job | null {
   for (const th of w.things.values()) {
     if (!th.bp || w.isReserved(`thing:${th.id}`, c.id)) continue;
     const ti = w.idx(th.x, th.y);
+    // 家具の再設置: 元の家具を取り外して行き先へ（取り外し済みなら行き先で据え付けるだけ）
+    if (th.bp.from) {
+      const bp = th;
+      if (bp.bp!.held) {
+        cands.push({ i: ti, adjacent: true, make: () => makeJob('reinstall', ti, { targetId: bp.id, stage: 2, reserve: [`thing:${bp.id}`] }) });
+        continue;
+      }
+      const orig = w.things.get(bp.bp!.from!);
+      if (!orig || w.isReserved(`thing:${orig.id}`, c.id)) continue;
+      const oi = w.idx(orig.x, orig.y);
+      cands.push({ i: oi, adjacent: true, make: () => makeJob('reinstall', oi, { targetId: bp.id, reserve: [`thing:${bp.id}`, `thing:${orig.id}`] }) });
+      continue;
+    }
     if (w.materialNeeds(th).length === 0) {
       cands.push({ i: ti, adjacent: true, make: () => makeJob('build', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
       continue;

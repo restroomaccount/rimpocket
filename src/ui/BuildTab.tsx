@@ -9,7 +9,7 @@ import { RESEARCH_BY_KEY } from '../data/research';
 
 function toolName(t: Tool): string {
   switch (t.kind) {
-    case 'build': return BUILDABLE.find((b) => b.key === t.def)?.name ?? '';
+    case 'build': return `${THING_BY_KEY[t.def]?.name ?? ''}${t.moveId ? 'の再設置' : ''}`;
     case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '撤去指定' }[t.type];
     case 'cancel': return '指定の取り消し';
     case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : ZONE_KIND_NAME[t.zone];
@@ -72,7 +72,32 @@ export function BuildTab({ game }: { game: Game }) {
   const w = game.world;
   const [catKey, pick] = useCat(game, 'build', null);
   const cat = CATEGORIES.find((c) => c.key === catKey);
-  const banner = (
+  return (
+    <CatLayout cats={CATEGORIES} active={cat?.key ?? null} onPick={pick} top={<ToolBanner game={game} />}>
+      {!cat && <p class="muted small">左のカテゴリを選ぶと、置けるものが表示されます</p>}
+      {cat && (
+        <div class="bcards">
+          {cat.cards().map((c) => {
+            const locked = !!c.lock && !w.isResearched(c.lock);
+            const on = same(tool, c.t);
+            return (
+              <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => game.setTool(on ? null : c.t)}>
+                <img src={c.icon} alt="" />
+                <span class="bname">{c.label}</span>
+                <small>{locked ? `🔒${RESEARCH_BY_KEY[c.lock!].name}` : c.sub ?? ''}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </CatLayout>
+  );
+}
+
+/** 道具を選んでいるときの帯（何を置くか・向き・確定・終了） */
+export function ToolBanner({ game }: { game: Game }) {
+  const tool = game.tool;
+  return (
     <>
       {tool && (
         <div class="tool-banner">
@@ -83,6 +108,8 @@ export function BuildTab({ game }: { game: Game }) {
                 ? (game.pendingProblem() ? `⚠ ${game.pendingProblem()}` : 'もう一度タップか「置く」で確定（別の所をタップで移動）')
                 : tool.kind === 'template'
                   ? 'マップをタップで配置'
+                  : tool.kind === 'build' && tool.moveId
+                    ? 'タップで行き先を確認（住人が取り外して運びます）'
                   : tool.kind === 'build' && THING_BY_KEY[tool.def].size
                     ? 'タップで置く場所を確認（タップしたマスが左上）'
                     : tool.kind === 'build'
@@ -104,25 +131,5 @@ export function BuildTab({ game }: { game: Game }) {
         </div>
       )}
     </>
-  );
-  return (
-    <CatLayout cats={CATEGORIES} active={cat?.key ?? null} onPick={pick} top={banner}>
-      {!cat && <p class="muted small">左のカテゴリを選ぶと、置けるものが表示されます</p>}
-      {cat && (
-        <div class="bcards">
-          {cat.cards().map((c) => {
-            const locked = !!c.lock && !w.isResearched(c.lock);
-            const on = same(tool, c.t);
-            return (
-              <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => game.setTool(on ? null : c.t)}>
-                <img src={c.icon} alt="" />
-                <span class="bname">{c.label}</span>
-                <small>{locked ? `🔒${RESEARCH_BY_KEY[c.lock!].name}` : c.sub ?? ''}</small>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </CatLayout>
   );
 }

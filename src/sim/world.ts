@@ -379,6 +379,11 @@ export class World implements PathGrid {
     }
     this.things.delete(id);
     if (!th.bp && d.category === 'structure') this.structureVersion++;
+    // 再設置の予定があった家具がなくなったら、行き先の設計図も消す
+    if (!th.bp) {
+      const r = this.reinstallOf(id);
+      if (r && !r.bp!.held) this.removeThing(r.id);
+    }
     this.version++;
   }
   private grid(d: ThingDef): Int32Array {
@@ -487,6 +492,7 @@ export class World implements PathGrid {
 
   /** 設計図・作業台に足りない材料 */
   materialNeeds(th: Thing): [string, number][] {
+    if (th.bp?.from) return []; // 再設置は材料いらず
     const cost = th.bp ? THING_BY_KEY[th.def].cost ?? {} : th.craft ? RECIPE_BY_KEY[th.craft.recipe].ingredients : {};
     const got = th.bp?.delivered ?? th.craft?.delivered ?? {};
     return Object.entries(cost).map(([k, n]) => [k, n - (got[k] ?? 0)] as [string, number]).filter(([, n]) => n > 0);
@@ -916,7 +922,7 @@ export class World implements PathGrid {
   canPlace(def: string, x: number, y: number, rot = 0): boolean {
     return this.placeProblem(def, x, y, rot) === null;
   }
-  /** 置けない理由（置けるなら null） */
+  /** 置けない理由（置けるなら null）。ignoreId: その物のマスは空きとみなす（-1 は研究の確認だけ省く） */
   placeProblem(def: string, x: number, y: number, rot = 0, ignoreId = 0): string | null {
     if (!ignoreId && !this.canBuild(def)) return 'まだ研究が終わっていません'; // 置いてある物を回すときは問わない
     const d = THING_BY_KEY[def];
@@ -1010,7 +1016,60 @@ export class World implements PathGrid {
   cancelBlueprint(th: Thing): void {
     if (!th.bp) return;
     for (const [k, n] of Object.entries(th.bp.delivered)) if (n > 0) this.dropItem(th.x, th.y, k, n);
+    const held = th.bp.held;
     this.removeThing(th.id);
+    // 取り外し済みの家具: 元の場所に戻す（ふさがっていれば行き先にそのまま置く）
+    if (held) {
+      const back = !this.placeProblem(held.def, held.x, held.y, held.rot ?? 0, -1);
+      this.putThing(held, back ? held.x : th.x, back ? held.y : th.y, back ? held.rot : th.rot);
+    }
+  }
+
+  // ---------- 家具の再設置 ----------
+  /** 再設置できる物（置いてある家具・防衛設備） */
+  canReinstall(th: Thing): boolean {
+    return !th.bp && ['furniture', 'defense'].includes(THING_BY_KEY[th.def].category);
+  }
+  /** この家具の再設置の行き先（設計図） */
+  reinstallOf(id: number): Thing | undefined {
+    for (const th of this.things.values()) if (th.bp?.from === id) return th;
+    return undefined;
+  }
+  /** 再設置の行き先を決める（前の予定は取り消し） */
+  placeReinstall(id: number, x: number, y: number, rot = 0): boolean {
+    const th = this.things.get(id);
+    if (!th || !this.canReinstall(th) || this.placeProblem(th.def, x, y, rot, -1)) return false;
+    const old = this.reinstallOf(id);
+    if (old) this.cancelBlueprint(old);
+    this.addThing(th.def, x, y, { bp: { delivered: {}, progress: 0, from: id }, ...(THING_BY_KEY[th.def].rotatable && rot ? { rot } : {}) });
+    return true;
+  }
+  /** 元の家具を取り外して、行き先の設計図に預ける */
+  uninstall(bp: Thing): void {
+    const th = bp.bp?.from ? this.things.get(bp.bp.from) : undefined;
+    if (!th || !bp.bp) return;
+    bp.bp.held = structuredClone(th);
+    this.removeThing(th.id);
+  }
+  /** 行き先に据え付ける（向き・持ち主・魔石・作りかけなどはそのまま） */
+  finishReinstall(bp: Thing): void {
+    const held = bp.bp?.held;
+    if (!held) return;
+    this.removeThing(bp.id);
+    this.putThing(held, bp.x, bp.y, bp.rot);
+    if (THING_BY_KEY[held.def].blocks) for (const i of this.tilesOf(held)) this.displaceFrom(i);
+  }
+  /** 物をそのままの ID で置き直す */
+  private putThing(th: Thing, x: number, y: number, rot?: number): void {
+    th.x = x;
+    th.y = y;
+    if (rot) th.rot = rot;
+    else delete th.rot;
+    this.things.set(th.id, th);
+    const g = this.grid(THING_BY_KEY[th.def]);
+    for (const i of this.tilesOf(th)) g[i] = th.id;
+    if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
+    this.version++;
   }
   /** 指定・設計図の取り消し */
   cancelAt(x: number, y: number): boolean {

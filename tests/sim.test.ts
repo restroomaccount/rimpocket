@@ -1293,3 +1293,76 @@ describe('ゾーン', () => {
     for (const it of ITEMS) expect(cats.has(storeCat(it.key))).toBe(true);
   });
 });
+
+describe('家具の再設置', () => {
+  const setup = (seed = 71) => {
+    const w = World.create(seed);
+    w.map.tiles.fill(TERRAIN_BY_KEY.soil.id);
+    for (const th of [...w.things.values()]) w.removeThing(th.id);
+    w.items.clear();
+    w.nextRaidAt = Infinity;
+    w.nextEventAt = Infinity;
+    for (const k of w.colonists) k.priorities.construction = 1;
+    const c = w.colonists[0];
+    const bed = w.addThing('bed', c.x + 2, c.y, { ownerId: c.id });
+    return { w, c, bed };
+  };
+
+  it('取り外して行き先に運び、同じ家具（持ち主もそのまま）として据え付ける', () => {
+    const { w, c, bed } = setup();
+    const before = w.countItem('wood');
+    const [x0, y0] = [bed.x, bed.y];
+    expect(w.placeReinstall(bed.id, x0 + 4, y0 + 3, 2)).toBe(true);
+    expect(w.reinstallOf(bed.id)).toBeTruthy();
+    run(w, 4000);
+    const moved = w.things.get(bed.id)!;
+    expect(moved).toBeTruthy();
+    expect([moved.x, moved.y, moved.rot]).toEqual([x0 + 4, y0 + 3, 2]);
+    expect(moved.ownerId).toBe(c.id);
+    expect(moved.bp).toBeUndefined();
+    expect(w.mainAt(w.idx(x0, y0))).toBeUndefined();
+    expect(w.mainAt(w.idx(x0 + 4, y0 + 3))).toBe(moved);
+    expect([...w.things.values()].filter((t) => t.def === 'bed')).toHaveLength(1);
+    expect(w.countItem('wood')).toBe(before); // 材料は増えも減りもしない
+  });
+
+  it('取り外す前にやめれば元のまま。取り外し後にやめると元の場所に戻す', () => {
+    const { w, c, bed } = setup(72);
+    w.placeReinstall(bed.id, c.x + 6, c.y + 3);
+    w.cancelBlueprint(w.reinstallOf(bed.id)!);
+    expect(w.reinstallOf(bed.id)).toBeUndefined();
+    expect(w.things.get(bed.id)!.x).toBe(c.x + 2);
+    // 取り外した直後にやめる
+    w.placeReinstall(bed.id, c.x + 6, c.y + 3);
+    const bp = w.reinstallOf(bed.id)!;
+    w.uninstall(bp);
+    expect(w.things.has(bed.id)).toBe(false);
+    expect(bp.bp!.held).toBeTruthy();
+    // セーブしても運んでいる家具は失われない
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    const bp2 = [...b.things.values()].find((t) => t.bp?.from === bed.id)!;
+    b.cancelBlueprint(bp2);
+    const back = b.things.get(bed.id)!;
+    expect([back.x, back.y]).toEqual([c.x + 2, c.y]);
+    expect(b.mainAt(b.idx(c.x + 2, c.y))).toBe(back);
+  });
+
+  it('予定のある家具を撤去したら行き先の設計図も消える。行き先を変えると前の予定は消える', () => {
+    const { w, c, bed } = setup(73);
+    w.placeReinstall(bed.id, c.x + 6, c.y + 3);
+    w.placeReinstall(bed.id, c.x - 4, c.y + 3);
+    expect([...w.things.values()].filter((t) => t.bp?.from === bed.id)).toHaveLength(1);
+    w.deconstruct(bed);
+    expect([...w.things.values()].filter((t) => t.bp?.from)).toHaveLength(0);
+  });
+
+  it('壁や床は再設置できず、ふさがった所には置けない', () => {
+    const { w, c, bed } = setup(74);
+    w.placeBlueprint('wall', c.x + 4, c.y + 4);
+    const wall = w.mainAt(w.idx(c.x + 4, c.y + 4))!;
+    w.finishBlueprint(wall);
+    expect(w.canReinstall(wall)).toBe(false);
+    expect(w.placeReinstall(wall.id, c.x + 8, c.y)).toBe(false);
+    expect(w.placeReinstall(bed.id, c.x + 4, c.y + 4)).toBe(false);
+  });
+});

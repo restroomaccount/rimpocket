@@ -352,6 +352,7 @@ function freshness(w: World, i: number, s: ItemStack): string {
 
 function thingStatus(w: World, th: Thing): string {
   const d = THING_BY_KEY[th.def];
+  if (th.bp?.from) return th.bp.held ? `再設置の行き先（運んでいる途中）${th.bp.progress > 0 ? ` 据え付け${Math.round(th.bp.progress * 100)}%` : ''}` : '再設置の行き先（取り外し待ち）';
   if (th.bp) {
     const mats = Object.entries(d.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
     return `設計図（${mats}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
@@ -427,6 +428,14 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           <button class="btn ghost" onClick={act(() => !w.rotateThing(main) && game.addLog('回した先に空きがないため回せません'))}>
             ↻ 回す（{THING_BY_KEY[main.def].size ? `横${footprint(main.def, main.rot)[0]}×縦${footprint(main.def, main.rot)[1]}` : `向き：${DIR_NAME[main.rot ?? 0]}`}）
           </button>
+        )}
+        {main && w.canReinstall(main) && (
+          <button class="btn ghost" onClick={() => game.setTool({ kind: 'build', def: main.def, rot: main.rot ?? 0, moveId: main.id })}>
+            ⇄ {w.reinstallOf(main.id) ? '行き先を変える' : '再設置'}
+          </button>
+        )}
+        {main && w.reinstallOf(main.id) && (
+          <button class="btn danger" onClick={act(() => w.cancelBlueprint(w.reinstallOf(main.id)!))}>再設置をやめる</button>
         )}
         {main && ['plant', 'crop'].includes(THING_BY_KEY[main.def].category) && !des && (
           <button class="btn" onClick={act(() => w.designate('cut', x, y))}>伐採する</button>

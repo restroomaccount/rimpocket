@@ -5,7 +5,7 @@ import { ITEM_BY_KEY } from '../data/items';
 import { useGameTick } from './useGame';
 import { ContextPanel } from './ContextPanel';
 import { ManageTab } from './ManageTab';
-import { BuildTab } from './BuildTab';
+import { BuildTab, ToolBanner } from './BuildTab';
 import { ResidentsTab } from './ResidentsTab';
 import { SystemTab } from './SystemTab';
 import { PriorityModal } from './PriorityModal';
@@ -262,6 +262,11 @@ export function Panel({ game }: { game: Game }) {
         <span />
       </button>
       <div class="panel-body" key={sel ? "ctx" : tab}>
+        {game.tool && !sel && tab !== 'build' && (
+          <div class="banner-wrap">
+            <ToolBanner game={game} />
+          </div>
+        )}
         {sel ? (
           <ContextPanel game={game} />
         ) : tab === 'build' ? (

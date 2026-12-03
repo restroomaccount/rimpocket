@@ -621,6 +621,44 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
+    case 'reinstall': {
+      // 0: 元の家具へ 1: 取り外し 2: 行き先へ 3: 据え付け
+      const bp = w.things.get(job.targetId!);
+      if (!bp?.bp?.from) return 'fail';
+      const half = Math.max(60, (THING_BY_KEY[bp.def].work ?? 100) * 0.5);
+      if (job.stage === 0 && bp.bp.held) job.stage = 2;
+      if (job.stage <= 1) {
+        const orig = w.things.get(bp.bp.from);
+        if (!orig) return 'fail';
+        if (job.stage === 0) {
+          const g = goto(c, w, job, w.idx(orig.x, orig.y), true);
+          if (g === 'fail') return 'fail';
+          if (!g) return 'continue';
+          job.stage = 1;
+          job.work = 0;
+        }
+        if (!work(c, w, job, half, 'construction')) return 'continue';
+        w.uninstall(bp);
+        w.reservations.delete(`thing:${orig.id}`);
+        job.stage = 2;
+        job.work = 0;
+        job.fails = 0;
+      }
+      if (job.stage === 2) {
+        const g = goto(c, w, job, w.idx(bp.x, bp.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 3;
+        job.work = 0;
+      }
+      if (!work(c, w, job, half, 'construction')) {
+        bp.bp.progress = job.work / half;
+        return 'continue';
+      }
+      w.finishReinstall(bp);
+      return 'done';
+    }
+
     case 'build': {
       const th = w.things.get(job.targetId!);
       if (!th?.bp) return 'fail';
@@ -1070,11 +1108,15 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '撤去中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け' }[c.job.kind];
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
     const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;
     return j ? `${j.label}中` : 'のんびり中';
+  }
+  if (c.job.kind === 'reinstall') {
+    const name = w ? THING_BY_KEY[w.things.get(c.job.targetId ?? -1)?.def ?? '']?.name ?? '家具' : '家具';
+    return c.job.stage <= 1 ? `${name}を取り外し中` : c.job.stage === 2 ? `${name}を運んでいる` : `${name}を据え付け中`;
   }
   if (c.job.kind === 'cook' && w) {
     // 調理台なら料理、工作台なら製作

@@ -848,6 +848,17 @@ export class MapView {
       const th = world.inBounds(sel.x, sel.y) ? world.mainAt(world.idx(sel.x, sel.y)) : undefined;
       const [fw, fh] = th ? footprint(th.def, th.rot) : [1, 1];
       const [ox, oy] = th ? [th.x, th.y] : [sel.x, sel.y];
+      // 再設置の予定: 元の家具と行き先を線で結ぶ
+      if (th) {
+        const bp = th.bp?.from ? th : world.reinstallOf(th.id);
+        const from = bp?.bp?.from ? world.things.get(bp.bp.from) : undefined;
+        if (bp && from) {
+          const c = (t: Thing) => { const [fw2, fh2] = footprint(t.def, t.rot); return [(t.x + fw2 / 2) * TILE, (t.y + fh2 / 2) * TILE] as const; };
+          const [ax, ay] = c(from), [bx, by] = c(bp);
+          og.moveTo(ax, ay).lineTo(bx, by).stroke({ width: lw * 1.5, color: 0x9fe0ff, alpha: 0.9 });
+          og.circle(bx, by, TILE * 0.12).fill({ color: 0x9fe0ff });
+        }
+      }
       // 選んだマスのゾーン全体をふちどり
       const z = world.inBounds(sel.x, sel.y) ? world.zoneAt(world.idx(sel.x, sel.y)) : undefined;
       if (z) this.zoneEdges(og, z, 0xffe066, lw * 1.2, 0.8);
@@ -912,6 +923,12 @@ export class MapView {
       return;
     }
     const d = THING_BY_KEY[tool.def], rot = tool.rot ?? 0;
+    // 再設置: 動かす家具をふちどり
+    const moving = tool.moveId ? w.things.get(tool.moveId) : undefined;
+    if (moving) {
+      const [mw, mh] = footprint(moving.def, moving.rot);
+      og.rect(moving.x * TILE, moving.y * TILE, mw * TILE, mh * TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
+    }
     // 今ある作業台の立ち位置（ここには物を置けない）
     for (const th of w.things.values()) {
       const s = w.workSpotOf(th);

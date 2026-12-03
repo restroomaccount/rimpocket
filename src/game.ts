@@ -18,7 +18,7 @@ export type Selection =
 
 /** 建築タブで選ぶ道具 */
 export type Tool =
-  | { kind: 'build'; def: string; rot?: number }
+  | { kind: 'build'; def: string; rot?: number; /** 家具の再設置: 動かす家具のID */ moveId?: number }
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
   | { kind: 'zone'; zone: ZoneKind | 'clear' }
@@ -26,7 +26,7 @@ export type Tool =
 
 export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
   if (t.kind === 'template') return 'single';
-  if (t.kind === 'build') return THING_BY_KEY[t.def].paint ?? 'path';
+  if (t.kind === 'build') return t.moveId ? 'single' : THING_BY_KEY[t.def].paint ?? 'path';
   return 'rect';
 }
 
@@ -186,13 +186,20 @@ export class Game {
   pendingProblem(): string | null {
     const t = this.tool, p = this.pending;
     if (!p || t?.kind !== 'build') return null;
-    return this.world.placeProblem(t.def, p.x, p.y, t.rot ?? 0);
+    return this.world.placeProblem(t.def, p.x, p.y, t.rot ?? 0, t.moveId ? -1 : 0);
   }
   confirmPending(): void {
     const p = this.pending;
     if (!p || this.pendingProblem()) return;
+    const t = this.tool;
     this.applyTool([[p.x, p.y]]);
     this.pending = null;
+    // 再設置は1回きり: 置いたら道具を終えて、元の家具を選び直す
+    if (t?.kind === 'build' && t.moveId) {
+      const th = this.world.things.get(t.moveId);
+      this.tool = null;
+      if (th) this.selection = { kind: 'tile', x: th.x, y: th.y };
+    }
     this.changed.emit();
   }
 
@@ -222,7 +229,7 @@ export class Game {
     let n = 0;
     for (const [x, y] of tiles) {
       switch (t.kind) {
-        case 'build': n += +w.placeBlueprint(t.def, x, y, t.rot ?? 0); break;
+        case 'build': n += +(t.moveId ? w.placeReinstall(t.moveId, x, y, t.rot ?? 0) : w.placeBlueprint(t.def, x, y, t.rot ?? 0)); break;
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
         case 'zone': break; // まとめて下で

@@ -17,7 +17,11 @@ export interface Thing {
   growth?: number; // 植物の成長 0..1（茂みは実のつき具合）
   mature?: number; // 自然に芽吹いた木・茂みの育ち具合 0..1（undefined = 育ちきっている）
   ownerId?: number; // ベッドの持ち主
-  bp?: { delivered: Record<string, number>; progress: number };
+  /**
+   * 設計図。from があれば家具の再設置（行き先の設計図）: from = 元の家具のID、
+   * held = 取り外して運んでいる家具（取り外す前は undefined）
+   */
+  bp?: { delivered: Record<string, number>; progress: number; from?: number; held?: Thing };
   /** 作業台で作っているもの（材料を運び込んでから調理） */
   craft?: { recipe: string; delivered: Record<string, number>; progress: number };
   fuel?: number; // 魔法設備の魔石残量
@@ -35,7 +39,7 @@ export type JobKind =
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
-  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic';
+  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
