@@ -1,5 +1,6 @@
 import type { Game, Tool } from '../game';
-import { BUILDABLE, DIR_NAME, THING_BY_KEY, footprint } from '../data/things';
+import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint } from '../data/things';
+import { buildIcon, miscIcon } from '../view/art/icons';
 import { ITEM_BY_KEY } from '../data/items';
 import { TEMPLATES } from '../data/templates';
 import { ZONE_KIND_NAME } from '../sim/zones';
@@ -27,33 +28,54 @@ function rotLabel(def: string, rot: number): string {
 const same = (a: Tool | null, b: Tool) =>
   a?.kind === 'build' && b.kind === 'build' ? a.def === b.def : JSON.stringify(a) === JSON.stringify(b);
 
+type Card = { t: Tool; label: string; icon: string; sub?: string; lock?: string };
+const costText = (cost?: Record<string, number>) => Object.entries(cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' ');
+
+/** カテゴリ（名前だけ）→ そのカテゴリの設置物（アイコン・名前・素材のカード） */
+const CATEGORIES: { key: string; name: string; cards: () => Card[] }[] = [
+  {
+    key: 'orders', name: '指定',
+    cards: () => [
+      { t: { kind: 'designate', type: 'cut' }, label: '伐採', icon: miscIcon('cut'), sub: '木や作物を切る' },
+      { t: { kind: 'designate', type: 'mine' }, label: '採掘', icon: miscIcon('mine'), sub: '岩山を掘る' },
+      { t: { kind: 'designate', type: 'deconstruct' }, label: '撤去', icon: miscIcon('deconstruct'), sub: '材料が半分戻る' },
+      { t: { kind: 'cancel' }, label: '取消', icon: miscIcon('cancel'), sub: '指定・建設予定' },
+    ],
+  },
+  ...BUILD_CATS.map((c) => ({
+    key: c.key, name: c.name,
+    cards: () => BUILDABLE.filter((b) => buildCat(b) === c.key).map((b): Card => ({
+      t: { kind: 'build', def: b.key }, label: b.name, icon: buildIcon(b.key), sub: costText(b.cost), lock: b.research,
+    })),
+  })),
+  {
+    key: 'zones', name: 'ゾーン',
+    cards: () => [
+      { t: { kind: 'zone', zone: 'stockpile' }, label: '備蓄所', icon: miscIcon('stockpile'), sub: '物を集める' },
+      { t: { kind: 'zone', zone: 'farm' }, label: '農業ゾーン', icon: miscIcon('farm'), sub: '作物を育てる' },
+      { t: { kind: 'zone', zone: 'pasture' }, label: '放牧地', icon: miscIcon('pasture'), sub: '家畜が過ごす', lock: 'husbandry' },
+      { t: { kind: 'zone', zone: 'clear' }, label: 'ゾーン削除', icon: miscIcon('clear') },
+    ],
+  },
+  {
+    key: 'templates', name: 'テンプレート',
+    cards: () => TEMPLATES.map((t): Card => ({
+      t: { kind: 'template', key: t.key }, label: t.name, icon: miscIcon(t.key === 'storage' ? 'stockpile' : 'bed'),
+      sub: `${t.rows[0].length}×${t.rows.length}`,
+    })),
+  },
+];
+
 export function BuildTab({ game }: { game: Game }) {
   const tool = game.tool;
   const w = game.world;
-  const Btn = ({ t, label, sub, lock }: { t: Tool; label: string; sub?: string; lock?: string }) => {
-    const locked = !!lock && !w.isResearched(lock);
-    return (
-      <button
-        class={`tool ${same(tool, t) ? 'on' : ''} ${locked ? 'locked' : ''}`}
-        disabled={locked}
-        onClick={() => game.setTool(same(tool, t) ? null : t)}
-      >
-        {label}
-        <small>{locked ? `🔒${RESEARCH_BY_KEY[lock!].name}` : sub}</small>
-      </button>
-    );
+  const cat = CATEGORIES.find((c) => c.key === game.buildCategory);
+  const pick = (key: string) => {
+    game.buildCategory = key;
+    game.changed.emit();
   };
-  const group = (keys: string[], joy = false) =>
-    BUILDABLE.filter((b) => keys.includes(b.category) && !b.magic && !!b.joy === joy).map((b) => (
-      <Btn
-        t={{ kind: 'build', def: b.key }}
-        label={b.name}
-        lock={b.research}
-        sub={Object.entries(b.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' ')}
-      />
-    ));
   return (
-    <div class="pad">
+    <div class="build">
       {tool && (
         <div class="tool-banner">
           <div>
@@ -83,42 +105,30 @@ export function BuildTab({ game }: { game: Game }) {
           <button class="btn small-btn" onClick={() => game.setTool(null)}>終了</button>
         </div>
       )}
-      <h3>指定</h3>
-      <div class="tools">
-        <Btn t={{ kind: 'designate', type: 'cut' }} label="伐採" />
-        <Btn t={{ kind: 'designate', type: 'mine' }} label="採掘" />
-        <Btn t={{ kind: 'designate', type: 'deconstruct' }} label="撤去" />
-        <Btn t={{ kind: 'cancel' }} label="取消" />
-      </div>
-      <h3>建築</h3>
-      <div class="tools">{group(['structure', 'floor'])}</div>
-      <h3>家具・作業台</h3>
-      <div class="tools">{group(['furniture'])}</div>
-      <h3>娯楽</h3>
-      <div class="tools">{group(['furniture'], true)}</div>
-      <h3>防衛</h3>
-      <div class="tools">{group(['defense'])}</div>
-      <h3>魔法設備（魔石で動く）</h3>
-      <div class="tools">
-        {BUILDABLE.filter((b) => b.magic).map((b) => (
-          <Btn
-            t={{ kind: 'build', def: b.key }}
-            label={b.name}
-            lock={b.research}
-            sub={Object.entries(b.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' ')}
-          />
-        ))}
-      </div>
-      <h3>ゾーン</h3>
-      <div class="tools">
-        <Btn t={{ kind: 'zone', zone: 'stockpile' }} label="備蓄所" sub="置くもの・優先度を設定" />
-        <Btn t={{ kind: 'zone', zone: 'farm' }} label="農業ゾーン" sub="作物はゾーンを選んで設定" />
-        <Btn t={{ kind: 'zone', zone: 'pasture' }} label="放牧地" lock="husbandry" sub="家畜がここで過ごす" />
-        <Btn t={{ kind: 'zone', zone: 'clear' }} label="ゾーン削除" />
-      </div>
-      <h3>テンプレート</h3>
-      <div class="tools">
-        {TEMPLATES.map((t) => <Btn t={{ kind: 'template', key: t.key }} label={t.name} />)}
+      <div class="build-main">
+        <nav class="bcats">
+          {CATEGORIES.map((c) => (
+            <button class={c.key === cat?.key ? 'on' : ''} onClick={() => pick(c.key)}>{c.name}</button>
+          ))}
+        </nav>
+        <div class="bitems" key={cat?.key ?? 'none'}>
+          {!cat && <p class="muted small">左のカテゴリを選ぶと、置けるものが表示されます</p>}
+          {cat && (
+            <div class="bcards">
+              {cat.cards().map((c) => {
+                const locked = !!c.lock && !w.isResearched(c.lock);
+                const on = same(tool, c.t);
+                return (
+                  <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => game.setTool(on ? null : c.t)}>
+                    <img src={c.icon} alt="" />
+                    <span class="bname">{c.label}</span>
+                    <small>{locked ? `🔒${RESEARCH_BY_KEY[c.lock!].name}` : c.sub ?? ''}</small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

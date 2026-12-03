@@ -339,3 +339,30 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .store-items { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 0 8px; }
 .sitem { border: 1.5px solid var(--panel-2); background: #f3eee5; color: var(--muted); border-radius: 14px; height: 30px; padding: 0 10px; font-size: 12px; font-weight: 600; }
 .sitem.on { background: #fff; border-color: var(--accent); color: var(--ink); }
+
+/* ---------- 建築タブ（カテゴリ → カード） ---------- */
+.build { height: 100%; display: flex; flex-direction: column; padding: 8px 10px 0; }
+.build .tool-banner { position: static; flex: none; }
+.build-main { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.bcats { width: 84px; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+.bcats button {
+  flex: none; height: 36px; border: 0; border-radius: 8px; background: var(--panel-2); color: var(--ink);
+  font-size: 13px; font-weight: 700; text-align: left; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bcats button.on { background: var(--accent); color: var(--accent-ink); }
+.bitems { flex: 1; min-width: 0; overflow-y: auto; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+.bitems > p { margin: 8px 0; }
+.bcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.bcard {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; height: 86px; padding: 5px 3px 4px;
+  border: 1.5px solid var(--panel-2); border-radius: 10px; background: #fff; color: var(--ink);
+}
+.bcard img { width: 32px; height: 32px; flex: none; object-fit: contain; }
+.bcard .bname {
+  font-size: 12px; font-weight: 700; line-height: 1.2; text-align: center; width: 100%;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.bcard small { font-size: 10px; color: var(--muted); line-height: 1.2; text-align: center; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: auto; }
+.bcard.on { border-color: var(--accent); background: #fff1e2; }
+.bcard.locked { opacity: 0.55; background: var(--panel-2); }
+.bcard.locked img { filter: grayscale(1); }

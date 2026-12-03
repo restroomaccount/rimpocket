@@ -60,6 +60,8 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
+  /** 建築タブで開いているカテゴリ */
+  buildCategory: string | null = null;
   modal: 'priorities' | 'research' | 'researchDone' | 'equip' | 'trade' | 'tradeStart' | 'events' | 'newgame' | null = null;
   /** 直近に完了した研究（お知らせ用） */
   researchDone: string | null = null;

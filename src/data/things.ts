@@ -164,6 +164,25 @@ export const THINGS: ThingDef[] = [
 export const THING_BY_KEY = Object.fromEntries(THINGS.map((t) => [t.key, t])) as Record<string, ThingDef>;
 export const BUILDABLE = THINGS.filter((t) => t.cost);
 
+/** 建築タブのカテゴリ。設置物は定義から自動でどれかに入る */
+export type BuildCat = 'structure' | 'floor' | 'furniture' | 'production' | 'joy' | 'magic' | 'defense';
+export const BUILD_CATS: { key: BuildCat; name: string }[] = [
+  { key: 'structure', name: '壁・扉' },
+  { key: 'floor', name: '床' },
+  { key: 'furniture', name: '家具' },
+  { key: 'production', name: '作業台' },
+  { key: 'joy', name: '娯楽' },
+  { key: 'magic', name: '魔法設備' },
+  { key: 'defense', name: '防衛' },
+];
+export function buildCat(d: ThingDef): BuildCat {
+  if (d.magic) return 'magic';
+  if (d.joy) return 'joy';
+  if (d.workbench || d.researchBench) return 'production';
+  if (d.category === 'structure' || d.category === 'floor' || d.category === 'defense') return d.category;
+  return 'furniture';
+}
+
 /** 椅子でくつろぐ（テーブルの隣の椅子） */
 export const SEAT_JOY = { perHour: 0.18, label: 'くつろぐ' };
 /** 家具の娯楽（椅子はテーブルの隣にあるときだけ） */
