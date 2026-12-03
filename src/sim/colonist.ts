@@ -626,7 +626,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       // 0: 元の家具へ 1: 取り外し 2: 行き先へ 3: 据え付け
       const bp = w.things.get(job.targetId!);
       if (!bp?.bp?.from) return 'fail';
-      const half = Math.max(60, (THING_BY_KEY[bp.def].work ?? 100) * 0.2); // 取り外しは建設の2割
+      const half = Math.max(60, (THING_BY_KEY[bp.def].work ?? 100) * 0.4); // 取り外しは建設の4割
       if (job.stage === 0 && bp.bp.held) job.stage = 2;
       if (job.stage <= 1) {
         const orig = w.things.get(bp.bp.from);
@@ -670,7 +670,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 1;
       }
       const d = THING_BY_KEY[th.def];
-      const need = th.bp.pack ? Math.max(60, (d.work ?? 100) * 0.2) : d.work ?? 100; // 梱包品の据え付けは建設の2割の手間
+      const need = th.bp.pack ? Math.max(60, (d.work ?? 100) * 0.4) : d.work ?? 100; // 梱包品の据え付けは建設の4割の手間
       if (!work(c, w, job, need, 'construction')) {
         th.bp.progress = job.work / need;
         return 'continue';
@@ -1041,7 +1041,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      if (!work(c, w, job, (THING_BY_KEY[th.def].work ?? 100) * 0.2, 'construction')) return 'continue'; // 撤去・解体は建設の2割
+      if (!work(c, w, job, (THING_BY_KEY[th.def].work ?? 100) * 0.4, 'construction')) return 'continue'; // 撤去・解体は建設の4割
       if (job.kind === 'uninstall') w.uninstallToItem(th);
       else w.deconstruct(th);
       return 'done';

@@ -9,12 +9,12 @@ export interface RecipeDef {
 }
 
 export const RECIPES: RecipeDef[] = [
-  { key: 'soup', ingredients: { potato: 3 }, work: 750, defaultTarget: 8 },
-  { key: 'bread', ingredients: { wheat: 4 }, work: 900, defaultTarget: 4 },
-  { key: 'herbstew', ingredients: { potato: 2, herb: 1 }, work: 1120, defaultTarget: 4 },
-  { key: 'pie', ingredients: { wheat: 2, berry: 4 }, work: 1200, defaultTarget: 4 },
-  { key: 'omelette', ingredients: { egg: 2, herb: 1 }, work: 750, defaultTarget: 4 },
-  { key: 'porridge', ingredients: { milk: 1, wheat: 2 }, work: 750, defaultTarget: 4 },
+  { key: 'soup', ingredients: { potato: 3 }, work: 300, defaultTarget: 8 },
+  { key: 'bread', ingredients: { wheat: 4 }, work: 360, defaultTarget: 4 },
+  { key: 'herbstew', ingredients: { potato: 2, herb: 1 }, work: 450, defaultTarget: 4 },
+  { key: 'pie', ingredients: { wheat: 2, berry: 4 }, work: 480, defaultTarget: 4 },
+  { key: 'omelette', ingredients: { egg: 2, herb: 1 }, work: 300, defaultTarget: 4 },
+  { key: 'porridge', ingredients: { milk: 1, wheat: 2 }, work: 300, defaultTarget: 4 },
   // 工作台（装備）
   { key: 'woodsword', ingredients: { wood: 15 }, work: 2400, defaultTarget: 0, bench: 'craft' },
   { key: 'stonehammer', ingredients: { stone: 20, wood: 5 }, work: 3600, defaultTarget: 0, bench: 'craft' },
@@ -31,7 +31,7 @@ export const RECIPES: RecipeDef[] = [
   { key: 'ironarmor', ingredients: { iron: 30 }, work: 6000, defaultTarget: 0, bench: 'craft', research: 'smithing' },
   { key: 'salve', ingredients: { herb: 3, wool: 1 }, work: 2100, defaultTarget: 3, bench: 'craft', research: 'medicine' },
   { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 5400, defaultTarget: 0, bench: 'craft', research: 'prosthetics' },
-  { key: 'feast', ingredients: { egg: 1, milk: 1, potato: 2, wheat: 2, berry: 2 }, work: 1750, defaultTarget: 2, research: 'gourmet' },
+  { key: 'feast', ingredients: { egg: 1, milk: 1, potato: 2, wheat: 2, berry: 2 }, work: 700, defaultTarget: 2, research: 'gourmet' },
 ];
 
 export const RECIPE_BY_KEY = Object.fromEntries(RECIPES.map((r) => [r.key, r])) as Record<string, RecipeDef>;
