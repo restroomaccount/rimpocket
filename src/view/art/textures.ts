@@ -43,11 +43,17 @@ function allSvgs(): Record<string, string> {
     OUTFITS.forEach((o, i) => {
       out[`kemo:${sp.key}:${i}:0`] = kemoSvg(look(sp.key, o));
       out[`kemo:${sp.key}:${i}:1`] = kemoSvg(look(sp.key, o), { sleep: true });
+      out[`kemo:${sp.key}:${i}:b`] = kemoSvg(look(sp.key, o), { back: true });
     });
     for (const [def, hood, mask] of [['bandit', '#5a3a30', '#2a2228'], ['rogueMage', '#6a3ab0', '']] as const) {
-      for (const sl of [0, 1]) out[`foe:${sp.key}:${def}:${sl}`] = kemoSvg(look(sp.key, def === 'bandit' ? '#7a4a3a' : '#4a2a80'), { hood, mask: mask || undefined, sleep: !!sl });
+      const lk = look(sp.key, def === 'bandit' ? '#7a4a3a' : '#4a2a80');
+      for (const sl of [0, 1]) out[`foe:${sp.key}:${def}:${sl}`] = kemoSvg(lk, { hood, mask: mask || undefined, sleep: !!sl });
+      out[`foe:${sp.key}:${def}:b`] = kemoSvg(lk, { hood, mask: mask || undefined, back: true });
     }
-    for (const f of FACTIONS) out[`vis:${sp.key}:${f.key}`] = kemoSvg(look(sp.key, hex(f.color)), { pack: '#9a6a3a' });
+    for (const f of FACTIONS) {
+      out[`vis:${sp.key}:${f.key}`] = kemoSvg(look(sp.key, hex(f.color)), { pack: '#9a6a3a' });
+      out[`vis:${sp.key}:${f.key}:b`] = kemoSvg(look(sp.key, hex(f.color)), { pack: '#9a6a3a', back: true });
+    }
   }
   return out;
 }

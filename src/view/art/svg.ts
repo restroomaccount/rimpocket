@@ -357,7 +357,8 @@ export interface Look {
 }
 
 /** けもみみの住人（ちびキャラ）。sleep で目を閉じる。extra で頭巾・覆面・背負い袋など */
-export function kemoSvg(l: Look, opt: { sleep?: boolean; hood?: string; mask?: string; pack?: string } = {}): string {
+export function kemoSvg(l: Look, opt: { sleep?: boolean; hood?: string; mask?: string; pack?: string; back?: boolean } = {}): string {
+  if (opt.back) return kemoBackSvg(l, opt);
   const tail: Record<string, string> = {
     neko: `<path d="M22 27 q8 -1 7 -9" stroke="${l.ear}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
     kitsune: `<path d="M20 27 q11 2 10 -9 q-6 1 -10 9 Z" fill="${l.ear}"/><path d="M28.5 19 q1 -1 1.5 -1 q-0.5 3 -2.5 3 Z" fill="#fff"/>`,
@@ -392,6 +393,44 @@ export function kemoSvg(l: Look, opt: { sleep?: boolean; hood?: string; mask?: s
   b += `<ellipse cx="10.8" cy="17.6" rx="1.5" ry="0.8" fill="#ff8a9a" opacity="0.45"/><ellipse cx="21.2" cy="17.6" rx="1.5" ry="0.8" fill="#ff8a9a" opacity="0.45"/>`;
   if (opt.mask) b += `<path d="M9 16.5 h14 v3 q-7 3 -14 0 Z" fill="${opt.mask}"/>`;
   else b += `<path d="M15 18.6 q1 0.8 2 0" stroke="#3a2a20" stroke-width="0.7" fill="none" stroke-linecap="round"/>`;
+  return svg(32, 32, b);
+}
+
+/** 後ろ姿（上向きに歩いているとき）。顔は見えず、後頭部の髪・耳の裏・しっぽ・背中の荷物が見える */
+function kemoBackSvg(l: Look, opt: { hood?: string; mask?: string; pack?: string }): string {
+  const earBack = mix(parseInt(l.ear.slice(1), 16), 0x000000, 0.12);
+  const ears: Record<string, string> = {
+    neko: `<path d="M7 9 L8.5 1.5 L13.5 6 Z M25 9 L23.5 1.5 L18.5 6 Z" fill="${earBack}" stroke="#3a2a2055" stroke-width="0.5"/>`,
+    kitsune: `<path d="M6.5 10 L7.5 0.5 L14 6 Z M25.5 10 L24.5 0.5 L18 6 Z" fill="${earBack}" stroke="#3a2a2055" stroke-width="0.5"/><path d="M7.5 0.5 L8 3 L9.5 2 Z M24.5 0.5 L24 3 L22.5 2 Z" fill="#3a2a20" opacity="0.6"/>`,
+    usagi: `<ellipse cx="11.5" cy="1" rx="2.6" ry="7" fill="${l.ear}" stroke="#e0d8d0" stroke-width="0.6" transform="rotate(-10 11.5 4)"/><ellipse cx="20.5" cy="1" rx="2.6" ry="7" fill="${l.ear}" stroke="#e0d8d0" stroke-width="0.6" transform="rotate(10 20.5 4)"/>`,
+    inu: `<path d="M8 6 q-5 1 -4 9 q3 0 5 -4 Z M24 6 q5 1 4 9 q-3 0 -5 -4 Z" fill="${earBack}"/>`,
+  };
+  // しっぽは背中の真ん中から（手前に見える）
+  const tail: Record<string, string> = {
+    neko: `<path d="M16 27 q6 0 6 -8 q0 -3 2 -4" stroke="${l.ear}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`,
+    kitsune: `<path d="M15 28 q-3 -9 5 -14 q5 4 0 13 q-2 2 -5 1 Z" fill="${l.ear}" stroke="#00000022" stroke-width="0.6"/><path d="M20 14 q2 1.5 2.4 4 q-2.4 -0.5 -3.6 -2.6 Z" fill="#fff"/>`,
+    usagi: `<circle cx="16" cy="27" r="2.8" fill="#ffffff" stroke="#e0d8d0" stroke-width="0.6"/>`,
+    inu: `<path d="M16 27 q5 -1 5 -7 q-1 2 -3 2" stroke="${l.ear}" stroke-width="2.8" fill="none" stroke-linecap="round"/>`,
+  };
+  let b = '<ellipse cx="16" cy="31" rx="8" ry="1.8" fill="#000" opacity="0.2"/>';
+  if (!opt.hood) b += ears[l.species] ?? '';
+  // からだ（背中）
+  b += `<path d="M10 22 q6 -3 12 0 l1.5 8 h-15 Z" fill="${l.outfit}" stroke="#00000033" stroke-width="0.6"/>`;
+  b += `<path d="M16 23 V30" stroke="#00000022" stroke-width="0.7"/>`;
+  if (opt.pack) b += `<rect x="10.5" y="19.5" width="11" height="10" rx="2.5" fill="${opt.pack}" stroke="#4a3018" stroke-width="0.8"/><path d="M11 23 h10" stroke="#4a3018" stroke-width="0.7"/>`;
+  // あたま（後頭部）
+  if (opt.hood) {
+    b += `<circle cx="16" cy="13" r="9" fill="${opt.hood}" stroke="#00000066" stroke-width="0.9"/>`;
+    b += `<path d="M7 9 L8 3 L12.5 6 Z M25 9 L24 3 L19.5 6 Z" fill="${opt.hood}"/>`;
+    b += `<path d="M10 9 q6 -4 12 0" stroke="#ffffff" stroke-width="0.8" fill="none" opacity="0.25"/>`;
+  } else {
+    b += `<circle cx="16" cy="13" r="9" fill="${l.hair}" stroke="#3a2a20" stroke-width="0.9"/>`;
+    b += `<path d="M8 17 q2 5 4 3 q1 2 2 0 q2 3 4 0 q1 2 2 0 q2 2 4 -3" fill="${l.hair}"/>`;
+    b += `<path d="M10 9 q6 -4.5 12 0" stroke="#ffffff" stroke-width="1" fill="none" opacity="0.3" stroke-linecap="round"/>`;
+    b += `<path d="M16 5 q-1 5 0 10" stroke="#00000022" stroke-width="0.8" fill="none"/>`;
+  }
+  if (opt.mask) b += `<path d="M14 18 l-3 3 M18 18 l3 3" stroke="${opt.mask}" stroke-width="1.4" stroke-linecap="round"/><circle cx="16" cy="18" r="1.5" fill="${opt.mask}"/>`;
+  b += tail[l.species] ?? '';
   return svg(32, 32, b);
 }
 

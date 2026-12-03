@@ -65,6 +65,14 @@ interface ColonistSprite {
   emote: Text;
   hp: Graphics;
   flag: Text;
+  back: boolean;
+}
+
+/** 移動方向から向きを更新する（上へ動くと後ろ姿、左右で反転。止まっているときは直前の向き） */
+function face(s: { body: Container; back: boolean }, u: { x: number; y: number; fromX: number; fromY: number }): void {
+  if (u.y < u.fromY) s.back = true;
+  else if (u.y > u.fromY) s.back = false;
+  if (u.x !== u.fromX) s.body.scale.x = u.x < u.fromX ? -1 : 1;
 }
 
 interface EnemySprite {
@@ -75,6 +83,7 @@ interface EnemySprite {
   emote: Text;
   hp: Graphics;
   tag: Text;
+  back: boolean;
 }
 
 /** マップ描画。world を読むだけ（カメラ・塗りプレビューのみ自前の状態） */
@@ -481,8 +490,8 @@ export class MapView {
     return t;
   }
 
-  private colonistKey(c: Colonist): string {
-    return `kemo:${c.species}:${outfitOf(c.id)}:${c.asleep || c.downed ? 1 : 0}`;
+  private colonistKey(c: Colonist, back = false): string {
+    return `kemo:${c.species}:${outfitOf(c.id)}:${c.asleep || c.downed ? 1 : back ? 'b' : 0}`;
   }
 
   private makeSprite(c: Colonist): ColonistSprite {
@@ -500,13 +509,13 @@ export class MapView {
     flag.position.set(TILE * 0.4, -TILE * 0.2);
     root.addChild(body, carry, label, hp, flag, emote);
     this.units.addChild(root);
-    return { root, body, pic, carry, emote, hp, flag };
+    return { root, body, pic, carry, emote, hp, flag, back: false };
   }
 
-  private enemyKey(e: Enemy): string {
+  private enemyKey(e: Enemy, back = false): string {
     if (!ENEMY_BY_KEY[e.def].humanoid) return `m:${e.def}`;
     const down = e.state === 'downed' || e.state === 'prisoner';
-    return `foe:${e.species ?? 'inu'}:${e.def}:${down ? 1 : 0}`;
+    return `foe:${e.species ?? 'inu'}:${e.def}:${down ? 1 : back ? 'b' : 0}`;
   }
 
   private makeEnemySprite(e: Enemy): EnemySprite {
@@ -520,7 +529,7 @@ export class MapView {
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, emote, hp, tag };
+    return { root, body, pic, key, emote, hp, tag, back: false };
   }
 
   private makeVisitorSprite(v: Visitor): EnemySprite {
@@ -534,7 +543,7 @@ export class MapView {
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, emote, hp, tag };
+    return { root, body, pic, key, emote, hp, tag, back: false };
   }
 
   private drawHp(g: Graphics, hp: number, max: number, color: number): void {
@@ -672,10 +681,10 @@ export class MapView {
       if (!s) this.sprites.set(c.id, (s = this.makeSprite(c)));
       const [px, py] = this.colonistPos(c);
       s.root.position.set(px, py);
-      const ck = this.colonistKey(c);
+      if (!c.asleep && !c.downed) face(s, c);
+      const ck = this.colonistKey(c, s.back);
       if (s.pic.texture !== T(ck)) s.pic.texture = T(ck);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
-      if (!c.asleep && !c.downed && c.x !== c.fromX) s.body.scale.x = c.x < c.fromX ? -1 : 1;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
       s.flag.visible = c.drafted;
       this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a);
@@ -693,7 +702,8 @@ export class MapView {
       const [px, py] = this.colonistPos(e);
       s.root.position.set(px, py);
       const down = e.state === 'downed' || e.state === 'prisoner';
-      const ek = this.enemyKey(e);
+      if (!down) face(s, e);
+      const ek = this.enemyKey(e, s.back);
       if (s.key !== ek) (s.pic.texture = T(ek)), (s.key = ek);
       s.body.rotation = down ? Math.PI / 2 : 0;
       s.body.alpha = down ? 0.6 : 1;
@@ -710,6 +720,9 @@ export class MapView {
       if (!s) this.visitorSprites.set(v.id, (s = this.makeVisitorSprite(v)));
       const [px, py] = this.colonistPos(v);
       s.root.position.set(px, py);
+      face(s, v);
+      const vk = `vis:${v.species}:${v.faction}${s.back ? ':b' : ''}`;
+      if (s.key !== vk) (s.pic.texture = T(vk)), (s.key = vk);
       const em = v.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
     }
