@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { formatClock, formatDate, SPEEDS, timeOfDay, toCalendar, type Speed } from '../core/time';
 import { ITEM_BY_KEY } from '../data/items';
@@ -10,7 +10,8 @@ import { BuildTab } from './BuildTab';
 import { PolicyTab } from './PolicyTab';
 import { PriorityModal } from './PriorityModal';
 import { DebugTab } from './DebugTab';
-import { ResearchModal } from './ResearchModal';
+import { ResearchDoneModal, ResearchModal } from './ResearchModal';
+import { RESEARCH } from '../data/research';
 import { EquipModal } from './EquipModal';
 import { setDrafted } from '../sim/colonist';
 import { traderPresent } from '../sim/visitors';
@@ -85,11 +86,20 @@ function HudNotices({ game }: { game: Game }) {
   const w = game.world;
   const trader = traderPresent(w);
   const pending = w.pendingEvents.length;
-  if (!trader && !pending) return null;
+  const done = game.researchDone && game.modal !== 'researchDone' ? game.researchDone : null;
+  // 研究机があるのにテーマが選ばれていない
+  const idle = !w.research.current && RESEARCH.some((r) => w.canResearch(r.key))
+    && [...w.things.values()].some((t) => t.def === 'researchbench' && !t.bp);
+  if (!trader && !pending && !done && !idle) return null;
   return (
     <>
-      {(trader || pending > 0) && (
+      {(trader || pending > 0 || done || idle) && (
         <div class="hud-chips">
+          {done ? (
+            <button class="chip research" onClick={() => game.openModal('researchDone')}>🎓 研究完了</button>
+          ) : idle && (
+            <button class="chip research idle" onClick={() => game.openModal('research')}>🔬 研究テーマ未選択</button>
+          )}
           {trader && (
             <button
               class="chip trade"
@@ -206,26 +216,52 @@ export function Panel({ game }: { game: Game }) {
   const [tab, setTab] = useState<TabKey>('policy');
   const sel = game.selection;
 
-  const [big, setBig] = useState(() => {
+  // パネルの高さ: 0 小 / 1 ふつう / 2 大（マップに対する割合）
+  const [size, setSize] = useState<number>(() => {
     try {
-      return localStorage.getItem('panelSmall') !== '1';
+      const v = localStorage.getItem('panelSize');
+      if (v !== null) return Math.max(0, Math.min(2, +v || 0));
+      return localStorage.getItem('panelSmall') === '1' ? 0 : 1;
     } catch {
-      return true;
+      return 1;
     }
   });
   useEffect(() => {
-    document.documentElement.style.setProperty('--map-ratio', big ? '70%' : '86%');
+    document.documentElement.style.setProperty('--map-ratio', PANEL_MAP_RATIO[size]);
     try {
-      localStorage.setItem('panelSmall', big ? '0' : '1');
+      localStorage.setItem('panelSize', String(size));
     } catch {
       /* 保存できなくても動く */
     }
     // マップの大きさが変わったので描画サイズを合わせる
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
-  }, [big]);
+  }, [size]);
+  // つまみ: 上下にドラッグで伸び縮み、タップで 小→ふつう→大→小
+  const drag = useRef<{ y: number; moved: boolean } | null>(null);
   return (
     <div class="panel">
-      <button class="panel-grip" onClick={() => setBig(!big)} aria-label={big ? 'パネルを小さく' : 'パネルを大きく'}>
+      <button
+        class="panel-grip"
+        aria-label="パネルの高さを変える（上下にドラッグ）"
+        onPointerDown={(e) => {
+          drag.current = { y: e.clientY, moved: false };
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const dy = e.clientY - d.y;
+          if (Math.abs(dy) < 40) return;
+          d.moved = true;
+          d.y = e.clientY;
+          setSize((v) => Math.max(0, Math.min(2, v + (dy < 0 ? 1 : -1))));
+        }}
+        onPointerUp={() => {
+          if (drag.current && !drag.current.moved) setSize((v) => (v + 1) % 3);
+          drag.current = null;
+        }}
+        onPointerCancel={() => (drag.current = null)}
+      >
         <span />
       </button>
       <div class="panel-body" key={sel ? "ctx" : tab}>
@@ -263,10 +299,14 @@ export function Panel({ game }: { game: Game }) {
   );
 }
 
+/** パネルの高さごとのマップの割合 */
+const PANEL_MAP_RATIO = ['86%', '70%', '42%'];
+
 export function Modals({ game }: { game: Game }) {
   useGameTick(game);
   if (game.modal === 'priorities') return <PriorityModal game={game} />;
   if (game.modal === 'research') return <ResearchModal game={game} />;
+  if (game.modal === 'researchDone') return <ResearchDoneModal game={game} />;
   if (game.modal === 'equip') return <EquipModal game={game} />;
   if (game.modal === 'trade') return <TradeModal game={game} />;
   if (game.modal === 'events') return <EventsModal game={game} />;

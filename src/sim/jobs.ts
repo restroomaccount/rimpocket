@@ -195,7 +195,7 @@ function findGrowing(c: Colonist, w: World): Job | null {
       }
       continue;
     }
-    if (!CROP_BY_KEY[crop] || !w.walkable(i)) continue;
+    if (!CROP_BY_KEY[crop] || !w.walkable(i) || w.noSow.has(i)) continue;
     cands.push({ i, adjacent: true, make: () => makeJob('sow', i, { def: cropThingKey(crop), reserve: [`tile:${i}`] }) });
   }
   return pickReachable(c, w, cands);

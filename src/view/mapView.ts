@@ -445,6 +445,8 @@ export class MapView {
     for (const i of w.fields.keys()) {
       const [x, y] = w.xy(i);
       drawField(g, x * TILE, y * TILE, TILE);
+      // 種まき停止中の畑は灰色の斜線
+      if (w.noSow.has(i)) g.moveTo(x * TILE + 4, y * TILE + TILE - 4).lineTo(x * TILE + TILE - 4, y * TILE + 4).stroke({ width: 2, color: 0x8a8070, alpha: 0.7 });
     }
     for (let i = 0; i < w.pasture.length; i++) {
       if (!w.pasture[i]) continue;

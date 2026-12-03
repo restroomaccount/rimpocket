@@ -235,7 +235,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         {c.name} <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
       </h2>
       <p class="small activity">
-        {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c)}
+        {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}
         {c.carry && <span class="muted"> ・ {itemName(c.carry.def, c.carry.q)}×{c.carry.count} を運搬中</span>}
       </p>
       <div class="btn-row">
@@ -351,7 +351,12 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         return s ? <p class="small">{THING_BY_KEY[th!.def].name}：{s}</p> : null;
       })}
       {item && <p class="small">{itemName(item.def, item.q)} ×{item.count}</p>}
-      {w.fields.has(i) && <p class="small">畑：{CROP_BY_KEY[w.fields.get(i)!]?.name}{!main && '（種まき待ち）'}</p>}
+      {w.fields.has(i) && (
+        <p class="small">
+          畑：{CROP_BY_KEY[w.fields.get(i)!]?.name}
+          {w.noSow.has(i) ? '（種まき停止中・収穫はする）' : !main && '（種まき待ち）'}
+        </p>
+      )}
       {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '撤去' }[des]}</p>}
       <div class="btn-row">
         {main && ['plant', 'crop'].includes(THING_BY_KEY[main.def].category) && !des && (
@@ -360,6 +365,11 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         {t.minable && !des && <button class="btn" onClick={act(() => w.designate('mine', x, y))}>採掘する</button>}
         {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (floor && !floor.bp)) && !des && (
           <button class="btn" onClick={act(() => w.designate('deconstruct', x, y))}>撤去する</button>
+        )}
+        {w.fields.has(i) && (
+          <button class="btn" onClick={act(() => w.setSowing(x, y, w.noSow.has(i)))}>
+            {w.noSow.has(i) ? 'この畑の種まきを再開' : 'この畑の種まきを止める'}
+          </button>
         )}
         {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
         {main?.def === 'bed' && !main.bp && (

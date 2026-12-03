@@ -15,7 +15,7 @@ const { chromium, devices } = require('playwright');
   await p.click('.tool:has-text("ぴよ鳥を呼ぶ")');
   await p.click('.tool:has-text("月見の里の行商人")');
   await p.evaluate(() => { const w = game.world; w.colonists[0].drafted = true; w.downColonist(w.colonists[1]); });
-  await p.click('.panel-grip');
+  await p.click('.panel-grip'); await p.click('.panel-grip'); // ふつう→大→小
   await p.mouse.move(195, 300);
   for (let i = 0; i < 4; i++) await p.mouse.wheel(0, 300);
   await p.waitForTimeout(600);

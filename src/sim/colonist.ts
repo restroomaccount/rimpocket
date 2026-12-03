@@ -927,7 +927,7 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
 }
 
 /** UI表示用: 今していること */
-export function activityLabel(c: Colonist): string {
+export function activityLabel(c: Colonist, w?: World): string {
   if (c.downed) return c.carriedBy ? '運ばれている' : c.tended ? (c.bedId ? 'ベッドで療養中' : '手当て済み・療養中') : 'ダウン（出血中）';
   if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : '命令モード待機';
   if (!c.job) return 'ひと休み';
@@ -937,5 +937,13 @@ export function activityLabel(c: Colonist): string {
     research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す' }[c.job.kind];
+  if (c.job.kind === 'cook' && w) {
+    // 調理台なら料理、工作台なら製作
+    const th = w.things.get(c.job.targetId ?? -1);
+    if (th) {
+      const what = th.craft ? `${ITEM_BY_KEY[th.craft.recipe]?.name ?? ''}を` : '';
+      return THING_BY_KEY[th.def].workbench === 'craft' ? `${what}製作中` : `${what}料理中`;
+    }
+  }
   return base;
 }

@@ -37,7 +37,7 @@ export function PolicyTab({ game }: { game: Game }) {
             <b>{c.name}</b>
             <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
             <span class="grow" />
-            <span class="small">{c.emote ? `${c.emote.text} ` : ''}{activityLabel(c)}</span>
+            <span class="small">{c.emote ? `${c.emote.text} ` : ''}{activityLabel(c, game.world)}</span>
           </li>
         ))}
       </ul>
@@ -83,6 +83,7 @@ function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
       <ul class="recipes">
         {RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === bench).map((r) => {
           const t = w.cookTargets[r.key] ?? 0;
+          const step = bench === 'craft' ? 1 : 2; // 装備は1つずつ、料理は2つずつ
           const set = (v: number) => {
             w.cookTargets[r.key] = Math.max(0, Math.min(99, v));
             game.changed.emit();
@@ -95,9 +96,9 @@ function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
                   {Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' + ')} ・ 在庫 {w.countItem(r.key)}
                 </div>
               </div>
-              <button class="step" onClick={() => set(t - 2)} aria-label="減らす">−</button>
+              <button class="step" onClick={() => set(t - step)} aria-label="減らす">−</button>
               <span class="target">{t}</span>
-              <button class="step" onClick={() => set(t + 2)} aria-label="増やす">＋</button>
+              <button class="step" onClick={() => set(t + step)} aria-label="増やす">＋</button>
             </li>
           );
         })}

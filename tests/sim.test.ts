@@ -663,3 +663,33 @@ describe('M6 中盤の備え', () => {
     expect(strip(b)).toEqual(strip(a));
   });
 });
+
+describe('要望対応（操作まわり）', () => {
+  it('種まきを止めた畑には種をまかず、つながった畑ごと切り替わる', () => {
+    const w = World.create(51);
+    const [hx, hy] = w.home();
+    const tiles: [number, number][] = [];
+    for (let dx = 2; dx < 6; dx++) for (const dy of [3, 4]) if (w.canFarm(hx + dx, hy + dy) && !w.mainAt(w.idx(hx + dx, hy + dy))) tiles.push([hx + dx, hy + dy]);
+    for (const [x, y] of tiles) w.setField(x, y, 'potato');
+    const [x0, y0] = tiles[0];
+    const n = w.setSowing(x0, y0, false);
+    expect(n).toBeGreaterThan(1);
+    for (const k of w.colonists) k.priorities.growing = 1;
+    run(w, 6000);
+    const sown = w.fieldGroup(x0, y0).filter((i) => w.mainAt(i));
+    expect(sown).toHaveLength(0);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.noSow.size).toBe(w.noSow.size);
+    b.setSowing(x0, y0, true);
+    expect(b.noSow.size).toBe(0);
+  });
+
+  it('研究が終わると通知が呼ばれる', () => {
+    const w = World.create(52);
+    let done = '';
+    w.onResearchDone = (k) => (done = k);
+    w.research.current = 'manastone';
+    w.addResearch(999999);
+    expect(done).toBe('manastone');
+  });
+});

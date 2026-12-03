@@ -1,7 +1,8 @@
 import type { Game } from '../game';
 import { WORK_TYPES, type Priority } from '../data/work';
 
-const NEXT: Record<Priority, Priority> = { 1: 2, 2: 3, 3: 4, 4: 0, 0: 1 };
+/** タップで数字が減る（優先度が上がる）。1の次は無効、無効の次は4 */
+const NEXT: Record<Priority, Priority> = { 4: 3, 3: 2, 2: 1, 1: 0, 0: 4 };
 
 export function PriorityModal({ game }: { game: Game }) {
   const w = game.world;
@@ -12,7 +13,7 @@ export function PriorityModal({ game }: { game: Game }) {
           <h2>仕事の優先度</h2>
           <button class="close static" onClick={() => game.openModal(null)} aria-label="閉じる">✕</button>
         </div>
-        <p class="muted small">タップで 1→2→3→4→無効 と切り替え。1が最優先。小さい数字はスキルLv。</p>
+        <p class="muted small">タップで 4→3→2→1→無効 と切り替え。1が最優先。小さい数字はスキルLv。</p>
         <div class="prio-wrap">
           <table class="prio">
             <thead>

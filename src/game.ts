@@ -47,7 +47,9 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
-  modal: 'priorities' | 'research' | 'equip' | 'trade' | 'events' | 'newgame' | null = null;
+  modal: 'priorities' | 'research' | 'researchDone' | 'equip' | 'trade' | 'events' | 'newgame' | null = null;
+  /** 直近に完了した研究（お知らせ用） */
+  researchDone: string | null = null;
   /** カメラが追いかける住人（0 = なし） */
   followId = 0;
   /** はじめての起動（開拓地選びが終わるまで） */
@@ -93,6 +95,11 @@ export class Game {
     w.onLog = (t) => this.addLog(t);
     // 襲撃が来たら速度を通常に戻す（見逃し防止）
     w.onNotice = (msg) => this.pushNotice(msg);
+    // 研究が終わったらお知らせ（ほかの画面を開いていたら右下のチップで知らせる）
+    w.onResearchDone = (key) => {
+      this.researchDone = key;
+      if (!this.modal) this.openModal('researchDone');
+    };
     w.onRaid = (msg) => {
       if (this.speed > 1) this.setSpeed(1);
       this.pushNotice(msg);
@@ -146,6 +153,7 @@ export class Game {
   }
 
   openModal(m: Game['modal']): void {
+    if (m === 'research') this.researchDone = null;
     this.modal = m;
     this.changed.emit();
   }
