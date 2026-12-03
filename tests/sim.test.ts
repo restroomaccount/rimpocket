@@ -1172,7 +1172,7 @@ describe('ゾーン', () => {
     return out;
   };
 
-  it('隣に塗り足すと同じゾーンに合流し、設定の違うゾーン同士は別々のまま', () => {
+  it('隣に塗り足すと同じゾーンに合流し、すでにあるゾーン同士は別々のまま', () => {
     const w = flat();
     w.paintZone('stockpile', rect(w, 10, 10, 12, 12));
     const a = w.zoneAt(w.idx(10, 10))!;
@@ -1188,12 +1188,13 @@ describe('ゾーン', () => {
     w.paintZone('stockpile', rect(w, 15, 10, 16, 12));
     expect(w.zoneAt(w.idx(16, 11))).toBe(a);
     expect(w.zoneAt(w.idx(17, 11))).toBe(b);
-    // 設定が同じならつないだときに一つになる
+    // 設定が同じでも、すでにあるゾーン同士はまとまらない
     w.setZonePriority(b, a.priority!);
     w.clearZones([w.idx(16, 11)]);
     w.paintZone('stockpile', [w.idx(16, 11)]);
-    expect(w.zoneAt(w.idx(17, 11))).toBe(a);
-    expect(w.zones.has(b.id)).toBe(false);
+    expect(w.zoneAt(w.idx(16, 11))).toBe(a);
+    expect(w.zoneAt(w.idx(17, 11))).toBe(b);
+    expect(w.zones.has(b.id)).toBe(true);
   });
 
   it('ゾーンは重ならない', () => {

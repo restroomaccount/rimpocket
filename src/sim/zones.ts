@@ -1,7 +1,7 @@
 /**
  * ゾーン（備蓄所・農業ゾーン・放牧地）。
  * - 1マスに1つのゾーンだけ（重ならない）
- * - 隣に塗り足すと同じ種類のゾーンに合流して設定を共有する。設定の違うゾーン同士は隣り合っても別々のまま
+ * - 隣に塗り足すと同じ種類のゾーンに合流して設定を共有する。すでにあるゾーン同士は隣り合っても（設定が同じでも）別々のまま
  * - 途中を消して分断されたら、いちばん大きいかたまりだけ残る
  */
 import { TERRAINS } from '../data/terrain';
@@ -61,12 +61,6 @@ export function canZone(w: World, kind: ZoneKind, i: number): boolean {
   return kind === 'farm' ? (t.fertility ?? 0) > 0 : t.passable;
 }
 
-function settingsKey(z: Zone): string {
-  if (z.kind === 'farm') return `${z.crop}|${!!z.noSow}`;
-  if (z.kind === 'stockpile') return `${z.priority}|${[...(z.deny ?? [])].sort().join(',')}`;
-  return '';
-}
-
 function nextName(w: World, kind: ZoneKind): string {
   const used = new Set([...w.zones.values()].filter((z) => z.kind === kind).map((z) => z.name));
   let n = 1;
@@ -88,11 +82,6 @@ function addTiles(w: World, z: Zone, tiles: number[]): void {
   z.tiles = [...z.tiles, ...tiles].sort((a, b) => a - b);
 }
 
-function deleteZone(w: World, z: Zone): void {
-  for (const i of z.tiles) if (w.zoneGrid[i] === z.id) w.zoneGrid[i] = 0;
-  w.zones.delete(z.id);
-}
-
 /** ゾーンを塗る。塗れたマス数を返す */
 export function paintZone(w: World, kind: ZoneKind, tiles: number[]): number {
   const fresh = [...new Set(tiles)].filter((i) => !w.zoneGrid[i] && canZone(w, kind, i));
@@ -109,15 +98,8 @@ export function paintZone(w: World, kind: ZoneKind, tiles: number[]): number {
       newZone(w, kind, comp);
       continue;
     }
-    // いちばん大きいゾーンに合流。設定が同じゾーンがほかにもつながったら一つにまとめる
-    const target = near[0];
-    addTiles(w, target, comp);
-    for (const other of near.slice(1)) {
-      if (settingsKey(other) !== settingsKey(target)) continue;
-      const moved = other.tiles;
-      deleteZone(w, other);
-      addTiles(w, target, moved);
-    }
+    // いちばん大きいゾーンに合流（ほかにつながったゾーンとはまとめない）
+    addTiles(w, near[0], comp);
   }
   w.version++;
   return fresh.length;
