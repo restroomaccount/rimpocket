@@ -15,7 +15,7 @@ import { tickColonist, releaseJob } from './colonist';
 import type { Colonist, Designation, ItemStack, Thing, ThingKeep } from './types';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
-import { bioFromId, fixPartnerGenders, rollBio, tickBirthdays } from './bio';
+import { bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
 import { spawnStray, tickAnimal, type Animal } from './animals';
 import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
@@ -36,7 +36,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -1422,6 +1422,7 @@ export class World implements PathGrid {
       if (r) w.roomTemps.set(r, t);
     }
     w.colonists = d.colonists.map((c) => normalizeColonist(c));
+    if (d.version < 19) for (const c of w.colonists) if (c.gender === 'none') c.gender = hashGender(c.id); // v18: 無性がふつうに生まれていた
     fixPartnerGenders(w);
     if (d.version < 6) {
       const [hx, hy] = w.home();

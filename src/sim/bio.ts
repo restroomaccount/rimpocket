@@ -1,7 +1,7 @@
 /**
  * 住人のプロフィール: 性別・年齢・誕生日・情熱（得意なスキル）。
  * - 1年 = DAYS_PER_YEAR 日。誕生日（年のうちの何日目か）を迎えると1歳とる
- * - 恋人になれるのは性別が違う者どうし（男性・女性・無性）
+ * - 恋人になれるのは性別が違う者どうし（男性・女性・無性）。無性はふつうには生まれない（今後の種族などのための設定）
  * - 情熱: スキルごとに 0 なし / 1 情熱 / 2 燃える情熱。経験値の入りが ×1 / ×1.35 / ×2
  */
 import { DAYS_PER_YEAR, SEASONS, DAYS_PER_SEASON, TICKS_PER_DAY } from '../core/time';
@@ -34,7 +34,7 @@ export function birthdayLabel(day: number): string {
 
 /** 新しい住人のプロフィールを乱数で決める */
 export function rollBio(rng: Rng, c: Pick<Colonist, 'skills'>): Pick<Colonist, 'gender' | 'age' | 'birthday'> {
-  const gender: Gender = rng.next() < 0.1 ? 'none' : rng.next() < 0.5 ? 'male' : 'female';
+  const gender: Gender = rng.next() < 0.5 ? 'male' : 'female';
   const age = MIN_AGE + rng.int(MAX_START_AGE - MIN_AGE + 1);
   const birthday = rng.int(DAYS_PER_YEAR);
   // 情熱は1〜3個。レベルの高いスキルほど選ばれやすい
@@ -58,9 +58,13 @@ function hash(id: number, salt: number): number {
   return h >>> 0;
 }
 
+export function hashGender(id: number): Gender {
+  return hash(id, 2) % 2 ? 'male' : 'female';
+}
+
 /** 古いセーブ（v17以前）: 乱数を使わずIDから決める */
 export function bioFromId(c: Colonist): void {
-  c.gender ??= hash(c.id, 1) % 10 === 0 ? 'none' : hash(c.id, 2) % 2 ? 'male' : 'female';
+  c.gender ??= hashGender(c.id);
   c.age ??= MIN_AGE + (hash(c.id, 3) % (MAX_START_AGE - MIN_AGE + 1));
   c.birthday ??= hash(c.id, 4) % DAYS_PER_YEAR;
   if (SKILLS.some((s) => c.skills[s.key as SkillKey].passion !== undefined)) return;

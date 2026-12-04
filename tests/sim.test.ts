@@ -1254,7 +1254,7 @@ describe('ゾーン', () => {
 
   it('置かない設定のものは運ばず、置いてあったものは別の備蓄所へ運び出す', () => {
     const w = flat();
-    const c = w.colonists[0];
+    const c = { ...w.colonists[0] }; // 住人が動いても基準の位置は変えない
     w.paintZone('stockpile', rect(w, c.x + 3, c.y, c.x + 4, c.y + 1));
     const z = w.zoneAt(w.idx(c.x + 3, c.y))!;
     w.setZoneAllow(z, ['stone'], false);
@@ -1744,5 +1744,17 @@ describe('住人のプロフィール（性別・年齢・誕生日・情熱）'
     expect(xa.gender).not.toBe(xb.gender);
     expect(x.colonists.every((c) => c.age >= MIN_AGE && Object.values(c.skills).some((s) => s.passion))).toBe(true);
     expect(x.colonists.map((c) => c.gender)).toEqual(y.colonists.map((c) => c.gender));
+  });
+});
+
+describe('無性', () => {
+  it('ふつうには生まれず、v18 のセーブの無性は男女に直す', () => {
+    const w = World.create(306);
+    for (let s = 0; s < 30; s++) expect(World.create(400 + s).colonists.every((c) => c.gender !== 'none')).toBe(true);
+    for (const o of w.colonists) o.partner = 0;
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 18;
+    d.colonists[0].gender = 'none';
+    expect(World.deserialize(d).colonists[0].gender).not.toBe('none');
   });
 });
