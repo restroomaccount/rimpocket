@@ -293,6 +293,7 @@ BUILD.chair = svg(32, 32, `<rect x="9" y="4" width="14" height="10" rx="2" fill=
 BUILD.spiketrap_ready = trapSvg(false);
 BUILD.spiketrap_sprung = trapSvg(true);
 for (const st of ['on', 'off', 'empty'] as const) BUILD[`guard_${st}`] = guardSvg(st);
+for (const st of ['on', 'off', 'empty'] as const) BUILD[`torch_${st}`] = torchSvg(st);
 for (const [dev, col] of [['lamp', '#ffe27a'], ['climate', '#7ad8ff'], ['growth', '#8ef07a'], ['healing', '#ff9ad0'], ['fridge', '#bfeaff'], ['freezer', '#5a8ce8']] as const) {
   BUILD[`${dev}_on`] = deviceSvg(col, 'on');
   BUILD[`${dev}_off`] = deviceSvg(col, 'off');
@@ -360,6 +361,20 @@ function guardSvg(state: 'on' | 'off' | 'empty'): string {
   b += `<path d="M16 1 L21 10 L16 19 L11 10 Z" fill="${lit ? col : '#7a6a6a'}" stroke="${lit ? '#ffffff' : '#55505a'}" stroke-width="0.8"/>`;
   b += `<path d="M16 1 L11 10 L16 8 Z" fill="#ffffff" opacity="${lit ? 0.55 : 0.2}"/>`;
   b += `<path d="M7 11 a9 3.2 0 0 0 18 0" fill="none" stroke="#b8bcc6" stroke-width="1.6"/>`;
+  if (state === 'empty') b += `<circle cx="25" cy="6" r="4" fill="#d0544a" stroke="#fff" stroke-width="1"/><path d="M25 3.8 V6.6 M25 8 V8.2" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`;
+  return svg(32, 32, b);
+}
+
+/** たいまつ: 木の柄＋巻いた布＋炎（燃料切れは燃えかす） */
+function torchSvg(state: 'on' | 'off' | 'empty'): string {
+  let b = '<ellipse cx="16" cy="30" rx="5" ry="1.5" fill="#000" opacity="0.2"/>';
+  if (state === 'on') b += '<circle cx="16" cy="9" r="10" fill="#ffb040" opacity="0.25"/>';
+  b += '<path d="M14.6 30 L15.2 14 H16.8 L17.4 30 Z" fill="#8a5a30" stroke="#5a3a1c" stroke-width="0.6"/>';
+  b += '<rect x="13.3" y="12" width="5.4" height="4.5" rx="1" fill="#c8a070" stroke="#6e4626" stroke-width="0.6"/><path d="M13.5 14 H18.5" stroke="#6e4626" stroke-width="0.5"/>';
+  if (state === 'on') {
+    b += '<path d="M16 2 q5 5 3 9 q-1 2 -3 2 q-2 0 -3 -2 q-2 -4 3 -9 Z" fill="#ff8a2a"/>';
+    b += '<path d="M16 6 q2.5 3 1.5 5.2 q-0.6 1 -1.5 1 q-0.9 0 -1.5 -1 q-1 -2.2 1.5 -5.2 Z" fill="#ffe27a"/>';
+  } else b += '<path d="M14 12 q2 -2 4 0" stroke="#3a3030" stroke-width="1.4" fill="none"/>';
   if (state === 'empty') b += `<circle cx="25" cy="6" r="4" fill="#d0544a" stroke="#fff" stroke-width="1"/><path d="M25 3.8 V6.6 M25 8 V8.2" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`;
   return svg(32, 32, b);
 }

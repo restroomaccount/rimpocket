@@ -1,6 +1,15 @@
+import { NIGHT_LIGHT_SHARE } from '../sim/world';
 import { workLabel } from '../data/work';
 import type { Game, Tool } from '../game';
-import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint } from '../data/things';
+import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint, fuelOf, type ThingDef } from '../data/things';
+
+/** 置く前の燃料の見込み（明かりは屋外なら夜だけ） */
+function fuelText(d: ThingDef): string {
+  const m = d.magic!;
+  if (m.effect === 'light') return `約${Math.round(m.perDay * NIGHT_LIGHT_SHARE * 10) / 10}個（屋外・夜だけ）〜${m.perDay}個（部屋の中）`;
+  if (m.effect === 'climate') return `${m.perDay}個（部屋の中で動く）`;
+  return `${m.perDay}個${m.effect === 'guard' ? '＋1発ごとに0.12個' : ''}`;
+}
 import { buildIcon, itemIcon, miscIcon } from '../view/art/icons';
 import type { World } from '../sim/world';
 import { CatLayout, useCat } from './CatLayout';
@@ -114,6 +123,9 @@ export function ToolBanner({ game }: { game: Game }) {
           <div>
             <b>{toolName(tool)}</b>
             {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> {workLabel(THING_BY_KEY[tool.def].work ?? 1)}</span>}
+            {tool.kind === 'build' && THING_BY_KEY[tool.def].magic && (
+              <span class="small"> ・ 燃料：{ITEM_BY_KEY[fuelOf(THING_BY_KEY[tool.def])].name} 1日{fuelText(THING_BY_KEY[tool.def])}</span>
+            )}
             <div class="small">
               {tool.kind === 'build' && game.pending
                 ? (game.pendingProblem() ? `⚠ ${game.pendingProblem()}` : 'もう一度タップか「置く」で確定（別の所をタップで移動）')

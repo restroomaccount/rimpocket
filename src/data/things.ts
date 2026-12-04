@@ -32,7 +32,11 @@ export interface ThingDef {
   trough?: boolean; // 家畜の餌箱
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
-  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */ };
+  /**
+   * 燃料で動く設備。fuel: 燃料のアイテム（省略時は魔石）。perDay: 動いている間の1日あたりの消費。
+   * light: 明かり（屋外は夜だけ・部屋の中はいつも灯る）。heat: 周りを暖める（部屋なら部屋全体をわずかに、屋外は半径2マスを+heat℃）
+   */
+  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; heat?: number };
   /** 椅子: テーブルの隣に置くと、着席して食事・くつろぐ場所になる */
   seat?: boolean;
   /** テーブル */
@@ -111,6 +115,11 @@ export const THINGS: ThingDef[] = [
     key: 'lamp', name: '魔法灯', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 10, manastone: 2 }, work: 20, paint: 'path', research: 'manastone',
     magic: { effect: 'light', max: 10, perDay: 0.6, radius: 6 },
+  },
+  {
+    key: 'torch', name: 'たいまつ', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 15 }, work: 10, paint: 'path',
+    magic: { effect: 'light', max: 20, perDay: 4, radius: 4, fuel: 'wood', heat: 2 },
   },
   {
     key: 'climate', name: '温調の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
@@ -195,8 +204,12 @@ export const BUILD_CATS: { key: BuildCat; name: string }[] = [
   { key: 'magic', name: '魔法設備' },
   { key: 'defense', name: '防衛' },
 ];
+/** 燃料のアイテム（魔石の設備なら manastone） */
+export function fuelOf(d: ThingDef): string {
+  return d.magic?.fuel ?? 'manastone';
+}
 export function buildCat(d: ThingDef): BuildCat {
-  if (d.magic) return 'magic';
+  if (d.magic) return fuelOf(d) === 'manastone' ? 'magic' : 'furniture';
   if (d.joy) return 'joy';
   if (d.workbench || d.researchBench) return 'production';
   if (d.category === 'structure' || d.category === 'floor' || d.category === 'defense') return d.category;

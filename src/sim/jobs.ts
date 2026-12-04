@@ -1,4 +1,4 @@
-import { THING_BY_KEY, joyOf } from '../data/things';
+import { THING_BY_KEY, fuelOf, joyOf } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
@@ -12,7 +12,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
   deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
-  research: '研究', refuel: '魔石補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
+  research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
   feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
 };
@@ -144,14 +144,21 @@ function findMining(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
-/** 魔法設備に魔石を補充（運搬の仕事。半分を切ったら） */
+/** 燃料で動く設備に燃料（魔石・木材）を補充（運搬の仕事。半分を切ったら） */
 function findRefuel(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
-  const stones = [...w.items.entries()].filter(([i, s]) => s.def === 'manastone' && !w.isReserved(`item:${i}`, c.id));
-  if (!stones.length) return null;
+  const fuels = new Map<string, [number, ItemStack][]>();
+  const fuelItems = (def: string) => {
+    let l = fuels.get(def);
+    if (!l) fuels.set(def, (l = [...w.items.entries()].filter(([i, s]) => s.def === def && !w.isReserved(`item:${i}`, c.id))));
+    return l;
+  };
   for (const th of w.things.values()) {
     const m = THING_BY_KEY[th.def].magic;
     if (!m || th.bp || (th.fuel ?? 0) > m.max * 0.5 || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    const fuel = fuelOf(THING_BY_KEY[th.def]);
+    const stones = fuelItems(fuel);
+    if (!stones.length) continue;
     const ti = w.idx(th.x, th.y);
     let best = -1, bestD = Infinity;
     for (const [si] of stones) {
@@ -162,7 +169,7 @@ function findRefuel(c: Colonist, w: World): Job | null {
     const need = Math.ceil(m.max - (th.fuel ?? 0));
     cands.push({
       i: si, adjacent: false,
-      make: () => makeJob('refuel', si, { targetId: th.id, def: 'manastone', count: need, reserve: [`item:${si}`, `thing:${th.id}`] }),
+      make: () => makeJob('refuel', si, { targetId: th.id, def: fuel, count: need, reserve: [`item:${si}`, `thing:${th.id}`] }),
     });
   }
   return pickReachable(c, w, cands);

@@ -36,6 +36,16 @@ export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
 export const SAVE_VERSION = 16;
+/** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
+export const DARK_LIGHT = 0.3;
+/** 屋外で明かりが灯り始める暗さ */
+const LIGHT_ON_DARKNESS = 0.2;
+/** 屋外の明かりが1日のうち灯っている割合 */
+export const NIGHT_LIGHT_SHARE = (() => {
+  let on = 0;
+  for (let k = 0; k < 96; k++) if (darkness(k / 96) > LIGHT_ON_DARKNESS) on++;
+  return on / 96;
+})();
 
 /** 植物が育つ速さ（気温）: 0℃以下で止まり、10〜35℃で最大、暑すぎると鈍る */
 export function growthTempFactor(t: number): number {
@@ -339,6 +349,7 @@ export class World implements PathGrid {
     this.things.set(th.id, th);
     const g = this.grid(d);
     for (const i of this.tilesOf(th)) g[i] = th.id;
+    if (!th.bp && d.category === 'structure') this.structureVersion++;
     this.version++;
     return th;
   }
@@ -787,7 +798,69 @@ export class World implements PathGrid {
   }
   tempAt(i: number): number {
     const r = this.roomAt(i);
-    return r ? this.roomTemps.get(r)! : this.outdoor();
+    if (r) return this.roomTemps.get(r)!;
+    // 屋外: たいまつなどの近く（2マス）は少し暖かい
+    let t = this.outdoor();
+    const x = i % this.width, y = (i - x) / this.width;
+    for (const th of this.activeMagic.light) {
+      const heat = THING_BY_KEY[th.def].magic!.heat;
+      if (heat && Math.abs(th.x - x) <= 2 && Math.abs(th.y - y) <= 2 && !this.roomAt(this.idx(th.x, th.y))) t += heat;
+    }
+    return t;
+  }
+
+  // ---------- 明るさ ----------
+  /** 日光の明るさ（0〜1） */
+  sunlight(): number {
+    return 1 - darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
+  }
+  /** 明かりの届き方（中心は1、半径の端で0.45） */
+  private static lampLight(d: number, r: number): number {
+    return d <= r ? 1 - 0.55 * (d / r) ** 2 : 0;
+  }
+  /** マスの明るさ 0〜1。屋外は日光、部屋の中（壁で囲まれた所）は日が差さず明かりだけ。明かりは同じ部屋（屋外どうし）にだけ届く */
+  lightAt(i: number): number {
+    const room = this.roomAt(i);
+    let l = room ? 0 : this.sunlight();
+    if (l >= 1) return 1;
+    const x = i % this.width, y = (i - x) / this.width;
+    for (const th of this.activeMagic.light) {
+      if (this.roomAt(this.idx(th.x, th.y)) !== room) continue;
+      l = Math.max(l, World.lampLight(Math.hypot(th.x - x, th.y - y), THING_BY_KEY[th.def].magic!.radius));
+    }
+    return l;
+  }
+  /** 全マスの明るさ（描画用）。out に書き込んで返す */
+  lightGrid(out?: Float32Array): Float32Array {
+    const n = this.width * this.height;
+    const g = out && out.length === n ? out : new Float32Array(n);
+    this.ensureRooms();
+    const sun = this.sunlight();
+    for (let i = 0; i < n; i++) g[i] = this.roomOf[i] ? 0 : sun;
+    for (const th of this.activeMagic.light) {
+      const r = THING_BY_KEY[th.def].magic!.radius;
+      const room = this.roomOf[this.idx(th.x, th.y)];
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const x = th.x + dx, y = th.y + dy;
+        if (!this.inBounds(x, y)) continue;
+        const i = this.idx(x, y);
+        if (this.roomOf[i] !== room) continue;
+        const l = World.lampLight(Math.hypot(dx, dy), r);
+        if (l > g[i]) g[i] = l;
+      }
+    }
+    return g;
+  }
+  /** 燃料で動く設備の1日あたりの見込み消費（明かりは屋外なら夜の分だけ、温調は部屋の中だけ） */
+  fuelPerDay(th: Thing): number {
+    const m = THING_BY_KEY[th.def].magic;
+    if (!m) return 0;
+    const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
+    if (m.effect === 'light' && !indoor) {
+      return m.perDay * NIGHT_LIGHT_SHARE;
+    }
+    if (m.effect === 'climate' && !indoor) return 0;
+    return m.perDay;
   }
   private updateRoomTemps(): void {
     this.ensureRooms();
@@ -795,6 +868,11 @@ export class World implements PathGrid {
     for (const [r, t] of this.roomTemps) {
       let nt = t + (out - t) * 0.03; // 壁の断熱（ゆっくり外気に近づく）
       const size = this.roomSizes.get(r) ?? 1;
+      // たいまつなどの熱（部屋が小さいほど効く）
+      for (const th of this.activeMagic.light) {
+        const heat = THING_BY_KEY[th.def].magic!.heat;
+        if (heat && this.roomOf[this.idx(th.x, th.y)] === r) nt += heat / size;
+      }
       for (const th of this.activeMagic.climate) {
         if (this.roomOf[this.idx(th.x, th.y)] !== r) continue;
         const diff = (THING_BY_KEY[th.def].magic!.target ?? CLIMATE_TARGET) - nt;
@@ -817,7 +895,8 @@ export class World implements PathGrid {
       if (!m || th.bp) continue;
       if (th.fuel === undefined) th.fuel = 0;
       if (th.fuel <= 0) continue;
-      const active = m.effect === 'light' ? dark > 0.2 : m.effect === 'climate' ? this.roomAt(this.idx(th.x, th.y)) !== 0 : true;
+      const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
+      const active = m.effect === 'light' ? indoor || dark > LIGHT_ON_DARKNESS : m.effect === 'climate' ? indoor : true;
       if (!active) continue;
       const before = th.fuel;
       th.fuel = Math.max(0, th.fuel - (m.perDay * PLANT_INTERVAL) / TICKS_PER_DAY);

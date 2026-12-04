@@ -1,11 +1,10 @@
 import type { Visitor } from '../sim/visitors';
-import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, extensions, type Texture } from 'pixi.js';
+import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { loadArt, OUTFITS, T } from './art/textures';
 import type { Thing } from '../sim/types';
 import { CROP_BY_KEY } from '../data/crops';
 
 extensions.add(CullerPlugin);
-import { darkness, TICKS_PER_DAY } from '../core/time';
 import { TERRAINS } from '../data/terrain';
 import { ITEM_BY_KEY } from '../data/items';
 import { toolShape, type Game } from '../game';
@@ -29,6 +28,8 @@ const ZONE_EDGE: Record<ZoneKind, number> = { stockpile: 0xf0d070, farm: 0x8a6a3
 const MARKER_FROM = 0.5;
 const MARKER_FULL = 0.38;
 const MARKER_PX = 7;
+/** 真っ暗なマスの暗さ（夜の屋外・明かりのない部屋） */
+const NIGHT_ALPHA = 0.55;
 const STALE_AGE = 0.7;
 /** 芽吹いた植物の育ち具合（0..3段階、4=育ちきり）ごとの大きさ */
 const SPROUT_SCALE = [0.35, 0.5, 0.68, 0.85, 1];
@@ -117,8 +118,12 @@ export class MapView {
   private decorAt = new Map<number, Sprite>();
   private decorCheckAt = 0;
   private units = new Container();
-  private night = new Graphics();
-  private lights = new Graphics();
+  /** 暗さ（1マス1ピクセルの画像を引き伸ばして、なめらかに暗くする） */
+  private night = new Sprite();
+  private nightCanvas = document.createElement('canvas');
+  private nightTex: Texture | null = null;
+  private lightBuf?: Float32Array;
+  private nightAt = 0;
   private enemySprites = new Map<number, EnemySprite>();
   private visitorSprites = new Map<number, EnemySprite>();
   private fx = new Graphics();
@@ -148,7 +153,6 @@ export class MapView {
       autoDensity: true,
     });
     this.el.appendChild(this.app.canvas);
-    this.lights.blendMode = 'add';
     await loadArt();
     // スタック数用の数字フォント（拡大しても読めるよう高解像度で）
     BitmapFont.install({
@@ -160,7 +164,7 @@ export class MapView {
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
       this.terrain, this.decor, this.floors, this.zones, this.thingLayer, this.itemLayer, this.marks, this.labels,
-      this.units, this.night, this.lights, this.fx, this.markers, this.ghost, this.overlay,
+      this.units, this.night, this.fx, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
     this.ghost.visible = false;
@@ -229,6 +233,7 @@ export class MapView {
   }
 
   private resetWorld(): void {
+    this.nightAt = 0;
     for (const s of this.sprites.values()) s.root.destroy({ children: true });
     this.sprites.clear();
     for (const s of this.animalSprites.values()) s.root.destroy({ children: true });
@@ -397,6 +402,8 @@ export class MapView {
       case 'freezer':
       case 'guard':
         return `b:${th.def}_${th.bp ? 'off' : (th.fuel ?? 0) > 0 ? 'on' : 'empty'}`;
+      case 'torch':
+        return `b:torch_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : this.game.world.activeMagic.light.includes(th) ? 'on' : 'off'}`;
       case 'spiketrap':
         return `b:spiketrap_${!th.bp && (th.cool ?? 0) > this.game.world.tick ? 'sprung' : 'ready'}`;
       default:
@@ -556,6 +563,38 @@ export class MapView {
       drawDesignation(m, d, x * TILE, y * TILE, TILE);
     }
     this.updateDecorVisibility();
+  }
+
+  /** マスごとの暗さ（日光・部屋・明かり）を画像にして重ねる。数百msごとに描き直す */
+  private drawNight(): void {
+    const now = performance.now();
+    if (now < this.nightAt) return;
+    this.nightAt = now + 250;
+    const w = this.game.world;
+    const cv = this.nightCanvas;
+    if (cv.width !== w.width || cv.height !== w.height || !this.nightTex) {
+      cv.width = w.width;
+      cv.height = w.height;
+      this.nightTex?.destroy(true);
+      this.nightTex = Texture.from(cv);
+      this.nightTex.source.scaleMode = 'linear';
+      this.night.texture = this.nightTex;
+      this.night.width = w.width * TILE;
+      this.night.height = w.height * TILE;
+    }
+    const light = (this.lightBuf = w.lightGrid(this.lightBuf));
+    const ctx = cv.getContext('2d')!;
+    const img = ctx.createImageData(w.width, w.height);
+    const d = img.data;
+    for (let i = 0; i < light.length; i++) {
+      const k = i * 4;
+      d[k] = 11;
+      d[k + 1] = 16;
+      d[k + 2] = 48;
+      d[k + 3] = Math.round((1 - light[i]) * NIGHT_ALPHA * 255);
+    }
+    ctx.putImageData(img, 0, 0);
+    this.nightTex.source.update();
   }
 
   /** ゾーンの外周を線で描く */
@@ -880,17 +919,7 @@ export class MapView {
     }
     for (const [id, s] of this.animalSprites) if (!alive.has(id)) (s.root.destroy({ children: true }), this.animalSprites.delete(id));
 
-    const dark = darkness((world.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
-    this.night.clear().rect(0, 0, cam.boundsW, cam.boundsH).fill({ color: 0x0b1030, alpha: dark * 0.5 });
-    const lg = this.lights.clear();
-    if (dark > 0.05) {
-      for (const th of world.activeMagic.light) {
-        const r = THING_BY_KEY[th.def].magic!.radius * TILE;
-        const cx = (th.x + 0.5) * TILE, cy = (th.y + 0.5) * TILE;
-        // 外側ほど薄い光（加算合成で夜の暗さを打ち消す）
-        for (let k = 4; k >= 1; k--) lg.circle(cx, cy, (r * k) / 4).fill({ color: 0x3a3010, alpha: dark * 0.18 });
-      }
-    }
+    this.drawNight();
 
     this.labels.visible = cam.scale >= MARKER_FROM;
     const far = this.drawMarkers();

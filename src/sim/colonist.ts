@@ -3,7 +3,7 @@ import { recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, QUALITY_MOOD, carryLimit, itemName } from '../data/items';
 import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
-import { THING_BY_KEY, buildTicks, joyOf } from '../data/things';
+import { THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
 import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
@@ -13,11 +13,10 @@ import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, find
 import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
 import { tameAnimal, type Animal } from './animals';
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
-import { darkness } from '../core/time';
 import { GEAR_BY_KEY } from '../data/gear';
 import { attack, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
-import { RESEARCH_PER_TICK, type World } from './world';
+import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
 import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, untended, type PartKey } from './health';
 
 const TICKS_PER_TILE = 18;
@@ -72,6 +71,7 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   if (rv) list.push({ key: 'rival', label: `いやなやつがいる（${rv}人）`, mood: THOUGHT_BY_KEY.rival.mood * Math.min(rv, 2) });
   if (c.env) {
     const t = c.env.temp;
+    if (c.env.dark && !c.asleep) add('dark');
     if (t < FREEZING) add('freezing');
     else if (t < COMFORT_MIN) add('cold');
     else if (t > COMFORT_MAX) add('hot');
@@ -324,8 +324,7 @@ export function unequip(c: Colonist, w: World, slot: keyof Colonist['gear']): vo
 
 function updateEnv(c: Colonist, w: World): void {
   const i = w.idx(c.x, c.y);
-  const night = darkness((w.tick % TICKS_PER_DAY) / TICKS_PER_DAY) > 0.5;
-  c.env = { temp: w.tempAt(i), indoor: w.roomAt(i) !== 0, dark: night && !w.nearMagic('light', c.x, c.y) };
+  c.env = { temp: w.tempAt(i), indoor: w.roomAt(i) !== 0, dark: w.lightAt(i) < DARK_LIGHT };
 }
 
 function updateNeeds(c: Colonist, w: World): void {
@@ -956,7 +955,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!th || !m || th.bp) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
-        if (!s || s.def !== 'manastone') return 'fail';
+        if (!s || s.def !== fuelOf(THING_BY_KEY[th.def])) return 'fail';
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
@@ -1118,7 +1117,7 @@ export function activityLabel(c: Colonist, w?: World): string {
   const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
-    research: '研究中', refuel: '魔石補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
+    research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {

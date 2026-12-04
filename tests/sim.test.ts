@@ -1523,3 +1523,61 @@ describe('重さと運搬量', () => {
     expect(th.bp).toBeUndefined();
   });
 });
+
+describe('明るさ・たいまつ', () => {
+  /** (x,y) を左上にした 5×5 の木の壁の部屋（中は3×3） */
+  const room = (w: World, x: number, y: number) => {
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (i === 0 || j === 0 || i === 4 || j === 4) w.addThing('wall', x + i, y + j);
+  };
+  const spot = (w: World): [number, number] => {
+    const [hx, hy] = w.home();
+    for (let r = 4; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      let ok = true;
+      for (let j = 0; j < 5 && ok; j++) for (let i = 0; i < 5 && ok; i++) ok = w.placeProblem('wall', hx + dx + i, hy + dy + j, 0, -1) === null;
+      if (ok) return [hx + dx, hy + dy];
+    }
+    throw new Error('no spot');
+  };
+
+  it('部屋の中は昼でも暗く、たいまつで明るくなり少し暖まる。屋外は夜に暗い', () => {
+    const w = World.create(5);
+    w.tick = TICKS_PER_DAY / 2; // 昼
+    const [x, y] = spot(w);
+    room(w, x, y);
+    const inside = w.idx(x + 2, y + 2);
+    run(w, 600);
+    expect(w.lightAt(w.idx(x - 3, y))).toBeGreaterThan(0.9);
+    expect(w.lightAt(inside)).toBeLessThan(0.3);
+    const t0 = w.tempAt(inside);
+    const th = w.addThing('torch', x + 1, y + 1);
+    th.fuel = 20;
+    run(w, 3000);
+    expect(w.lightAt(inside)).toBeGreaterThan(0.6);
+    expect(w.tempAt(inside)).toBeGreaterThan(t0 + 0.5);
+    expect(w.fuelPerDay(th)).toBe(4);
+    expect(th.fuel).toBeLessThan(20);
+    // 夜の屋外は暗い
+    w.tick = Math.floor(TICKS_PER_DAY * 0.98);
+    expect(w.lightAt(w.idx(x - 6, y))).toBeLessThan(0.3);
+  });
+
+  it('暗い所にいると「暗い」の思いが付く', async () => {
+    const { activeThoughts } = await import('../src/sim/colonist');
+    const w = World.create(5);
+    const c = w.colonists[0];
+    c.env = { temp: 20, indoor: true, dark: true };
+    c.asleep = false;
+    expect(activeThoughts(c).some((t) => t.key === 'dark')).toBe(true);
+  });
+
+  it('たいまつは木材を補充してもらえる・研究なしで建てられる', () => {
+    const w = World.create(5);
+    expect(w.canBuild('torch')).toBe(true);
+    const [x, y] = spot(w);
+    const th = w.addThing('torch', x, y);
+    th.fuel = 0;
+    w.dropItem(x + 2, y, 'wood', 50);
+    run(w, 6000);
+    expect(th.fuel).toBeGreaterThan(5);
+  });
+});

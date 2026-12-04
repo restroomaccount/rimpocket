@@ -2,7 +2,7 @@ import { PARTS, WOUNDS, armMult, bleedRate, eyeMult, legMult, partHp } from '../
 import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
-import { THING_BY_KEY, DIR_NAME, footprint } from '../data/things';
+import { THING_BY_KEY, DIR_NAME, footprint, fuelOf } from '../data/things';
 import { ITEM_BY_KEY, carryLimit, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
@@ -366,8 +366,11 @@ function thingStatus(w: World, th: Thing): string {
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic) {
     const active = w.activeMagic[d.magic.effect].includes(th);
-    const note = { light: '夜に周りを照らす', climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
-    return `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? '魔石切れ' : '待機中'}（${note}）`;
+    const fuel = ITEM_BY_KEY[fuelOf(d)].name;
+    const perDay = w.fuelPerDay(th);
+    const note = { light: `周りを照らす（屋外は夜だけ・部屋の中はいつも${d.magic.heat ? '。周りを少し暖める' : ''}）`, climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
+    const use = perDay > 0 ? `1日に約${perDay < 1 ? perDay.toFixed(1) : Math.round(perDay * 10) / 10}個${d.magic.effect === 'guard' ? '＋1発ごとに0.12個' : ''}（もつのは約${((th.fuel ?? 0) / perDay).toFixed(1)}日）` : 'ここでは動かない';
+    return `${fuel} ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? `${fuel}切れ` : '待機中'} ・ ${use}（${note}）`;
   }
   if (d.seat) return w.isSeat(th) ? '座って食事ができる・娯楽「くつろぐ」（娯楽が1時間に18%回復）' : 'テーブルの方を向けて隣に置くと、座って食事・くつろげる（↻で向きを変える）';
   if (d.table) return 'テーブルの方を向いた椅子を隣に置くと、座って食事・くつろげる';
@@ -429,7 +432,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           {itemName(item.def, item.q)} ×{item.count}
           {` ・ ${fmtKg(ITEM_BY_KEY[item.def].mass * item.count)}（1個${fmtKg(ITEM_BY_KEY[item.def].mass)}・1回で${carryLimit(item.def)}個まで運べる）`}
           {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
-          {item.keep?.fuel !== undefined && ` ・ 魔石 ${item.keep.fuel.toFixed(1)}`}
+          {item.keep?.fuel !== undefined && ` ・ ${ITEM_BY_KEY[fuelOf(THING_BY_KEY[unpackDef(item.def) ?? ''] ?? {})].name} ${item.keep.fuel.toFixed(1)}`}
           {item.keep?.feed !== undefined && ` ・ 餌 ${Math.round(item.keep.feed)}`}
         </p>
       )}
