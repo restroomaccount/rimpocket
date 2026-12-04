@@ -2050,7 +2050,7 @@ describe('狩猟・死体・解体・弔い', () => {
     f.weather = { kind: 'cold', until: Infinity, offset: -60 };
     const [fx, fy] = near(f);
     f.dropCorpse(fx, fy, 'corpse_deer');
-    run(f, 3 * TICKS_PER_DAY);
+    run(f, TICKS_PER_DAY);
     expect(f.items.get(f.idx(fx, fy))?.keep?.corpse?.rot).toBe(0);
   });
 

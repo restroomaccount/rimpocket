@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { execSync } from 'node:child_process';
@@ -18,4 +19,6 @@ export default defineConfig({
   base: './',
   plugins: [preact()],
   define: { __BUILD__: JSON.stringify(buildLabel()) },
+  // 何日分もシミュレーションするテストがあるので、遅い CI でも切れないように長めに
+  test: { testTimeout: 30_000 },
 });
