@@ -1,5 +1,5 @@
 import type { Health } from './health';
-import type { Priority, SkillKey, WorkType } from '../data/work';
+import type { Priority, ScheduleKind, SkillKey, WorkType } from '../data/work';
 
 export interface ItemStack {
   def: string;
@@ -86,6 +86,8 @@ export interface Colonist {
   health: Health;
   skills: Record<SkillKey, { level: number; xp: number }>;
   priorities: Record<WorkType, Priority>;
+  /** 生活リズム（0時〜23時の24枠） */
+  schedule: ScheduleKind[];
   thoughts: ThoughtEntry[];
   job: Job | null;
   carry: ItemStack | null;

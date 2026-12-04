@@ -15,6 +15,7 @@ import { EquipModal } from './EquipModal';
 import { setDrafted } from '../sim/colonist';
 import { negotiatorOf, traderPresent } from '../sim/visitors';
 import { TradeModal, TradeStartModal } from './TradeModal';
+import { ScheduleModal } from './ScheduleModal';
 import { EventsModal } from './EventsModal';
 import { NewGameModal } from './NewGameModal';
 import { moodColor } from './Bar';
@@ -311,6 +312,7 @@ const PANEL_MAP_RATIO = ['86%', '70%', '42%'];
 export function Modals({ game }: { game: Game }) {
   useGameTick(game);
   if (game.modal === 'priorities') return <PriorityModal game={game} />;
+  if (game.modal === 'schedule') return <ScheduleModal game={game} />;
   if (game.modal === 'research') return <ResearchModal game={game} />;
   if (game.modal === 'researchDone') return <ResearchDoneModal game={game} />;
   if (game.modal === 'equip') return <EquipModal game={game} />;

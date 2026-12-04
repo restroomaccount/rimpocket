@@ -42,6 +42,19 @@ export type SkillKey = (typeof SKILLS)[number]['key'];
 export type Priority = 0 | 1 | 2 | 3 | 4;
 export const DEFAULT_PRIORITY: Priority = 3;
 
+/** 生活リズム（1時間ごとの予定）。any: 自由時間（欲求しだい） */
+export type ScheduleKind = 'any' | 'work' | 'sleep' | 'joy';
+export const SCHEDULE_KINDS: { key: ScheduleKind; name: string; color: string }[] = [
+  { key: 'any', name: '自由', color: '#cfc6b8' },
+  { key: 'work', name: '仕事', color: '#d9822b' },
+  { key: 'sleep', name: '睡眠', color: '#5a7ad0' },
+  { key: 'joy', name: '娯楽', color: '#d070b0' },
+];
+/** はじめの生活リズム: 22時〜6時は睡眠、ほかは自由 */
+export function defaultSchedule(): ScheduleKind[] {
+  return Array.from({ length: 24 }, (_, h): ScheduleKind => (h >= 22 || h < 6 ? 'sleep' : 'any'));
+}
+
 export const XP_PER_LEVEL = 1500;
 export const MAX_SKILL = 20;
 

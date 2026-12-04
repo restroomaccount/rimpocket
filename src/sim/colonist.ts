@@ -5,7 +5,7 @@ import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
 import { THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
 import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
-import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type SkillKey } from '../data/work';
+import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type ScheduleKind, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
@@ -33,6 +33,13 @@ const isNight = (w: World) => {
   const h = Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
   return h >= 22 || h < 6;
 };
+
+/** いまの時間の生活リズム */
+export function scheduleNow(c: Colonist, w: World): ScheduleKind {
+  return c.schedule?.[Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR)] ?? 'any';
+}
+/** 生活リズムで切り上げてよい仕事（食事・睡眠・手当てなど身の回りのことは除く） */
+const SCHEDULE_BREAKABLE = new Set<string>(['wander', 'idle', 'relax', 'pet']);
 
 export function emote(c: Colonist, w: World, text: string, ticks = 150): void {
   c.emote = { text, until: w.tick + ticks };
@@ -349,10 +356,24 @@ function updateNeeds(c: Colonist, w: World): void {
 
 function shouldInterrupt(c: Colonist, w: World): boolean {
   const k = c.job!.kind;
-  if (k === 'eat' || k === 'sleep') return false;
+  if (k === 'eat') return false;
+  const s = scheduleNow(c, w);
+  if (k === 'sleep') {
+    // 睡眠の時間が終わったら、ある程度休めていれば起きる
+    return c.asleep && s !== 'sleep' && s !== 'any' && c.needs.rest >= 0.6;
+  }
   if (c.needs.food < 0.12 && hasFood(w)) return true;
   if (c.needs.rest < 0.08) return true;
+  // 生活リズムが切り替わったら、その時間の行動へ（運搬・建設などの途中の仕事は区切りまで続ける）
+  if (s === 'sleep' && c.needs.rest < 0.95 && (SCHEDULE_BREAKABLE.has(k) || isWorkJob(k))) return true;
+  if (s === 'joy' && c.needs.joy < 0.95 && (k === 'wander' || k === 'idle' || isWorkJob(k))) return true;
+  if (s === 'work' && (k === 'wander' || k === 'idle' || k === 'relax' || k === 'pet')) return true;
   return false;
+}
+
+/** 仕事の優先度で選ばれる種類の仕事か（区切りのよい所で切り上げられるもの） */
+function isWorkJob(k: string): boolean {
+  return ['build', 'cut', 'harvest', 'mine', 'sow', 'research', 'cook'].includes(k);
 }
 
 function hasFood(w: World): boolean {
@@ -362,11 +383,13 @@ function hasFood(w: World): boolean {
 
 function think(c: Colonist, w: World): Job | null {
   const n = c.needs;
+  const s = scheduleNow(c, w);
   if (n.food < 0.3) {
     const j = findFood(c, w);
     if (j) return j;
   }
-  if (n.rest < 0.25 || (isNight(w) && n.rest < 0.75)) {
+  // 眠気: 睡眠の時間なら休み足りなければ寝る。仕事の時間はぎりぎりまで起きている
+  if (n.rest < (s === 'work' ? 0.12 : 0.25) || (s === 'sleep' && n.rest < 0.95)) {
     return findBed(c, w) ?? makeJob('sleep', w.idx(c.x, c.y));
   }
   // けがの手当て（出血しているか痛みが強いときは自分で）
@@ -377,10 +400,11 @@ function think(c: Colonist, w: World): Job | null {
     const j = findProsthetic(c, w);
     if (j) return j;
   }
-  // 娯楽が足りないと遊びに行く
-  if (n.joy < 0.35 && w.rng.next() < 0.6) return findJoy(c, w);
+  // 娯楽の時間は遊ぶ。仕事の時間は遊びに行かない（娯楽が尽きかけていれば別）
+  if (s === 'joy' && n.joy < 0.98) return findJoy(c, w);
+  if (n.joy < (s === 'work' ? 0.1 : 0.35) && w.rng.next() < 0.6) return findJoy(c, w);
   // 気分が低いとたまにサボる（軽め）
-  if (n.mood < 0.3 && w.rng.next() < 0.25) {
+  if (s !== 'work' && n.mood < 0.3 && w.rng.next() < 0.25) {
     emote(c, w, '…');
     return makeJob('idle', w.idx(c.x, c.y));
   }
@@ -395,8 +419,8 @@ function think(c: Colonist, w: World): Job | null {
     const pet = findPet(c, w);
     if (pet) return pet;
   }
-  // 仕事がなければ遊ぶ
-  if (n.joy < 0.9 && w.rng.next() < 0.4) return findJoy(c, w);
+  // 仕事がなければ遊ぶ（仕事の時間はぶらぶらして次の仕事を待つ）
+  if (s !== 'work' && n.joy < 0.9 && w.rng.next() < 0.4) return findJoy(c, w);
   return wanderJob(c, w);
 }
 
@@ -535,7 +559,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const healed = inBed && w.nearMagic('heal', c.x, c.y);
       c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED : REST_GAIN_GROUND) * (healed ? 1.3 : 1));
       if (w.tick % 300 === 0 && !c.emote) emote(c, w, 'Zz', 200);
-      const wake = c.needs.rest >= 1 && !(isNight(w) && c.needs.rest < 1) || (c.needs.food < 0.08 && hasFood(w));
+      const wake = c.needs.rest >= 1 || (c.needs.food < 0.08 && hasFood(w));
       if (!wake) return 'continue';
       addThought(c, w, inBed ? 'sleptInBed' : 'sleptOnGround');
       if (inBed && w.nearMagic('heal', c.x, c.y)) addThought(c, w, 'healingLight');
@@ -662,13 +686,14 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     case 'build': {
       const th = w.things.get(job.targetId!);
       if (!th?.bp) return 'fail';
+      const need = buildTicks(th.def, th.bp.pack ? 0.4 : 1); // 梱包品の据え付けは建設の4割の手間
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
+        job.work = (th.bp.progress ?? 0) * need; // 途中まで建てた分から続ける
       }
-      const need = buildTicks(th.def, th.bp.pack ? 0.4 : 1); // 梱包品の据え付けは建設の4割の手間
       if (!work(c, w, job, need, 'construction')) {
         th.bp.progress = job.work / need;
         return 'continue';
@@ -701,6 +726,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
+        job.work = (th.craft.progress ?? 0) * RECIPE_BY_KEY[th.craft.recipe].work * WORK_UNIT; // 途中から続ける
       }
       const r = RECIPE_BY_KEY[th.craft.recipe];
       const skill = THING_BY_KEY[th.def].workbench === 'craft' ? 'crafting' : 'cooking';

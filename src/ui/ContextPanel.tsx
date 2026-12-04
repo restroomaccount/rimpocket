@@ -250,6 +250,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           </button>
         )}
         <button class="btn small-btn" onClick={() => game.openModal('priorities')}>仕事の優先度</button>
+        <button class="btn small-btn" onClick={() => game.openModal('schedule')}>生活リズム</button>
         <button
           class={`btn small-btn ${game.followId === c.id ? 'on' : 'ghost'}`}
           onClick={() => ((game.followId = game.followId === c.id ? 0 : c.id), game.changed.emit())}

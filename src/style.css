@@ -371,3 +371,18 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .stock-items { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin-bottom: 6px; }
 .bitems .guide { margin-top: 0; }
 .banner-wrap { padding: 8px 10px 0; }
+
+/* ---------- 生活リズム ---------- */
+.sched-brush button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.sched-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; box-shadow: 0 0 0 1.5px #fff; }
+.sched-grid { margin: 8px 0; user-select: none; -webkit-user-select: none; }
+.sched-row { display: flex; align-items: center; gap: 4px; margin: 3px 0; }
+.sched-name { width: 3.6em; flex: none; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-cells { flex: 1; display: grid; grid-template-columns: repeat(24, 1fr); gap: 1px; touch-action: none; }
+.sched-cell { height: 26px; border-radius: 2px; }
+.sched-cell.now { outline: 2px solid var(--ink); outline-offset: -1px; }
+.sched-h { font-size: 9px; color: var(--muted); text-align: left; white-space: nowrap; overflow: visible; }
+.sched-h.now { color: var(--ink); font-weight: 800; }
+.sched-act { width: 2.6em; flex: none; text-align: right; }
+.mini-btn { border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink, #fff); font-size: 11px; font-weight: 700; padding: 4px 6px; }
+.mini-btn.ghost { background: var(--panel-2); color: var(--ink); }

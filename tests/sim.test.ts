@@ -1581,3 +1581,59 @@ describe('明るさ・たいまつ', () => {
     expect(th.fuel).toBeGreaterThan(5);
   });
 });
+
+describe('生活リズム', () => {
+  it('はじめは22時〜6時が睡眠・ほかは自由。古いセーブにも入る', () => {
+    const w = World.create(3);
+    const c = w.colonists[0];
+    expect(c.schedule).toHaveLength(24);
+    expect(c.schedule[23]).toBe('sleep');
+    expect(c.schedule[12]).toBe('any');
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 16;
+    for (const k of d.colonists) delete k.schedule;
+    const b = World.deserialize(d);
+    expect(b.colonists[0].schedule[3]).toBe('sleep');
+  });
+
+  it('睡眠の時間は昼でも寝る・娯楽の時間は遊ぶ・仕事の時間は遊ばない', () => {
+    const w = World.create(3);
+    w.tick = TICKS_PER_DAY / 2; // 昼
+    const [a, b, c] = w.colonists;
+    a.schedule = Array(24).fill('sleep');
+    a.needs.rest = 0.6;
+    b.schedule = Array(24).fill('joy');
+    b.needs.joy = 0.5;
+    c.schedule = Array(24).fill('work');
+    c.needs.joy = 0.3;
+    w.resetJobs();
+    let slept = false, played = false, cPlayed = false;
+    for (let t = 0; t < 3000; t++) {
+      w.step();
+      if (a.asleep) slept = true;
+      if (b.job?.kind === 'relax') played = true;
+      if (c.job?.kind === 'relax') cPlayed = true;
+    }
+    expect(slept).toBe(true);
+    expect(played).toBe(true);
+    expect(cPlayed).toBe(false);
+  });
+
+  it('睡眠の時間が終わると、休めていれば起きる', () => {
+    const w = World.create(3);
+    const a = w.colonists[0];
+    w.tick = Math.floor(w.tick / TICKS_PER_DAY) * TICKS_PER_DAY + 5 * TICKS_PER_HOUR; // 5時
+    a.schedule = defaultScheduleOf();
+    a.schedule[6] = 'work';
+    a.needs.rest = 0.7;
+    w.resetJobs();
+    run(w, TICKS_PER_HOUR / 2);
+    expect(a.asleep).toBe(true);
+    run(w, TICKS_PER_HOUR); // 6時半
+    expect(a.asleep).toBe(false);
+  });
+});
+
+function defaultScheduleOf() {
+  return Array.from({ length: 24 }, (_, h) => (h >= 22 || h < 6 ? 'sleep' : 'any')) as World['colonists'][number]['schedule'];
+}

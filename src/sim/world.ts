@@ -4,7 +4,7 @@ import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
 import { DIRS, THING_BY_KEY, footprint, type ThingDef } from '../data/things';
 import { ITEM_BY_KEY, packKey } from '../data/items';
-import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, type Priority, type SkillKey, type WorkType } from '../data/work';
+import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
 import { CROP_BY_KEY } from '../data/crops';
 import { clearZoneTiles, migrateZones, paintZone, storeAllows, type Zone, type ZoneKind } from './zones';
@@ -35,7 +35,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -1448,7 +1448,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
     id: w.nextId++, name, species, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
     needs: { food: 0.8 + w.rng.next() * 0.2, rest: 0.8 + w.rng.next() * 0.2, mood: 0.6, hp: 100, joy: 0.7 },
     health: newHealth(),
-    skills, priorities, thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
+    skills, priorities, schedule: defaultSchedule(), thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
     gear: { weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 }, armor: null, accessory: null },
     rel: {}, partner: 0,
@@ -1474,6 +1474,7 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
   } as Colonist;
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };
   for (const wt of WORK_TYPES) c.priorities[wt.key] ??= DEFAULT_PRIORITY;
+  if (!Array.isArray(c.schedule) || c.schedule.length !== 24) c.schedule = defaultSchedule(); // v16以前: 生活リズムなし
   c.needs.joy ??= 0.7; // 娯楽ゲージ追加前のセーブ
   c.health ??= healthFromHp(c); // 部位ごとの体力より前のセーブ（v10以前）
   delete (c as Partial<Colonist> & { bleedAt?: number }).bleedAt;

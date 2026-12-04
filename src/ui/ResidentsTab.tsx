@@ -7,19 +7,22 @@ import { ITEM_BY_KEY } from '../data/items';
 import { ANIMAL_BY_KEY, HUNGRY } from '../data/animals';
 import { animalStatus } from './animalStatus';
 import { CatLayout, useCat } from './CatLayout';
+import { ScheduleGrid } from './ScheduleModal';
 
-/** 住人タブ: 住人 / 仕事の優先度 / 家畜 */
+/** 住人タブ: 住人 / 仕事の優先度 / 生活リズム / 家畜 */
 export function ResidentsTab({ game }: { game: Game }) {
   const [cat, pick] = useCat(game, 'residents', 'colonists');
   const cats = [
     { key: 'colonists', name: '住人' },
     { key: 'work', name: '仕事' },
+    { key: 'schedule', name: '生活リズム' },
     { key: 'animals', name: '家畜' },
   ];
   return (
     <CatLayout cats={cats} active={cat} onPick={pick}>
       {cat === 'colonists' && <Colonists game={game} />}
       {cat === 'work' && <WorkSummary game={game} />}
+      {cat === 'schedule' && <ScheduleGrid game={game} />}
       {cat === 'animals' && <Animals game={game} />}
     </CatLayout>
   );
