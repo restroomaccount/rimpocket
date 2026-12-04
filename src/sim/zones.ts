@@ -2,6 +2,7 @@
  * ゾーン（備蓄所・農業ゾーン・放牧地）。
  * - 1マスに1つのゾーンだけ（重ならない）
  * - 隣に塗り足すと同じ種類のゾーンに合流して設定を共有する。すでにあるゾーン同士は隣り合っても（設定が同じでも）別々のまま
+ * - 隣に複数のゾーンがあるときは、塗った範囲に入っていた（巻き込んだ）ゾーンを優先し、なければいちばん大きいゾーンに合流する
  * - 途中を消して分断されたら、いちばん大きいかたまりだけ残る
  */
 import { TERRAINS } from '../data/terrain';
@@ -84,8 +85,15 @@ function addTiles(w: World, z: Zone, tiles: number[]): void {
 
 /** ゾーンを塗る。塗れたマス数を返す */
 export function paintZone(w: World, kind: ZoneKind, tiles: number[]): number {
-  const fresh = [...new Set(tiles)].filter((i) => !w.zoneGrid[i] && canZone(w, kind, i));
+  const all = [...new Set(tiles)];
+  const fresh = all.filter((i) => !w.zoneGrid[i] && canZone(w, kind, i));
   if (!fresh.length) return 0;
+  // 塗った範囲に入っていた同じ種類のゾーン（巻き込んだマス数）
+  const swept = new Map<number, number>();
+  for (const i of all) {
+    const z = w.zones.get(w.zoneGrid[i]);
+    if (z?.kind === kind) swept.set(z.id, (swept.get(z.id) ?? 0) + 1);
+  }
   for (const comp of components(w, fresh)) {
     // 隣り合う同じ種類のゾーン
     const touched = new Set<number>();
@@ -93,12 +101,13 @@ export function paintZone(w: World, kind: ZoneKind, tiles: number[]): number {
       const z = w.zones.get(w.zoneGrid[j]);
       if (z?.kind === kind) touched.add(z.id);
     }
-    const near = [...touched].map((id) => w.zones.get(id)!).sort((a, b) => b.tiles.length - a.tiles.length || a.id - b.id);
+    const near = [...touched].map((id) => w.zones.get(id)!)
+      .sort((a, b) => (swept.get(b.id) ?? 0) - (swept.get(a.id) ?? 0) || b.tiles.length - a.tiles.length || a.id - b.id);
     if (!near.length) {
       newZone(w, kind, comp);
       continue;
     }
-    // いちばん大きいゾーンに合流（ほかにつながったゾーンとはまとめない）
+    // 巻き込んだゾーン（なければいちばん大きいゾーン）に合流（ほかにつながったゾーンとはまとめない）
     addTiles(w, near[0], comp);
   }
   w.version++;

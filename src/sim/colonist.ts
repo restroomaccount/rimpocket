@@ -528,7 +528,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const got = c.carry;
       c.carry = null;
       const def = ITEM_BY_KEY[got.def];
-      addThought(c, w, job.stage === 3 ? 'ateAtTable' : 'ateStanding');
+      if (job.stage !== 3) addThought(c, w, 'ateStanding');
       {
         c.needs.food = Math.min(1, c.needs.food + got.count * def.nutrition!);
         if (def.mealMood) {

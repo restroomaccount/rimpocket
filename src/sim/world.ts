@@ -1016,6 +1016,8 @@ export class World implements PathGrid {
       if (!t.passable || t.key === 'shallow') return 'ここには置けません';
       if (d.layer === 'floor') {
         if (this.floorGrid[i]) return 'もう床があります';
+        const m = this.mainAt(i);
+        if (m && m.id !== ignoreId && THING_BY_KEY[m.def].category === 'structure' && THING_BY_KEY[m.def].blocks) return '壁の下には床を置けません';
         continue;
       }
       if ((this.mainGrid[i] && this.mainGrid[i] !== ignoreId) || this.designations.has(i)) return 'ほかの物があります';
@@ -1476,6 +1478,7 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
   for (const wt of WORK_TYPES) c.priorities[wt.key] ??= DEFAULT_PRIORITY;
   if (!Array.isArray(c.schedule) || c.schedule.length !== 24) c.schedule = defaultSchedule(); // v16以前: 生活リズムなし
   c.needs.joy ??= 0.7; // 娯楽ゲージ追加前のセーブ
+  c.thoughts = c.thoughts.filter((t) => t.key !== 'ateAtTable'); // 廃止した思い
   c.health ??= healthFromHp(c); // 部位ごとの体力より前のセーブ（v10以前）
   delete (c as Partial<Colonist> & { bleedAt?: number }).bleedAt;
   syncHp(c);

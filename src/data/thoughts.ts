@@ -11,7 +11,6 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'sleptOnGround', label: '地べたで寝た', mood: -0.05, days: 1 },
   { key: 'ateBerry', label: 'ベリーおいしい', mood: 0.03, days: 0.5 },
   { key: 'ateStanding', label: '地べたで食事をした', mood: -0.04, days: 0.5 },
-  { key: 'ateAtTable', label: 'テーブルで食事した', mood: 0.02, days: 0.5 },
   { key: 'ateRaw', label: '生のまま食べた', mood: -0.04, days: 0.5 },
   { key: 'newColony', label: '新天地にわくわく', mood: 0.1, days: 3 },
   { key: 'petted', label: 'もふもふした', mood: 0.05, days: 0.5 },

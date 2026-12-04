@@ -999,10 +999,10 @@ describe('冷蔵・冷凍と食卓', () => {
       w.resetJobs();
       for (const k of w.colonists) k.needs.food = k === c ? 0.1 : 1;
       for (const k of w.colonists) k.needs.joy = 1; // 椅子でくつろいで席を取らないように
-      for (let t = 0; t < 4000 && !c.thoughts.some((x) => x.key === 'ateAtTable' || x.key === 'ateStanding'); t++) w.step();
+      for (let t = 0; t < 4000 && c.needs.food < 0.5; t++) w.step();
       return c.thoughts.map((x) => x.key);
     };
-    expect(eat(true)).toContain('ateAtTable');
+    expect(eat(true)).not.toContain('ateStanding');
     expect(eat(false)).toContain('ateStanding');
   });
 
@@ -1196,6 +1196,27 @@ describe('ゾーン', () => {
     expect(w.zoneAt(w.idx(16, 11))).toBe(a);
     expect(w.zoneAt(w.idx(17, 11))).toBe(b);
     expect(w.zones.has(b.id)).toBe(true);
+  });
+
+  it('2つのゾーンの間を塗るとき、範囲に巻き込んだゾーンに合流する', () => {
+    const w = flat();
+    w.paintZone('stockpile', rect(w, 10, 10, 13, 12)); // 大きい a
+    const a = w.zoneAt(w.idx(10, 10))!;
+    w.paintZone('stockpile', rect(w, 16, 10, 16, 12)); // 小さい b
+    const b = w.zoneAt(w.idx(16, 10))!;
+    // b を巻き込んで間を塗る → 小さくても b に入る
+    w.paintZone('stockpile', rect(w, 14, 10, 16, 12));
+    expect(w.zoneAt(w.idx(14, 11))).toBe(b);
+    expect(w.zoneAt(w.idx(15, 11))).toBe(b);
+    expect(a.tiles).toHaveLength(12);
+  });
+
+  it('壁の下には床を置けず、床の上には壁を置ける', () => {
+    const w = flat();
+    expect(w.placeBlueprint('wall', 20, 20)).toBe(true);
+    expect(w.placeProblem('woodfloor', 20, 20, 0, -1)).toBe('壁の下には床を置けません');
+    expect(w.placeBlueprint('woodfloor', 21, 20)).toBe(true);
+    expect(w.placeBlueprint('wall', 21, 20)).toBe(true);
   });
 
   it('ゾーンは重ならない', () => {
