@@ -3,8 +3,12 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { THING_BY_KEY, DIR_NAME, footprint, fuelOf } from '../data/things';
-import { ITEM_BY_KEY, carryLimit, fmtKg, itemName, packKey, unpackDef } from '../data/items';
-import { RECIPE_BY_KEY } from '../data/recipes';
+import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, packKey, unpackDef } from '../data/items';
+import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
+import { GRAVE_DAYS } from '../data/things';
+import { TICKS_PER_DAY } from '../core/time';
+import { canHunt, freeGraves } from '../sim/jobs';
+import { corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, SKILLS, skillSpeed, workLabel } from '../data/work';
 import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
@@ -168,7 +172,8 @@ import type { Animal } from '../sim/animals';
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   const d = ANIMAL_BY_KEY[a.def];
   const w = game.world;
-  const canTame = w.isResearched('husbandry');
+  const canTame = w.isResearched('husbandry') && !d.wild;
+  const hunters = w.colonists.filter((c) => canHunt(c) && c.priorities.hunting > 0).length;
   return (
     <>
       <h2>
@@ -177,23 +182,35 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       <p class="small activity">{animalStatus(w, a)}</p>
       <div class="bars">
         <Bar label="満腹" value={a.food} color="#e0954a" />
-        {a.tame && <Bar label="産物" value={a.produce} color="#c9a0f0" />}
+        {a.hp !== undefined && <Bar label="体力" value={a.hp / d.hp} color="#d0644a" />}
+        {a.tame && d.produce && <Bar label="産物" value={a.produce} color="#c9a0f0" />}
       </div>
-      <p class="muted small">
-        産物：{ITEM_BY_KEY[d.produce.item].name}×{d.produce.count}（{d.produce.days}日ごと・{d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）
-      </p>
+      {d.produce ? (
+        <p class="muted small">
+          産物：{ITEM_BY_KEY[d.produce.item].name}×{d.produce.count}（{d.produce.days}日ごと・{d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）
+        </p>
+      ) : (
+        <p class="muted small">野生の獲物（手なずけられない）・解体するとお肉 約{d.meat}個</p>
+      )}
       {!a.tame && (
         <div class="btn-row">
-          {!canTame && <p class="small muted">研究「牧畜」で手なずけられます</p>}
-          {canTame && !a.tameWanted && (
+          {!canTame && !d.wild && <p class="small muted">研究「牧畜」で手なずけられます</p>}
+          {canTame && !a.tameWanted && !a.huntWanted && (
             <button class="btn" onClick={() => ((a.tameWanted = true), game.changed.emit())}>手なずける</button>
           )}
           {a.tameWanted && (
             <button class="btn danger" onClick={() => ((a.tameWanted = false), game.changed.emit())}>手なずけ指定を取消</button>
           )}
+          {!a.huntWanted && !a.tameWanted && (
+            <button class="btn" onClick={() => ((a.huntWanted = true), game.changed.emit())}>🎯 狩猟する</button>
+          )}
+          {a.huntWanted && (
+            <button class="btn danger" onClick={() => ((a.huntWanted = false), game.changed.emit())}>狩猟指定を取消</button>
+          )}
         </div>
       )}
-      {!a.tame && <p class="small muted">しばらくすると去っていきます（手なずけ指定中は留まります）</p>}
+      {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（弓・杖など射程のある武器を持ち、仕事「狩猟」が有効な住人が必要）</p>}
+      {!a.tame && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
       {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。放牧地や餌箱を用意しよう</p>}
       {a.tame && <p class="small muted">放牧地の草（春夏は多め・冬はほぼなし）と、餌箱の中身を食べます</p>}
     </>
@@ -393,10 +410,25 @@ function thingStatus(w: World, th: Thing): string {
     return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（管理タブ→研究）';
   }
   if (d.workbench) {
-    if (!th.craft) return '待機中（管理タブの「目標数」に足りないものを作る）';
+    if (!th.craft) return d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（管理タブの「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
-    const mats = Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.craft!.delivered[k] ?? 0}/${n}`).join('・');
-    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${d.workbench === 'craft' ? '製作' : d.workbench === 'art' ? '彫刻' : '調理'}${Math.round(th.craft.progress * 100)}%` : ''}`;
+    const verb = d.workbench === 'craft' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : '調理';
+    if (r.butcher) {
+      const cp = th.craft.corpse;
+      return cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`;
+    }
+    const mats = Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, th.craft!.delivered)}/${n}`).join('・');
+    return `${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`;
+  }
+  if (d.grave) {
+    if (!th.buried) return '空いているお墓（死体を選んで「埋葬する」か、下の一覧から選ぶ）';
+    const left = Math.max(0, GRAVE_DAYS - (w.tick - th.buried.at) / TICKS_PER_DAY);
+    return `${th.buried.name}が眠っている（あと約${Math.ceil(left)}日で土に還り、また使えるようになる）`;
+  }
+  if (d.crematorium) {
+    let n = 0;
+    for (const s of w.items.values()) if (s.keep?.corpse?.order === 'cremate') n++;
+    return `火葬を待っている死体：${n}体（製作係が運んで燃やす）`;
   }
   if (th.mature !== undefined) return `育っている途中 ${Math.round(th.mature * 100)}%（${th.def === 'tree' ? '今切ると木材は少なめ' : '育ちきると実がなる'}）`;
   if (th.def === 'bush') return (th.growth ?? 0) >= 1 ? '実がなっている（自動で採集）' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
@@ -488,9 +520,10 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       })}
       {filth && <p class="small neg">汚れ：{FILTHS[filth.kind].name}（厚み{filth.n}）{w.roomAt(i) ? '・掃除係が片づける' : '・屋外なので数日で消える'}</p>}
       <RoomInfo game={game} i={i} />
-      {item && (
+      {item?.keep?.corpse && <CorpseInfoView game={game} i={i} s={item} />}
+      {item && !item.keep?.corpse && (
         <p class="small">
-          {itemName(item.def, item.q)} ×{item.count}
+          {itemName(item.def, item.q)}{ITEM_BY_KEY[item.def].mealTier ? `（${MEAL_TIER_NAME[ITEM_BY_KEY[item.def].mealTier!]}）` : ''} ×{item.count}
           {` ・ ${fmtKg(ITEM_BY_KEY[item.def].mass * item.count)}（1個${fmtKg(ITEM_BY_KEY[item.def].mass)}・1回で${carryLimit(item.def)}個まで運べる）`}
           {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
           {item.keep?.fuel !== undefined && ` ・ ${ITEM_BY_KEY[fuelOf(THING_BY_KEY[unpackDef(item.def) ?? ''] ?? {})].name} ${item.keep.fuel.toFixed(1)}`}
@@ -544,7 +577,91 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         )}
         {c && <button class="btn" onClick={() => game.select({ kind: 'colonist', id: c.id })}>{c.name} を選択</button>}
       </div>
+      {main?.def === 'grave' && !main.bp && !main.buried && <CorpsePicker game={game} mode="bury" grave={main.id} />}
+      {main && THING_BY_KEY[main.def].crematorium && !main.bp && <CorpsePicker game={game} mode="cremate" />}
       {zone && <ZonePanel game={game} zone={zone} />}
     </>
+  );
+}
+
+/** 死体の呼び名（状態つき） */
+export function corpseLabel(s: ItemStack): string {
+  const k = s.keep!.corpse!;
+  const st = corpseStage(k.rot);
+  const base = k.name ? `${k.name}の${ITEM_BY_KEY[s.def].corpse?.kind === 'human' ? '' : `${corpseName(s.def)}の`}` : `${corpseName(s.def)}の`;
+  return st === 'bones' ? `${base}白骨` : `${st === 'rotten' ? '腐った' : ''}${base}死体`;
+}
+
+/** 死体の詳細と、火葬・埋葬の指示 */
+function CorpseInfoView({ game, i, s }: { game: Game; i: number; s: ItemStack }) {
+  const w = game.world;
+  const k = s.keep!.corpse!;
+  const cd = ITEM_BY_KEY[s.def].corpse!;
+  const st = corpseStage(k.rot);
+  const rate = w.spoilRate(i);
+  const next = st === 'fresh' ? CORPSE_ROT_DAYS - k.rot : st === 'rotten' ? CORPSE_BONES_DAYS - k.rot : 0;
+  const when = st === 'bones' ? '' : rate <= 0 ? '・凍っていて傷まない' : `・あと約${next < 1 ? `${Math.max(1, Math.round((next / rate) * 24))}時間` : `${Math.round(next / rate)}日`}で${st === 'fresh' ? '腐る' : '白骨になる'}`;
+  const hasCrem = [...w.things.values()].some((th) => THING_BY_KEY[th.def].crematorium && !th.bp);
+  const graves = freeGraves(w).length;
+  const set = (order?: 'cremate' | 'bury') => () => {
+    if (order) k.order = order;
+    else delete k.order;
+    delete k.grave;
+    game.changed.emit();
+  };
+  return (
+    <>
+      <p class="small">
+        {corpseLabel(s)} ・ {fmtKg(ITEM_BY_KEY[s.def].mass)} ・ 死後{k.rot < 1 ? `${Math.max(1, Math.round(k.rot * 24))}時間` : `${Math.floor(k.rot)}日`}
+        {when}
+      </p>
+      <p class="small muted">
+        {st === 'fresh' ? `新鮮なうちは解体場で${ITEM_BY_KEY[cd.item].name}に（約${cd.meat}個）${cd.kind === 'human' ? '。人の死体の解体は目標数で設定' : ''}` : '腐った死体・白骨は解体できない'}
+        {k.order === 'cremate' && '・火葬の指示あり'}
+        {k.order === 'bury' && `・埋葬の指示あり${k.grave ? '（お墓を指定）' : ''}`}
+      </p>
+      <div class="btn-row">
+        {k.order !== 'cremate' && (
+          <button class="btn" disabled={!hasCrem} onClick={set('cremate')}>🔥 火葬する</button>
+        )}
+        {k.order !== 'bury' && (
+          <button class="btn" disabled={!graves} onClick={set('bury')}>⚰ 埋葬する</button>
+        )}
+        {k.order && <button class="btn danger" onClick={set()}>指示を取り消す</button>}
+      </div>
+      {!hasCrem && !graves && !k.order && <p class="small muted">火葬場かお墓を建てると、火葬・埋葬を指示できます</p>}
+    </>
+  );
+}
+
+/** お墓・火葬場から死体を選ぶ（マップ上の指示のない死体） */
+function CorpsePicker({ game, mode, grave }: { game: Game; mode: 'bury' | 'cremate'; grave?: number }) {
+  const w = game.world;
+  const pending = [...w.items.entries()].find(([, s]) => mode === 'bury' && s.keep?.corpse?.grave === grave);
+  const list = [...w.items.entries()].filter(([, s]) => s.keep?.corpse && !s.keep.corpse.order);
+  if (pending) return <p class="small">⚰ {corpseLabel(pending[1])}を埋葬する予定（運搬係が運んでくる）</p>;
+  return (
+    <div class="corpse-pick">
+      <h3>{mode === 'bury' ? 'ここに埋葬する死体' : '火葬する死体'}</h3>
+      {!list.length && <p class="small muted">指示を待っている死体はありません</p>}
+      <ul class="recipes">
+        {list.slice(0, 12).map(([, s]) => (
+          <li>
+            <div class="grow small">{corpseLabel(s)}</div>
+            <button
+              class="btn"
+              onClick={() => {
+                const k = s.keep!.corpse!;
+                k.order = mode;
+                if (grave) k.grave = grave;
+                game.changed.emit();
+              }}
+            >
+              {mode === 'bury' ? '埋葬' : '火葬'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

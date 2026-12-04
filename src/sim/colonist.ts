@@ -1,11 +1,12 @@
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { recruitPrisoner } from './enemies';
-import { CARRY_KG, ITEM_BY_KEY, carryLimit, hasQuality, itemName } from '../data/items';
+import { CARRY_KG, ITEM_BY_KEY, carryLimit, hasQuality, humanVariant, itemName } from '../data/items';
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
-import { RECIPE_BY_KEY } from '../data/recipes';
-import { THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
+import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
+import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
+import type { Thing } from './types';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type ScheduleKind, type SkillKey } from '../data/work';
@@ -14,7 +15,7 @@ import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
-import { tameAnimal, type Animal } from './animals';
+import { hurtAnimal, tameAnimal, type Animal } from './animals';
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
 import { GEAR_BY_KEY } from '../data/gear';
 import { attack, dist, statsOf, type Unit } from './combat';
@@ -75,6 +76,7 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   else if (c.needs.joy < 0.35) add('lowJoy');
   else if (c.needs.joy > 0.85) add('joyful');
   if (c.needs.hp < 50 && !c.downed) add('injured');
+  if (c.poisonUntil) add('foodPoison');
   if (c.partner) add('partner');
   const fr = friendsOf(c), rv = rivalsOf(c);
   if (fr) list.push({ key: 'friends', label: `友だちがいる（${fr}人）`, mood: THOUGHT_BY_KEY.friends.mood * Math.min(fr, 3) });
@@ -105,7 +107,8 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const mood = 0.8 + c.needs.mood * 0.4;
   const food = c.needs.food < 0.05 ? 0.7 : 1;
   const dark = c.env?.dark ? 0.85 : 1; // 夜に明かりがないと少し遅い
-  return mood * food * dark * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
+  return mood * food * dark * sick * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
@@ -157,7 +160,7 @@ export function tickColonist(c: Colonist, w: World): void {
   }
 
   if (c.moveProgress < 1) {
-    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult;
+    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1);
     c.moveProgress = Math.min(1, c.moveProgress + sp / c.stepTicks);
     return;
   }
@@ -189,7 +192,7 @@ export function tickColonist(c: Colonist, w: World): void {
 
   if (c.job) {
     const animalJob = ['tame', 'gather', 'pet', 'trade'].includes(c.job.kind); // 動く相手は何度か追い直す
-    if (c.job.fails > (animalJob ? 40 : 3)) return releaseJob(c, w);
+    if (c.job.fails > (c.job.kind === 'hunt' ? 150 : animalJob ? 40 : 3)) return releaseJob(c, w);
     const r = runJob(c, w, c.job);
     if (r !== 'continue') releaseJob(c, w);
     return;
@@ -455,6 +458,12 @@ function updateNeeds(c: Colonist, w: World): void {
   n.mood += Math.sign(target - n.mood) * Math.min(Math.abs(target - n.mood), MOOD_RATE);
 
   if (w.tick % 600 === c.id % 600) c.thoughts = c.thoughts.filter((t) => t.until > w.tick);
+  if (c.poisonUntil) {
+    if (w.tick >= c.poisonUntil) {
+      delete c.poisonUntil;
+      w.onLog(`${c.name}の食中毒が治った`);
+    } else if (!c.emote && w.rng.next() < 1 / 1500) emote(c, w, 'うっ…おなかが…', 200);
+  }
   if (c.emote && c.emote.until <= w.tick) c.emote = null;
   // ご機嫌なときの仕草
   if (!c.asleep && !c.emote && n.mood > 0.7 && w.rng.next() < 1 / 2500) emote(c, w, w.rng.pick(['♪', '♡', '〜♪']));
@@ -479,7 +488,7 @@ function shouldInterrupt(c: Colonist, w: World): boolean {
 
 /** 仕事の優先度で選ばれる種類の仕事か（区切りのよい所で切り上げられるもの） */
 function isWorkJob(k: string): boolean {
-  return ['build', 'cut', 'harvest', 'mine', 'sow', 'research', 'cook'].includes(k);
+  return ['build', 'cut', 'harvest', 'mine', 'sow', 'research', 'cook', 'hunt'].includes(k);
 }
 
 function hasFood(w: World): boolean {
@@ -663,6 +672,17 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           if (def.eatThought) addThought(c, w, def.eatThought);
           emote(c, w, 'もぐもぐ');
         }
+        // 生肉はときどき食中毒になる
+        if (def.rawMeat && w.rng.next() < FOOD_POISON_CHANCE) {
+          c.poisonUntil = Math.max(c.poisonUntil ?? 0, w.tick + FOOD_POISON_TICKS);
+          w.onLog(`🤢 ${c.name}は生肉で食中毒になった（1日ほど作業と移動が遅くなる）`);
+        }
+        // 人肉・人肉入りの料理を食べてしまった
+        if (def.human) {
+          addThought(c, w, 'ateHumanMeat');
+          emote(c, w, 'うぅ…なんてことを…', 250);
+          w.onLog(`${c.name}は人肉を口にしてしまった…`);
+        }
       }
       return 'done';
     }
@@ -744,7 +764,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!th || !box) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
-        if (!s || s.def !== job.def) return 'fail';
+        if (!s || !w.ingredientFits(job.def!, s)) return 'fail';
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
@@ -758,9 +778,11 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         if (c.carry) {
-          const need = w.materialNeeds(th).find(([k]) => k === c.carry!.def)?.[1] ?? 0;
+          const need = w.materialNeeds(th).find(([k]) => w.ingredientFits(k, c.carry!))?.[1] ?? 0;
           const n = Math.min(need, c.carry.count);
           box[c.carry.def] = (box[c.carry.def] ?? 0) + n;
+          // 解体する死体は情報ごと預ける
+          if (n > 0 && th.craft && ITEM_BY_KEY[c.carry.def].corpse) th.craft.corpse = { ...c.carry, count: 1 };
           if (th.bp?.pack && n > 0 && (c.carry.keep || c.carry.q)) th.bp.keep = { ...c.carry.keep, ...(c.carry.q ? { q: c.carry.q } : {}) };
           c.carry.count -= n;
           if (c.carry.count <= 0) c.carry = null;
@@ -851,20 +873,32 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        job.work = (th.craft.progress ?? 0) * RECIPE_BY_KEY[th.craft.recipe].work * WORK_UNIT; // 途中から続ける
+        job.work = (th.craft.progress ?? 0) * craftWork(th) * WORK_UNIT; // 途中から続ける
       }
       const r = RECIPE_BY_KEY[th.craft.recipe];
       const bench = THING_BY_KEY[th.def].workbench;
       const skill: SkillKey = bench === 'craft' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
-      if (!work(c, w, job, r.work * WORK_UNIT, skill, bench === 'art' ? null : skill)) {
-        th.craft.progress = job.work / (r.work * WORK_UNIT);
+      const need = craftWork(th) * WORK_UNIT;
+      if (!work(c, w, job, need, skill, bench === 'art' ? null : skill)) {
+        th.craft.progress = job.work / need;
         return 'continue';
       }
+      // 解体: 死体からお肉（料理スキルで量が増える。Lv0 75%・Lv10 100%・Lv20 125%）
+      if (r.butcher) {
+        const cd = th.craft.corpse ? ITEM_BY_KEY[th.craft.corpse.def].corpse : undefined;
+        th.craft = undefined;
+        if (cd) w.dropItem(th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * (0.75 + c.skills.cooking.level * 0.025))));
+        emote(c, w, '♪');
+        return 'done';
+      }
+      // 材料に人肉が入ると人肉入りの料理になる
+      const human = Object.entries(th.craft.delivered).some(([k, n]) => n > 0 && ITEM_BY_KEY[k]?.human);
+      const product = human ? humanVariant(productOf(r)) ?? productOf(r) : productOf(r);
       // 料理には品質なし。装備などは製作スキルで7段階の品質
-      const q = hasQuality(r.key) ? rollQuality(w.rng, c.skills[skill].level) : 0;
+      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level) : 0;
       th.craft = undefined;
-      w.dropItem(th.x, th.y, r.key, 1, q);
-      if (q >= 3) w.onLog(`${c.name}が${itemName(r.key, q)}を作った！`);
+      w.dropItem(th.x, th.y, product, 1, q);
+      if (q >= 3) w.onLog(`${c.name}が${itemName(product, q)}を作った！`);
       emote(c, w, q >= 1 ? '✨' : q < 0 ? '…' : '♪');
       return 'done';
     }
@@ -1197,6 +1231,61 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
+    case 'hunt': {
+      const a = w.animals.find((x) => x.id === job.targetId);
+      if (!a || a.gone) return 'done';
+      if (a.tame || !a.huntWanted) return 'fail';
+      const st = statsOf(c);
+      if (st.range < 2) return 'fail';
+      const d = Math.hypot(a.x - c.x, a.y - c.y);
+      // 射程に入ったら立ち止まって撃つ（逃げられたら追いかける）
+      if (d <= st.range * 0.9) {
+        c.path = [];
+        if (c.cooldown <= 0) shootAnimal(c, w, a);
+        return 'continue';
+      }
+      const p = w.path(w.idx(c.x, c.y), w.idx(a.x, a.y), true);
+      if (!p) return 'fail';
+      c.path = p.slice(0, 4);
+      job.fails++;
+      return 'continue';
+    }
+
+    case 'bury':
+    case 'cremate': {
+      // 0: 死体を取りに行く 1: お墓・火葬場へ運ぶ 2: 埋める・燃やす
+      const dest = w.things.get(job.targetId!);
+      if (!dest || dest.bp || (job.kind === 'bury' && dest.buried)) return 'fail';
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (s?.keep?.corpse?.order !== job.kind) return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        c.carry = w.takeItem(job.target, 1);
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+        job.fails = 0;
+      }
+      if (!c.carry?.keep?.corpse) return 'fail';
+      if (job.stage === 1) {
+        const g = goto(c, w, job, w.idx(dest.x, dest.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 2;
+        job.work = 0;
+      }
+      if (!work(c, w, job, (job.kind === 'bury' ? BURY_WORK : CREMATE_WORK) * WORK_UNIT, null)) return 'continue';
+      const name = corpseName(c.carry.def, c.carry.keep.corpse.name);
+      if (job.kind === 'bury') {
+        dest.buried = { name, def: c.carry.def, at: w.tick };
+        w.onLog(`⚰ ${c.name}が${name}を埋葬した`);
+      } else w.onLog(`🔥 ${c.name}が${name}を火葬した`);
+      c.carry = null;
+      w.version++;
+      return 'done';
+    }
+
     case 'haul': {
       if (job.stage === 0) {
         const s = w.items.get(job.target);
@@ -1224,6 +1313,38 @@ function runJob(c: Colonist, w: World, job: Job): Status {
   }
 }
 
+/** 生肉で食中毒になる確率と、治るまでの時間（1日） */
+export const FOOD_POISON_CHANCE = 0.1;
+export const FOOD_POISON_TICKS = TICKS_PER_DAY;
+
+/** 死体の呼び名（名前があれば名前、動物なら種類） */
+export function corpseName(def: string, name?: string): string {
+  return name ?? ITEM_BY_KEY[def].name.replace(/の死体$/, '');
+}
+
+/** 作業台で今作っているものの工数（解体は死体ごと） */
+export function craftWork(th: Thing): number {
+  const r = RECIPE_BY_KEY[th.craft!.recipe];
+  if (!r.butcher) return r.work;
+  return (th.craft!.corpse ? ITEM_BY_KEY[th.craft!.corpse.def].corpse?.work : undefined) ?? 20;
+}
+
+/** 狩猟の一撃（小さい獲物は少し当たりにくい） */
+function shootAnimal(c: Colonist, w: World, a: Animal): void {
+  const st = statsOf(c);
+  c.cooldown = st.cooldown;
+  w.effects.push({ x1: c.x, y1: c.y, x2: a.x, y2: a.y, kind: st.role, until: w.tick + 14 });
+  gainXp(c, w, st.role === 'magic' ? 'magic' : 'shooting', 25);
+  const small = ANIMAL_BY_KEY[a.def].size < 0.25 ? 0.8 : 1;
+  if (w.rng.next() > st.accuracy * small) {
+    a.emote = { text: 'ミス', until: w.tick + 40 };
+    a.fleeUntil = w.tick + 300;
+    return;
+  }
+  hurtAnimal(w, a, Math.max(1, Math.round(st.damage * (0.8 + w.rng.next() * 0.4))), c);
+  if (a.gone) emote(c, w, '仕留めた！', 200);
+}
+
 /** 住人が一度に運べる重さ（腕を痛めていると減る） */
 export function carryKg(c: Colonist): number {
   return Math.round(CARRY_KG * armMult(c.health) * 10) / 10;
@@ -1244,6 +1365,7 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
   const amount = job.kind === 'tame' ? 250 : 200;
   if (!work(c, w, job, amount, 'animals')) return 'continue';
   if (job.kind === 'gather') {
+    if (!d.produce) return 'fail';
     const n = Math.max(1, Math.round(d.produce.count * (0.8 + c.skills.animals.level * 0.03)));
     w.dropItem(a.x, a.y, d.produce.item, n);
     a.produce = 0;
@@ -1308,7 +1430,8 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）' }[c.job.kind];
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）',
+    hunt: '狩猟中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
     const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;
@@ -1322,8 +1445,10 @@ export function activityLabel(c: Colonist, w?: World): string {
     // 調理台なら料理、工作台なら製作
     const th = w.things.get(c.job.targetId ?? -1);
     if (th) {
-      const what = th.craft ? `${ITEM_BY_KEY[th.craft.recipe]?.name ?? ''}を` : '';
+      const r = th.craft ? RECIPE_BY_KEY[th.craft.recipe] : undefined;
       const b = THING_BY_KEY[th.def].workbench;
+      if (b === 'butcher') return th.craft?.corpse ? `${corpseName(th.craft.corpse.def, th.craft.corpse.keep?.corpse?.name)}を解体中` : '解体中';
+      const what = r ? `${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を` : '';
       return b === 'craft' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : `${what}料理中`;
     }
   }

@@ -23,6 +23,7 @@ export function buildArtKey(def: string): string {
     case 'craftbench': return `${def}_off`;
     case 'trough': return 'trough_3';
     case 'spiketrap': return 'spiketrap_ready';
+    case 'grave': return 'grave_full';
     default: return BUILD[`${def}_on`] ? `${def}_on` : def;
   }
 }

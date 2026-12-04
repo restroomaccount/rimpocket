@@ -1,5 +1,6 @@
 import { BIOME_BY_KEY } from '../data/biomes';
-import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES, GRAZE_PER_DAY, HUNGRY } from '../data/animals';
+import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES, GAME_ANIMALS, GRAZE_PER_DAY, HUNGRY } from '../data/animals';
+import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY, toCalendar } from '../core/time';
@@ -26,6 +27,13 @@ export interface Animal {
   tameWanted: boolean; // 手なずけ指定
   trough?: number; // 食べに向かっている餌箱のID
   gone?: boolean;
+  emote?: { text: string; until: number } | null;
+  /** 体力（省略 = 満タン） */
+  hp?: number;
+  /** 狩猟指定 */
+  huntWanted?: boolean;
+  /** 撃たれて逃げている（この tick まで） */
+  fleeUntil?: number;
 }
 
 /** 草を食べられる場所か（家畜は放牧地の中だけ。野生はどこでも） */
@@ -83,6 +91,64 @@ export function spawnStray(w: World, defKey?: string): Animal | null {
   return a;
 }
 
+/** 野生の獲物の群れ（1〜3頭）がマップ端から入ってくる。数日いて去っていく */
+const GAME_STAY_DAYS = 4;
+export function spawnGame(w: World, defKey?: string): Animal[] {
+  const side = w.rng.int(4);
+  const def = ANIMAL_BY_KEY[defKey ?? w.rng.pick(GAME_ANIMALS)];
+  const n = def.key === 'deer' ? 1 + w.rng.int(2) : 1 + w.rng.int(3);
+  const out: Animal[] = [];
+  for (let k = 0; k < n; k++) {
+    const entry = edgeTile(w, side);
+    const exit = edgeTile(w, side ^ 1);
+    if (entry === null || exit === null) continue;
+    const [x, y] = w.xy(entry);
+    const a: Animal = {
+      id: w.nextId++, def: def.key, name: '', x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
+      tame: false, food: 0.8, produce: 0, idle: w.rng.int(200), leaveAt: w.tick + GAME_STAY_DAYS * TICKS_PER_DAY, exit, heldBy: 0, tameWanted: false,
+    };
+    // マップの内側へ少し入ってくる
+    const [cx, cy] = [w.width >> 1, w.height >> 1];
+    const tx = Math.round(x + (cx - x) * 0.35 + w.rng.int(9) - 4), ty = Math.round(y + (cy - y) * 0.35 + w.rng.int(9) - 4);
+    if (w.inBounds(tx, ty) && w.walkable(w.idx(tx, ty))) {
+      const p = w.path(entry, w.idx(tx, ty), false);
+      if (p) a.path = p;
+    }
+    w.animals.push(a);
+    out.push(a);
+  }
+  if (out.length) w.onLog(`🦌 ${def.name}${out.length > 1 ? `の群れ（${out.length}頭）` : ''}が現れた（タップして狩猟指定できます）`);
+  return out;
+}
+
+/** 狩猟などで傷を負う。0になったら死んで死体が残る。生きていれば逃げ出す */
+export function hurtAnimal(w: World, a: Animal, dmg: number, from?: { x: number; y: number }): void {
+  const def = ANIMAL_BY_KEY[a.def];
+  a.hp = Math.max(0, (a.hp ?? def.hp) - dmg);
+  a.emote = { text: `-${dmg}`, until: w.tick + 40 };
+  if (a.hp <= 0) return killAnimal(w, a);
+  a.heldBy = 0;
+  a.fleeUntil = w.tick + 600;
+  if (from) fleeFrom(w, a, from);
+}
+function fleeFrom(w: World, a: Animal, from: { x: number; y: number }): void {
+  const dx = a.x - from.x, dy = a.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  for (let k = 0; k < 4; k++) {
+    const x = Math.round(a.x + (dx / len) * 8 + w.rng.int(5) - 2), y = Math.round(a.y + (dy / len) * 8 + w.rng.int(5) - 2);
+    if (!w.inBounds(x, y) || !w.walkable(w.idx(x, y))) continue;
+    const p = w.path(w.idx(a.x, a.y), w.idx(x, y), false);
+    if (p) return void (a.path = p.slice(0, 10));
+  }
+}
+export function killAnimal(w: World, a: Animal): void {
+  const def = ANIMAL_BY_KEY[a.def];
+  a.gone = true;
+  a.hp = 0;
+  w.dropCorpse(a.x, a.y, corpseKey(a.def));
+  w.onLog(`${a.tame ? a.name : def.name}が仕留められた`);
+}
+
 export function tameAnimal(w: World, a: Animal): void {
   a.tame = true;
   a.tameWanted = false;
@@ -92,9 +158,15 @@ export function tameAnimal(w: World, a: Animal): void {
 
 export function tickAnimal(a: Animal, w: World): void {
   const def = ANIMAL_BY_KEY[a.def];
+  if (a.emote && a.emote.until <= w.tick) a.emote = null;
   a.food = Math.max(0, a.food - 1 / TICKS_PER_DAY);
+  // 撃たれた傷は少しずつ治る
+  if (a.hp !== undefined && w.tick % 600 === a.id % 600) {
+    a.hp = Math.min(def.hp, a.hp + def.hp * 0.02);
+    if (a.hp >= def.hp) delete a.hp;
+  }
   // おなかがすいていると産物は育たない（死にはしない）
-  if (a.tame && a.food >= HUNGRY) {
+  if (a.tame && a.food >= HUNGRY && def.produce) {
     a.produce = Math.min(1, a.produce + 1 / (def.produce.days * TICKS_PER_DAY));
     if (a.produce >= 1 && def.produce.mode === 'auto') {
       w.dropItem(a.x, a.y, def.produce.item, def.produce.count);
@@ -156,7 +228,7 @@ export function tickAnimal(a: Animal, w: World): void {
     }
   }
 
-  if (!a.tame && w.tick >= a.leaveAt && !a.tameWanted) {
+  if (!a.tame && w.tick >= a.leaveAt && !a.tameWanted && !a.huntWanted) {
     if (w.idx(a.x, a.y) === a.exit || a.x === 0 || a.y === 0 || a.x === w.width - 1 || a.y === w.height - 1) {
       a.gone = true;
       w.onLog(`${def.name}は去っていった`);
@@ -170,6 +242,18 @@ export function tickAnimal(a: Animal, w: World): void {
   if (a.idle > 0) {
     a.idle--;
     return;
+  }
+  // 撃たれたばかりの獲物は近くの住人から逃げ続ける
+  if ((a.fleeUntil ?? 0) > w.tick) {
+    let near: { x: number; y: number } | null = null, nd = 14;
+    for (const c of w.colonists) {
+      const d = Math.hypot(c.x - a.x, c.y - a.y);
+      if (d < nd) (nd = d), (near = c);
+    }
+    if (near) {
+      fleeFrom(w, a, near);
+      if (a.path.length) return;
+    }
   }
   a.idle = 120 + w.rng.int(400);
   const target = wanderTarget(a, w);

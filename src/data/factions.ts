@@ -1,4 +1,4 @@
-import { unpackDef } from './items';
+import { ITEM_BY_KEY, unpackDef } from './items';
 import { quality } from './quality';
 import { THING_BY_KEY } from './things';
 /** 周辺の勢力（外交）。友好度 -100..100 */
@@ -46,6 +46,7 @@ export const ITEM_VALUE: Record<string, number> = {
   silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4, iron: 4, salve: 18,
   berry: 1.5, potato: 1.2, wheat: 1, herb: 2, egg: 3, milk: 3,
   soup: 8, bread: 7, herbstew: 12, pie: 14, omelette: 11, porridge: 9, feast: 26,
+  meat: 1.5, humanmeat: 0.5, meatball: 8, steak: 13, meatball_h: 2, steak_h: 3,
   woodsword: 45, stonehammer: 70, shortbow: 60, longbow: 110, staff: 120,
   woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, charm: 80, feather: 100, ring: 130,
 };
@@ -53,6 +54,7 @@ export function itemValue(def: string, q = 0): number {
   // 梱包した家具は設置した家具と同じ値打ち
   const packed = unpackDef(def);
   if (packed) return thingValue(packed, q);
+  if (ITEM_BY_KEY[def]?.group === 'corpse') return 0; // 死体は売り買いしない
   return (ITEM_VALUE[def] ?? 2) * quality(q).value;
 }
 

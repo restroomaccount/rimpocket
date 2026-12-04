@@ -651,3 +651,55 @@ export const ANIMAL_ART: Record<string, string> = {
     [[9, 18], [15, 15], [21, 17], [12, 22], [19, 22], [6, 21]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.5" fill="#fafafa" stroke="#dcdcdc" stroke-width="0.6"/>`).join('') +
     '<ellipse cx="26" cy="16" rx="4" ry="4.6" fill="#6a5f58"/><circle cx="27.3" cy="15.4" r="0.9" fill="#fff"/><path d="M23.5 13 q-2 -1 -2.5 1" stroke="#6a5f58" stroke-width="1.6" fill="none"/>'),
 };
+
+// =====================================================================
+// 狩猟・解体・弔い（解体場・火葬場・お墓・お肉・死体・野生の獲物）
+// =====================================================================
+/** 解体場（横2×縦1。縦向きは別の絵） */
+function butcherSvg(vertical: boolean): string {
+  const body = `<rect x="2" y="5" width="60" height="22" rx="2" fill="#8a6a48" stroke="#4e3a26" stroke-width="1"/><rect x="2" y="5" width="60" height="4" fill="#a8845e"/>` +
+    `<rect x="7" y="11" width="26" height="12" rx="1.5" fill="#d8c8b0" stroke="#8a7a60" stroke-width="0.8"/><path d="M10 15 h20 M10 19 h14" stroke="#c0a888" stroke-width="0.8"/>` +
+    `<path d="M40 10 h12 l2 5 h-14 Z" fill="#c8ccd4" stroke="#6a6e78" stroke-width="0.8"/><rect x="51" y="9" width="6" height="3" rx="1" fill="#6e4626"/>` +
+    `<path d="M40 19 l9 0 l-1.5 4 l-6 0 Z" fill="#c8564a" stroke="#8a2a24" stroke-width="0.7"/><circle cx="56" cy="21" r="2.4" fill="#b0484a" opacity="0.7"/>` +
+    `<rect x="5" y="26" width="3" height="5" fill="#6e4e30"/><rect x="56" y="26" width="3" height="5" fill="#6e4e30"/>`;
+  return vertical ? svg(32, 64, `<g transform="translate(32 0) rotate(90)">${body}</g>`) : svg(64, 32, body);
+}
+BUILD.butcher = butcherSvg(false);
+BUILD.butcher_v = butcherSvg(true);
+BUILD.crematorium = svg(64, 64, '<rect x="3" y="8" width="58" height="52" rx="4" fill="#8a8a92" stroke="#4e4e56" stroke-width="1.2"/>' +
+  [14, 26, 38, 50].map((y, i) => (i % 2 ? [3, 21, 39] : [12, 30, 48]).map((x) => `<rect x="${x}" y="${y}" width="16" height="10" rx="1.2" fill="#9a9aa2" stroke="#6a6a72" stroke-width="0.6"/>`).join('')).join('') +
+  '<rect x="16" y="22" width="32" height="26" rx="13" fill="#2a2228" stroke="#4e4e56" stroke-width="1.5"/><path d="M24 46 q4 -14 8 -6 q3 -12 8 6 Z" fill="#f08a3a"/><path d="M28 46 q3 -8 5 -3 q2 -6 4 3 Z" fill="#ffd84a"/>' +
+  '<rect x="44" y="0" width="10" height="14" fill="#6a6a72" stroke="#4e4e56"/><circle cx="49" cy="-1" r="3" fill="#b8b8c0" opacity="0.6"/>');
+BUILD.grave_empty = svg(32, 32, '<rect x="5" y="6" width="22" height="22" rx="3" fill="#6a5238" stroke="#4a3a28" stroke-width="1"/><rect x="8" y="9" width="16" height="16" rx="2" fill="#3a2a1e"/><path d="M27 10 q4 2 3 8 q-1 4 -4 5 Z" fill="#8a6a48" stroke="#4a3a28" stroke-width="0.7"/><path d="M22 4 l2 10" stroke="#8a6a48" stroke-width="1.6"/><path d="M20 4 h6 l-1 -2 h-4 Z" fill="#9a9aa2"/>');
+BUILD.grave_full = svg(32, 32, '<ellipse cx="16" cy="21" rx="11" ry="7.5" fill="#7a5c3c" stroke="#4a3a28" stroke-width="1"/><ellipse cx="15" cy="19" rx="7" ry="3.5" fill="#8e6c48"/><rect x="11" y="2" width="10" height="13" rx="4" fill="#a8a8b0" stroke="#5e5e66" stroke-width="1"/><path d="M14 7 h4 M16 5 v6" stroke="#6e6e76" stroke-width="1.1"/><circle cx="9" cy="24" r="1.6" fill="#f0a0c0"/><circle cx="24" cy="23" r="1.4" fill="#ffffff"/><circle cx="24" cy="23" r="0.6" fill="#ffd84a"/>');
+
+const meatPiece = (x: number, y: number, c: string, d: string) =>
+  `<path d="M${x - 6} ${y} q0 -5 6 -5 q7 0 7 5 q0 4 -6 4 q-7 0 -7 -4 Z" fill="${c}" stroke="${d}" stroke-width="0.8"/><path d="M${x - 2} ${y - 2} q3 2 6 0" stroke="#f4e0d8" stroke-width="1.1" fill="none"/>`;
+ITEM_ART.meat = svg(32, 32, meatPiece(13, 21, '#c8564a', '#7a2a24') + meatPiece(19, 16, '#d0645a', '#7a2a24'));
+ITEM_ART.humanmeat = svg(32, 32, meatPiece(13, 21, '#b0484a', '#5a1a1e') + meatPiece(19, 16, '#a8404a', '#5a1a1e') + '<circle cx="25" cy="24" r="3.4" fill="#2a2228"/><path d="M23.6 22.6 l2.8 2.8 M26.4 22.6 l-2.8 2.8" stroke="#fff" stroke-width="0.9"/>');
+const mealPlate = '<ellipse cx="16" cy="22" rx="12" ry="6" fill="#f4f0e6" stroke="#b8b0a0" stroke-width="0.8"/><ellipse cx="16" cy="21.5" rx="8" ry="3.6" fill="#e8e2d4"/>';
+const meatballs = mealPlate + [[12, 19], [19, 19], [15.5, 15.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6" fill="#9a5a3a" stroke="#5e3420" stroke-width="0.7"/><circle cx="${x - 1}" cy="${y - 1.2}" r="1" fill="#c8845a"/>`).join('') + '<path d="M9 21 q7 3 14 0" stroke="#c8402a" stroke-width="1.2" fill="none"/>';
+const steak = mealPlate + '<path d="M8 20 q1 -7 9 -6 q8 1 7 6 q-1 4 -8 4 q-8 0 -8 -4 Z" fill="#8a3a2a" stroke="#4e1a14" stroke-width="0.8"/><path d="M11 18 l9 3 M13 16 l8 3" stroke="#5e2418" stroke-width="0.9"/><circle cx="23" cy="22" r="1.6" fill="#62b35a"/><circle cx="9" cy="23" r="1.4" fill="#e6cf6a"/>';
+const humanMark = '<circle cx="26" cy="9" r="4" fill="#2a2228"/><path d="M24.3 7.3 l3.4 3.4 M27.7 7.3 l-3.4 3.4" stroke="#fff" stroke-width="1"/>';
+ITEM_ART.meatball = svg(32, 32, meatballs);
+ITEM_ART.meatball_h = svg(32, 32, meatballs + humanMark);
+ITEM_ART.steak = svg(32, 32, steak);
+ITEM_ART.steak_h = svg(32, 32, steak + humanMark);
+
+/** 人の死体（布をかけた姿） */
+ITEM_ART.corpse_human = svg(32, 32, '<ellipse cx="16" cy="24" rx="14" ry="3" fill="#000" opacity="0.18"/><path d="M4 21 q0 -7 7 -7 h12 q6 0 6 7 q0 4 -6 4 h-13 q-6 0 -6 -4 Z" fill="#e8e2d4" stroke="#9a9080" stroke-width="0.9"/><path d="M8 14 l-1 -5 l4 3 Z M12 13.6 l1 -5 l2 4.4 Z" fill="#c8b8a0" stroke="#8a7a60" stroke-width="0.6"/><path d="M15 15 v9 M21 15 v9" stroke="#c8c0b0" stroke-width="0.8"/><circle cx="9" cy="18" r="3.4" fill="#d8d0c0" stroke="#9a9080" stroke-width="0.6"/>');
+/** 白骨 */
+const bones = (big: boolean) => svg(32, 32, `<ellipse cx="16" cy="24" rx="13" ry="3" fill="#000" opacity="0.15"/><circle cx="${big ? 9 : 10}" cy="18" r="${big ? 4.5 : 3.6}" fill="#f0ecdc" stroke="#a8a090" stroke-width="0.8"/><circle cx="${big ? 7.6 : 8.8}" cy="17.5" r="1" fill="#5a5048"/><circle cx="${big ? 10.6 : 11.4}" cy="17.5" r="1" fill="#5a5048"/>` +
+  `<path d="M14 19 h12" stroke="#f0ecdc" stroke-width="2.2" stroke-linecap="round"/>${[16, 19, 22].map((x) => `<path d="M${x} 15.5 q1 3.5 0 7" stroke="#e4dece" stroke-width="1.3" fill="none"/>`).join('')}<path d="M25 19 l3 -3 M25 19 l3 3" stroke="#e4dece" stroke-width="1.5" stroke-linecap="round"/>`);
+ITEM_ART.bones_human = bones(true);
+ITEM_ART.bones_animal = bones(false);
+
+ANIMAL_ART.hare = svg(32, 32, '<ellipse cx="16" cy="29" rx="9" ry="1.8" fill="#000" opacity="0.2"/><ellipse cx="14" cy="21" rx="8" ry="6" fill="#c8a882" stroke="#7a5a3a" stroke-width="0.8"/><circle cx="6.5" cy="20" r="2.4" fill="#f4eee4"/><circle cx="21" cy="17" r="4.6" fill="#c8a882" stroke="#7a5a3a" stroke-width="0.8"/><path d="M19 13 q-2 -9 1 -10 q2 2 1 10 Z M22 13 q1 -9 4 -9 q1 3 -2 9.5 Z" fill="#c8a882" stroke="#7a5a3a" stroke-width="0.7"/><path d="M20 12 q-1 -6 0.5 -7.5 M23.5 12 q1 -5 2 -6.5" stroke="#f0c0b8" stroke-width="0.9" fill="none"/><circle cx="22.6" cy="16.4" r="0.9" fill="#2a2018"/><circle cx="25.3" cy="18.5" r="0.7" fill="#d08a8a"/><path d="M10 26 l-1 2.5 M17 26 l1 2.5" stroke="#7a5a3a" stroke-width="1.4" stroke-linecap="round"/>');
+ANIMAL_ART.deer = svg(32, 32, '<ellipse cx="16" cy="30" rx="11" ry="1.8" fill="#000" opacity="0.2"/><ellipse cx="14" cy="19" rx="10" ry="5.6" fill="#b0784a" stroke="#5e3a20" stroke-width="0.8"/><circle cx="10" cy="18" r="1" fill="#f4e4c8"/><circle cx="14" cy="16.5" r="1" fill="#f4e4c8"/><circle cx="17" cy="19" r="0.9" fill="#f4e4c8"/><rect x="6.5" y="22" width="2.2" height="8" rx="1" fill="#8a5a32"/><rect x="18.5" y="22" width="2.2" height="8" rx="1" fill="#8a5a32"/><path d="M21 16 l3 -6 l4 1 l-2 7 Z" fill="#b0784a" stroke="#5e3a20" stroke-width="0.7"/><ellipse cx="26.5" cy="10" rx="3.6" ry="3" fill="#b0784a" stroke="#5e3a20" stroke-width="0.8"/><path d="M29.5 11 l2 0.5 l-2 1.2 Z" fill="#3a2418"/><circle cx="26.8" cy="9.2" r="0.8" fill="#2a2018"/>' +
+  '<path d="M25 7 q-2 -4 -5 -5 M23.2 4.5 l-2.5 0.3 M26.5 7 q1 -4 4 -5.5 M28.8 3.4 l1.8 1" stroke="#e4d4b0" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M4.5 16 q-2 -1 -1 -3" stroke="#f4e4c8" stroke-width="1.6" stroke-linecap="round"/>');
+
+/** 動物・魔物の死体（ひっくり返った姿） */
+for (const [k, art] of Object.entries({ ...ANIMAL_ART, wolf: MONSTER.wolf, ogre: MONSTER.ogre })) {
+  const inner = art.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, '<svg$1 x="2" y="2" width="28" height="28"');
+  ITEM_ART[`corpse_${k}`] = svg(32, 32, `<g transform="translate(0 32) scale(1 -1)">${inner}</g><path d="M6 27 q10 3 20 0" stroke="#7a2a24" stroke-width="1.4" opacity="0.6" fill="none"/>`);
+}

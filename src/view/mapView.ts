@@ -6,7 +6,7 @@ import { CROP_BY_KEY } from '../data/crops';
 
 extensions.add(CullerPlugin);
 import { TERRAINS } from '../data/terrain';
-import { ITEM_BY_KEY } from '../data/items';
+import { ITEM_BY_KEY, corpseStage } from '../data/items';
 import { toolShape, type Game } from '../game';
 import type { Colonist } from '../sim/types';
 import { Camera } from './camera';
@@ -130,7 +130,7 @@ export class MapView {
   private enemySprites = new Map<number, EnemySprite>();
   private visitorSprites = new Map<number, EnemySprite>();
   private fx = new Graphics();
-  private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean }>();
+  private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean; hunt: boolean }>();
   private overlay = new Graphics();
   /** 配置前プレビューの絵 */
   private ghost = new Sprite();
@@ -411,6 +411,10 @@ export class MapView {
         return `b:torch_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : this.game.world.activeMagic.light.includes(th) ? 'on' : 'off'}`;
       case 'spiketrap':
         return `b:spiketrap_${!th.bp && (th.cool ?? 0) > this.game.world.tick ? 'sprung' : 'ready'}`;
+      case 'butcher':
+        return footprint(th.def, th.rot)[0] >= 2 ? 'b:butcher' : 'b:butcher_v';
+      case 'grave':
+        return th.buried ? 'b:grave_full' : 'b:grave_empty';
       default:
         return `b:${th.def}`;
     }
@@ -508,8 +512,11 @@ export class MapView {
       liveI.add(i);
       const d = ITEM_BY_KEY[s.def];
       const n = d.stackMax <= 1 ? 1 : s.count >= 50 ? 3 : s.count >= 10 ? 2 : 1;
-      const stale = (s.age ?? 0) >= STALE_AGE; // 傷みかけは茶色っぽく
-      const key = `${s.def}:${n}${stale ? ':s' : ''}`;
+      // 死体: 腐ると緑っぽく、白骨は骨の絵
+      const cs = s.keep?.corpse ? corpseStage(s.keep.corpse.rot) : null;
+      const tex = cs === 'bones' ? `i:bones_${d.corpse?.kind === 'human' ? 'human' : 'animal'}` : `i:${s.def}`;
+      const stale = (s.age ?? 0) >= STALE_AGE || cs === 'rotten'; // 傷みかけは茶色っぽく
+      const key = `${s.def}:${n}${stale ? ':s' : ''}:${cs ?? ''}`;
       let e = this.itemSprites.get(i);
       const [x, y] = w.xy(i);
       if (d.stackMax > 1) {
@@ -538,9 +545,9 @@ export class MapView {
       c.position.set(x * TILE, y * TILE);
       const offs = [[0, 0], [-5, -4], [5, -6]];
       for (let k = n - 1; k >= 0; k--) {
-        const sp = sprite(T(`i:${s.def}`), TILE * 0.8);
+        const sp = sprite(T(tex), TILE * 0.8);
         sp.position.set(TILE * 0.1 + offs[k][0], TILE * 0.12 + offs[k][1]);
-        if (stale) sp.tint = 0xb8a878;
+        if (stale) sp.tint = cs === 'rotten' ? 0x9ab07a : 0xb8a878;
         c.addChild(sp);
       }
     }
@@ -735,7 +742,7 @@ export class MapView {
 
   private animalSprite(a: Animal) {
     let s = this.animalSprites.get(a.id);
-    if (!s || s.tame !== a.tame) {
+    if (!s || s.tame !== a.tame || s.hunt !== !!a.huntWanted) {
       s?.root.destroy({ children: true });
       const d = ANIMAL_BY_KEY[a.def];
       const root = new Container();
@@ -744,6 +751,12 @@ export class MapView {
       pic.anchor.set(0.5, 0.62);
       body.addChild(pic);
       if (a.tame) body.addChild(new Text({ text: '♥', style: { fontSize: 9, fill: 0xff6a9a, stroke: { color: 0xffffff, width: 2 } }, resolution: 3, x: -TILE * 0.35, y: -TILE * 0.5 }));
+      // 狩猟指定の印（赤い照準）
+      if (a.huntWanted) {
+        const mk = new Graphics().circle(0, 0, 5).stroke({ width: 1.6, color: 0xe0402a }).moveTo(-7, 0).lineTo(7, 0).moveTo(0, -7).lineTo(0, 7).stroke({ width: 1.2, color: 0xe0402a });
+        mk.position.set(TILE * 0.3, -TILE * 0.45);
+        root.addChild(mk);
+      }
       const label = new Text({
         text: a.tame ? a.name : d.name,
         style: { fontSize: 10, fill: a.tame ? 0xffe0ee : 0xffffff, stroke: { color: 0x000000, width: 3 } },
@@ -754,7 +767,7 @@ export class MapView {
       label.alpha = 0.9;
       root.addChild(body, label);
       this.units.addChildAt(root, 0);
-      s = { root, body, label, tame: a.tame };
+      s = { root, body, label, tame: a.tame, hunt: !!a.huntWanted };
       this.animalSprites.set(a.id, s);
     }
     return s;

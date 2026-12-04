@@ -12,6 +12,7 @@ export const WORK_TYPES = [
   { key: 'warden', name: '看守', skill: 'social' },
   { key: 'cooking', name: '料理', skill: 'cooking' },
   { key: 'animals', name: '飼育', skill: 'animals' },
+  { key: 'hunting', name: '狩猟', skill: 'shooting' },
   { key: 'construct', name: '建設', skill: 'construction' },
   { key: 'growing', name: '栽培', skill: 'plants' },
   { key: 'plants', name: '伐採採集', skill: 'plants' },

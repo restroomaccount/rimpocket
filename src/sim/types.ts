@@ -9,12 +9,25 @@ export interface ItemStack {
   keep?: ThingKeep; // 梱包した家具の中身（魔石の残り・餌箱の中身）
 }
 
-/** 家具を梱包しても残す状態 */
+/** 家具を梱包しても残す状態（死体の情報もここに持たせる。運んでも置き直しても付いて回る） */
 export interface ThingKeep {
   fuel?: number;
   feed?: number;
   /** 品質（設置の設計図が預かっている梱包品の品質） */
   q?: number;
+  corpse?: CorpseInfo;
+}
+
+/** 死体の情報 */
+export interface CorpseInfo {
+  /** 名前（住人・敵。動物は省略） */
+  name?: string;
+  /** 死んでからの日数（0℃以下では進まない）。2日で腐敗、15日で白骨 */
+  rot: number;
+  /** 指示: 火葬 / 埋葬 */
+  order?: 'cremate' | 'bury';
+  /** 埋葬先のお墓（省略時は近くの空いたお墓） */
+  grave?: number;
 }
 
 /** マップ上の物体。bp があれば未完成の設計図 */
@@ -32,7 +45,7 @@ export interface Thing {
    */
   bp?: { delivered: Record<string, number>; progress: number; from?: number; held?: Thing; /** 梱包アイテムから設置 */ pack?: boolean; keep?: ThingKeep };
   /** 作業台で作っているもの（材料を運び込んでから調理） */
-  craft?: { recipe: string; delivered: Record<string, number>; progress: number };
+  craft?: { recipe: string; delivered: Record<string, number>; progress: number; /** 解体する死体（運び込んだもの） */ corpse?: ItemStack };
   fuel?: number; // 魔法設備の魔石残量
   feed?: number; // 餌箱の中身（満腹何回分か）
   prisoner?: boolean; // 捕虜用ベッド
@@ -40,6 +53,8 @@ export interface Thing {
   acc?: number; // 魔力の泉にたまった魔石（1以上で地面に出す）
   q?: number; // 品質 -2..4（家具・彫刻。省略 = 標準。src/data/quality.ts）
   rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
+  /** お墓に埋葬した死体（at: 埋葬した tick。1年で土に還る） */
+  buried?: { name: string; def: string; at: number };
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct' | 'uninstall';
@@ -49,7 +64,8 @@ export type JobKind =
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
-  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall';
+  | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall'
+  | 'hunt' | 'bury' | 'cremate';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -109,6 +125,8 @@ export interface Colonist {
   thinkCooldown: number;
   asleep: boolean;
   emote: { text: string; until: number } | null;
+  /** 食中毒が治る tick（生肉を食べると確率でかかる。作業・移動が遅く、気分が下がる） */
+  poisonUntil?: number;
   /** 足についた泥（土の上を歩くとつき、床に落ちて汚れになる） */
   feet?: number;
   /** 環境（60tickごとに更新）: 体感温度・屋内か・明かりがあるか */

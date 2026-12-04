@@ -2,26 +2,27 @@ import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { DIRS, THING_BY_KEY, footprint, type ThingDef } from '../data/things';
-import { ITEM_BY_KEY, hasQuality, packKey } from '../data/items';
+import { DIRS, GRAVE_DAYS, THING_BY_KEY, footprint, type ThingDef } from '../data/things';
+import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
 import { CROP_BY_KEY } from '../data/crops';
 import { clearZoneTiles, migrateZones, paintZone, storeAllows, type Zone, type ZoneKind } from './zones';
-import { RECIPES, RECIPE_BY_KEY } from '../data/recipes';
+import { CORPSE_ANIMAL, CORPSE_HUMAN, RECIPES, RECIPE_BY_KEY } from '../data/recipes';
 import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
 import { tickColonist, releaseJob } from './colonist';
-import type { Colonist, Designation, ItemStack, Thing, ThingKeep } from './types';
+import type { Colonist, CorpseInfo, Designation, ItemStack, Thing, ThingKeep } from './types';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
 import { buildBeautyGrid, computeRoomStats, FILTH_MAX, FILTHS, OUTDOOR_FILTH_DAYS, type Filth, type FilthKind, type RoomStats } from './roomStats';
 import { rollQuality } from '../data/quality';
 import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
-import { spawnStray, tickAnimal, type Animal } from './animals';
+import { spawnGame, spawnStray, tickAnimal, type Animal } from './animals';
 import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
 import { ENEMY_BY_KEY, raidCandidates } from '../data/enemies';
+import { ANIMAL_BY_KEY } from '../data/animals';
 import { guardShot } from './combat';
 import { addThought } from './colonist';
 import { healthFromHp, injure, newHealth, PART_BY_KEY, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
@@ -38,7 +39,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -93,6 +94,10 @@ export interface SaveData {
   biome?: string;
   /** 汚れ [タイル, 汚れ]（v20〜） */
   filth?: [number, Filth][];
+  /** 次に獲物の群れが現れる tick（v21〜） */
+  nextGameAt?: number;
+  /** 料理に人肉を使うか（v21〜） */
+  humanMeatCooking?: boolean;
 }
 
 export interface FactionState {
@@ -149,6 +154,10 @@ export class World implements PathGrid {
   animals: Animal[] = [];
   research: ResearchState = { done: [], current: null, progress: {} };
   nextStrayAt = 1.5 * TICKS_PER_DAY;
+  /** 次に獲物（野うさぎ・角鹿）の群れが現れる tick */
+  nextGameAt = 1 * TICKS_PER_DAY;
+  /** 料理（肉団子など）の材料に人肉を使ってよいか（はじめは使わない） */
+  humanMeatCooking = false;
   /** 部屋（壁などの変化で再計算） */
   structureVersion = 0;
   private roomsVersion = -1;
@@ -239,12 +248,14 @@ export class World implements PathGrid {
       return s.age >= 1;
     };
     for (const [i, s] of this.items) {
+      if (s.keep?.corpse) this.rotCorpse(s.keep.corpse, i);
       if (!age(s, i)) continue;
       this.items.delete(i);
       rotten[s.def] = (rotten[s.def] ?? 0) + s.count;
       this.version++;
     }
     for (const c of this.colonists) {
+      if (c.carry?.keep?.corpse) this.rotCorpse(c.carry.keep.corpse, this.idx(c.x, c.y));
       if (c.carry && age(c.carry, this.idx(c.x, c.y))) {
         rotten[c.carry.def] = (rotten[c.carry.def] ?? 0) + c.carry.count;
         c.carry = null;
@@ -252,6 +263,56 @@ export class World implements PathGrid {
     }
     const list = Object.entries(rotten).map(([d, n]) => `${ITEM_BY_KEY[d].name}×${n}`);
     if (list.length) this.onLog(`🦠 ${list.join('・')}が腐ってしまった`);
+  }
+
+  /** 死体が傷む（新鮮 → 2日で腐敗 → 15日で白骨。0℃以下では止まり、5℃以下なら半分の速さ） */
+  private rotCorpse(k: CorpseInfo, i: number): void {
+    if (k.rot >= CORPSE_BONES_DAYS) return;
+    const before = corpseStage(k.rot);
+    k.rot = Math.min(CORPSE_BONES_DAYS, k.rot + (ROOM_INTERVAL * this.spoilRate(i)) / TICKS_PER_DAY);
+    if (corpseStage(k.rot) !== before) this.version++;
+  }
+  /** 死体を置く（name: 住人・敵の名前） */
+  dropCorpse(x: number, y: number, def: string, name?: string, rot = 0): void {
+    if (!ITEM_BY_KEY[def]) return;
+    const corpse: CorpseInfo = { rot };
+    if (name) corpse.name = name;
+    this.dropItem(x, y, def, 1, 0, 0, { corpse });
+  }
+  /** 材料 k として使えるアイテムか（人肉はお肉の代わり〔設定しだい〕、解体には新鮮で指示のない死体） */
+  ingredientFits(k: string, s: { def: string; keep?: ThingKeep }): boolean {
+    if (s.def === k) return true;
+    const d = ITEM_BY_KEY[s.def];
+    if (!d) return false;
+    if (k === CORPSE_ANIMAL || k === CORPSE_HUMAN) {
+      const c = s.keep?.corpse;
+      return !!d.corpse && d.corpse.kind === (k === CORPSE_HUMAN ? 'human' : 'animal') && !!c && !c.order && corpseStage(c.rot) === 'fresh';
+    }
+    if (d.ingredientOf !== k) return false;
+    return !d.human || this.humanMeatCooking;
+  }
+  /** 材料として使える数（予約・指示のあるものも含む） */
+  countIngredient(k: string): number {
+    let n = 0;
+    for (const s of this.items.values()) if (this.ingredientFits(k, s)) n += s.count;
+    return n;
+  }
+  /** 作業台の作りかけ（材料・解体中の死体）をその場に落とす */
+  dropCraftContents(th: Thing): void {
+    const cr = th.craft;
+    if (!cr) return;
+    for (const [k, n] of Object.entries(cr.delivered)) if (n > 0 && !ITEM_BY_KEY[k]?.corpse) this.dropItem(th.x, th.y, k, n);
+    if (cr.corpse) this.dropItem(th.x, th.y, cr.corpse.def, 1, 0, 0, cr.corpse.keep);
+    th.craft = undefined;
+  }
+  /** お墓の中身は1年で土に還る（お墓はまた使える） */
+  private decayGraves(): void {
+    for (const th of this.things.values()) {
+      if (!th.buried || this.tick - th.buried.at < GRAVE_DAYS * TICKS_PER_DAY) continue;
+      this.onLog(`⚰ ${th.buried.name}のお墓の中は土に還った（お墓はまた使える）`);
+      delete th.buried;
+      this.version++;
+    }
   }
 
   /** 自然に木や茂みが芽吹く（1時間ごとに何マスか試す）。混みすぎている所には生えない */
@@ -525,7 +586,17 @@ export class World implements PathGrid {
     if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) >= 1 ? [] : [[packKey(th.def), 1]]; // 梱包品を1つ運び込む
     const cost = th.bp ? THING_BY_KEY[th.def].cost ?? {} : th.craft ? RECIPE_BY_KEY[th.craft.recipe].ingredients : {};
     const got = th.bp?.delivered ?? th.craft?.delivered ?? {};
-    return Object.entries(cost).map(([k, n]) => [k, n - (got[k] ?? 0)] as [string, number]).filter(([, n]) => n > 0);
+    return Object.entries(cost).map(([k, n]) => [k, n - this.deliveredAs(k, got)] as [string, number]).filter(([, n]) => n > 0);
+  }
+  /** 運び込み済みのうち材料 k として数える分（人肉 → お肉、死体 → 死体の材料） */
+  deliveredAs(k: string, got: Record<string, number>): number {
+    let n = 0;
+    for (const [d, m] of Object.entries(got)) {
+      const it = ITEM_BY_KEY[d];
+      const corpse = it?.corpse && ((k === CORPSE_ANIMAL && it.corpse.kind === 'animal') || (k === CORPSE_HUMAN && it.corpse.kind === 'human'));
+      if (d === k || it?.ingredientOf === k || corpse) n += m;
+    }
+    return n;
   }
 
   // ---------- 予約 ----------
@@ -555,7 +626,11 @@ export class World implements PathGrid {
     if (this.tick % TICKS_PER_HOUR === 0) this.sproutPlants();
     if (this.tick >= this.nextStrayAt) {
       this.nextStrayAt = this.tick + (2 + this.rng.next() * 2) * TICKS_PER_DAY;
-      if (this.animals.filter((a) => !a.tame).length < 3) spawnStray(this);
+      if (this.animals.filter((a) => !a.tame && !ANIMAL_BY_KEY[a.def].wild).length < 3) spawnStray(this);
+    }
+    if (this.tick >= this.nextGameAt) {
+      this.nextGameAt = this.tick + (1.5 + this.rng.next() * 1.5) * TICKS_PER_DAY;
+      if (this.animals.filter((a) => ANIMAL_BY_KEY[a.def].wild).length < 6) spawnGame(this);
     }
     for (const c of this.colonists) tickColonist(c, this);
     for (const a of this.animals) tickAnimal(a, this);
@@ -578,6 +653,7 @@ export class World implements PathGrid {
     }
     if (this.tick % 60 === 30) tickEvents(this);
     if (this.tick % TICKS_PER_DAY === 0) (decayOpinions(this), tickBirthdays(this));
+    if (this.tick % TICKS_PER_HOUR === 0) this.decayGraves();
     if (this.enemies.some((e) => e.gone)) {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
@@ -675,6 +751,7 @@ export class World implements PathGrid {
     releaseJob(c, this);
     for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
     this.colonists = this.colonists.filter((o) => o !== c);
+    this.dropCorpse(c.x, c.y, 'corpse_human', c.name);
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
     onColonistDied(c, this);
     this.onLog(`${c.name}は${cause}力尽きてしまった…`);
@@ -1094,6 +1171,7 @@ export class World implements PathGrid {
       const i = this.idx(x + dx, y + dy);
       const t = TERRAINS[this.map.tiles[i]];
       if (!t.passable || t.key === 'shallow') return 'ここには置けません';
+      if (d.grave && (!(t.fertility ?? 0) || this.floorGrid[i])) return '土の地面にしか掘れません';
       if (d.layer === 'floor') {
         if (this.floorGrid[i]) return 'もう床があります';
         const m = this.mainAt(i);
@@ -1104,18 +1182,21 @@ export class World implements PathGrid {
       if (this.isWorkSpot(i, ignoreId)) return '作業台の立ち位置です';
     }
     if (d.workSpot) {
-      const s = this.spotAt(x, y, rot);
+      const s = this.spotAt(x, y, rot, def);
       if (s === null || !this.spotFree(s, ignoreId)) return '立ち位置（向いている側の隣のマス）がふさがっています';
     }
     return null;
   }
-  /** 作業台の立ち位置のマス（マップ外なら null） */
-  spotAt(x: number, y: number, rot = 0): number | null {
+  /** 作業台の立ち位置のマス（向いている側の辺の真ん中の外。マップ外なら null） */
+  spotAt(x: number, y: number, rot = 0, def?: string): number | null {
+    const [fw, fh] = def ? footprint(def, rot) : [1, 1];
     const [dx, dy] = DIRS[rot];
-    return this.inBounds(x + dx, y + dy) ? this.idx(x + dx, y + dy) : null;
+    const sx = dx > 0 ? x + fw : dx < 0 ? x - 1 : x + ((fw - 1) >> 1);
+    const sy = dy > 0 ? y + fh : dy < 0 ? y - 1 : y + ((fh - 1) >> 1);
+    return this.inBounds(sx, sy) ? this.idx(sx, sy) : null;
   }
   workSpotOf(th: Thing): number | null {
-    return THING_BY_KEY[th.def].workSpot ? this.spotAt(th.x, th.y, th.rot ?? 0) : null;
+    return THING_BY_KEY[th.def].workSpot ? this.spotAt(th.x, th.y, th.rot ?? 0, th.def) : null;
   }
   /** 立ち位置にできるマス: 通れる地形で、壁・家具・防衛設備（設計図を含む）がない */
   private spotFree(i: number, ignoreId = 0): boolean {
@@ -1197,7 +1278,7 @@ export class World implements PathGrid {
   // ---------- 家具の再設置 ----------
   /** 再設置できる物（置いてある家具・防衛設備） */
   canReinstall(th: Thing): boolean {
-    return !th.bp && ['furniture', 'defense'].includes(THING_BY_KEY[th.def].category);
+    return !th.bp && !THING_BY_KEY[th.def].fixed && ['furniture', 'defense'].includes(THING_BY_KEY[th.def].category);
   }
   /** この家具の再設置の行き先（設計図） */
   reinstallOf(id: number): Thing | undefined {
@@ -1349,7 +1430,7 @@ export class World implements PathGrid {
   /** 撤去: 家具を梱包してアイテムにする（魔石の残り・餌箱の中身はアイテムに残す。作りかけの材料はその場に） */
   uninstallToItem(th: Thing): void {
     this.removeThing(th.id);
-    for (const [k, n] of Object.entries(th.craft?.delivered ?? {})) if (n > 0) this.dropItem(th.x, th.y, k, n);
+    this.dropCraftContents(th);
     const keep: ThingKeep = {};
     if (th.fuel !== undefined) keep.fuel = th.fuel;
     if (th.feed !== undefined) keep.feed = th.feed;
@@ -1370,7 +1451,9 @@ export class World implements PathGrid {
   deconstruct(th: Thing): void {
     const d = THING_BY_KEY[th.def];
     this.removeThing(th.id);
-    for (const [k, n] of Object.entries(th.craft?.delivered ?? {})) if (n > 0) this.dropItem(th.x, th.y, k, n);
+    this.dropCraftContents(th);
+    // お墓を壊すと中の死体（白骨）が出てくる
+    if (th.buried) this.dropCorpse(th.x, th.y, th.buried.def, th.buried.name, CORPSE_BONES_DAYS);
     for (const [k, n] of Object.entries(d.cost ?? {})) {
       const back = Math.floor(n * 0.5);
       if (back > 0) this.dropItem(th.x, th.y, k, back);
@@ -1418,6 +1501,8 @@ export class World implements PathGrid {
       weather: this.weather ? { ...this.weather } : null,
       biome: this.biome,
       filth: [...this.filth.entries()].map(([i, f]) => [i, { ...f }]),
+      nextGameAt: this.nextGameAt,
+      humanMeatCooking: this.humanMeatCooking,
     };
   }
 
@@ -1501,6 +1586,8 @@ export class World implements PathGrid {
     // v11以前: 研究ポイントの単位を1/10に（研究コストを1/10にしたため）
     if (d.version < 12) for (const k of Object.keys(w.research.progress)) w.research.progress[k] /= 10;
     if (d.nextStrayAt !== undefined) w.nextStrayAt = d.nextStrayAt;
+    w.nextGameAt = d.nextGameAt ?? w.tick + 0.5 * TICKS_PER_DAY; // v20以前: 獲物の群れはロードから半日後に
+    w.humanMeatCooking = !!d.humanMeatCooking;
     w.enemies = d.enemies ?? [];
     for (const f of Object.keys(w.factions)) if (d.factions?.[f]) w.factions[f] = d.factions[f];
     w.visitors = d.visitors ?? [];

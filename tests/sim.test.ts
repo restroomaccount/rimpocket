@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core/time';
 import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
-import { ITEMS, STORE_CATEGORIES, storeCat } from '../src/data/items';
+import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
+import { spawnGame } from '../src/sim/animals';
+import { activeThoughts } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
 import { findJoy } from '../src/sim/jobs';
 import { armMult, bleedRate, eyeMult, legMult, pain } from '../src/sim/health';
@@ -1981,5 +1983,216 @@ describe('部屋の評価', () => {
     const o = World.deserialize(old);
     for (const c of o.colonists) expect(c.skills.art.level).toBeGreaterThanOrEqual(0);
     expect(o.items.get(w.idx(hx + 5, hy + 5))?.q).toBeUndefined();
+  });
+});
+
+describe('狩猟・死体・解体・弔い', () => {
+  /** 住人0の近くの、5×5 が空いている場所 */
+  const near = (w: World): [number, number] => {
+    const c = w.colonists[0];
+    for (let r = 2; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = c.x + dx, y = c.y + dy;
+      let ok = true;
+      for (let yy = -2; yy <= 2 && ok; yy++) for (let xx = -2; xx <= 2 && ok; xx++) ok = w.canPlace('table', x + xx, y + yy) && !w.items.has(w.idx(x + xx, y + yy));
+      if (ok && w.path(w.idx(c.x, c.y), w.idx(x, y), false)) return [x, y];
+    }
+    throw new Error('no space');
+  };
+  /** 仕事を1種類だけにする。野生動物・襲撃は来ないように */
+  const only = (w: World, work: string) => {
+    w.resetJobs();
+    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
+  };
+  const corpses = (w: World, def?: string) => [...w.items.values()].filter((s) => s.keep?.corpse && (!def || s.def === def));
+
+  it('狩猟指定した獲物を弓で仕留めると死体が残る', () => {
+    const w = World.create(501);
+    only(w, 'hunting');
+    for (const c of w.colonists) c.gear.weapon = { def: 'shortbow', q: 0 };
+    const [x, y] = near(w);
+    const a = spawnGame(w, 'hare')[0];
+    a.x = a.fromX = x;
+    a.y = a.fromY = y;
+    a.path = [];
+    a.huntWanted = true;
+    run(w, 8000);
+    expect(a.gone).toBe(true);
+    expect(corpses(w, 'corpse_hare').length).toBe(1);
+  });
+
+  it('射程のない武器では狩猟しない', () => {
+    const w = World.create(502);
+    only(w, 'hunting');
+    for (const c of w.colonists) c.gear.weapon = { def: 'woodsword', q: 0 };
+    const [x, y] = near(w);
+    const a = spawnGame(w, 'deer')[0];
+    Object.assign(a, { x, y, fromX: x, fromY: y, path: [], huntWanted: true });
+    run(w, 2000);
+    expect(a.gone).toBeFalsy();
+    expect(w.colonists.some((c) => c.job?.kind === 'hunt')).toBe(false);
+  });
+
+  it('死体は2日で腐り、15日で白骨になる（凍っていると進まない）', () => {
+    expect(corpseStage(0)).toBe('fresh');
+    expect(corpseStage(2.1)).toBe('rotten');
+    expect(corpseStage(15)).toBe('bones');
+    const w = World.create(503);
+    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    const [x, y] = near(w);
+    w.dropCorpse(x, y, 'corpse_deer');
+    const s = w.items.get(w.idx(x, y))!;
+    w.weather = { kind: 'heat', until: Infinity, offset: 30 };
+    run(w, 3 * TICKS_PER_DAY);
+    expect(corpseStage(s.keep!.corpse!.rot)).toBe('rotten');
+    const f = World.create(504);
+    f.nextGameAt = f.nextStrayAt = f.nextRaidAt = Infinity;
+    f.weather = { kind: 'cold', until: Infinity, offset: -60 };
+    const [fx, fy] = near(f);
+    f.dropCorpse(fx, fy, 'corpse_deer');
+    run(f, 3 * TICKS_PER_DAY);
+    expect(f.items.get(f.idx(fx, fy))?.keep?.corpse?.rot).toBe(0);
+  });
+
+  it('住人が亡くなると名前つきの死体が残る', () => {
+    const w = World.create(505);
+    const c = w.colonists[0];
+    w.killColonist(c);
+    const s = corpses(w, 'corpse_human');
+    expect(s.length).toBe(1);
+    expect(s[0].keep!.corpse!.name).toBe(c.name);
+  });
+
+  it('解体場（2×1）で新鮮な死体をお肉にする', () => {
+    const w = World.create(506);
+    only(w, 'cooking');
+    const [x, y] = near(w);
+    const b = w.addThing('butcher', x - 1, y - 1);
+    expect(w.workSpotOf(b)).toBe(w.idx(x - 1, y)); // 下向き: 左のマスの下
+    w.dropCorpse(x + 2, y + 2, 'corpse_deer');
+    run(w, 6000);
+    expect(corpses(w).length).toBe(0);
+    expect(w.countItem('meat')).toBeGreaterThan(20);
+  });
+
+  it('腐った死体は解体しない・人の死体は目標数が0なら解体しない', () => {
+    const w = World.create(507);
+    only(w, 'cooking');
+    const [x, y] = near(w);
+    w.addThing('butcher', x - 1, y - 1);
+    w.dropCorpse(x + 2, y + 2, 'corpse_deer', undefined, 3);
+    w.dropCorpse(x - 2, y + 2, 'corpse_human', 'ガルド');
+    run(w, 4000);
+    expect(corpses(w).length).toBe(2);
+    expect(w.countItem('meat') + w.countItem('humanmeat')).toBe(0);
+  });
+
+  it('生肉を食べると「生肉を食べた」。ほかの食べ物があればそちらを先に食べる', () => {
+    const w = World.create(508);
+    only(w, 'hauling');
+    for (const [i, s] of [...w.items]) if (ITEM_BY_KEY[s.def].nutrition) w.items.delete(i);
+    const [x, y] = near(w);
+    const c = w.colonists[0];
+    w.dropItem(x, y, 'meat', 30);
+    w.dropItem(x + 1, y + 1, 'potato', 30);
+    c.needs.food = 0.2;
+    for (let i = 0; i < 3000 && c.needs.food < 0.5; i++) w.step();
+    expect(w.countItem('potato')).toBeLessThan(30);
+    expect(w.countItem('meat')).toBe(30);
+    w.removeFree('potato', 999, undefined, false);
+    c.needs.food = 0.2;
+    for (let i = 0; i < 3000 && c.needs.food < 0.5; i++) w.step();
+    expect(w.countItem('meat')).toBeLessThan(30);
+    expect(c.thoughts.some((t) => t.key === 'ateRawMeat')).toBe(true);
+  });
+
+  it('人肉はぺこぺこでないと食べない。食べると「人肉を食べた」', () => {
+    const w = World.create(509);
+    only(w, 'hauling');
+    for (const [i, s] of [...w.items]) if (ITEM_BY_KEY[s.def].nutrition) w.items.delete(i);
+    const [x, y] = near(w);
+    const c = w.colonists[0];
+    w.dropItem(x, y, 'humanmeat', 30);
+    c.needs.food = 0.2;
+    run(w, 1500);
+    expect(w.countItem('humanmeat')).toBe(30);
+    c.needs.food = 0.1;
+    for (let i = 0; i < 3000 && c.needs.food < 0.5; i++) w.step();
+    expect(w.countItem('humanmeat')).toBeLessThan(30);
+    const t = activeThoughts(c).find((t) => t.key === 'ateHumanMeat');
+    expect(t?.mood).toBeLessThanOrEqual(-0.25);
+  });
+
+  it('人肉を使う設定のときだけ、人肉入りのステーキができる', () => {
+    const w = World.create(510);
+    only(w, 'cooking');
+    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
+    w.cookTargets.steak = 1;
+    const [x, y] = near(w);
+    w.addThing('stove', x, y - 1);
+    w.dropItem(x + 2, y + 2, 'humanmeat', 8);
+    w.dropItem(x - 2, y + 2, 'herb', 2);
+    run(w, 3000);
+    expect(w.countItem('steak') + w.countItem('steak_h')).toBe(0);
+    w.humanMeatCooking = true;
+    run(w, 6000);
+    expect(w.countItem('steak_h')).toBe(1);
+    expect(ITEM_BY_KEY.steak_h.human).toBe(true);
+    expect(ITEM_BY_KEY.steak.mealTier).toBe('fine');
+    expect(ITEM_BY_KEY.meatball.mealTier).toBe('simple');
+  });
+
+  it('火葬場: 火葬を指示した死体を運んで燃やす。再設置・梱包はできない', () => {
+    const w = World.create(511);
+    only(w, 'crafting');
+    const [x, y] = near(w);
+    const cr = w.addThing('crematorium', x - 1, y - 1);
+    expect(w.canReinstall(cr)).toBe(false);
+    expect(ITEM_BY_KEY['pack_crematorium']).toBeUndefined();
+    w.dropCorpse(x + 2, y + 2, 'corpse_human', 'ガルド');
+    w.dropCorpse(x - 2, y + 2, 'corpse_hare');
+    corpses(w, 'corpse_human')[0].keep!.corpse!.order = 'cremate';
+    run(w, 5000);
+    expect(corpses(w, 'corpse_human').length).toBe(0);
+    expect(corpses(w, 'corpse_hare').length).toBe(1); // 指示していない死体はそのまま
+  });
+
+  it('お墓: 掘ってから死体を埋葬し、1年で中身が土に還る', () => {
+    const w = World.create(512);
+    only(w, 'construct');
+    for (const c of w.colonists) c.priorities.hauling = 2;
+    const [x, y] = near(w);
+    expect(w.placeProblem('grave', x, y)).toBeNull();
+    w.placeBlueprint('grave', x, y);
+    w.dropCorpse(x + 2, y + 2, 'corpse_human', 'ガルド');
+    corpses(w)[0].keep!.corpse!.order = 'bury';
+    run(w, 6000);
+    const g = [...w.things.values()].find((t) => t.def === 'grave')!;
+    expect(g.bp).toBeUndefined();
+    expect(g.buried?.name).toBe('ガルド');
+    expect(corpses(w).length).toBe(0);
+    expect(w.canReinstall(g)).toBe(false);
+    // セーブ→ロードしても中身はそのまま
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect([...b.things.values()].find((t) => t.def === 'grave')!.buried?.name).toBe('ガルド');
+    g.buried!.at -= 60 * TICKS_PER_DAY;
+    run(w, TICKS_PER_HOUR);
+    expect(g.buried).toBeUndefined();
+  });
+
+  it('お墓は土の地面にだけ掘れる', () => {
+    const w = World.create(513);
+    const [x, y] = near(w);
+    w.addThing('woodfloor', x, y);
+    expect(w.placeProblem('grave', x, y)).toMatch('土の地面');
+  });
+
+  it('死体の情報はセーブ→ロードで残る', () => {
+    const w = World.create(514);
+    const [x, y] = near(w);
+    w.dropCorpse(x, y, 'corpse_human', 'ガルド', 1.5);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    const s = b.items.get(b.idx(x, y))!;
+    expect(s.keep?.corpse).toMatchObject({ name: 'ガルド', rot: 1.5 });
   });
 });

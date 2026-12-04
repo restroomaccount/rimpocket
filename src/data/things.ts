@@ -6,7 +6,7 @@ import { CROPS, cropThingKey } from './crops';
  * layer: 'main' は1マス1つ（木・壁・ベッド等）, 'floor' は床。
  * 見た目は view/art.ts で key から引く（後でスプライトに差し替え）。
  */
-export type Bench = 'stove' | 'craft' | 'art';
+export type Bench = 'stove' | 'craft' | 'art' | 'butcher';
 
 export interface ThingDef {
   key: string;
@@ -57,7 +57,19 @@ export interface ThingDef {
   joy?: { perHour: number; label: string; skill?: 'social' | 'intellect' | 'magic'; thought?: string };
   /** 敵が踏むとダメージ（再装填まで cool tick） */
   trap?: { damage: number; rearm: number };
+  /** 再設置・梱包ができない（据え付けたら動かせない。解体はできる） */
+  fixed?: boolean;
+  /** お墓: 死体を1つ埋葬できる（掘れる地面にだけ作れる） */
+  grave?: boolean;
+  /** 火葬場: 指示した死体を燃やして消す */
+  crematorium?: boolean;
 }
+
+/** 埋葬した死体が土に還るまでの日数（1年） */
+export const GRAVE_DAYS = 60;
+/** 埋葬・火葬の工数 */
+export const BURY_WORK = 10;
+export const CREMATE_WORK = 30;
 
 /**
  * 彫刻（彫刻台で芸術スキルの住人が作る。梱包品として出来上がり、好きな場所に設置する）。
@@ -197,6 +209,18 @@ export const THINGS: ThingDef[] = [
   { key: 'woodfloor', name: '木の床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { wood: 2 }, paint: 'rect', beauty: 0, cleanliness: 0 },
   { key: 'carpet', name: 'ふわ毛の絨毯', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { wool: 4 }, paint: 'rect', beauty: 2, cleanliness: 0 },
   {
+    key: 'butcher', name: '解体場', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 40, stone: 20 }, work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'butcher',
+  },
+  {
+    key: 'crematorium', name: '火葬場', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 60, wood: 30 }, work: 120, paint: 'single', size: [2, 2], fixed: true, crematorium: true,
+  },
+  {
+    key: 'grave', name: 'お墓', layer: 'main', category: 'furniture', blocks: false, passCost: 1.4,
+    cost: {}, work: 30, paint: 'path', fixed: true, grave: true,
+  },
+  {
     key: 'artbench', name: '彫刻台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 40, stone: 30 }, work: 75, paint: 'path', rotatable: true, workSpot: true, workbench: 'art',
   },
@@ -250,7 +274,7 @@ export function fuelOf(d: ThingDef): string {
 export function buildCat(d: ThingDef): BuildCat {
   if (d.magic) return fuelOf(d) === 'manastone' ? 'magic' : 'furniture';
   if (d.joy) return 'joy';
-  if (d.workbench || d.researchBench) return 'production';
+  if (d.workbench || d.researchBench || d.crematorium) return 'production';
   if (d.crafted) return 'joy';
   if (d.category === 'structure' || d.category === 'floor' || d.category === 'defense') return d.category;
   return 'furniture';

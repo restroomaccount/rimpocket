@@ -8,6 +8,13 @@ import type { Colonist } from './types';
 import { addThought } from './colonist';
 import { addOpinion } from './social';
 import { FACTION_BY_KEY } from '../data/factions';
+import { corpseKey } from '../data/items';
+
+/** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
+export function enemyCorpse(w: World, e: Enemy): void {
+  const d = ENEMY_BY_KEY[e.def];
+  w.dropCorpse(e.x, e.y, d.humanoid ? 'corpse_human' : corpseKey(e.def), d.humanoid ? e.name : undefined);
+}
 
 export type EnemyState = 'raid' | 'downed' | 'flee' | 'prisoner';
 
@@ -111,6 +118,7 @@ function tickPrisoner(e: Enemy, w: World): void {
     e.hp -= 30 / TICKS_PER_DAY; // 空腹で弱っていく
     if (e.hp <= 0) {
       e.gone = true;
+      enemyCorpse(w, e);
       w.onLog(`捕虜の${e.name}は飢えで力尽きた…`);
       if (e.faction) w.addGoodwill(e.faction, -10, '捕虜が亡くなった');
       return;
@@ -191,6 +199,7 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (e.state === 'prisoner' || e.state === 'downed') {
     if (!e.tended && w.tick >= e.bleedAt) {
       e.gone = true;
+      enemyCorpse(w, e);
       w.onLog(`${e.name}は力尽きた…`);
       return;
     }

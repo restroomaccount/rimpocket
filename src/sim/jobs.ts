@@ -1,11 +1,12 @@
 import { THING_BY_KEY, fuelOf, joyOf, type Bench } from '../data/things';
-import { ITEM_BY_KEY } from '../data/items';
+import { ITEM_BY_KEY, humanVariant } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { CROP_BY_KEY, cropThingKey } from '../data/crops';
-import { RECIPES } from '../data/recipes';
+import { RECIPES, productOf } from '../data/recipes';
+import { statsOf } from './combat';
 import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
-import type { Colonist, ItemStack, Job, JobKind, Thing } from './types';
+import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { World } from './world';
 
 export const JOB_LABEL: Record<JobKind, string> = {
@@ -15,6 +16,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
   feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
+  hunt: '狩猟', bury: '埋葬', cremate: '火葬',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -65,7 +67,7 @@ function deliveryCandidate(c: Colonist, w: World, th: Thing, stacks: [number, It
   for (const [def, need] of w.materialNeeds(th)) {
     let best = -1, bestD = Infinity;
     for (const [si, s] of stacks) {
-      if (s.def !== def || w.isReserved(`item:${si}`, c.id)) continue;
+      if (!w.ingredientFits(def, s) || w.isReserved(`item:${si}`, c.id)) continue;
       const dd = octile(w, si, ti);
       if (dd < bestD) (bestD = dd), (best = si);
     }
@@ -254,14 +256,20 @@ function pickRecipe(w: World, bench: Bench): string | null {
   for (const r of RECIPES) {
     if ((r.bench ?? 'stove') !== bench) continue;
     const target = w.cookTargets[r.key] ?? 0;
-    if (target <= 0 || !w.isResearched(r.research) || w.countItem(r.key) >= target) continue;
-    // 作業台で作りかけの分も数える
+    if (target <= 0 || !w.isResearched(r.research)) continue;
+    // 人肉入りの料理も同じ料理として数える。作業台で作りかけの分も数える
+    const have = productCount(w, productOf(r));
     let pending = 0;
     for (const th of w.things.values()) if (th.craft?.recipe === r.key) pending++;
-    if (w.countItem(r.key) + pending >= target) continue;
-    if (Object.entries(r.ingredients).every(([k, n]) => w.countItem(k) >= n)) return r.key;
+    if (have + pending >= target) continue;
+    if (Object.entries(r.ingredients).every(([k, n]) => w.countIngredient(k) >= n)) return r.key;
   }
   return null;
+}
+/** 目標数として数える数（人肉入りの同じ料理も含む） */
+export function productCount(w: World, product: string): number {
+  const h = humanVariant(product);
+  return w.countItem(product) + (h ? w.countItem(h) : 0);
 }
 
 function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
@@ -269,6 +277,11 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   const stacks = [...w.items.entries()];
   for (const th of w.things.values()) {
     if (th.bp || THING_BY_KEY[th.def].workbench !== bench || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    // 材料をまだ何も運んでいないのに、もう材料がそろわない（死体が腐った・食べられた）なら選び直す
+    if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && w.materialNeeds(th).some(([k, n]) => w.countIngredient(k) < n)) {
+      th.craft = undefined;
+      w.version++;
+    }
     if (!th.craft) {
       const r = pickRecipe(w, bench);
       if (!r) continue;
@@ -334,7 +347,7 @@ function findAnimals(c: Colonist, w: World): Job | null {
     const d = ANIMAL_BY_KEY[a.def];
     if (!a.tame && a.tameWanted && w.isResearched('husbandry')) {
       cands.push({ i, adjacent: true, make: () => makeJob('tame', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
-    } else if (a.tame && d.produce.mode === 'gather' && a.produce >= 1) {
+    } else if (a.tame && d.produce?.mode === 'gather' && a.produce >= 1) {
       cands.push({ i, adjacent: true, make: () => makeJob('gather', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
     }
   }
@@ -393,7 +406,7 @@ function findWarden(c: Colonist, w: World): Job | null {
         const d = ITEM_BY_KEY[s.def];
         if (!d.nutrition || w.isReserved(`item:${fi}`, c.id)) continue;
         const [fx, fy] = w.xy(fi);
-        const score = (d.mealMood ? 30 : 0) - Math.hypot(fx - c.x, fy - c.y);
+        const score = (d.mealMood ? 30 : 0) - (d.rawMeat ? 20 : 0) - (d.human ? 500 : 0) - Math.hypot(fx - c.x, fy - c.y);
         if (score > bestScore) (bestScore = score), (best = fi);
       }
       if (best >= 0) {
@@ -409,30 +422,100 @@ function findWarden(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+/** 狩猟: 狩猟指定された野生の動物を、射程のある武器（弓・杖など）で仕留める */
+export function canHunt(c: Colonist): boolean {
+  return statsOf(c).range >= 2;
+}
+function findHunting(c: Colonist, w: World): Job | null {
+  if (!canHunt(c)) return null;
+  const cands: Candidate[] = [];
+  for (const a of w.animals) {
+    if (a.gone || a.tame || !a.huntWanted || w.isReserved(`animal:${a.id}`, c.id)) continue;
+    const i = w.idx(a.x, a.y);
+    cands.push({ i, adjacent: true, make: () => makeJob('hunt', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+
+/** 指示された死体（火葬・埋葬）。order: 指示の種類 */
+function orderedCorpses(c: Colonist, w: World, order: 'cremate' | 'bury'): [number, CorpseInfo][] {
+  const out: [number, CorpseInfo][] = [];
+  for (const [i, s] of w.items) {
+    const k = s.keep?.corpse;
+    if (k?.order === order && !w.isReserved(`item:${i}`, c.id)) out.push([i, k]);
+  }
+  return out;
+}
+/** 空いているお墓（埋葬済み・予約済み・ほかの死体の行き先になっているものを除く） */
+export function freeGraves(w: World, cid?: number): Thing[] {
+  const taken = new Set<number>();
+  for (const s of w.items.values()) if (s.keep?.corpse?.grave) taken.add(s.keep.corpse.grave);
+  for (const o of w.colonists) if (o.carry?.keep?.corpse?.grave) taken.add(o.carry.keep.corpse.grave);
+  return [...w.things.values()].filter((th) => THING_BY_KEY[th.def].grave && !th.bp && !th.buried && !taken.has(th.id) && !w.isReserved(`thing:${th.id}`, cid));
+}
+/** 運搬: 埋葬の指示がある死体をお墓へ運んで埋める */
+function findBurial(c: Colonist, w: World): Job | null {
+  const list = orderedCorpses(c, w, 'bury');
+  if (!list.length) return null;
+  const free = freeGraves(w, c.id);
+  const cands: Candidate[] = [];
+  for (const [i, k] of list) {
+    let grave = k.grave ? w.things.get(k.grave) : undefined;
+    if (grave && (grave.buried || grave.bp || w.isReserved(`thing:${grave.id}`, c.id))) continue;
+    if (!grave) {
+      const [x, y] = w.xy(i);
+      grave = free.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    }
+    if (!grave) continue;
+    const g = grave;
+    cands.push({ i, adjacent: false, make: () => makeJob('bury', i, { targetId: g.id, reserve: [`item:${i}`, `thing:${g.id}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+/** 製作: 火葬の指示がある死体を火葬場へ運んで燃やす */
+function findCremation(c: Colonist, w: World): Job | null {
+  const list = orderedCorpses(c, w, 'cremate');
+  if (!list.length) return null;
+  const crems = [...w.things.values()].filter((th) => THING_BY_KEY[th.def].crematorium && !th.bp && !w.isReserved(`thing:${th.id}`, c.id));
+  if (!crems.length) return null;
+  const cands: Candidate[] = [];
+  for (const [i] of list) {
+    const [x, y] = w.xy(i);
+    const cr = crems.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    cands.push({ i, adjacent: false, make: () => makeJob('cremate', i, { targetId: cr.id, reserve: [`item:${i}`, `thing:${cr.id}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+
 export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | null> = {
   doctor: findDoctor,
   warden: findWarden,
-  crafting: (c, w) => findBenchWork(c, w, 'craft'),
+  crafting: (c, w) => findBenchWork(c, w, 'craft') ?? findCremation(c, w),
   art: (c, w) => findBenchWork(c, w, 'art'),
   cleaning: findCleaning,
-  cooking: (c, w) => findBenchWork(c, w, 'stove'),
+  // 料理係は解体場での解体もする
+  cooking: (c, w) => findBenchWork(c, w, 'stove') ?? findBenchWork(c, w, 'butcher'),
+  hunting: findHunting,
   animals: findAnimals,
   research: findResearch,
   growing: findGrowing,
   construct: findConstruct,
   plants: findPlants,
   mining: findMining,
-  hauling: findHauling,
+  hauling: (c, w) => findBurial(c, w) ?? findHauling(c, w),
 };
 
 // ---------- 欲求 ----------
 export function findFood(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
+  // 人肉（と人肉の料理）はおなかがぺこぺこで、ほかに食べる物がないときだけ
+  const starving = c.needs.food < 0.12;
   for (const [i, s] of w.items) {
     if (!ITEM_BY_KEY[s.def].nutrition || w.isReserved(`item:${i}`, c.id)) continue;
     const d = ITEM_BY_KEY[s.def];
-    // 料理 > ベリー > 生の野菜。料理なら多少遠くても取りに行く
-    const bonus = d.mealMood ? 40 + d.mealMood * 100 : d.eatThought === 'ateRaw' ? -10 : 5;
+    if (d.human && !starving) continue;
+    // 料理 > ベリー > 生の野菜 > 生肉 > 人肉。料理なら多少遠くても取りに行く
+    const bonus = (d.mealMood ? 40 + d.mealMood * 100 : d.rawMeat ? -40 : d.eatThought === 'ateRaw' ? -10 : 5) - (d.human ? 300 : 0);
     cands.push({ i, adjacent: false, bonus, make: () => makeJob('eat', i, { reserve: [`item:${i}`] }) });
   }
   return pickReachable(c, w, cands);

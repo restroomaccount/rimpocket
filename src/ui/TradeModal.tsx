@@ -15,7 +15,7 @@ const ITEM_INDEX = Object.fromEntries(ITEMS.map((d, i) => [d.key, i])) as Record
 function storedList(w: World): { def: string; q: number; count: number }[] {
   const m = new Map<string, { def: string; q: number; count: number }>();
   for (const [i, s] of w.items) {
-    if (!w.isStockpile(i) || s.def === 'silver' || w.reservations.has(`item:${i}`)) continue;
+    if (!w.isStockpile(i) || s.def === 'silver' || s.keep?.corpse || w.reservations.has(`item:${i}`)) continue;
     const k = `${s.def}:${s.q ?? 0}`;
     const e = m.get(k) ?? { def: s.def, q: s.q ?? 0, count: 0 };
     e.count += s.count;

@@ -101,7 +101,7 @@ function Animals({ game }: { game: Game }) {
               <span class="muted small">{a.tame ? d.name : '野生'}</span>
               <span class="grow" />
               <span class="small">{animalStatus(w, a)}</span>
-              {a.tame && (
+              {a.tame && d.produce && (
                 <span class="mini-bar" title={ITEM_BY_KEY[d.produce.item].name}>
                   <span style={{ width: `${a.produce * 100}%` }} />
                 </span>

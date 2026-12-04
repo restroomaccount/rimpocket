@@ -58,7 +58,7 @@ const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] =
   ...BUILD_CATS.map((c) => ({
     key: c.key, name: c.name,
     cards: () => BUILDABLE.filter((b) => buildCat(b) === c.key).map((b): Card => ({
-      t: { kind: 'build', def: b.key }, label: b.name, icon: buildIcon(b.key), sub: costText(b.cost), lock: b.research,
+      t: { kind: 'build', def: b.key }, label: b.name, icon: buildIcon(b.key), sub: costText(b.cost) || '材料なし', lock: b.research,
     })),
   })),
   {

@@ -4,7 +4,10 @@ import type { World } from '../sim/world';
 
 /** 一覧・詳細に出す家畜の様子 */
 export function animalStatus(w: World, a: Animal): string {
-  if (!a.tame) return a.tameWanted ? '手なずけ待ち' : '野生（そのうち去る）';
+  if (!a.tame) {
+    if (a.huntWanted) return (a.fleeUntil ?? 0) > w.tick ? '狩猟指定・逃げている' : '狩猟指定';
+    return a.tameWanted ? '手なずけ待ち' : '野生（そのうち去る）';
+  }
   if (a.heldBy) return 'お世話されている';
   if (a.trough !== undefined) return '餌箱へ向かっている';
   if (a.food < HUNGRY) return 'おなかぺこぺこ';
