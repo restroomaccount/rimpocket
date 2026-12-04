@@ -1,3 +1,6 @@
+import { packKey } from './items';
+import { SCULPTURES, type Bench } from './things';
+
 /** 料理レシピ（調理台で作る） */
 export interface RecipeDef {
   key: string; // 作られるアイテム
@@ -5,7 +8,7 @@ export interface RecipeDef {
   work: number; // 工数（1 = 作業速度100%で60tick。料理5〜20分・製作は数時間）
   defaultTarget: number; // 「常に◯個用意」の初期値
   research?: string; // 必要な研究
-  bench?: 'stove' | 'craft'; // 作る作業台（省略時は調理台）
+  bench?: Bench; // 作る作業台（省略時は調理台）
 }
 
 export const RECIPES: RecipeDef[] = [
@@ -32,11 +35,8 @@ export const RECIPES: RecipeDef[] = [
   { key: 'salve', ingredients: { herb: 3, wool: 1 }, work: 35, defaultTarget: 3, bench: 'craft', research: 'medicine' },
   { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, defaultTarget: 0, bench: 'craft', research: 'prosthetics' },
   { key: 'feast', ingredients: { egg: 1, milk: 1, potato: 2, wheat: 2, berry: 2 }, work: 14, defaultTarget: 2, research: 'gourmet' },
+  // 彫刻台（芸術）: 梱包された彫刻ができる
+  ...SCULPTURES.map((s): RecipeDef => ({ key: packKey(s.key), ingredients: { [s.material]: s.amount }, work: s.work, defaultTarget: 0, bench: 'art' })),
 ];
 
 export const RECIPE_BY_KEY = Object.fromEntries(RECIPES.map((r) => [r.key, r])) as Record<string, RecipeDef>;
-
-/** 料理スキル → 品質の確率 [良い, 最高] */
-export function qualityChance(level: number): [number, number] {
-  return [Math.min(0.6, 0.08 + level * 0.03), Math.min(0.3, level * 0.015)];
-}

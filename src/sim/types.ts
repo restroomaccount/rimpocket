@@ -4,7 +4,7 @@ import type { Priority, ScheduleKind, SkillKey, WorkType } from '../data/work';
 export interface ItemStack {
   def: string;
   count: number;
-  q?: number; // 品質 0..2（料理など）
+  q?: number; // 品質 -2..4（0/省略 = 標準。装備など。src/data/quality.ts）
   age?: number; // 傷み具合 0..1（1で腐ってなくなる。傷む物だけ）
   keep?: ThingKeep; // 梱包した家具の中身（魔石の残り・餌箱の中身）
 }
@@ -13,6 +13,8 @@ export interface ItemStack {
 export interface ThingKeep {
   fuel?: number;
   feed?: number;
+  /** 品質（設置の設計図が預かっている梱包品の品質） */
+  q?: number;
 }
 
 /** マップ上の物体。bp があれば未完成の設計図 */
@@ -36,13 +38,14 @@ export interface Thing {
   prisoner?: boolean; // 捕虜用ベッド
   cool?: number; // 罠・守りの魔晶が次に動ける tick
   acc?: number; // 魔力の泉にたまった魔石（1以上で地面に出す）
+  q?: number; // 品質 -2..4（家具・彫刻。省略 = 標準。src/data/quality.ts）
   rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
 }
 
 export type Designation = 'cut' | 'mine' | 'deconstruct' | 'uninstall';
 
 export type JobKind =
-  | 'wander' | 'idle' | 'eat' | 'sleep'
+  | 'wander' | 'idle' | 'eat' | 'sleep' | 'clean'
   | 'cut' | 'harvest' | 'mine' | 'build' | 'deliver' | 'deconstruct' | 'haul'
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
@@ -68,6 +71,10 @@ export interface Needs {
   mood: number; // 気分 0..1
   joy: number; // 娯楽 0..1（遊ぶと増え、起きていると減る）
   hp: number; // 体力の要約 0..100（100 - 痛み。部位ごとの怪我は Colonist.health）
+  /** 美しさの欲求 0..1（まわりの美しさで上下。起きている間だけ） */
+  beauty?: number;
+  /** 広さの欲求 0..1（歩ける広さで上下。屋外は満たされる） */
+  space?: number;
 }
 
 export type Gender = 'male' | 'female' | 'none';
@@ -102,6 +109,8 @@ export interface Colonist {
   thinkCooldown: number;
   asleep: boolean;
   emote: { text: string; until: number } | null;
+  /** 足についた泥（土の上を歩くとつき、床に落ちて汚れになる） */
+  feet?: number;
   /** 環境（60tickごとに更新）: 体感温度・屋内か・明かりがあるか */
   env?: { temp: number; indoor: boolean; dark: boolean };
   // ---- 戦闘（M4a） ----

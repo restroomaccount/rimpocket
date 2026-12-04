@@ -7,10 +7,17 @@ export interface ThoughtDef {
 }
 
 export const THOUGHTS: ThoughtDef[] = [
-  { key: 'sleptInBed', label: 'ベッドでぐっすり', mood: 0.08, days: 1 },
-  { key: 'sleptOnGround', label: '地べたで寝た', mood: -0.05, days: 1 },
+  { key: 'sleptOnGround', label: '地べたで寝た', mood: -0.04, days: 1 },
+  { key: 'sleptOutside', label: '外で寝た', mood: -0.04, days: 1 },
+  { key: 'sleptCold', label: '寒い中で寝た', mood: -0.04, days: 1 },
+  { key: 'sleptHot', label: '暑い中で寝た', mood: -0.04, days: 1 },
+  // 部屋の豪華さ（見出しと気分は段階で決まる。roomThoughtMood）
+  { key: 'roomBedroom', label: '寝室', mood: 0, days: 1 },
+  { key: 'roomBarracks', label: '宿舎', mood: 0, days: 1 },
+  { key: 'roomDining', label: '食堂', mood: 0, days: 1 },
+  { key: 'roomRec', label: '娯楽室', mood: 0, days: 1 },
   { key: 'ateBerry', label: 'ベリーおいしい', mood: 0.03, days: 0.5 },
-  { key: 'ateStanding', label: '地べたで食事をした', mood: -0.04, days: 0.5 },
+  { key: 'ateStanding', label: '地べたで食事をした', mood: -0.03, days: 1 },
   { key: 'ateRaw', label: '生のまま食べた', mood: -0.04, days: 0.5 },
   { key: 'birthday', label: '誕生日！', mood: 0.08, days: 1 },
   { key: 'newColony', label: '新天地にわくわく', mood: 0.1, days: 3 },
@@ -49,7 +56,44 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'bored', label: 'たいくつ…', mood: -0.12 },
   { key: 'lowJoy', label: 'ちょっとたいくつ', mood: -0.05 },
   { key: 'joyful', label: '毎日たのしい', mood: 0.05 },
+  // 美しさ・広さ（RimWorld の美しさ・広さの欲求。見出しと気分は段階で決まる）
+  { key: 'beauty', label: '美しい環境', mood: 0 },
+  { key: 'space', label: '広さ', mood: 0 },
 ];
+
+/**
+ * 部屋の豪華さ（見栄えの段階 0..9: 極度に悪い〜驚くほど印象的）による思い。RimWorld と同じ値（1 = 気分 0.01）
+ */
+export const ROOM_THOUGHT_MOOD: Record<'roomBedroom' | 'roomBarracks' | 'roomDining' | 'roomRec', number[]> = {
+  roomBedroom: [-2, 0, 1, 2, 3, 4, 5, 6, 7, 8],
+  roomBarracks: [-7, -5, -4, -3, -2, -1, 1, 2, 3, 4],
+  roomDining: [0, 0, 0, 2, 3, 4, 5, 6, 7, 8],
+  roomRec: [0, 0, 0, 2, 3, 4, 5, 6, 7, 8],
+};
+const ROOM_ADJ = ['ひどい', 'さえない', '平凡な', '悪くない', 'わずかに豪華な', '豪華な', 'とても豪華な', '極めて豪華な', '信じられないほど豪華な', '驚くほど豪華な'];
+export function roomThoughtLabel(key: keyof typeof ROOM_THOUGHT_MOOD, tier: number): string {
+  const a = ROOM_ADJ[tier];
+  return key === 'roomBedroom' ? `${a}寝室` : key === 'roomBarracks' ? `${a}宿舎` : key === 'roomDining' ? `${a}食堂で食事した` : `${a}娯楽室で遊んだ`;
+}
+
+/** 美しさの欲求（0..1）→ 思い。RimWorld: 100% +15 / 85%〜 +10 / 65%〜 +5 / 35〜65% なし / 15%〜 −5 / 1%〜 −10 / 0% −15 */
+export function beautyThought(level: number): { label: string; mood: number } | null {
+  if (level >= 0.99) return { label: 'すばらしく美しい環境', mood: 0.15 };
+  if (level >= 0.85) return { label: '美しい環境', mood: 0.1 };
+  if (level >= 0.65) return { label: 'きれいな環境', mood: 0.05 };
+  if (level >= 0.35) return null;
+  if (level >= 0.15) return { label: '見苦しい環境', mood: -0.05 };
+  if (level >= 0.01) return { label: '醜い環境', mood: -0.1 };
+  return { label: 'ひどく醜い環境', mood: -0.15 };
+}
+
+/** 広さの欲求（0..1）→ 思い。RimWorld: 0% 閉じ込められた −10 / 30%未満 窮屈 −5 / 70%以上 広々 +5（屋内だけ） */
+export function spaceThought(level: number, indoor: boolean): { label: string; mood: number } | null {
+  if (level < 0.01) return { label: '閉じ込められた室内', mood: -0.1 };
+  if (level < 0.3) return { label: '窮屈な室内', mood: -0.05 };
+  if (level >= 0.7 && indoor) return { label: '広々とした室内', mood: 0.05 };
+  return null;
+}
 
 export const THOUGHT_BY_KEY = Object.fromEntries(THOUGHTS.map((t) => [t.key, t])) as Record<string, ThoughtDef>;
 export const BASE_MOOD = 0.5;

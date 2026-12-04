@@ -6,7 +6,7 @@ import { ITEMS, unpackDef } from '../../data/items';
 import { buildArtKey } from './icons';
 import { FACTIONS } from '../../data/factions';
 import {
-  ANIMAL_ART, BUILD, DECOR, ITEM_ART, MONSTER, TERRAIN_VARIANTS, bushSvg, cropSvg, hex, kemoBathSvg, kemoSvg, mix, packSvg, terrainSvg, treeSvg, type Look,
+  ANIMAL_ART, BUILD, DECOR, FILTH_ART, ITEM_ART, MONSTER, TERRAIN_VARIANTS, bushSvg, cropSvg, hex, kemoBathSvg, kemoSvg, mix, packSvg, terrainSvg, treeSvg, type Look,
 } from './svg';
 
 /** 住人の服の色 */
@@ -39,6 +39,7 @@ function allSvgs(): Record<string, string> {
   for (const c of CROPS) for (let s = 0; s < 4; s++) out[`crop:${c.key}:${s}`] = cropSvg(c.key, s);
   for (const [k, s] of Object.entries(BUILD)) out[`b:${k}`] = s;
   for (const [k, s] of Object.entries(ITEM_ART)) out[`i:${k}`] = s;
+  for (const [k, s] of Object.entries(FILTH_ART)) out[`f:${k}`] = s;
   for (const it of ITEMS) {
     const packed = unpackDef(it.key);
     if (packed) out[`i:${it.key}`] = packSvg(BUILD[buildArtKey(packed)]);

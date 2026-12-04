@@ -1,4 +1,4 @@
-import { THING_BY_KEY, fuelOf, joyOf } from '../data/things';
+import { THING_BY_KEY, fuelOf, joyOf, type Bench } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
@@ -9,7 +9,7 @@ import type { Colonist, ItemStack, Job, JobKind, Thing } from './types';
 import type { World } from './world';
 
 export const JOB_LABEL: Record<JobKind, string> = {
-  wander: 'おさんぽ', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
+  wander: 'おさんぽ', clean: '掃除', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
   deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
@@ -250,7 +250,7 @@ function findGrowing(c: Colonist, w: World): Job | null {
 }
 
 /** 今作るべきレシピ（目標数に足りず、材料がそろっているもの） */
-function pickRecipe(w: World, bench: 'stove' | 'craft'): string | null {
+function pickRecipe(w: World, bench: Bench): string | null {
   for (const r of RECIPES) {
     if ((r.bench ?? 'stove') !== bench) continue;
     const target = w.cookTargets[r.key] ?? 0;
@@ -264,7 +264,7 @@ function pickRecipe(w: World, bench: 'stove' | 'craft'): string | null {
   return null;
 }
 
-function findBenchWork(c: Colonist, w: World, bench: 'stove' | 'craft'): Job | null {
+function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   const cands: Candidate[] = [];
   const stacks = [...w.items.entries()];
   for (const th of w.things.values()) {
@@ -282,6 +282,16 @@ function findBenchWork(c: Colonist, w: World, bench: 'stove' | 'craft'): Job | n
     }
     const d = deliveryCandidate(c, w, th, stacks);
     if (d) cands.push(d);
+  }
+  return pickReachable(c, w, cands);
+}
+
+/** 掃除: 部屋の中（屋内）の汚れ。近くの汚れは続けて片づける（colonist.ts） */
+function findCleaning(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const i of w.filth.keys()) {
+    if (!w.roomAt(i) || w.isReserved(`filth:${i}`, c.id) || !w.walkable(i)) continue;
+    cands.push({ i, adjacent: false, make: () => makeJob('clean', i, { count: 0, reserve: [`filth:${i}`] }) });
   }
   return pickReachable(c, w, cands);
 }
@@ -403,6 +413,8 @@ export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | nul
   doctor: findDoctor,
   warden: findWarden,
   crafting: (c, w) => findBenchWork(c, w, 'craft'),
+  art: (c, w) => findBenchWork(c, w, 'art'),
+  cleaning: findCleaning,
   cooking: (c, w) => findBenchWork(c, w, 'stove'),
   animals: findAnimals,
   research: findResearch,
@@ -420,7 +432,7 @@ export function findFood(c: Colonist, w: World): Job | null {
     if (!ITEM_BY_KEY[s.def].nutrition || w.isReserved(`item:${i}`, c.id)) continue;
     const d = ITEM_BY_KEY[s.def];
     // 料理 > ベリー > 生の野菜。料理なら多少遠くても取りに行く
-    const bonus = d.mealMood ? 40 + d.mealMood * 100 + (s.q ?? 0) * 10 : d.eatThought === 'ateRaw' ? -10 : 5;
+    const bonus = d.mealMood ? 40 + d.mealMood * 100 : d.eatThought === 'ateRaw' ? -10 : 5;
     cands.push({ i, adjacent: false, bonus, make: () => makeJob('eat', i, { reserve: [`item:${i}`] }) });
   }
   return pickReachable(c, w, cands);

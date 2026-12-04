@@ -107,6 +107,9 @@ export class MapView {
   private edges = new Graphics();
   private floors = new Container();
   private zones = new Graphics();
+  /** 汚れ（床の上・物の下） */
+  private filthLayer = new Container();
+  private filthSprites = new Map<number, { s: Sprite; key: string }>();
   private thingLayer = new Container();
   private itemLayer = new Container();
   private marks = new Graphics();
@@ -163,7 +166,7 @@ export class MapView {
     });
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
-      this.terrain, this.decor, this.floors, this.zones, this.thingLayer, this.itemLayer, this.marks, this.labels,
+      this.terrain, this.decor, this.floors, this.filthLayer, this.zones, this.thingLayer, this.itemLayer, this.marks, this.labels,
       this.units, this.night, this.fx, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
@@ -244,6 +247,8 @@ export class MapView {
     this.visitorSprites.clear();
     for (const e of this.thingSprites.values()) e.s.destroy();
     this.thingSprites.clear();
+    for (const e of this.filthSprites.values()) e.s.destroy();
+    this.filthSprites.clear();
     for (const e of this.itemSprites.values()) (e.c.destroy({ children: true }), e.n?.destroy());
     this.itemSprites.clear();
     for (const o of this.ownerLabels.values()) o.t.destroy();
@@ -475,6 +480,27 @@ export class MapView {
       e.stage = stage;
     }
     for (const [id, e] of this.thingSprites) if (!live.has(id)) (e.s.destroy(), this.thingSprites.delete(id));
+
+    // 汚れ（種類と厚みで絵を変える。マスごとに向きを変えて単調にしない）
+    for (const [i, f] of w.filth) {
+      const key = `f:${f.kind}:${f.n >= 3 ? 2 : 1}`;
+      let e = this.filthSprites.get(i);
+      if (e && e.key === key) continue;
+      if (!e) {
+        const s = new Sprite();
+        s.cullable = true;
+        s.anchor.set(0.5);
+        const [x, y] = w.xy(i);
+        s.position.set((x + 0.5) * TILE, (y + 0.5) * TILE);
+        s.rotation = (Math.floor(tileNoise(x + 3, y + 9) * 4) * Math.PI) / 2;
+        this.filthLayer.addChild(s);
+        this.filthSprites.set(i, (e = { s, key: '' }));
+      }
+      e.s.texture = T(key);
+      e.s.width = e.s.height = TILE;
+      e.key = key;
+    }
+    for (const [i, e] of this.filthSprites) if (!w.filth.has(i)) (e.s.destroy(), this.filthSprites.delete(i));
 
     // アイテム（1〜3個重ねて量を表す。重ねられる物は右下に小さく個数）
     const liveI = new Set<number>();

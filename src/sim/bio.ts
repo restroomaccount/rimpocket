@@ -58,6 +58,11 @@ function hash(id: number, salt: number): number {
   return h >>> 0;
 }
 
+/** v19以前のセーブ: 芸術スキル（あとから足した）のレベルをIDから決める（0〜8） */
+export function artLevelFromId(id: number): number {
+  return hash(id, 8) % 9;
+}
+
 export function hashGender(id: number): Gender {
   return hash(id, 2) % 2 ? 'male' : 'female';
 }

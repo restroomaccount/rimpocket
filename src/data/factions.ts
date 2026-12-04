@@ -1,4 +1,5 @@
 import { unpackDef } from './items';
+import { quality } from './quality';
 import { THING_BY_KEY } from './things';
 /** 周辺の勢力（外交）。友好度 -100..100 */
 export interface FactionDef {
@@ -40,7 +41,7 @@ export function goodwillLabel(g: number): { label: string; color: string } {
   return { label: '盟友', color: '#2a7ad0' };
 }
 
-/** アイテムの基本価値（銀貨）。品質で ×1.5 / ×2 */
+/** アイテムの基本価値（銀貨）。品質で ×0.5〜×5（quality.ts） */
 export const ITEM_VALUE: Record<string, number> = {
   silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4, iron: 4, salve: 18,
   berry: 1.5, potato: 1.2, wheat: 1, herb: 2, egg: 3, milk: 3,
@@ -49,8 +50,22 @@ export const ITEM_VALUE: Record<string, number> = {
   woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, charm: 80, feather: 100, ring: 130,
 };
 export function itemValue(def: string, q = 0): number {
-  // 梱包した家具は材料の値打ちの8割
+  // 梱包した家具は設置した家具と同じ値打ち
   const packed = unpackDef(def);
-  if (packed) return Math.max(2, Object.entries(THING_BY_KEY[packed]?.cost ?? {}).reduce((v, [k, n]) => v + (ITEM_VALUE[k] ?? 2) * n, 0) * 0.8);
-  return (ITEM_VALUE[def] ?? 2) * [1, 1.5, 2][q];
+  if (packed) return thingValue(packed, q);
+  return (ITEM_VALUE[def] ?? 2) * quality(q).value;
+}
+
+/** 工数1あたりの値打ち（RimWorld: 作業1tick ≒ 0.0036銀 → 工数1 ≒ 0.2） */
+export const VALUE_PER_WORK = 0.2;
+/** 品質で増える値打ちの上限（RimWorld: 良品+500・秀品+1000・名品+2000・幻+3000） */
+const QUALITY_VALUE_CAP: Record<number, number> = { 1: 500, 2: 1000, 3: 2000, 4: 3000 };
+
+/** 設置物（家具・壁・床）の値打ち = 材料 + 工数ぶん、品質で倍率。部屋の「富」に使う */
+export function thingValue(def: string, q = 0): number {
+  const d = THING_BY_KEY[def];
+  if (!d?.cost) return 0;
+  const base = Object.entries(d.cost).reduce((v, [k, n]) => v + (ITEM_VALUE[k] ?? 2) * n, 0) + (d.work ?? 0) * VALUE_PER_WORK;
+  const v = base * quality(q).value;
+  return q > 0 ? Math.min(v, base + QUALITY_VALUE_CAP[q]) : v;
 }

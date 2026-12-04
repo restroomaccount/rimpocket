@@ -1,6 +1,7 @@
 /** アイテム（資源）定義。データ追加で増やせる */
 export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear' | 'furniture';
 import { GEAR } from './gear';
+import { quality } from './quality';
 import { THINGS } from './things';
 
 /** 備蓄設定のカテゴリ。新しいアイテムは store（なければ group から決まる）で自動的にどれかに入る */
@@ -25,7 +26,7 @@ export interface ItemDef {
   stackMax: number;
   nutrition?: number; // 食べられるなら1個あたりの満腹度回復
   eatThought?: string; // 生食時の思い
-  mealMood?: number; // 料理なら食べたときの気分ボーナス（品質で倍率）
+  mealMood?: number; // 料理なら食べたときの気分ボーナス
   store?: StoreCat; // 備蓄設定のカテゴリ（省略時は group から）
   mass: number; // 1個の重さ（kg）。運ぶときの量の上限に効く
   spoilDays?: number; // 常温（5℃より上）で腐るまでの日数。5℃以下（冷蔵）で2倍、0℃以下（冷凍）で腐らない
@@ -91,12 +92,15 @@ export const ITEM_GROUPS: { key: ItemGroup; name: string }[] = [
   { key: 'furniture', name: '家具' },
 ];
 
-/** 品質: 0 普通 / 1 良い / 2 最高 */
-export const QUALITY_LABEL = ['', '良い', '最高の'];
-export const QUALITY_MOOD = [1, 1.5, 2];
-
+/** 品質（-2 粗悪 〜 0 標準 〜 4 幻の一品。src/data/quality.ts）を付けた名前 */
 export function itemName(def: string, q = 0): string {
-  return `${QUALITY_LABEL[q] ?? ''}${ITEM_BY_KEY[def]?.name ?? def}`;
+  return `${quality(q).prefix}${ITEM_BY_KEY[def]?.name ?? def}`;
+}
+
+/** 品質があるアイテム（装備・梱包した家具）。料理や資材にはない */
+export function hasQuality(def: string): boolean {
+  const g = ITEM_BY_KEY[def]?.group;
+  return g === 'gear' || g === 'furniture';
 }
 
 /** アイテムの備蓄カテゴリ */

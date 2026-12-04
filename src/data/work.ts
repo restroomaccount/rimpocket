@@ -17,7 +17,9 @@ export const WORK_TYPES = [
   { key: 'plants', name: '伐採採集', skill: 'plants' },
   { key: 'mining', name: '採掘', skill: 'mining' },
   { key: 'crafting', name: '製作', skill: 'crafting' },
+  { key: 'art', name: '芸術', skill: 'art' },
   { key: 'research', name: '研究', skill: 'intellect' },
+  { key: 'cleaning', name: '掃除', skill: null },
   { key: 'hauling', name: '運搬', skill: null },
 ] as const;
 export type WorkType = (typeof WORK_TYPES)[number]['key'];
@@ -30,6 +32,7 @@ export const SKILLS = [
   { key: 'animals', name: '飼育' },
   { key: 'intellect', name: '知識' },
   { key: 'crafting', name: '製作' },
+  { key: 'art', name: '芸術' },
   { key: 'medicine', name: '医術' },
   { key: 'social', name: '社交' },
   { key: 'melee', name: '格闘' },

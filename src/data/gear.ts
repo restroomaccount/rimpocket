@@ -44,6 +44,3 @@ export const FISTS: GearDef = { key: 'fists', name: '素手', slot: 'weapon', co
 
 export const ROLE_NAME: Record<Role, string> = { melee: '近接', ranged: '遠距離', magic: '魔法' };
 export const SLOT_NAME: Record<Slot, string> = { weapon: '武器', armor: '防具', accessory: '装飾品' };
-
-/** 品質による性能倍率 */
-export const QUALITY_POWER = [1, 1.15, 1.3];

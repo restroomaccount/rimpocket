@@ -3,7 +3,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
 import { DIRS, THING_BY_KEY, footprint, type ThingDef } from '../data/things';
-import { ITEM_BY_KEY, packKey } from '../data/items';
+import { ITEM_BY_KEY, hasQuality, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
 import { CROP_BY_KEY } from '../data/crops';
@@ -15,7 +15,9 @@ import { tickColonist, releaseJob } from './colonist';
 import type { Colonist, Designation, ItemStack, Thing, ThingKeep } from './types';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
-import { bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
+import { buildBeautyGrid, computeRoomStats, FILTH_MAX, FILTHS, OUTDOOR_FILTH_DAYS, type Filth, type FilthKind, type RoomStats } from './roomStats';
+import { rollQuality } from '../data/quality';
+import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
 import { spawnStray, tickAnimal, type Animal } from './animals';
 import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
@@ -36,7 +38,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -89,6 +91,8 @@ export interface SaveData {
   nextEventAt?: number;
   weather?: Weather | null;
   biome?: string;
+  /** 汚れ [タイル, 汚れ]（v20〜） */
+  filth?: [number, Filth][];
 }
 
 export interface FactionState {
@@ -172,6 +176,14 @@ export class World implements PathGrid {
   onNotice: (text: string) => void = () => {};
   onResearchDone: (key: string) => void = () => {};
   onTradeReady: (visitorId: number) => void = () => {};
+  /** 汚れ（マス → 汚れ）。変わると decorVersion が上がる */
+  filth = new Map<number, Filth>();
+  /** 美しさ・富などに効く変化（設置物・床・汚れ）のカウンタ */
+  decorVersion = 0;
+  private statsKey = '';
+  private statsAt = -Infinity;
+  private beautyCache: Float32Array = new Float32Array(0);
+  private roomStatsCache = new Map<number, RoomStats>();
   /** 描画用の変更カウンタ */
   version = 0;
   terrainVersion = 0;
@@ -351,6 +363,7 @@ export class World implements PathGrid {
     const g = this.grid(d);
     for (const i of this.tilesOf(th)) g[i] = th.id;
     if (!th.bp && d.category === 'structure') this.structureVersion++;
+    this.decorVersion++;
     this.version++;
     return th;
   }
@@ -390,6 +403,7 @@ export class World implements PathGrid {
       this.designations.delete(i);
     }
     this.things.delete(id);
+    this.decorVersion++;
     if (!th.bp && d.category === 'structure') this.structureVersion++;
     // 再設置の予定があった家具がなくなったら、行き先の設計図も消す
     if (!th.bp) {
@@ -428,6 +442,7 @@ export class World implements PathGrid {
     return s.def === def && (s.q ?? 0) === q ? max - s.count : 0;
   }
   addItemAt(i: number, def: string, count: number, q = 0, age = 0, keep?: ThingKeep): number {
+    if (q && !hasQuality(def)) q = 0; // 料理などに品質はない
     const room = Math.min(count, this.canHold(i, def, q));
     if (room <= 0) return count;
     const s = this.items.get(i);
@@ -536,6 +551,7 @@ export class World implements PathGrid {
       this.updateRoomTemps();
       this.spoilFood();
     }
+    if (this.tick % TICKS_PER_HOUR === 0) this.fadeFilth();
     if (this.tick % TICKS_PER_HOUR === 0) this.sproutPlants();
     if (this.tick >= this.nextStrayAt) {
       this.nextStrayAt = this.tick + (2 + this.rng.next() * 2) * TICKS_PER_DAY;
@@ -796,6 +812,69 @@ export class World implements PathGrid {
   roomAt(i: number): number {
     this.ensureRooms();
     return this.roomOf[i];
+  }
+
+  // ---------- 部屋の評価・美しさ・汚れ ----------
+  /** 美しさのマップと部屋の評価を必要なら計算し直す（変化があっても最短60tickおき） */
+  private ensureStats(): void {
+    this.ensureRooms();
+    const key = `${this.structureVersion}:${this.decorVersion}:${this.terrainVersion}`;
+    if (key === this.statsKey && this.beautyCache.length) return;
+    if (this.beautyCache.length && this.statsKey.split(':')[0] === String(this.structureVersion) && this.tick - this.statsAt < 60) return;
+    this.beautyCache = buildBeautyGrid(this);
+    this.roomStatsCache = computeRoomStats(this, this.beautyCache);
+    this.statsKey = key;
+    this.statsAt = this.tick;
+  }
+  /** マスの美しさ（物・床・汚れの合計） */
+  beautyAt(i: number): number {
+    this.ensureStats();
+    return this.beautyCache[i];
+  }
+  /** 部屋の評価（屋外なら undefined） */
+  roomStats(room: number): RoomStats | undefined {
+    if (!room) return undefined;
+    this.ensureStats();
+    return this.roomStatsCache.get(room);
+  }
+  roomStatsAt(i: number): RoomStats | undefined {
+    return this.roomStats(this.roomAt(i));
+  }
+  /** 汚れを足す（同じマスに重なると厚くなる。種類はひどい方に） */
+  addFilth(i: number, kind: FilthKind, n = 1): void {
+    if (!this.inBoundsIdx(i)) return;
+    const f = this.filth.get(i);
+    if (f) {
+      if (FILTHS[kind].cleanliness < FILTHS[f.kind].cleanliness) f.kind = kind;
+      f.n = Math.min(FILTH_MAX, f.n + n);
+      f.at = this.tick;
+    } else this.filth.set(i, { kind, n: Math.min(FILTH_MAX, n), at: this.tick });
+    this.decorVersion++;
+    this.version++;
+  }
+  /** 汚れを1段階（厚み1）落とす。なくなったら true */
+  cleanFilth(i: number): boolean {
+    const f = this.filth.get(i);
+    if (!f) return true;
+    f.n--;
+    if (f.n <= 0) this.filth.delete(i);
+    this.decorVersion++;
+    this.version++;
+    return f.n <= 0;
+  }
+  /** 古い汚れは消える（屋外は数日、屋内は数十日） */
+  private fadeFilth(): void {
+    for (const [i, f] of this.filth) {
+      const days = this.roomAt(i) ? FILTHS[f.kind].days : OUTDOOR_FILTH_DAYS;
+      if (this.tick - f.at > days * TICKS_PER_DAY) {
+        this.filth.delete(i);
+        this.decorVersion++;
+        this.version++;
+      }
+    }
+  }
+  private inBoundsIdx(i: number): boolean {
+    return i >= 0 && i < this.width * this.height;
   }
   tempAt(i: number): number {
     const r = this.roomAt(i);
@@ -1101,7 +1180,11 @@ export class World implements PathGrid {
   }
   cancelBlueprint(th: Thing): void {
     if (!th.bp) return;
-    for (const [k, n] of Object.entries(th.bp.delivered)) if (n > 0) this.dropItem(th.x, th.y, k, n, 0, 0, th.bp.pack ? th.bp.keep : undefined);
+    for (const [k, n] of Object.entries(th.bp.delivered)) {
+      if (n <= 0) continue;
+      const pk = th.bp.pack && k === packKey(th.def) ? th.bp.keep : undefined;
+      this.dropItem(th.x, th.y, k, n, pk?.q ?? 0, 0, pk ? keepWithoutQ(pk) : undefined);
+    }
     const held = th.bp.held;
     this.removeThing(th.id);
     // 取り外し済みの家具: 元の場所に戻す（ふさがっていれば行き先にそのまま置く）
@@ -1155,6 +1238,7 @@ export class World implements PathGrid {
     const g = this.grid(THING_BY_KEY[th.def]);
     for (const i of this.tilesOf(th)) g[i] = th.id;
     if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
+    this.decorVersion++;
     this.version++;
   }
   /** 指定・設計図の取り消し */
@@ -1242,16 +1326,23 @@ export class World implements PathGrid {
   }
 
   // ---------- 結果系（ジョブ完了時） ----------
-  finishBlueprint(th: Thing): void {
+  /** 設計図の完成。builderLevel: 建てた住人の建設スキル（品質のある家具に品質が付く） */
+  finishBlueprint(th: Thing, builderLevel?: number): void {
     const bp = th.bp;
     th.bp = undefined;
-    if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
-    if (THING_BY_KEY[th.def].magic) th.fuel = 0;
-    // 梱包品から設置: 魔石の残り・餌箱の中身を戻す
-    if (bp?.pack && bp.keep) {
-      if (bp.keep.fuel !== undefined) th.fuel = bp.keep.fuel;
-      if (bp.keep.feed !== undefined) th.feed = bp.keep.feed;
+    const d = THING_BY_KEY[th.def];
+    if (d.category === 'structure') this.structureVersion++;
+    if (d.magic) th.fuel = 0;
+    // 梱包品から設置: 品質・魔石の残り・餌箱の中身を戻す
+    if (bp?.pack) {
+      if (bp.keep?.fuel !== undefined) th.fuel = bp.keep.fuel;
+      if (bp.keep?.feed !== undefined) th.feed = bp.keep.feed;
+      if (bp.keep?.q) th.q = bp.keep.q;
+    } else if (d.quality && builderLevel !== undefined) {
+      const q = rollQuality(this.rng, builderLevel);
+      if (q) th.q = q;
     }
+    this.decorVersion++;
     if (THING_BY_KEY[th.def].blocks) for (const i of this.tilesOf(th)) this.displaceFrom(i);
     this.version++;
   }
@@ -1262,7 +1353,7 @@ export class World implements PathGrid {
     const keep: ThingKeep = {};
     if (th.fuel !== undefined) keep.fuel = th.fuel;
     if (th.feed !== undefined) keep.feed = th.feed;
-    this.dropItem(th.x, th.y, packKey(th.def), 1, 0, 0, Object.keys(keep).length ? keep : undefined);
+    this.dropItem(th.x, th.y, packKey(th.def), 1, th.q ?? 0, 0, Object.keys(keep).length ? keep : undefined);
   }
   /** 梱包アイテムから設置できる残りの数（設置予定の分を引く） */
   packsAvailable(def: string): number {
@@ -1326,6 +1417,7 @@ export class World implements PathGrid {
       nextEventAt: this.nextEventAt,
       weather: this.weather ? { ...this.weather } : null,
       biome: this.biome,
+      filth: [...this.filth.entries()].map(([i, f]) => [i, { ...f }]),
     };
   }
 
@@ -1375,8 +1467,9 @@ export class World implements PathGrid {
         if (r > 0) th.rot = r;
       }
     }
-    for (const [i, s] of d.items ?? []) w.items.set(i, s);
+    for (const [i, s] of d.items ?? []) w.items.set(i, dropStaleQuality(s));
     for (const [i, t] of d.designations ?? []) w.designations.set(i, t);
+    for (const [i, f] of d.filth ?? []) w.filth.set(i, f);
     // v15以前: 温泉は1マスだった → 2×2 が置ける位置にずらす。どこにも置けなければ梱包して足元に置く
     if (d.version < 16) {
       for (const th of [...w.things.values()]) {
@@ -1411,6 +1504,7 @@ export class World implements PathGrid {
     w.enemies = d.enemies ?? [];
     for (const f of Object.keys(w.factions)) if (d.factions?.[f]) w.factions[f] = d.factions[f];
     w.visitors = d.visitors ?? [];
+    for (const v of w.visitors) for (const s of v.stock ?? []) dropStaleQuality(s);
     w.pendingEvents = d.pendingEvents ?? [];
     w.nextEventAt = d.nextEventAt ?? Math.max(w.nextEventAt, w.tick + TICKS_PER_DAY);
     w.weather = d.weather ?? null;
@@ -1469,6 +1563,18 @@ function combatDefaults(): Pick<Colonist, 'gear' | 'drafted' | 'order' | 'cooldo
   };
 }
 
+/** 品質を除いた中身（品質は ItemStack.q に持たせる） */
+function keepWithoutQ(k: ThingKeep): ThingKeep | undefined {
+  const { q: _q, ...rest } = k;
+  return Object.keys(rest).length ? rest : undefined;
+}
+
+/** 品質のないアイテム（料理など）に残った品質を外す（v19以前は料理に品質があった） */
+function dropStaleQuality(s: ItemStack): ItemStack {
+  if (s.q !== undefined && (!s.q || !hasQuality(s.def))) delete s.q;
+  return s;
+}
+
 /** 古いセーブや欠けた項目を補う（乱数を消費しないこと: ロード後の再現性のため） */
 function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; species: string; x: number; y: number }): Colonist {
   const c = {
@@ -1479,11 +1585,13 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
     rel: {}, partner: 0,
     ...raw,
   } as Colonist;
+  c.skills.art ??= { level: artLevelFromId(c.id), xp: 0 }; // v19以前: 芸術スキルなし
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };
+  if (c.carry) dropStaleQuality(c.carry);
   for (const wt of WORK_TYPES) c.priorities[wt.key] ??= DEFAULT_PRIORITY;
   if (!Array.isArray(c.schedule) || c.schedule.length !== 24) c.schedule = defaultSchedule(); // v16以前: 生活リズムなし
   c.needs.joy ??= 0.7; // 娯楽ゲージ追加前のセーブ
-  c.thoughts = c.thoughts.filter((t) => t.key !== 'ateAtTable'); // 廃止した思い
+  c.thoughts = c.thoughts.filter((t) => t.key !== 'ateAtTable' && t.key !== 'sleptInBed'); // 廃止した思い
   bioFromId(c); // v17以前: 性別・年齢・誕生日・情熱なし
   c.health ??= healthFromHp(c); // 部位ごとの体力より前のセーブ（v10以前）
   delete (c as Partial<Colonist> & { bleedAt?: number }).bleedAt;

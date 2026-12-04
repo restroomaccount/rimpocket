@@ -1,4 +1,5 @@
-import { FISTS, GEAR_BY_KEY, QUALITY_POWER, type GearDef, type Role } from '../data/gear';
+import { FISTS, GEAR_BY_KEY, type GearDef, type Role } from '../data/gear';
+import { quality } from '../data/quality';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import type { Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
@@ -42,7 +43,7 @@ export function statsOf(u: Unit): CombatStats {
     const xd = u.gear.accessory ? GEAR_BY_KEY[u.gear.accessory.def] : null;
     const role = wd.role ?? 'melee';
     const lv = u.skills[ROLE_SKILL[role]].level;
-    const wp = QUALITY_POWER[wq?.q ?? 0];
+    const wp = quality(wq?.q).weapon;
     const magic = role === 'magic' ? xd?.magicMult ?? 1 : 1;
     const h = u.health;
     return {
@@ -52,7 +53,7 @@ export function statsOf(u: Unit): CombatStats {
       range: wd.range!,
       cooldown: wd.cooldown!,
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025)) * eyeMult(h),
-      armor: (ad?.armor ?? 0) * QUALITY_POWER[u.gear.armor?.q ?? 0],
+      armor: (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor,
       evasion: xd?.evasion ?? 0,
       moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h),
       wound: woundOf(role, wq?.def ?? 'fists'),

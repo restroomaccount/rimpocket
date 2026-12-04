@@ -1,6 +1,7 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { FACTION_BY_KEY, itemValue } from '../data/factions';
 import { ITEM_BY_KEY, itemName } from '../data/items';
+import { rollQuality } from '../data/quality';
 import { GIVEN_NAMES } from '../data/species';
 import type { Colonist, ItemStack } from './types';
 import { MAX_SKILL, XP_PER_LEVEL } from '../data/work';
@@ -56,7 +57,7 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
   for (const [def, max] of f.stock ?? []) {
     if (w.rng.next() < (ITEM_BY_KEY[def].group === 'gear' ? 0.45 : 0.8)) {
       const n = max === 1 ? 1 : Math.ceil(max * (0.4 + w.rng.next() * 0.6));
-      stock.push(ITEM_BY_KEY[def].group === 'gear' ? { def, count: n, q: w.rng.next() < 0.25 ? 1 : 0 } : { def, count: n });
+      stock.push(ITEM_BY_KEY[def].group === 'gear' ? { def, count: n, q: rollQuality(w.rng, 6) } : { def, count: n });
     }
   }
   const v: Visitor = {

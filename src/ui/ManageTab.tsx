@@ -1,10 +1,11 @@
 import { workLabel } from '../data/work';
 import type { Game } from '../game';
 import { RECIPES } from '../data/recipes';
-import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, storeCat } from '../data/items';
+import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, storeCat, unpackDef } from '../data/items';
 import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
 import { DiplomacyTab } from './DiplomacyTab';
 import { CatLayout, useCat } from './CatLayout';
+import { THING_BY_KEY, type Bench } from '../data/things';
 
 /** 管理タブ: 目標数 / 在庫 / 研究 / 勢力・取引 / 出来事 */
 export function ManageTab({ game }: { game: Game }) {
@@ -27,6 +28,9 @@ export function ManageTab({ game }: { game: Game }) {
           <h3>製作（工作台）</h3>
           <p class="muted small">装備を作ります。装備中の分は数えません。</p>
           <Targets game={game} bench="craft" />
+          <h3>彫刻（彫刻台）</h3>
+          <p class="muted small">芸術係が彫刻を作ります（梱包品として備蓄所へ）。しまってある数がこの数になるまで作り、設置した分は数えません。品質は芸術スキルで決まります。</p>
+          <Targets game={game} bench="art" />
         </>
       )}
       {cat === 'stock' && <Stock game={game} />}
@@ -99,13 +103,13 @@ function ResearchSummary({ game }: { game: Game }) {
   );
 }
 
-function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
+function Targets({ game, bench }: { game: Game; bench: Bench }) {
   const w = game.world;
   return (
       <ul class="recipes">
         {RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === bench).map((r) => {
           const t = w.cookTargets[r.key] ?? 0;
-          const step = bench === 'craft' ? 1 : 2; // 装備は1つずつ、料理は2つずつ
+          const step = bench === 'stove' ? 2 : 1; // 装備・彫刻は1つずつ、料理は2つずつ
           const set = (v: number) => {
             w.cookTargets[r.key] = Math.max(0, Math.min(99, v));
             game.changed.emit();
@@ -113,7 +117,7 @@ function Targets({ game, bench }: { game: Game; bench: 'stove' | 'craft' }) {
           return (
             <li>
               <div class="grow">
-                <b>{ITEM_BY_KEY[r.key].name}</b>
+                <b>{unpackDef(r.key) ? THING_BY_KEY[unpackDef(r.key)!].name : ITEM_BY_KEY[r.key].name}</b>
                 <div class="muted small">
                   {Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' + ')} ・ {workLabel(r.work)} ・ 在庫 {w.countItem(r.key)}
                 </div>

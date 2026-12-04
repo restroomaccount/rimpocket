@@ -1,10 +1,12 @@
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { recruitPrisoner } from './enemies';
-import { CARRY_KG, ITEM_BY_KEY, QUALITY_MOOD, carryLimit, itemName } from '../data/items';
+import { CARRY_KG, ITEM_BY_KEY, carryLimit, hasQuality, itemName } from '../data/items';
+import { quality, rollQuality } from '../data/quality';
+import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
-import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
+import { RECIPE_BY_KEY } from '../data/recipes';
 import { THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
-import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
+import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type ScheduleKind, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
@@ -77,6 +79,10 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   const fr = friendsOf(c), rv = rivalsOf(c);
   if (fr) list.push({ key: 'friends', label: `友だちがいる（${fr}人）`, mood: THOUGHT_BY_KEY.friends.mood * Math.min(fr, 3) });
   if (rv) list.push({ key: 'rival', label: `いやなやつがいる（${rv}人）`, mood: THOUGHT_BY_KEY.rival.mood * Math.min(rv, 2) });
+  const bt = beautyThought(c.needs.beauty ?? 0.5);
+  if (bt) list.push({ key: 'beauty', ...bt });
+  const st = spaceThought(c.needs.space ?? 0.5, !!c.env?.indoor);
+  if (st) list.push({ key: 'space', ...st });
   if (c.env) {
     const t = c.env.temp;
     if (c.env.dark && !c.asleep) add('dark');
@@ -171,6 +177,7 @@ export function tickColonist(c: Colonist, w: World): void {
       c.y = ny;
       c.moveProgress = 0;
       syncCarried(c, w);
+      trackFilth(c, w, next);
       return;
     }
   }
@@ -257,6 +264,7 @@ function tickDowned(c: Colonist, w: World): void {
   n.food = Math.max(0, n.food - FOOD_PER_TICK * 0.5);
   if (c.emote && c.emote.until <= w.tick) c.emote = null;
   if (w.tick % HEALTH_INTERVAL === c.id % HEALTH_INTERVAL) {
+    if (!c.carriedBy) dropBlood(c, w);
     if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return w.killColonist(c, '血を流しすぎて');
   }
   if (c.carriedBy) return;
@@ -330,6 +338,101 @@ export function unequip(c: Colonist, w: World, slot: keyof Colonist['gear']): vo
   w.dropItem(c.x, c.y, g.def, 1, g.q);
 }
 
+/** 出血していると足元に血のあと */
+function dropBlood(c: Colonist, w: World): void {
+  if (bleedRate(c.health) > 0 && w.rng.next() < 0.4) w.addFilth(w.idx(c.x, c.y), 'blood');
+}
+
+const SENSE_INTERVAL = 150;
+/** 美しさ: まわりの美しさの平均 → 欲求の目標（RimWorld: −4で0%、−3.5で15%、−0.5で35%、2.5で65%、4.5で85%、6で100%） */
+const BEAUTY_CURVE: [number, number][] = [[-4, 0], [-3.5, 0.15], [-0.5, 0.35], [2.5, 0.65], [4.5, 0.85], [6, 1]];
+/** 広さ: 半径7マスで歩けるマス数 → 欲求の目標（3以下0%・10で29%・40で69%・99以上100%） */
+const SPACE_CURVE: [number, number][] = [[3, 0], [10, 0.29], [40, 0.69], [99, 1]];
+/** 欲求の上がり方・下がり方（150tickごと。上がるのは約1時間、下がるのは約6時間で端から端まで） */
+const SENSE_RISE = 0.06, SENSE_FALL = 0.01;
+
+function lerpCurve(pts: [number, number][], x: number): number {
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let k = 1; k < pts.length; k++) {
+    const [x1, y1] = pts[k];
+    if (x <= x1) {
+      const [x0, y0] = pts[k - 1];
+      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+function approach(v: number, target: number): number {
+  return v < target ? Math.min(target, v + SENSE_RISE) : Math.max(target, v - SENSE_FALL);
+}
+
+/** 見えている範囲（同じ部屋の半径8マス）の美しさの平均 */
+export function perceivedBeauty(w: World, x: number, y: number): number {
+  const room = w.roomAt(w.idx(x, y));
+  let sum = 0, n = 0;
+  for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) {
+    if (dx * dx + dy * dy > 64.5 || !w.inBounds(x + dx, y + dy)) continue;
+    const i = w.idx(x + dx, y + dy);
+    if (w.roomAt(i) !== room) continue;
+    sum += w.beautyAt(i);
+    n++;
+  }
+  return n ? sum / n : 0;
+}
+
+/** 半径7マスで歩いて行けるマスの数（屋外なら null = 満たされる） */
+export function reachableSpace(w: World, x: number, y: number): number | null {
+  const start = w.idx(x, y);
+  const room = w.roomAt(start);
+  if (!room) return null;
+  const seen = new Set<number>([start]);
+  const q = [start];
+  while (q.length) {
+    const i = q.pop()!;
+    const [ix, iy] = w.xy(i);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = ix + dx, ny = iy + dy;
+      if ((nx - x) ** 2 + (ny - y) ** 2 > 49.5 || !w.inBounds(nx, ny)) continue;
+      const n = w.idx(nx, ny);
+      if (seen.has(n) || w.roomAt(n) !== room || !w.walkable(n)) continue;
+      seen.add(n);
+      q.push(n);
+    }
+  }
+  return seen.size;
+}
+
+function senseSurroundings(c: Colonist, w: World): void {
+  const n = c.needs;
+  n.beauty = approach(n.beauty ?? 0.5, lerpCurve(BEAUTY_CURVE, perceivedBeauty(w, c.x, c.y)));
+  const sp = reachableSpace(w, c.x, c.y);
+  n.space = approach(n.space ?? 0.5, sp === null ? 1 : lerpCurve(SPACE_CURVE, sp));
+}
+
+/** 部屋の豪華さの思い（段階で見出しと気分が決まる。気分0なら付けない） */
+function roomThought(c: Colonist, w: World, key: keyof typeof ROOM_THOUGHT_MOOD, i: number): void {
+  const st = w.roomStatsAt(i);
+  if (!st) return;
+  const tier = impressiveTier(st.impressiveness);
+  const mood = ROOM_THOUGHT_MOOD[key][tier];
+  if (mood) addThought(c, w, key, { label: roomThoughtLabel(key, tier), mood: mood / 100 });
+}
+
+/** 寝て起きたときの思い: 寝室/宿舎の豪華さ・外で寝た・地べた・寝室の温度（16℃未満/26℃超） */
+function wakeThoughts(c: Colonist, w: World, inBed: boolean): void {
+  const i = w.idx(c.x, c.y);
+  const st = w.roomStatsAt(i);
+  if (!inBed) addThought(c, w, 'sleptOnGround');
+  if (!st) addThought(c, w, 'sleptOutside');
+  else if (inBed && st.role === 'bedroom') roomThought(c, w, 'roomBedroom', i);
+  else if (inBed && st.role === 'barracks') roomThought(c, w, 'roomBarracks', i);
+  const t = w.tempAt(i);
+  if (t < SLEEP_COLD) addThought(c, w, 'sleptCold');
+  else if (t > SLEEP_HOT) addThought(c, w, 'sleptHot');
+}
+/** 寝る部屋の快適な温度（服は関係ない） */
+export const SLEEP_COLD = 16, SLEEP_HOT = 26;
+
 function updateEnv(c: Colonist, w: World): void {
   const i = w.idx(c.x, c.y);
   c.env = { temp: w.tempAt(i), indoor: w.roomAt(i) !== 0, dark: w.lightAt(i) < DARK_LIGHT };
@@ -339,10 +442,12 @@ function updateNeeds(c: Colonist, w: World): void {
   const n = c.needs;
   // けがは時間で治る（ベッドで寝ると早い）。切り傷を放っておくと出血する
   if (w.tick % HEALTH_INTERVAL === c.id % HEALTH_INTERVAL && (c.health.injuries.length || c.health.blood < 1)) {
+    dropBlood(c, w);
     if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return w.killColonist(c, '血を流しすぎて');
     if (shouldDown(c)) return w.downColonist(c);
   }
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
+  if (w.tick % SENSE_INTERVAL === c.id % SENSE_INTERVAL && !c.asleep) senseSurroundings(c, w);
   n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1));
   if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
   if (!c.asleep && c.job?.kind !== 'relax') n.joy = Math.max(0, n.joy - JOY_DRAIN);
@@ -474,8 +579,9 @@ function goto(c: Colonist, w: World, job: Job, target: number, adjacent: boolean
   return false;
 }
 
-function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null): boolean {
-  job.work += workSpeed(c, skill);
+/** 作業を進める。speedSkill: 速さに効くスキル（芸術の彫刻は経験値だけでスキルは速さに効かない） */
+function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null, speedSkill: SkillKey | null = skill): boolean {
+  job.work += workSpeed(c, speedSkill);
   if (skill) gainXp(c, w, skill, 1);
   return job.work >= amount;
 }
@@ -492,6 +598,23 @@ function runJob(c: Colonist, w: World, job: Job): Status {
 
     case 'idle':
       return ++job.work > 300 ? 'done' : 'continue';
+
+    case 'clean': {
+      // 汚れのマスに立って厚み1つずつ落とす。終わったら近くの同じ部屋の汚れを続けて片づける（最大12マス）
+      const f = w.filth.get(job.target);
+      if (!f) return nextFilth(c, w, job) ? 'continue' : 'done';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+        job.work = 0;
+      }
+      if (!work(c, w, job, FILTHS[f.kind].cleanTicks, null)) return 'continue';
+      job.work = 0;
+      if (!w.cleanFilth(job.target)) return 'continue';
+      return nextFilth(c, w, job) ? 'continue' : 'done';
+    }
 
     case 'eat': {
       if (job.stage === 0) {
@@ -530,12 +653,12 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       c.carry = null;
       const def = ITEM_BY_KEY[got.def];
       if (job.stage !== 3) addThought(c, w, 'ateStanding');
+      else roomThought(c, w, 'roomDining', w.idx(c.x, c.y));
       {
         c.needs.food = Math.min(1, c.needs.food + got.count * def.nutrition!);
         if (def.mealMood) {
-          const q = got.q ?? 0;
-          addThought(c, w, 'meal', { label: `${itemName(got.def, q)}を食べた`, mood: def.mealMood * QUALITY_MOOD[q] });
-          emote(c, w, q >= 2 ? 'おいしい〜！' : q === 1 ? 'おいしい♪' : 'もぐもぐ', 200);
+          addThought(c, w, 'meal', { label: `${itemName(got.def)}を食べた`, mood: def.mealMood });
+          emote(c, w, def.mealMood >= 0.12 ? 'おいしい〜！' : 'おいしい♪', 200);
         } else {
           if (def.eatThought) addThought(c, w, def.eatThought);
           emote(c, w, 'もぐもぐ');
@@ -558,11 +681,12 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       }
       const inBed = !!job.targetId && w.mainAt(w.idx(c.x, c.y))?.id === job.targetId;
       const healed = inBed && w.nearMagic('heal', c.x, c.y);
-      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED : REST_GAIN_GROUND) * (healed ? 1.3 : 1));
+      const bedQ = inBed ? quality(w.things.get(job.targetId!)?.q).rest : 1;
+      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED * bedQ : REST_GAIN_GROUND) * (healed ? 1.3 : 1));
       if (w.tick % 300 === 0 && !c.emote) emote(c, w, 'Zz', 200);
       const wake = c.needs.rest >= 1 || (c.needs.food < 0.08 && hasFood(w));
       if (!wake) return 'continue';
-      addThought(c, w, inBed ? 'sleptInBed' : 'sleptOnGround');
+      wakeThoughts(c, w, inBed);
       if (inBed && w.nearMagic('heal', c.x, c.y)) addThought(c, w, 'healingLight');
       emote(c, w, 'ふぁ〜');
       return 'done';
@@ -637,7 +761,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           const need = w.materialNeeds(th).find(([k]) => k === c.carry!.def)?.[1] ?? 0;
           const n = Math.min(need, c.carry.count);
           box[c.carry.def] = (box[c.carry.def] ?? 0) + n;
-          if (th.bp?.pack && c.carry.keep && n > 0) th.bp.keep = c.carry.keep;
+          if (th.bp?.pack && n > 0 && (c.carry.keep || c.carry.q)) th.bp.keep = { ...c.carry.keep, ...(c.carry.q ? { q: c.carry.q } : {}) };
           c.carry.count -= n;
           if (c.carry.count <= 0) c.carry = null;
           w.version++;
@@ -699,7 +823,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         th.bp.progress = job.work / need;
         return 'continue';
       }
-      w.finishBlueprint(th);
+      w.finishBlueprint(th, c.skills.construction.level);
       return 'done';
     }
 
@@ -730,18 +854,18 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.work = (th.craft.progress ?? 0) * RECIPE_BY_KEY[th.craft.recipe].work * WORK_UNIT; // 途中から続ける
       }
       const r = RECIPE_BY_KEY[th.craft.recipe];
-      const skill = THING_BY_KEY[th.def].workbench === 'craft' ? 'crafting' : 'cooking';
-      if (!work(c, w, job, r.work * WORK_UNIT, skill)) {
+      const bench = THING_BY_KEY[th.def].workbench;
+      const skill: SkillKey = bench === 'craft' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
+      if (!work(c, w, job, r.work * WORK_UNIT, skill, bench === 'art' ? null : skill)) {
         th.craft.progress = job.work / (r.work * WORK_UNIT);
         return 'continue';
       }
-      const [good, best] = qualityChance(c.skills[skill].level);
-      const roll = w.rng.next();
-      const q = roll < best ? 2 : roll < best + good ? 1 : 0;
+      // 料理には品質なし。装備などは製作スキルで7段階の品質
+      const q = hasQuality(r.key) ? rollQuality(w.rng, c.skills[skill].level) : 0;
       th.craft = undefined;
       w.dropItem(th.x, th.y, r.key, 1, q);
-      if (q === 2) w.onLog(`${c.name}が${itemName(r.key, q)}を作った！`);
-      emote(c, w, q ? '✨' : '♪');
+      if (q >= 3) w.onLog(`${c.name}が${itemName(r.key, q)}を作った！`);
+      emote(c, w, q >= 1 ? '✨' : q < 0 ? '…' : '♪');
       return 'done';
     }
 
@@ -918,9 +1042,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           if (!g) return 'continue';
         }
         job.stage = 1;
+        if (th) roomThought(c, w, 'roomRec', w.idx(c.x, c.y));
         emote(c, w, d?.joy ? `${d.joy.label}♪` : isNight(w) ? '星がきれい' : 'のんびり', 200);
       }
-      c.needs.joy = Math.min(1, c.needs.joy + (d?.joy?.perHour ?? JOY_IDLE_PER_HOUR) / TICKS_PER_HOUR);
+      c.needs.joy = Math.min(1, c.needs.joy + ((d?.joy?.perHour ?? JOY_IDLE_PER_HOUR) * (th ? quality(th.q).joy : 1)) / TICKS_PER_HOUR);
       if (d?.joy?.skill) gainXp(c, w, d.joy.skill, 0.3);
       // 家具なしは短めに切り上げて、空いた家具があればそちらへ
       if (++job.work < (th ? RELAX_MAX : TICKS_PER_HOUR) && c.needs.joy < 0.98) return 'continue';
@@ -1136,12 +1261,49 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
   return 'done';
 }
 
+/** 掃除の続き: 近くの同じ部屋の汚れへ（予約を付け替える） */
+function nextFilth(c: Colonist, w: World, job: Job): boolean {
+  if (++job.count! > 12 || c.needs.food < 0.25 || c.needs.rest < 0.2) return false;
+  const room = w.roomAt(job.target);
+  const [x, y] = w.xy(job.target);
+  let best = -1, bd = Infinity;
+  for (const i of w.filth.keys()) {
+    if (w.roomAt(i) !== room || !room || w.isReserved(`filth:${i}`, c.id)) continue;
+    const [fx, fy] = w.xy(i);
+    const d = Math.max(Math.abs(fx - x), Math.abs(fy - y));
+    if (d <= 6 && d < bd) (bd = d), (best = i);
+  }
+  if (best < 0) return false;
+  for (const r of job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
+  job.reserve = [`filth:${best}`];
+  w.reservations.set(job.reserve[0], c.id);
+  job.target = best;
+  job.stage = 0;
+  return true;
+}
+
+/**
+ * 泥の持ち込み（RimWorld と同じ考え方）: 土・草などを歩くと足に泥がつき（最大3）、
+ * 床や岩の地面を歩くとときどき落ちて「泥よごれ」になる
+ */
+function trackFilth(c: Colonist, w: World, i: number): void {
+  const fl = w.floorAt(i);
+  const natural = (!fl || !!fl.bp) && (TERRAINS[w.map.tiles[i]].cleanliness ?? 0) < 0;
+  if (natural) {
+    if ((c.feet ?? 0) < 3 && w.rng.next() < 0.25) c.feet = (c.feet ?? 0) + 1;
+  } else if (c.feet && w.rng.next() < 0.1) {
+    c.feet--;
+    if (!c.feet) delete c.feet;
+    w.addFilth(i, 'dirt');
+  }
+}
+
 /** UI表示用: 今していること */
 export function activityLabel(c: Colonist, w?: World): string {
   if (c.downed) return c.carriedBy ? '運ばれている' : c.tended ? (c.bedId ? 'ベッドで療養中' : '手当て済み・療養中') : bleedRate(c.health) > 0 ? 'ダウン（出血中）' : 'ダウン（手当て待ち）';
   if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : '命令モード待機';
   if (!c.job) return 'ひと休み';
-  const base = { wander: 'おさんぽ中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
+  const base = { wander: 'おさんぽ中', clean: '掃除中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
@@ -1161,7 +1323,8 @@ export function activityLabel(c: Colonist, w?: World): string {
     const th = w.things.get(c.job.targetId ?? -1);
     if (th) {
       const what = th.craft ? `${ITEM_BY_KEY[th.craft.recipe]?.name ?? ''}を` : '';
-      return THING_BY_KEY[th.def].workbench === 'craft' ? `${what}製作中` : `${what}料理中`;
+      const b = THING_BY_KEY[th.def].workbench;
+      return b === 'craft' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : `${what}料理中`;
     }
   }
   return base;

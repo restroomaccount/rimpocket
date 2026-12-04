@@ -20,7 +20,9 @@ import { setDrafted, unequip } from '../sim/colonist';
 import { statsOf } from '../sim/combat';
 import type { Enemy, PrisonerMode } from '../sim/enemies';
 import { opinion, relationLabel } from '../sim/social';
-import { FACTION_BY_KEY, goodwillLabel } from '../data/factions';
+import { FACTION_BY_KEY, goodwillLabel, thingValue } from '../data/factions';
+import { quality } from '../data/quality';
+import { BEAUTY_TIERS, CLEAN_TIERS, FILTHS, IMPRESSIVE_TIERS, ROLE_NAME as ROOM_ROLE_NAME, SPACE_TIERS, WEALTH_TIERS, thingBeauty, tierLabel } from '../sim/roomStats';
 import type { Visitor } from '../sim/visitors';
 
 function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
@@ -270,6 +272,8 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         <Bar label="娯楽" value={n.joy} color="#d07ac0" />
         <Bar label="気分" value={n.mood} color={moodColor(n.mood)} />
         <Bar label="体力" value={n.hp / 100} color="#d0644a" />
+        <Bar label="美観" value={n.beauty ?? 0.5} color="#e07aa0" />
+        <Bar label="広さ" value={n.space ?? 0.5} color="#5ab0a0" />
       </div>
       <HealthView c={c} />
       <div class="cols">
@@ -392,7 +396,7 @@ function thingStatus(w: World, th: Thing): string {
     if (!th.craft) return '待機中（管理タブの「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const mats = Object.entries(r.ingredients).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.craft!.delivered[k] ?? 0}/${n}`).join('・');
-    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${d.workbench === 'craft' ? '製作' : '調理'}${Math.round(th.craft.progress * 100)}%` : ''}`;
+    return `${ITEM_BY_KEY[r.key].name}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${d.workbench === 'craft' ? '製作' : d.workbench === 'art' ? '彫刻' : '調理'}${Math.round(th.craft.progress * 100)}%` : ''}`;
   }
   if (th.mature !== undefined) return `育っている途中 ${Math.round(th.mature * 100)}%（${th.def === 'tree' ? '今切ると木材は少なめ' : '育ちきると実がなる'}）`;
   if (th.def === 'bush') return (th.growth ?? 0) >= 1 ? '実がなっている（自動で採集）' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
@@ -405,6 +409,53 @@ function thingStatus(w: World, th: Thing): string {
     return o ? `${o.name}のベッド` : '持ち主なし';
   }
   return '';
+}
+
+/** 品質つきの名前（標準は付けない） */
+function thingName(th: Thing): string {
+  return `${quality(th.q).prefix}${THING_BY_KEY[th.def].name}`;
+}
+
+/** 美しさ・値打ち（家具・床など設置物） */
+function decorLine(th: Thing): string {
+  const d = THING_BY_KEY[th.def];
+  if (th.bp || !d.cost) return '';
+  const parts: string[] = [];
+  if (d.quality) parts.push(`品質：${quality(th.q).name}`);
+  if (d.beauty) parts.push(`美しさ${fmtNum(thingBeauty(th))}`);
+  parts.push(`値打ち${Math.round(thingValue(th.def, th.q))}`);
+  return parts.join('・');
+}
+const fmtNum = (v: number) => (Math.abs(v) >= 10 ? String(Math.round(v)) : String(Math.round(v * 100) / 100));
+
+/** 部屋の評価（見栄え・富・美しさ・広さ・清潔さ・役割） */
+function RoomInfo({ game, i }: { game: Game; i: number }) {
+  const w = game.world;
+  const st = w.roomStatsAt(i);
+  if (!st) return <p class="small muted">屋外 ・ このマスの美しさ {fmtNum(w.beautyAt(i))}</p>;
+  const row = (label: string, v: string, tier: string) => (
+    <div class="small">
+      {label} <b>{v}</b> <span class="muted">{tier}</span>
+    </div>
+  );
+  return (
+    <div class="room-info">
+      <h3>
+        {ROOM_ROLE_NAME[st.role]} <span class="muted small">（{st.size}マス）</span>
+      </h3>
+      {row('見栄え', String(Math.floor(st.impressiveness)), tierLabel(IMPRESSIVE_TIERS, st.impressiveness))}
+      <div class="cols">
+        <div>
+          {row('富', String(Math.round(st.wealth)), tierLabel(WEALTH_TIERS, st.wealth))}
+          {row('美しさ', fmtNum(st.beauty), tierLabel(BEAUTY_TIERS, st.beauty))}
+        </div>
+        <div>
+          {row('広さ', String(Math.floor(st.space)), tierLabel(SPACE_TIERS, st.space))}
+          {row('清潔さ', st.cleanliness.toFixed(2), tierLabel(CLEAN_TIERS, st.cleanliness))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
@@ -422,7 +473,8 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
     fn();
     game.changed.emit();
   };
-  const title = main ? THING_BY_KEY[main.def].name : floor ? THING_BY_KEY[floor.def].name : t.name;
+  const title = main ? thingName(main) : floor ? thingName(floor) : t.name;
+  const filth = w.filth.get(i);
   return (
     <>
       <h2>{title}</h2>
@@ -431,8 +483,11 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       </p>
       {[main, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);
-        return s ? <p class="small">{THING_BY_KEY[th!.def].name}：{s}</p> : null;
+        const look = decorLine(th!);
+        return s || look ? <p class="small">{thingName(th!)}：{[s, look].filter(Boolean).join(' ・ ')}</p> : null;
       })}
+      {filth && <p class="small neg">汚れ：{FILTHS[filth.kind].name}（厚み{filth.n}）{w.roomAt(i) ? '・掃除係が片づける' : '・屋外なので数日で消える'}</p>}
+      <RoomInfo game={game} i={i} />
       {item && (
         <p class="small">
           {itemName(item.def, item.q)} ×{item.count}

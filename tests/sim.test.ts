@@ -172,8 +172,8 @@ describe('M3a 農業・料理', () => {
     c.needs.food = 0.2;
     run(w, 1500);
     const meal = c.thoughts.find((t) => t.key === 'meal');
-    expect(meal?.mood).toBeCloseTo(0.24);
-    expect(meal?.label).toContain('最高の');
+    expect(meal?.mood).toBeCloseTo(0.12); // 料理に品質はない（品質を付けて置いても外れる）
+    expect(meal?.label).toBe('香草シチューを食べた');
   });
 });
 
@@ -1756,5 +1756,230 @@ describe('無性', () => {
     d.version = 18;
     d.colonists[0].gender = 'none';
     expect(World.deserialize(d).colonists[0].gender).not.toBe('none');
+  });
+});
+
+import { qualityOdds, rollQuality } from '../src/data/quality';
+import { impressiveness, impressiveTier } from '../src/sim/roomStats';
+import { itemValue, thingValue } from '../src/data/factions';
+import { packKey as packKeyQ } from '../src/data/items';
+import { activeThoughts as activeThoughtsQ } from '../src/sim/colonist';
+
+/** (x0,y0) を左上の壁にして、中が iw×ih の部屋を作る（中は草地・空っぽ） */
+function rectRoom(w: World, x0: number, y0: number, iw: number, ih: number) {
+  for (let y = y0; y <= y0 + ih + 1; y++)
+    for (let x = x0; x <= x0 + iw + 1; x++) {
+      const i = w.idx(x, y);
+      for (const t of [w.mainAt(i), w.floorAt(i)]) if (t) w.removeThing(t.id);
+      w.items.delete(i);
+      w.filth.delete(i);
+      w.map.tiles[i] = 3;
+      if (x === x0 || y === y0 || x === x0 + iw + 1 || y === y0 + ih + 1) w.addThing('wall', x, y);
+    }
+  w.terrainVersion++;
+  return w.idx(x0 + 1, y0 + 1);
+}
+
+describe('品質（7段階）', () => {
+  it('作った物の品質の確率は本家と同じ（Lv10: 低3%・標準40%・良44%・秀12%）', () => {
+    const p = qualityOdds(10);
+    expect(p[1]).toBeCloseTo(0.034, 2);
+    expect(p[2]).toBeCloseTo(0.40, 1);
+    expect(p[3]).toBeCloseTo(0.44, 1);
+    expect(p[4]).toBeCloseTo(0.12, 1);
+    expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5);
+    const w = World.create(5);
+    const qs = Array.from({ length: 400 }, () => rollQuality(w.rng, 10));
+    expect(Math.min(...qs)).toBeGreaterThanOrEqual(-2);
+    expect(Math.max(...qs)).toBeLessThanOrEqual(4);
+  });
+
+  it('値打ちは品質で増え、家具は材料＋工数ぶん', () => {
+    expect(itemValue('ironsword', 1)).toBeCloseTo(itemValue('ironsword') * 1.25);
+    expect(itemValue('ironsword', -2)).toBeCloseTo(itemValue('ironsword') * 0.5);
+    expect(thingValue('bed')).toBeCloseTo(25 * 1.2 + 50 * 0.2);
+    expect(itemValue(packKeyQ('bed'), 2)).toBeCloseTo(thingValue('bed', 2));
+  });
+
+  it('撤去（梱包）すると品質がアイテムに残り、設置し直すと戻る', () => {
+    const w = World.create(6);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 4, hy + 4);
+    const th = w.addThing('sculpt_small_wood', x, y, { q: 3 });
+    w.uninstallToItem(th);
+    const s = [...w.items.values()].find((it) => it.def === packKeyQ('sculpt_small_wood'))!;
+    expect(s.q).toBe(3);
+    expect(w.placeInstall('sculpt_small_wood', x, y)).toBe(true);
+    run(w, TICKS_PER_DAY / 2);
+    const placed = [...w.things.values()].find((t) => t.def === 'sculpt_small_wood' && !t.bp);
+    expect(placed?.q).toBe(3);
+  });
+
+  it('彫刻台で芸術の仕事をすると彫刻（梱包品）ができる', () => {
+    const w = World.create(7);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 3, hy);
+    w.addThing('artbench', x, y);
+    w.dropItem(hx, hy, 'wood', 60);
+    w.cookTargets[packKeyQ('sculpt_small_wood')] = 1;
+    run(w, TICKS_PER_DAY * 1.5);
+    expect(w.countItem(packKeyQ('sculpt_small_wood'))).toBe(1);
+  });
+});
+
+describe('部屋の評価', () => {
+  it('見栄えの計算は本家の例どおり（富3000・美しさ3・広さ25・清潔さ0 → 70）', () => {
+    expect(Math.floor(impressiveness(3000, 3, 25, 0))).toBe(70);
+    expect(impressiveTier(70)).toBe(5);
+    expect(impressiveTier(19)).toBe(0);
+    expect(impressiveTier(240)).toBe(9);
+  });
+
+  it('広さは何もないマス1.4・物のあるマス0.5（3×5に物4つ → 17.4）。椅子は空き扱い', () => {
+    const w = World.create(8);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx + 8, hy + 8, 3, 5);
+    const [x, y] = w.xy(at);
+    w.addThing('bed', x, y);
+    w.addThing('table', x + 1, y);
+    w.addThing('bookshelf', x + 2, y);
+    w.addThing('torch', x, y + 4);
+    w.addThing('chair', x + 1, y + 1);
+    const st = w.roomStatsAt(at)!;
+    expect(st.size).toBe(15);
+    expect(st.space).toBeCloseTo(17.4);
+    expect(st.role).toBe('bedroom');
+  });
+
+  it('土の床は汚れ扱い（清潔さ−1・美しさ−3）、床を敷けば0。汚れで下がる', () => {
+    const w = World.create(9);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx + 8, hy - 12, 3, 3);
+    let st = w.roomStatsAt(at)!;
+    expect(st.cleanliness).toBeCloseTo(-1);
+    expect(st.beauty).toBeCloseTo((-3 * 9) / (20 + 9 / 2));
+    const [x, y] = w.xy(at);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) w.addThing('woodfloor', x + i, y + j);
+    w.tick += 100;
+    st = w.roomStatsAt(at)!;
+    expect(st.cleanliness).toBeCloseTo(0);
+    expect(st.beauty).toBeCloseTo(0);
+    w.addFilth(at, 'dirt');
+    w.tick += 100;
+    st = w.roomStatsAt(at)!;
+    expect(st.cleanliness).toBeCloseTo(-5 / 9);
+    expect(st.beauty).toBeCloseTo(-15 / (20 + 4.5));
+  });
+
+  it('彫刻で美しさ・富が上がり、良品は美しさ2倍', () => {
+    const w = World.create(10);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx - 14, hy + 8, 4, 4);
+    const [x, y] = w.xy(at);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) w.addThing('woodfloor', x + i, y + j);
+    const s = w.addThing('sculpt_small_stone', x + 1, y + 1, { q: 1 });
+    w.tick += 100;
+    const st = w.roomStatsAt(at)!;
+    expect(st.beauty).toBeCloseTo(100 / (20 + 8));
+    expect(st.wealth).toBeGreaterThan(thingValue('sculpt_small_stone', 1));
+    expect(w.beautyAt(w.idx(s.x, s.y))).toBeCloseTo(100);
+  });
+
+  it('寝室で寝て起きると豪華さの思い、宿舎はマイナス。寒い部屋で寝ると「寒い中で寝た」', () => {
+    const w = World.create(11);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx + 10, hy + 2, 4, 5);
+    const [x, y] = w.xy(at);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 4; i++) w.addThing('woodfloor', x + i, y + j);
+    const bed = w.addThing('bed', x + 1, y + 1);
+    const c = w.colonists[0];
+    w.colonists = [c];
+    c.x = c.fromX = x + 1;
+    c.y = c.fromY = y + 1;
+    c.needs.rest = 0.9;
+    c.needs.food = 1;
+    bed.ownerId = c.id;
+    const st = w.roomStatsAt(at)!;
+    expect(st.role).toBe('bedroom');
+    c.job = { kind: 'sleep', stage: 0, target: w.idx(bed.x, bed.y), targetId: bed.id, work: 0, reserve: [], fails: 0 };
+    run(w, TICKS_PER_HOUR * 3);
+    const tier = impressiveTier(w.roomStatsAt(at)!.impressiveness);
+    const t = c.thoughts.find((th) => th.key === 'roomBedroom');
+    if ([-2, 0, 1, 2, 3, 4, 5, 6, 7, 8][tier]) expect(t?.mood).toBeCloseTo([-2, 0, 1, 2, 3, 4, 5, 6, 7, 8][tier] / 100);
+    // 2つ目のベッドで宿舎になる
+    w.addThing('bed', x + 3, y + 3);
+    w.tick += 100;
+    expect(w.roomStatsAt(at)!.role).toBe('barracks');
+  });
+
+  it('掃除の仕事で部屋の中の汚れが消える', () => {
+    const w = World.create(12);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx - 4, hy - 4, 3, 3);
+    const [x, y] = w.xy(at);
+    w.removeThing(w.mainAt(w.idx(x + 1, y - 1))!.id);
+    w.addThing('door', x + 1, y - 1);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) w.addThing('woodfloor', x + i, y + j);
+    w.addFilth(at, 'dirt', 3);
+    w.addFilth(w.idx(x + 2, y + 2), 'blood');
+    for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === 'cleaning' ? 1 : 0;
+    run(w, TICKS_PER_HOUR * 3);
+    expect(w.filth.has(at)).toBe(false);
+    expect(w.filth.has(w.idx(x + 2, y + 2))).toBe(false);
+  });
+
+  it('土の上を歩いた住人が床に泥を持ち込む', () => {
+    const w = World.create(13);
+    const c = w.colonists[0];
+    w.colonists = [c];
+    c.feet = 3;
+    const [hx, hy] = w.home();
+    for (let i = 0; i < 40; i++) {
+      const [x, y] = w.findWalkableNear(hx + i % 8, hy + 5);
+      if (!w.floorAt(w.idx(x, y))) w.addThing('woodfloor', x, y);
+    }
+    w.map.tiles.fill(7); // 岩の地面（汚れを拾わない）
+    w.terrainVersion++;
+    for (let k = 0; k < 400 && c.feet; k++) {
+      c.path = [w.idx(c.x + (k % 2 ? 1 : -1), c.y)];
+      c.moveProgress = 1;
+      run(w, 30);
+    }
+    expect(w.filth.size).toBeGreaterThan(0);
+  });
+
+  it('美しい場所にいると美しさの欲求が上がり、思いが付く', () => {
+    const w = World.create(14);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx + 6, hy - 10, 5, 5);
+    const [x, y] = w.xy(at);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) w.addThing('woodfloor', x + i, y + j);
+    w.addThing('sculpt_large_manastone', x + 2, y + 2);
+    const c = w.colonists[0];
+    w.colonists = [c];
+    c.x = c.fromX = x;
+    c.y = c.fromY = y;
+    c.job = { kind: 'idle', stage: 0, target: at, work: -1e9, reserve: [], fails: 0 };
+    run(w, TICKS_PER_HOUR * 2);
+    expect(c.needs.beauty).toBeGreaterThan(0.95);
+    expect(activeThoughtsQ(c).some((t) => t.key === 'beauty' && t.mood > 0)).toBe(true);
+  });
+
+  it('セーブ・ロードで汚れと品質が残る。古いセーブ（v19）は芸術スキルが補われ、料理の品質が外れる', () => {
+    const w = World.create(15);
+    const [hx, hy] = w.home();
+    w.addFilth(w.idx(hx, hy), 'blood', 2);
+    w.addThing('chair', hx + 2, hy + 2, { q: 2 });
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.filth.get(w.idx(hx, hy))).toEqual(w.filth.get(w.idx(hx, hy)));
+    expect([...b.things.values()].find((t) => t.def === 'chair')?.q).toBe(2);
+    const old = JSON.parse(JSON.stringify(w.serialize()));
+    old.version = 19;
+    delete old.filth;
+    for (const c of old.colonists) delete c.skills.art;
+    old.items.push([w.idx(hx + 5, hy + 5), { def: 'soup', count: 3, q: 2 }]);
+    const o = World.deserialize(old);
+    for (const c of o.colonists) expect(c.skills.art.level).toBeGreaterThanOrEqual(0);
+    expect(o.items.get(w.idx(hx + 5, hy + 5))?.q).toBeUndefined();
   });
 });

@@ -278,6 +278,43 @@ BUILD.hotspring = (() => {
   b += [[22, 18], [32, 14], [42, 18]].map(([x, y]) => `<path d="M${x} ${y} q-2.5 -3 0 -6 q2.5 -3 0 -6" stroke="#ffffff" stroke-width="1.6" fill="none" opacity="0.7" stroke-linecap="round"/>`).join('');
   return svg(64, 64, b);
 })();
+// ---- 部屋の評価まわり: 絨毯・彫刻台・彫刻・汚れ ----
+BUILD.carpet = svg(32, 32, `<rect width="32" height="32" fill="#e8a8b8"/><rect x="1" y="1" width="30" height="30" fill="none" stroke="#c87890" stroke-width="1.2"/><rect x="4" y="4" width="24" height="24" fill="none" stroke="#f8d8e0" stroke-width="0.8" stroke-dasharray="2 1.5"/><path d="M16 9 l3 4 l-3 4 l-3 -4 Z M16 15 l3 4 l-3 4 l-3 -4 Z" fill="#d88aa0"/><circle cx="16" cy="16" r="1.6" fill="#fff4f6"/>`);
+BUILD.artbench = svg(32, 32, `<rect x="2" y="12" width="28" height="13" rx="2" fill="${wood}" stroke="${woodDark}"/><rect x="2" y="12" width="28" height="3" fill="${woodLight}"/><rect x="4" y="24" width="3" height="6" fill="${woodDark}"/><rect x="25" y="24" width="3" height="6" fill="${woodDark}"/><path d="M9 12 v-6 a4 4 0 0 1 8 0 v6 Z" fill="#c8c4bc" stroke="#7a766e" stroke-width="0.8"/><path d="M10 4.5 l1.5 -3 l1 3.2 M16 4.5 l-1.5 -3 l-1 3.2" fill="#c8c4bc" stroke="#7a766e" stroke-width="0.6"/><path d="M21 9 l6 -6" stroke="#8a8a94" stroke-width="1.6" stroke-linecap="round"/><path d="M20 10 l2.4 -2.4" stroke="${woodDark}" stroke-width="2.4" stroke-linecap="round"/><circle cx="24" cy="18" r="1" fill="#c8c4bc"/><circle cx="21" cy="20" r="0.7" fill="#c8c4bc"/>`);
+const SCULPT_COLOR: Record<string, [string, string, string]> = {
+  wood: ['#c08a52', '#7a5230', '#dcaa72'],
+  stone: ['#c4c2bc', '#76746e', '#e4e2dc'],
+  manastone: ['#a888f0', '#5a3ca8', '#d8c8ff'],
+};
+/** けもみみ像（小=胸像・大=立像・巨大=2×2の台座つき） */
+function sculptSvg(size: string, mat: string): string {
+  const [c, d, l] = SCULPT_COLOR[mat];
+  const ped = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="#8a7a68" stroke="#4e4438" stroke-width="0.8"/><rect x="${x}" y="${y}" width="${w}" height="1.6" fill="#a89a88"/>`;
+  const head = (cx: number, cy: number, r: number) =>
+    `<path d="M${cx - r * 0.9} ${cy - r * 0.4} l${-r * 0.25} ${-r * 1.3} l${r * 0.85} ${r * 0.6} Z M${cx + r * 0.9} ${cy - r * 0.4} l${r * 0.25} ${-r * 1.3} l${-r * 0.85} ${r * 0.6} Z" fill="${c}" stroke="${d}" stroke-width="0.7"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}" stroke="${d}" stroke-width="0.8"/><circle cx="${cx - r * 0.35}" cy="${cy - r * 0.35}" r="${r * 0.25}" fill="${l}" opacity="0.7"/>`;
+  const shine = mat === 'manastone' ? '<circle cx="24" cy="8" r="1" fill="#fff"/><circle cx="8" cy="12" r="0.8" fill="#fff"/>' : '';
+  if (size === 'small') return svg(32, 32, ped(8, 22, 16, 8) + `<path d="M10 22 q6 -9 12 0 Z" fill="${c}" stroke="${d}" stroke-width="0.8"/>` + head(16, 12, 5.5) + shine);
+  if (size === 'large')
+    return svg(32, 32, ped(9, 25, 14, 6) + `<path d="M11.5 25 l2 -11 h5 l2 11 Z" fill="${c}" stroke="${d}" stroke-width="0.8"/><path d="M13 15 l-3 6 M19 15 l3 -7" stroke="${d}" stroke-width="1.6" stroke-linecap="round"/><path d="M20 25 q6 -2 4 -8" stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round"/>` + head(16, 9, 4.5) + shine);
+  return svg(64, 64, ped(6, 46, 52, 16) + `<path d="M20 46 l5 -22 h14 l5 22 Z" fill="${c}" stroke="${d}" stroke-width="1"/><path d="M25 27 l-8 10 M39 27 l7 -14" stroke="${d}" stroke-width="3" stroke-linecap="round"/><circle cx="47" cy="11" r="3" fill="${l}" stroke="${d}"/><path d="M43 46 q12 -4 8 -16" stroke="${c}" stroke-width="4" fill="none" stroke-linecap="round"/>` + head(32, 17, 9) + (mat === 'manastone' ? '<circle cx="50" cy="20" r="1.6" fill="#fff"/><circle cx="14" cy="30" r="1.2" fill="#fff"/>' : ''));
+}
+for (const size of ['small', 'large', 'grand']) for (const mat of Object.keys(SCULPT_COLOR)) BUILD[`sculpt_${size}_${mat}`] = sculptSvg(size, mat);
+/** 汚れ（f:種類:濃さ）。1マスに重ねて描く */
+export const FILTH_ART: Record<string, string> = (() => {
+  const out: Record<string, string> = {};
+  const blot = (seed: number, n: number, col: string, op: number) => {
+    const r = rand(seed);
+    let b = '';
+    for (let k = 0; k < n; k++) b += `<ellipse cx="${(6 + r() * 20).toFixed(1)}" cy="${(6 + r() * 20).toFixed(1)}" rx="${(1.5 + r() * 3.5).toFixed(1)}" ry="${(1 + r() * 2.5).toFixed(1)}" fill="${col}" opacity="${op}"/>`;
+    return b;
+  };
+  out['dirt:1'] = svg(32, 32, blot(11, 5, '#6a4a2a', 0.55));
+  out['dirt:2'] = svg(32, 32, blot(12, 11, '#5a3a20', 0.6));
+  out['blood:1'] = svg(32, 32, blot(21, 4, '#a01818', 0.75));
+  out['blood:2'] = svg(32, 32, blot(22, 9, '#8a1010', 0.8));
+  return out;
+})();
 BUILD.table = svg(32, 32, `<rect x="2" y="6" width="28" height="18" rx="2" fill="${wood}" stroke="${woodDark}"/><path d="M4 11 H28 M4 17 H28" stroke="${woodDark}" stroke-width="0.6" opacity="0.6"/><rect x="4" y="24" width="3" height="6" fill="${woodDark}"/><rect x="25" y="24" width="3" height="6" fill="${woodDark}"/>`);
 /** 大きいテーブル（w×h マス） */
 function tableSvg(w: number, h: number): string {
