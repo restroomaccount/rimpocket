@@ -3,6 +3,7 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import type { Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
+import { PASSION_MULT } from './bio';
 import { PART_BY_KEY, armMult, eyeMult, legMult, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
@@ -92,7 +93,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
   if (isColonist(a)) {
     const sk = ROLE_SKILL[sa.role];
     const s = a.skills[sk];
-    s.xp += 25;
+    s.xp += 25 * PASSION_MULT[s.passion ?? 0];
     if (s.xp >= 1500 && s.level < 20) (s.xp -= 1500), s.level++;
   }
   if (w.rng.next() > sa.accuracy * (1 - st.evasion)) {

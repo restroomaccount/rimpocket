@@ -342,8 +342,9 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
     w.tick = TICKS_PER_DAY * 2;
     expect(spawnRaid(w, 'monsters', 2)).toBe(2);
     expect(w.activeRaid()).toBe(2);
+    const foes = [...w.enemies];
     run(w, TICKS_PER_DAY / 2);
-    const fought = w.enemies.some((e) => e.hp < e.maxHp) || w.colonists.some((c) => c.needs.hp < 100);
+    const fought = foes.some((e) => e.hp < e.maxHp) || w.colonists.some((c) => c.needs.hp < 100);
     expect(fought).toBe(true);
     run(w, TICKS_PER_DAY);
     expect(w.activeRaid()).toBe(0);
@@ -1658,3 +1659,90 @@ describe('生活リズム', () => {
 function defaultScheduleOf() {
   return Array.from({ length: 24 }, (_, h) => (h >= 22 || h < 6 ? 'sleep' : 'any')) as World['colonists'][number]['schedule'];
 }
+
+import { canRomance, MIN_AGE } from '../src/sim/bio';
+import { gainXp } from '../src/sim/colonist';
+import { DAYS_PER_YEAR } from '../src/core/time';
+import { tickSocial } from '../src/sim/social';
+
+describe('住人のプロフィール（性別・年齢・誕生日・情熱）', () => {
+  it('新しい住人には性別・年齢・誕生日・1つ以上の情熱がある', () => {
+    const w = World.create(301);
+    for (const c of w.colonists) {
+      expect(['male', 'female', 'none']).toContain(c.gender);
+      expect(c.age).toBeGreaterThanOrEqual(MIN_AGE);
+      expect(c.birthday).toBeGreaterThanOrEqual(0);
+      expect(c.birthday).toBeLessThan(DAYS_PER_YEAR);
+      expect(Object.values(c.skills).some((s) => s.passion)).toBe(true);
+    }
+  });
+
+  it('情熱で経験値の入りが ×1 / ×1.35 / ×2', () => {
+    const w = World.create(302);
+    const c = w.colonists[0];
+    const got = (p: 0 | 1 | 2) => {
+      c.skills.cooking = { level: 0, xp: 0, passion: p };
+      gainXp(c, w, 'cooking', 100);
+      return c.skills.cooking.xp;
+    };
+    expect(got(0)).toBeCloseTo(100);
+    expect(got(1)).toBeCloseTo(135);
+    expect(got(2)).toBeCloseTo(200);
+  });
+
+  it('誕生日に1歳とる', () => {
+    const w = World.create(303);
+    const c = w.colonists[0];
+    const day = Math.floor(w.tick / TICKS_PER_DAY) + 1;
+    c.birthday = day % DAYS_PER_YEAR;
+    const age = c.age;
+    while (w.tick < day * TICKS_PER_DAY) w.step();
+    expect(c.age).toBe(age + 1);
+    expect(c.thoughts.some((t) => t.key === 'birthday')).toBe(true);
+  });
+
+  it('恋人になれるのは性別が違う者どうし', () => {
+    const w = World.create(304);
+    const [a, b] = w.colonists;
+    a.gender = 'male';
+    b.gender = 'male';
+    expect(canRomance(a, b)).toBe(false);
+    b.gender = 'none';
+    expect(canRomance(a, b)).toBe(true);
+    b.gender = 'male';
+    for (const o of w.colonists) o.partner = 0;
+    a.rel[b.id] = 100;
+    b.rel[a.id] = 100;
+    b.x = a.x + 1;
+    b.y = a.y;
+    for (let t = 0; t < 400; t++) {
+      w.tick = (a.id * 37) % 2500 + t * 2500;
+      a.asleep = b.asleep = false;
+      for (const o of w.colonists) if (o !== a && o !== b) o.x = o.y = 0;
+      tickSocial(a, w);
+    }
+    expect(a.partner).toBe(0);
+  });
+
+  it('古いセーブ: 乱数を使わずにプロフィールを補い、同性の恋人は性別を直す', () => {
+    const w = World.create(305);
+    const [a, b] = w.colonists;
+    a.partner = b.id;
+    b.partner = a.id;
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 17;
+    for (const c of d.colonists) {
+      delete c.gender, delete c.age, delete c.birthday;
+      for (const s of Object.values(c.skills) as { passion?: number }[]) delete s.passion;
+      c.gender = undefined;
+    }
+    d.colonists[0].gender = undefined;
+    const x = World.deserialize(d);
+    const y = World.deserialize(JSON.parse(JSON.stringify(d)));
+    expect(x.rng.next()).toBe(y.rng.next());
+    const [xa, xb] = x.colonists;
+    expect(xa.gender).not.toBe(xb.gender);
+    expect(x.colonists.every((c) => c.age >= MIN_AGE && Object.values(c.skills).some((s) => s.passion))).toBe(true);
+    expect(x.colonists.map((c) => c.gender)).toEqual(y.colonists.map((c) => c.gender));
+  });
+});

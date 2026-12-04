@@ -15,6 +15,7 @@ import { tickColonist, releaseJob } from './colonist';
 import type { Colonist, Designation, ItemStack, Thing, ThingKeep } from './types';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
+import { bioFromId, fixPartnerGenders, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
 import { spawnStray, tickAnimal, type Animal } from './animals';
 import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
@@ -35,7 +36,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -560,7 +561,7 @@ export class World implements PathGrid {
       this.version++;
     }
     if (this.tick % 60 === 30) tickEvents(this);
-    if (this.tick % TICKS_PER_DAY === 0) decayOpinions(this);
+    if (this.tick % TICKS_PER_DAY === 0) (decayOpinions(this), tickBirthdays(this));
     if (this.enemies.some((e) => e.gone)) {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
@@ -1421,6 +1422,7 @@ export class World implements PathGrid {
       if (r) w.roomTemps.set(r, t);
     }
     w.colonists = d.colonists.map((c) => normalizeColonist(c));
+    fixPartnerGenders(w);
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨
@@ -1446,7 +1448,9 @@ export function newColonist(w: World, name: string, species: string, x: number, 
   for (const s of SKILLS) skills[s.key] = { level: w.rng.int(9), xp: 0 };
   const priorities = {} as Record<WorkType, Priority>;
   for (const wt of WORK_TYPES) priorities[wt.key] = DEFAULT_PRIORITY;
+  const bio = rollBio(w.rng, { skills });
   return {
+    ...bio,
     id: w.nextId++, name, species, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
     needs: { food: 0.8 + w.rng.next() * 0.2, rest: 0.8 + w.rng.next() * 0.2, mood: 0.6, hp: 100, joy: 0.7 },
     health: newHealth(),
@@ -1479,6 +1483,7 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
   if (!Array.isArray(c.schedule) || c.schedule.length !== 24) c.schedule = defaultSchedule(); // v16以前: 生活リズムなし
   c.needs.joy ??= 0.7; // 娯楽ゲージ追加前のセーブ
   c.thoughts = c.thoughts.filter((t) => t.key !== 'ateAtTable'); // 廃止した思い
+  bioFromId(c); // v17以前: 性別・年齢・誕生日・情熱なし
   c.health ??= healthFromHp(c); // 部位ごとの体力より前のセーブ（v10以前）
   delete (c as Partial<Colonist> & { bleedAt?: number }).bleedAt;
   syncHp(c);

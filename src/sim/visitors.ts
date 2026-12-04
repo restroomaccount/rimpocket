@@ -5,6 +5,7 @@ import { GIVEN_NAMES } from '../data/species';
 import type { Colonist, ItemStack } from './types';
 import { MAX_SKILL, XP_PER_LEVEL } from '../data/work';
 import { releaseJob } from './colonist';
+import { PASSION_MULT } from './bio';
 import { makeJob } from './jobs';
 import type { World } from './world';
 
@@ -193,7 +194,7 @@ function tradeXp(w: World, v: Visitor, amount: number): void {
   const c = negotiatorOf(w, v);
   if (!c) return;
   const s = c.skills.social;
-  s.xp += Math.min(400, amount * 4);
+  s.xp += Math.min(400, amount * 4) * PASSION_MULT[s.passion ?? 0];
   while (s.xp >= XP_PER_LEVEL && s.level < MAX_SKILL) (s.xp -= XP_PER_LEVEL), s.level++;
 }
 

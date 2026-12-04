@@ -13,7 +13,7 @@ export function PriorityModal({ game }: { game: Game }) {
           <h2>仕事の優先度</h2>
           <button class="close static" onClick={() => game.openModal(null)} aria-label="閉じる">✕</button>
         </div>
-        <p class="muted small">タップで 4→3→2→1→無効 と切り替え。1が最優先。小さい数字はスキルLv。</p>
+        <p class="muted small">タップで 4→3→2→1→無効 と切り替え。1が最優先。小さい数字はスキルLv（🔥は情熱）。</p>
         <div class="prio-wrap">
           <table class="prio">
             <thead>
@@ -29,6 +29,7 @@ export function PriorityModal({ game }: { game: Game }) {
                   {WORK_TYPES.map((wt) => {
                     const p = c.priorities[wt.key];
                     const lv = wt.skill ? c.skills[wt.skill].level : null;
+                    const pas = wt.skill ? c.skills[wt.skill].passion ?? 0 : 0;
                     return (
                       <td>
                         <button
@@ -39,7 +40,7 @@ export function PriorityModal({ game }: { game: Game }) {
                           }}
                         >
                           {p === 0 ? '–' : p}
-                          {lv !== null && <small>{lv}</small>}
+                          {lv !== null && <small class={pas ? `pas${pas}` : ''}>{pas ? '🔥' : ''}{lv}</small>}
                         </button>
                       </td>
                     );

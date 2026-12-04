@@ -70,6 +70,8 @@ export interface Needs {
   hp: number; // 体力の要約 0..100（100 - 痛み。部位ごとの怪我は Colonist.health）
 }
 
+export type Gender = 'male' | 'female' | 'none';
+
 export interface Colonist {
   id: number;
   name: string;
@@ -84,7 +86,13 @@ export interface Colonist {
   needs: Needs;
   /** 部位ごとの怪我・出血・失った部位 */
   health: Health;
-  skills: Record<SkillKey, { level: number; xp: number }>;
+  /** passion: 情熱 0 なし / 1 / 2（経験値 ×1 / ×1.35 / ×2） */
+  skills: Record<SkillKey, { level: number; xp: number; passion?: 0 | 1 | 2 }>;
+  gender: Gender;
+  /** 年齢（歳） */
+  age: number;
+  /** 誕生日: 1年のうちの何日目か（0始まり） */
+  birthday: number;
   priorities: Record<WorkType, Priority>;
   /** 生活リズム（0時〜23時の24枠） */
   schedule: ScheduleKind[];

@@ -5,6 +5,7 @@ import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
 import { RECIPE_BY_KEY, qualityChance } from '../data/recipes';
 import { THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
 import { BASE_MOOD, THOUGHT_BY_KEY } from '../data/thoughts';
+import { passionMult } from './bio';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type ScheduleKind, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
@@ -104,7 +105,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
   const s = c.skills[skill];
   if (s.level >= MAX_SKILL) return;
-  s.xp += amount;
+  s.xp += amount * passionMult(c, skill);
   if (s.xp >= XP_PER_LEVEL) {
     s.xp -= XP_PER_LEVEL;
     s.level++;

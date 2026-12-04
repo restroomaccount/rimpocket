@@ -160,6 +160,7 @@ function GearRow({ game, c, slot }: { game: Game; c: Colonist; slot: Slot }) {
     </div>
   );
 }
+import { GENDER_MARK, GENDER_NAME, PASSION_MARK, PASSION_NAME, birthdayLabel } from '../sim/bio';
 import type { Animal } from '../sim/animals';
 
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
@@ -235,6 +236,9 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
       <h2>
         {c.name} <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
       </h2>
+      <p class="small muted">
+        {GENDER_MARK[c.gender]} {GENDER_NAME[c.gender]} ・ {c.age}歳 ・ 誕生日 {birthdayLabel(c.birthday)}
+      </p>
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}
         {c.carry && (
@@ -274,6 +278,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           {SKILLS.map((s) => (
             <div class="small">
               {s.name} <b>Lv{c.skills[s.key].level}</b>
+              {!!c.skills[s.key].passion && <span title={PASSION_NAME[c.skills[s.key].passion!]}>{PASSION_MARK[c.skills[s.key].passion!]}</span>}
               {DIRECT_SPEED_SKILLS.includes(s.key) && <span class="muted"> 速さ{Math.round(skillSpeed(c.skills[s.key].level, s.key) * 100)}%</span>}
             </div>
           ))}

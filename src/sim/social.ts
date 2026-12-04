@@ -2,6 +2,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import type { Colonist } from './types';
 import type { World } from './world';
 import { addThought, emote, gainXp } from './colonist';
+import { canRomance } from './bio';
 
 /** 好感度のしきい値 */
 export const FRIEND = 40;
@@ -87,7 +88,7 @@ export function tickSocial(c: Colonist, w: World): void {
   }
 
   // 恋: お互い好感度が高く、相手がいなければ
-  if (!c.partner && !o.partner && opinion(c, o.id) >= 60 && opinion(o, c.id) >= 60 && w.rng.next() < 0.12) {
+  if (!c.partner && !o.partner && canRomance(c, o) && opinion(c, o.id) >= 60 && opinion(o, c.id) >= 60 && w.rng.next() < 0.12) {
     c.partner = o.id;
     o.partner = c.id;
     addThought(c, w, 'newLover');
