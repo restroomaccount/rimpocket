@@ -8,7 +8,7 @@ import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/r
 import { GRAVE_DAYS } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
 import { canHunt, freeGraves } from '../sim/jobs';
-import { corpseName, craftWork } from '../sim/colonist';
+import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, SKILLS, skillSpeed, workLabel } from '../data/work';
 import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
@@ -600,7 +600,7 @@ function CorpseInfoView({ game, i, s }: { game: Game; i: number; s: ItemStack })
   const st = corpseStage(k.rot);
   const rate = w.spoilRate(i);
   const next = st === 'fresh' ? CORPSE_ROT_DAYS - k.rot : st === 'rotten' ? CORPSE_BONES_DAYS - k.rot : 0;
-  const when = st === 'bones' ? '' : rate <= 0 ? '・凍っていて傷まない' : `・あと約${next < 1 ? `${Math.max(1, Math.round((next / rate) * 24))}時間` : `${Math.round(next / rate)}日`}で${st === 'fresh' ? '腐る' : '白骨になる'}`;
+  const when = st === 'bones' ? '' : rate <= 0 ? '・冷凍（凍っていて傷まない）' : `${rate < 1 ? '・冷蔵' : ''}・あと約${next < 1 ? `${Math.max(1, Math.round((next / rate) * 24))}時間` : `${Math.round(next / rate)}日`}で${st === 'fresh' ? '腐る' : '白骨になる'}`;
   const hasCrem = [...w.things.values()].some((th) => THING_BY_KEY[th.def].crematorium && !th.bp);
   const graves = freeGraves(w).length;
   const set = (order?: 'cremate' | 'bury') => () => {
@@ -617,6 +617,7 @@ function CorpseInfoView({ game, i, s }: { game: Game; i: number; s: ItemStack })
       </p>
       <p class="small muted">
         {st === 'fresh' ? `新鮮なうちは解体場で${ITEM_BY_KEY[cd.item].name}に（約${cd.meat}個）${cd.kind === 'human' ? '。人の死体の解体は目標数で設定' : ''}` : '腐った死体・白骨は解体できない'}
+        {cd.kind === 'human' && `・近く（${CORPSE_SIGHT}マス・同じ部屋）で見た入植者の気分が下がる${st === 'fresh' ? '' : '（腐乱・白骨はより重い）'}`}
         {k.order === 'cremate' && '・火葬の指示あり'}
         {k.order === 'bury' && `・埋葬の指示あり${k.grave ? '（お墓を指定）' : ''}`}
       </p>

@@ -157,4 +157,5 @@ export interface ThoughtEntry {
   until: number;
   label?: string;
   mood?: number;
+  count?: number; // 重なる思い（死体を見た×n）の数
 }

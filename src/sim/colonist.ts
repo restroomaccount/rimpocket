@@ -1,6 +1,6 @@
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { recruitPrisoner } from './enemies';
-import { CARRY_KG, ITEM_BY_KEY, carryLimit, hasQuality, humanVariant, itemName } from '../data/items';
+import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
@@ -49,7 +49,7 @@ export function emote(c: Colonist, w: World, text: string, ticks = 150): void {
   c.emote = { text, until: w.tick + ticks };
 }
 
-export function addThought(c: Colonist, w: World, key: string, override: { label?: string; mood?: number } = {}): void {
+export function addThought(c: Colonist, w: World, key: string, override: { label?: string; mood?: number; count?: number } = {}): void {
   const d = THOUGHT_BY_KEY[key];
   c.thoughts = c.thoughts.filter((t) => t.key !== key);
   c.thoughts.push({ key, until: w.tick + (d?.days ?? 1) * TICKS_PER_DAY, ...override });
@@ -410,6 +410,38 @@ function senseSurroundings(c: Colonist, w: World): void {
   n.beauty = approach(n.beauty ?? 0.5, lerpCurve(BEAUTY_CURVE, perceivedBeauty(w, c.x, c.y)));
   const sp = reachableSpace(w, c.x, c.y);
   n.space = approach(n.space ?? 0.5, sp === null ? 1 : lerpCurve(SPACE_CURVE, sp));
+  observeCorpses(c, w);
+}
+
+/** 死体が見える距離（同じ部屋か、どちらも屋外のとき） */
+export const CORPSE_SIGHT = 5;
+const SAW_KEY = { fresh: 'sawCorpse', rotten: 'sawRottenCorpse', bones: 'sawBones' } as const;
+/** 何体も見たときの重なり（1体目を1として、2体目から半分ずつ。5体まで） */
+const SAW_STACK = 5;
+/** 近くに転がっている人の死体を見て気分が沈む（動物の死体は気にしない） */
+export function observeCorpses(c: Colonist, w: World): void {
+  const room = w.roomAt(w.idx(c.x, c.y));
+  const seen = { fresh: 0, rotten: 0, bones: 0 };
+  for (let y = c.y - CORPSE_SIGHT; y <= c.y + CORPSE_SIGHT; y++) {
+    for (let x = c.x - CORPSE_SIGHT; x <= c.x + CORPSE_SIGHT; x++) {
+      if (!w.inBounds(x, y)) continue;
+      const i = w.idx(x, y);
+      const s = w.items.get(i);
+      const k = s?.keep?.corpse;
+      if (!k || ITEM_BY_KEY[s!.def].corpse?.kind !== 'human' || w.roomAt(i) !== room) continue;
+      seen[corpseStage(k.rot)]++;
+    }
+  }
+  for (const st of ['fresh', 'rotten', 'bones'] as const) {
+    const n = Math.min(SAW_STACK, seen[st]);
+    if (!n) continue;
+    const key = SAW_KEY[st];
+    const d = THOUGHT_BY_KEY[key];
+    const old = c.thoughts.find((t) => t.key === key);
+    // 前に見た数のほうが多ければ、数はそのままで時間だけ延ばす
+    const m = Math.max(n, old?.count ?? 1);
+    addThought(c, w, key, m > 1 ? { label: `${d.label} ×${m}`, mood: d.mood * (1 + 0.5 * (m - 1)), count: m } : {});
+  }
 }
 
 /** 部屋の豪華さの思い（段階で見出しと気分が決まる。気分0なら付けない） */

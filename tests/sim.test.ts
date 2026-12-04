@@ -4,7 +4,7 @@ import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
 import { spawnGame } from '../src/sim/animals';
-import { activeThoughts } from '../src/sim/colonist';
+import { activeThoughts, observeCorpses } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
 import { findJoy } from '../src/sim/jobs';
 import { armMult, bleedRate, eyeMult, legMult, pain } from '../src/sim/health';
@@ -2052,6 +2052,44 @@ describe('狩猟・死体・解体・弔い', () => {
     f.dropCorpse(fx, fy, 'corpse_deer');
     run(f, TICKS_PER_DAY);
     expect(f.items.get(f.idx(fx, fy))?.keep?.corpse?.rot).toBe(0);
+  });
+
+  it('5℃以下の冷蔵では死体の傷みが半分の速さになる', () => {
+    const w = World.create(508);
+    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    const [x, y] = near(w);
+    w.dropCorpse(x, y, 'corpse_deer');
+    w.tempAt = () => 3;
+    expect(w.spoilRate(w.idx(x, y))).toBe(0.5);
+    run(w, TICKS_PER_DAY / 2);
+    expect(w.items.get(w.idx(x, y))!.keep!.corpse!.rot).toBeCloseTo(0.25, 2);
+  });
+
+  it('近くの人の死体を見ると気分が下がる（腐乱・白骨はより重く、数で重なる）', () => {
+    const w = World.create(509);
+    const c = w.colonists[0];
+    const [x, y] = near(w);
+    Object.assign(c, { x, y, path: [] });
+    const saw = () => activeThoughts(c).filter((t) => t.key.startsWith('saw'));
+    w.dropCorpse(x + 3, y, 'corpse_deer');
+    observeCorpses(c, w);
+    expect(saw().length).toBe(0); // 動物の死体は気にしない
+    w.dropCorpse(x + 9, y, 'corpse_human');
+    observeCorpses(c, w);
+    expect(saw().length).toBe(0); // 遠すぎる
+    w.dropCorpse(x - 2, y, 'corpse_human');
+    observeCorpses(c, w);
+    const fresh = saw().find((t) => t.key === 'sawCorpse')!;
+    expect(fresh.mood).toBeCloseTo(-0.04);
+    w.dropCorpse(x, y + 2, 'corpse_human', undefined, 5);
+    w.dropCorpse(x, y - 2, 'corpse_human', undefined, 15);
+    w.dropCorpse(x + 2, y + 2, 'corpse_human');
+    observeCorpses(c, w);
+    const by = (k: string) => saw().find((t) => t.key === k)!;
+    expect(by('sawCorpse').mood).toBeCloseTo(-0.06); // 2体
+    expect(by('sawCorpse').label).toContain('×2');
+    expect(by('sawRottenCorpse').mood).toBeLessThan(fresh.mood);
+    expect(by('sawBones').mood).toBeLessThan(fresh.mood);
   });
 
   it('住人が亡くなると名前つきの死体が残る', () => {
