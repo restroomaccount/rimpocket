@@ -176,7 +176,7 @@ function step(e: Enemy, w: World): boolean {
   }
   if (!e.path.length) return false;
   const next = e.path[0];
-  if (!w.walkable(next)) {
+  if (!w.canStep(next, false)) {
     e.path = [];
     return false;
   }
@@ -240,7 +240,7 @@ export function tickEnemy(e: Enemy, w: World): void {
       return;
     }
     const exit = w.nearestEdge(e.x, e.y);
-    const p = exit !== null ? w.path(w.idx(e.x, e.y), exit, false) : null;
+    const p = exit !== null ? w.path(w.idx(e.x, e.y), exit, false, false) : null;
     if (!p) e.gone = true;
     else e.path = p;
     return;
@@ -266,7 +266,7 @@ export function tickEnemy(e: Enemy, w: World): void {
       return;
     }
     if (step(e, w)) return;
-    const p = w.path(w.idx(e.x, e.y), w.idx(beast.x, beast.y), true);
+    const p = w.path(w.idx(e.x, e.y), w.idx(beast.x, beast.y), true, false);
     if (p) return void (e.path = p.slice(0, 2));
   }
   let target = w.colonists.find((c) => c.id === e.targetId && !c.downed);
@@ -287,12 +287,12 @@ export function tickEnemy(e: Enemy, w: World): void {
   }
   if (step(e, w)) return;
   if (target) {
-    const p = w.path(w.idx(e.x, e.y), w.idx(target.x, target.y), true);
+    const p = w.path(w.idx(e.x, e.y), w.idx(target.x, target.y), true, false);
     if (p) e.path = p.slice(0, 3);
     else e.state = 'flee';
   } else {
     const [hx, hy] = w.home();
-    const p = w.path(w.idx(e.x, e.y), w.idx(hx, hy), true);
+    const p = w.path(w.idx(e.x, e.y), w.idx(hx, hy), true, false);
     if (p) e.path = p.slice(0, 6);
   }
 }

@@ -412,8 +412,27 @@ export class World implements PathGrid {
   walkable(i: number): boolean {
     return this.cost(i) > 0;
   }
-  path(from: number, to: number, adjacent: boolean): number[] | null {
-    return findPath(this, from, to, adjacent);
+  /** 完成したドアがあるマス */
+  isDoor(i: number): boolean {
+    const m = this.mainGrid[i];
+    if (!m) return false;
+    const th = this.things.get(m)!;
+    return !th.bp && th.def === 'door';
+  }
+  /** doors=false なら完成したドアを通れない（入植者・家畜以外の生き物） */
+  canStep(i: number, doors = true): boolean {
+    return this.cost(i) > 0 && (doors || !this.isDoor(i));
+  }
+  private noDoorGrid: PathGrid = {
+    width: 0,
+    height: 0,
+    cost: (i: number) => (this.isDoor(i) ? 0 : this.cost(i)),
+  };
+  path(from: number, to: number, adjacent: boolean, doors = true): number[] | null {
+    if (doors) return findPath(this, from, to, adjacent);
+    this.noDoorGrid.width = this.width;
+    this.noDoorGrid.height = this.height;
+    return findPath(this.noDoorGrid, from, to, adjacent);
   }
 
   findWalkableNear(cx: number, cy: number): [number, number] {
@@ -480,8 +499,27 @@ export class World implements PathGrid {
     if (!th.bp) {
       const r = this.reinstallOf(id);
       if (r && !r.bp!.held) this.removeThing(r.id);
+      // 壁がなくなったら、上に置いてあったドアの設計図がそのマスに入る
+      const dw = this.doorOnWall(id);
+      if (dw) {
+        dw.bp!.onWall = undefined;
+        for (const i of this.tilesOf(dw)) if (!this.mainGrid[i]) this.mainGrid[i] = dw.id;
+      }
     }
     this.version++;
+  }
+  /** 壁の上に置かれたドアの設計図 */
+  doorOnWall(wallId: number): Thing | undefined {
+    for (const th of this.things.values()) if (th.bp?.onWall === wallId) return th;
+    return undefined;
+  }
+  /** ドアを壁の上に置けるか（完成した壁・設計図の壁の上） */
+  private wallForDoor(def: string, i: number): Thing | undefined {
+    if (!THING_BY_KEY[def].onWall) return undefined;
+    const m = this.mainAt(i);
+    if (!m || THING_BY_KEY[m.def].category !== 'structure' || !THING_BY_KEY[m.def].blocks) return undefined;
+    if (!m.bp && this.doorOnWall(m.id)) return undefined;
+    return m;
   }
   private grid(d: ThingDef): Int32Array {
     return d.layer === 'floor' ? this.floorGrid : this.mainGrid;
@@ -1207,6 +1245,7 @@ export class World implements PathGrid {
         if (m && m.id !== ignoreId && THING_BY_KEY[m.def].category === 'structure' && THING_BY_KEY[m.def].blocks) return '壁の下には床を置けません';
         continue;
       }
+      if (!ignoreId && this.wallForDoor(def, i) && !this.designations.has(i)) continue;
       if ((this.mainGrid[i] && this.mainGrid[i] !== ignoreId) || this.designations.has(i)) return 'ほかの物があります';
       if (this.isWorkSpot(i, ignoreId)) return '作業台の立ち位置です';
     }
@@ -1260,7 +1299,15 @@ export class World implements PathGrid {
   placeBlueprint(def: string, x: number, y: number, rot = 0): boolean {
     if (!this.canPlace(def, x, y, rot)) return false;
     const d = THING_BY_KEY[def];
-    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0 }, ...(d.rotatable && rot ? { rot } : {}) });
+    // ドアを壁の上に: 壁の設計図なら取り消して置き換え、完成した壁なら重ねておく（完成時に壁を解体）
+    const i = this.idx(x, y);
+    let wall = this.wallForDoor(def, i);
+    if (wall?.bp) {
+      this.cancelBlueprint(wall);
+      wall = undefined;
+    }
+    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, ...(wall ? { onWall: wall.id } : {}) }, ...(d.rotatable && rot ? { rot } : {}) });
+    if (wall) this.mainGrid[i] = wall.id;
     return true;
   }
   designate(type: Designation, x: number, y: number): boolean {
@@ -1275,6 +1322,8 @@ export class World implements PathGrid {
       const m = this.mainAt(i) ?? this.floorAt(i);
       if (!m) return false;
       if (m.bp) return this.cancelBlueprint(m), true;
+      const dw = this.doorOnWall(m.id);
+      if (dw) return this.cancelBlueprint(dw), true;
       if (['plant', 'crop'].includes(THING_BY_KEY[m.def].category)) return false;
       if (type === 'uninstall' && !this.canReinstall(m)) return false;
       // 大きい家具は左上のマスに指定（端なので隣から作業できる）
@@ -1439,6 +1488,13 @@ export class World implements PathGrid {
   /** 設計図の完成。builderLevel: 建てた住人の建設スキル（品質のある家具に品質が付く） */
   finishBlueprint(th: Thing, builderLevel?: number): void {
     const bp = th.bp;
+    // 壁の上のドア: 壁を解体して（資材の半分が戻る）そのマスに入る
+    if (bp?.onWall) {
+      const wall = this.things.get(bp.onWall);
+      if (wall) this.deconstruct(wall);
+      bp.onWall = undefined;
+      for (const i of this.tilesOf(th)) if (!this.mainGrid[i]) this.mainGrid[i] = th.id;
+    }
     th.bp = undefined;
     const d = THING_BY_KEY[th.def];
     if (d.category === 'structure') this.structureVersion++;
@@ -1560,6 +1616,7 @@ export class World implements PathGrid {
     w.nextId = d.nextId;
     for (const th of d.things ?? []) {
       w.things.set(th.id, th);
+      if (th.bp?.onWall) continue; // 壁の上のドアの設計図: マスは壁のもの
       if (d.version < 16 && th.def === 'hotspring') continue; // 2×2 になったので後で置き直す
       const g = w.grid(THING_BY_KEY[th.def]);
       for (const i of w.tilesOf(th)) g[i] = th.id;

@@ -17,5 +17,8 @@ export const CROPS: CropDef[] = [
 export const CROP_BY_KEY = Object.fromEntries(CROPS.map((c) => [c.key, c])) as Record<string, CropDef>;
 export const cropThingKey = (k: string) => `crop_${k}`;
 
-export const SOW_WORK = 45;
-export const CROP_HARVEST_WORK = 70;
+/** 種まき・収穫の作業量（tick。作業速度100%＝植物Lv4 のとき。スキルが高いほど早い） */
+export const SOW_WORK = 170;
+export const CROP_HARVEST_WORK = 200;
+/** 植物スキルによる収穫量の倍率（Lv0: 0.6倍, Lv8: 1.0倍, Lv20: 1.6倍） */
+export const harvestYieldMult = (level: number) => 0.6 + level * 0.05;

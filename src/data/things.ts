@@ -39,6 +39,8 @@ export interface ThingDef {
   researchBench?: boolean;
   /** 作業員の立ち位置がある（向いている方向の隣のマス。壁や家具を置けない） */
   workSpot?: boolean;
+  /** 壁の上に建てられる（完成時に壁を解体する。ドア） */
+  onWall?: boolean;
   trough?: boolean; // 家畜の餌箱
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
@@ -97,7 +99,7 @@ export const THINGS: ThingDef[] = [
     cutTicks: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
   },
   { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, paint: 'path' },
-  { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path' },
+  { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true },
   { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 50, paint: 'path', rotatable: true, beauty: 1, quality: true },
   {
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

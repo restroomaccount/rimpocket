@@ -3,7 +3,7 @@ import { recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
-import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey } from '../data/crops';
+import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey, harvestYieldMult } from '../data/crops';
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
 import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
 import type { Thing } from './types';
@@ -791,9 +791,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 1;
       }
       if (!work(c, w, job, isCrop ? CROP_HARVEST_WORK : d.cutTicks ?? 100, 'plants')) return 'continue';
-      // 植物スキルで収穫量アップ（Lv0: 0.8倍, Lv10: 1.1倍, Lv20: 1.4倍）
-      const bonus = 0.8 + c.skills.plants.level * 0.03;
+      // 植物スキルで収穫量アップ（作物・ベリーの収穫は大きく、木材は控えめ：Lv0 0.8倍〜Lv20 1.4倍）
       const cut = job.kind === 'cut';
+      const lv = c.skills.plants.level;
+      const bonus = cut ? 0.8 + lv * 0.03 : harvestYieldMult(lv);
       for (const [k, n] of Object.entries(d.yields ?? {})) {
         // 木は伐採で木材。茂み・作物を伐採した場合は何も出ない（収穫は採集で）
         if (cut && (d.regrowDays || isCrop)) continue;

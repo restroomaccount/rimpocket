@@ -1244,6 +1244,57 @@ describe('ゾーン', () => {
     expect(w.placeBlueprint('wall', 21, 20)).toBe(true);
   });
 
+  it('ドアは壁の上に置けて、完成すると壁が解体される', () => {
+    const w = flat();
+    w.placeBlueprint('wall', 20, 20);
+    const wall = w.mainAt(w.idx(20, 20))!;
+    w.finishBlueprint(wall);
+    const wood0 = w.countItem('wood');
+    expect(w.placeBlueprint('door', 20, 20)).toBe(true);
+    const door = [...w.things.values()].find((t) => t.def === 'door')!;
+    // 完成までは壁のまま（通れない）
+    expect(w.mainAt(w.idx(20, 20))).toBe(wall);
+    expect(w.walkable(w.idx(20, 20))).toBe(false);
+    expect(w.placeBlueprint('door', 20, 20)).toBe(false); // 二重には置けない
+    // セーブして読み込んでも壁のマスのまま
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(w2.mainAt(w2.idx(20, 20))!.def).toBe('wall');
+    w.finishBlueprint(door);
+    expect(w.things.has(wall.id)).toBe(false);
+    expect(w.mainAt(w.idx(20, 20))).toBe(door);
+    expect(w.walkable(w.idx(20, 20))).toBe(true);
+    expect(w.countItem('wood')).toBeGreaterThan(wood0); // 壁の資材が半分戻る
+  });
+
+  it('壁の上のドアの設計図は取り消せて、壁の設計図はドアに置き換わる', () => {
+    const w = flat();
+    w.placeBlueprint('wall', 20, 20);
+    const wall = w.mainAt(w.idx(20, 20))!;
+    w.finishBlueprint(wall);
+    w.placeBlueprint('door', 20, 20);
+    w.designate('deconstruct', 20, 20); // 1回目はドアの設計図の取り消し
+    expect([...w.things.values()].some((t) => t.def === 'door')).toBe(false);
+    expect(w.mainAt(w.idx(20, 20))).toBe(wall);
+    expect(w.designations.has(w.idx(20, 20))).toBe(false);
+    w.placeBlueprint('wall', 21, 20);
+    expect(w.placeBlueprint('door', 21, 20)).toBe(true);
+    expect(w.mainAt(w.idx(21, 20))!.def).toBe('door');
+  });
+
+  it('ドアを通れるのは入植者と家畜だけ', () => {
+    const w = flat();
+    // 縦の壁で左右に分けて、真ん中にドア
+    for (let y = 0; y < w.height; y++) {
+      w.placeBlueprint(y === 20 ? 'door' : 'wall', 30, y);
+      w.finishBlueprint(w.mainAt(w.idx(30, y))!);
+    }
+    const from = w.idx(25, 20), to = w.idx(35, 20);
+    expect(w.path(from, to, false)).not.toBeNull();
+    expect(w.path(from, to, false, false)).toBeNull();
+    expect(w.canStep(w.idx(30, 20), false)).toBe(false);
+    expect(w.canStep(w.idx(30, 20), true)).toBe(true);
+  });
+
   it('ゾーンは重ならない', () => {
     const w = flat();
     w.paintZone('farm', rect(w, 10, 10, 12, 12));

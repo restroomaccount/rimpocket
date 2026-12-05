@@ -127,7 +127,7 @@ export function spawnStray(w: World, defKey?: string): Animal | null {
   const def = defKey ? ANIMAL_BY_KEY[defKey] : pickWildSpecies(w, (d) => !!d.produce) ?? ANIMAL_BY_KEY.piyo;
   const a = newAnimal(w, def, entry, exit, STAY_DAYS);
   const home = w.home();
-  const p = w.path(entry, w.idx(home[0], home[1]), true);
+  const p = w.path(entry, w.idx(home[0], home[1]), true, false);
   if (p) a.path = p.slice(0, Math.max(1, p.length - 6));
   w.animals.push(a);
   w.onLog(`はぐれた${def.name}が迷い込んできた！（タップして手なずけ指定できます。必要な動物スキル Lv${def.tameLevel}）`);
@@ -168,7 +168,7 @@ export function spawnHerd(w: World, defKey?: string, inside = false): Animal[] {
     const a = newAnimal(w, def, at, exit, stay);
     if (!inside) {
       const tx = cx + w.rng.int(7) - 3, ty = cy + w.rng.int(7) - 3;
-      const p = w.inBounds(tx, ty) && w.walkable(w.idx(tx, ty)) ? w.path(at, w.idx(tx, ty), false) : null;
+      const p = w.inBounds(tx, ty) && w.walkable(w.idx(tx, ty)) ? w.path(at, w.idx(tx, ty), false, false) : null;
       if (p) a.path = p;
     }
     w.animals.push(a);
@@ -294,7 +294,7 @@ function chaseAndAttack(w: World, a: Animal, id: number): boolean {
     return true;
   }
   if (a.path.length && w.tick % 30 !== a.id % 30) return true;
-  const p = w.path(w.idx(a.x, a.y), w.idx(t.u.x, t.u.y), true);
+  const p = w.path(w.idx(a.x, a.y), w.idx(t.u.x, t.u.y), true, a.tame);
   if (!p) return false;
   a.path = p.slice(0, 3);
   return true;
@@ -330,7 +330,7 @@ function fleeFrom(w: World, a: Animal, from: { x: number; y: number }): void {
   for (let k = 0; k < 4; k++) {
     const x = Math.round(a.x + (dx / len) * 8 + w.rng.int(5) - 2), y = Math.round(a.y + (dy / len) * 8 + w.rng.int(5) - 2);
     if (!w.inBounds(x, y) || !w.walkable(w.idx(x, y))) continue;
-    const p = w.path(w.idx(a.x, a.y), w.idx(x, y), false);
+    const p = w.path(w.idx(a.x, a.y), w.idx(x, y), false, a.tame);
     if (p) return void (a.path = p.slice(0, 10));
   }
 }
@@ -388,7 +388,7 @@ export function tickAnimal(a: Animal, w: World): void {
   const busy = combatTick(w, a);
   if (a.path.length) {
     const next = a.path[0];
-    if (!w.walkable(next)) {
+    if (!w.canStep(next, a.tame)) {
       a.path = [];
       return;
     }
@@ -429,7 +429,7 @@ export function tickAnimal(a: Animal, w: World): void {
   if (a.tame && a.food < 0.5 && w.tick % 60 === a.id % 60) {
     const th = nearestTrough(w, a);
     if (th) {
-      const p = w.path(w.idx(a.x, a.y), w.idx(th.x, th.y), true);
+      const p = w.path(w.idx(a.x, a.y), w.idx(th.x, th.y), true, a.tame);
       if (p) {
         a.path = p;
         a.trough = th.id;
@@ -445,7 +445,7 @@ export function tickAnimal(a: Animal, w: World): void {
       w.onLog(`${def.name}は去っていった`);
       return;
     }
-    const p = w.path(w.idx(a.x, a.y), a.exit, false);
+    const p = w.path(w.idx(a.x, a.y), a.exit, false, a.tame);
     if (!p) a.gone = true;
     else a.path = p;
     return;
@@ -469,7 +469,7 @@ export function tickAnimal(a: Animal, w: World): void {
   a.idle = 120 + w.rng.int(400);
   const target = wanderTarget(a, w);
   if (target !== null) {
-    const p = w.path(w.idx(a.x, a.y), target, false);
+    const p = w.path(w.idx(a.x, a.y), target, false, a.tame);
     if (p) a.path = p.slice(0, 12);
   }
 }
@@ -542,7 +542,7 @@ function combatTick(w: World, a: Animal): boolean {
         return true;
       }
       if (!a.path.length || w.tick % 30 === a.id % 30) {
-        const p = w.path(w.idx(a.x, a.y), w.idx(prey.x, prey.y), true);
+        const p = w.path(w.idx(a.x, a.y), w.idx(prey.x, prey.y), true, a.tame);
         if (!p) a.preyId = undefined;
         else a.path = p.slice(0, 3);
       }

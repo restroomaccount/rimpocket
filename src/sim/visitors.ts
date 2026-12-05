@@ -78,7 +78,7 @@ function step(v: Visitor, w: World): boolean {
   }
   if (!v.path.length) return false;
   const next = v.path[0];
-  if (!w.walkable(next)) {
+  if (!w.canStep(next, false)) {
     v.path = [];
     return false;
   }
@@ -105,7 +105,7 @@ export function tickVisitor(v: Visitor, w: World): void {
       return;
     }
     if (w.tick >= v.leaveAt) return leave(v, w);
-    const p = w.path(w.idx(v.x, v.y), w.idx(hx, hy), true);
+    const p = w.path(w.idx(v.x, v.y), w.idx(hx, hy), true, false);
     if (p) v.path = p.slice(0, Math.max(1, p.length - 3));
     else leave(v, w);
     return;
@@ -122,7 +122,7 @@ export function tickVisitor(v: Visitor, w: World): void {
       const [hx, hy] = w.home();
       const x = hx + w.rng.int(7) - 3, y = hy + w.rng.int(7) - 3;
       if (w.inBounds(x, y) && w.walkable(w.idx(x, y))) {
-        const p = w.path(w.idx(v.x, v.y), w.idx(x, y), false);
+        const p = w.path(w.idx(v.x, v.y), w.idx(x, y), false, false);
         if (p && p.length < 10) v.path = p;
       }
     }
@@ -134,7 +134,7 @@ export function tickVisitor(v: Visitor, w: World): void {
     return;
   }
   const exit = w.nearestEdge(v.x, v.y);
-  const p = exit !== null ? w.path(w.idx(v.x, v.y), exit, false) : null;
+  const p = exit !== null ? w.path(w.idx(v.x, v.y), exit, false, false) : null;
   if (p) v.path = p;
   else v.gone = true;
 }
