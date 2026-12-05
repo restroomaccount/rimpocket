@@ -165,15 +165,15 @@ const EARS: Record<string, EarShape> = {
 };
 
 
-/** 立ち耳の大きさ（形の定義に対する倍率）と外への開き */
-const EAR_K: Record<string, number> = { rabbit: 1.1, catFold: 1.15, rabbitLop: 1.15, dogDrop: 1.2 };
+/** 耳の大きさ（形の定義に対する倍率。形ごとに変えたいときはここに足す）と外への開き */
+const EAR_K: Record<string, number> = {};
 const EAR_OPEN = -17;
 
 /** 片耳（左）。back=後ろ姿（内側は見えない） */
 function earSvg(shape: string, p: Pal, size: number, id: string, back = false, rot = 0): string {
   const e = EARS[shape] ?? EARS.cat;
   const droop = !!EAR_SHAPES[shape]?.droop;
-  const k = size * (EAR_K[shape] ?? 1.25);
+  const k = size * (EAR_K[shape] ?? 1);
   const open = droop ? 0 : EAR_OPEN + rot;
   const tr = `translate(${e.bx - (droop ? 0.2 : 0.5)} ${e.by + (droop ? 0 : 0.7)}) rotate(${open}) scale(${k}) translate(${-e.bx} ${-e.by})`;
   const outerFill = back || droop ? p.hairDark : p.hair;
