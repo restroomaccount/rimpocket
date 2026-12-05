@@ -295,7 +295,25 @@ function tickDrafted(c: Colonist, w: World): void {
   }
   // 待機中は射程内の敵を自動で攻撃
   const e = nearestRaider(c, w, statsOf(c).range);
-  if (e && c.cooldown <= 0) strike(c, w, e);
+  if (e) {
+    if (c.cooldown <= 0) strike(c, w, e);
+    return;
+  }
+  // 敵がいなければ、自分のマスと周囲8マスの火を叩いて消す（コロニーゾーンの外でも）
+  if (c.cooldown <= 0 && w.fires.map.size) {
+    let best = -1, bs = -1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!w.inBounds(c.x + dx, c.y + dy)) continue;
+      const i = w.idx(c.x + dx, c.y + dy);
+      const f = w.fires.map.get(i);
+      if (f && f.size > bs) (bs = f.size), (best = i);
+    }
+    if (best < 0) return;
+    c.cooldown = BEAT_TICKS;
+    const [fx, fy] = w.xy(best);
+    w.effects.push({ x1: c.x, y1: c.y, x2: fx, y2: fy, kind: 'melee', until: w.tick + 12 });
+    beatFire(w, best);
+  }
 }
 
 function tickDowned(c: Colonist, w: World): void {

@@ -14,6 +14,8 @@ import type { World } from './world';
 export interface Sky {
   kind: SkyKind;
   until: number;
+  /** 大火事の救済で降らせた雨（気温が低くても雪に変わらない） */
+  relief?: boolean;
 }
 
 /** 天気の更新間隔（tick）。雷もこの間隔で判定する */
@@ -69,7 +71,7 @@ export function tickSky(w: World): void {
   const t = w.outdoor();
   const k = w.sky.kind;
   if (k === 'snow' && t > SNOW_BACK_TEMP) (w.sky.kind = 'rain'), w.onLog('☂ 雪が雨に変わった'), w.version++;
-  else if ((k === 'rain' || k === 'drizzle') && t <= SNOW_TEMP) (w.sky.kind = 'snow'), w.onLog('❄ 雨が雪に変わった'), w.version++;
+  else if ((k === 'rain' || k === 'drizzle') && t <= SNOW_TEMP && !w.sky.relief) (w.sky.kind = 'snow'), w.onLog('❄ 雨が雪に変わった'), w.version++;
   // 雷
   const per = SKY_BY_KEY[w.sky.kind].lightning;
   if (per > 0 && w.rng.next() < (per * SKY_STEP) / TICKS_PER_HOUR) {

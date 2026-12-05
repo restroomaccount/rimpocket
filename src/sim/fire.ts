@@ -6,6 +6,7 @@ import { CORPSE_BONES_DAYS } from '../data/items';
 import { hurtAnimal } from './animals';
 import { emote } from './colonist';
 import type { Thing } from './types';
+import { setSky } from './weather';
 import type { World } from './world';
 
 /**
@@ -38,7 +39,9 @@ export const FIRE_START = 0.15;
 export const BEAT_POWER = 0.35;
 export const BEAT_TICKS = 45;
 /** 火の数の上限（重くならないように） */
-export const MAX_FIRES = 800;
+export const MAX_FIRES = 1500;
+/** 大火事の救済: マップのこの割合のマスが燃えたら雨を降らせる */
+export const RELIEF_FIRE_SHARE = 0.08;
 
 /** 燃える素材 */
 const FLAMMABLE_MATERIALS = new Set(['wood', 'wool', 'cotton']);
@@ -208,6 +211,12 @@ export function tickFires(w: World): void {
     }
   }
   for (const j of spread) ignite(w, j);
+  // 大火事（マップの8%が燃えている）なら救済の雨（寒くても雪にならない）
+  if (fires.size >= RELIEF_FIRE_SHARE * w.width * w.height && !rainy) {
+    setSky(w, 'rain');
+    w.sky.relief = true;
+    w.notice('🌧 大火事を鎮めるように雨が降りだした');
+  }
   if (inHome && !w.fires.alerted) {
     w.fires.alerted = true;
     w.notice('🔥 火事だ！ 住人が消火に向かう');

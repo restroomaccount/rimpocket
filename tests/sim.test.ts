@@ -3548,6 +3548,46 @@ describe('天気・雷・火事・雪', () => {
     expect(w.things.has(wall.id)).toBe(true);
   });
 
+  it('命令モードの住人は、自分のマスと周囲8マスの火をコロニーゾーンの外でも叩いて消す', () => {
+    const w = World.create(78);
+    const c = w.colonists[0];
+    for (const o of w.colonists) o.drafted = true;
+    w.weather = { kind: 'heat', offset: 20, until: w.tick + 10 * TICKS_PER_DAY };
+    setSky(w, 'clear', 50);
+    const near = w.idx(c.x + 1, c.y + 1), far = w.idx(c.x + 4, c.y);
+    for (const i of [near, far]) {
+      const [x, y] = w.xy(i);
+      clearArea(w, x, y, 0);
+      w.addThing('wall', x, y).hp = undefined;
+      w.setHome([i], false);
+    }
+    ignite(w, near, 1);
+    ignite(w, far, 1);
+    let out = false;
+    for (let k = 0; k < 600 && !out; k++) {
+      w.step();
+      out = !w.fires.map.has(near);
+    }
+    expect(out).toBe(true);
+    expect(w.fires.map.has(far)).toBe(true); // 離れた火は消さない
+  });
+
+  it('マップの8%が燃えると、救済の雨が降る（寒くても雪にならない）', () => {
+    const w = World.create(79);
+    for (const c of w.colonists) c.drafted = true;
+    w.weather = { kind: 'cold', offset: -40, until: w.tick + 10 * TICKS_PER_DAY };
+    setSky(w, 'clear', 50);
+    const n = Math.ceil(0.08 * w.width * w.height);
+    for (let i = 0; w.fires.map.size < n - 5 && i < w.snow.length; i++) ignite(w, i, 1, true);
+    tickFires(w);
+    expect(w.sky.kind).toBe('clear');
+    for (let i = w.snow.length - 1; w.fires.map.size < n + 50 && i >= 0; i--) ignite(w, i, 1, true);
+    tickFires(w);
+    expect(w.sky.kind).toBe('rain');
+    run(w, 600);
+    expect(w.sky.kind).toBe('rain');
+  });
+
   it('雪は5℃以下で屋根のないマスに積もり、薄雪75%・深雪50%の速さになる。暖かいと解ける', () => {
     const w = World.create(76);
     const c = w.colonists[0];
