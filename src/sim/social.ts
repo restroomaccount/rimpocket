@@ -64,7 +64,7 @@ export function tickSocial(c: Colonist, w: World): void {
   const social = c.skills.social.level;
   const insultChance = Math.max(0.02, 0.14 - k * 0.18 - social * 0.006);
   const r = w.rng.next();
-  gainXp(c, w, "social", 60);
+  gainXp(c, w, "social", 8);
 
   if (r < insultChance) {
     addOpinion(o, c.id, -10);

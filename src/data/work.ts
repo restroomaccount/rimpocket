@@ -59,7 +59,20 @@ export function defaultSchedule(): ScheduleKind[] {
   return Array.from({ length: 24 }, (_, h): ScheduleKind => (h >= 22 || h < 6 ? 'sleep' : 'any'));
 }
 
-export const XP_PER_LEVEL = 1500;
+/**
+ * 次のLvまでに要る経験値（RimWorld と同じカーブ）。Lv0→1: 1000、Lv9→10: 10000、Lv19→20: 30000
+ */
+export function xpToNext(level: number): number {
+  return level <= 9 ? 1000 + level * 1000 : 10000 + (level - 9) * 2000;
+}
+/** 1日にこれを超えて同じスキルの経験値を得ると、その日はそれ以上は2割しか入らない（RimWorld と同じ） */
+export const DAILY_XP_SOFTCAP = 4000;
+export const OVER_CAP_MULT = 0.2;
+/** 作業1tickあたりの経験値（RimWorld の値を目安に） */
+export const WORK_XP: Partial<Record<SkillKey, number>> = {
+  construction: 0.25, mining: 0.07, plants: 0.085, cooking: 0.1, crafting: 0.1, art: 0.1,
+  intellect: 0.1, medicine: 1.5, social: 0.1, animals: 0.15,
+};
 export const MAX_SKILL = 20;
 
 /** レベルがそのまま作業速度に効くスキル（1Lvごとに+15%） */

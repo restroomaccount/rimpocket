@@ -4,7 +4,7 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import type { Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
-import { PASSION_MULT } from './bio';
+import { gainXp } from './colonist';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
@@ -93,9 +93,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
   w.effects.push({ x1: a.x, y1: a.y, x2: t.x, y2: t.y, kind: sa.role, until: w.tick + 14 });
   if (isColonist(a)) {
     const sk = ROLE_SKILL[sa.role];
-    const s = a.skills[sk];
-    s.xp += 25 * PASSION_MULT[s.passion ?? 0];
-    if (s.xp >= 1500 && s.level < 20) (s.xp -= 1500), s.level++;
+    gainXp(a, w, sk, 100); // 敵への攻撃1回
   }
   if (w.rng.next() > sa.accuracy * (1 - st.evasion)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };

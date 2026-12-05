@@ -9,7 +9,7 @@ import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, buildTicks, fuelOf, joyOf } from
 import type { Thing } from './types';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
-import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, XP_PER_LEVEL, type ScheduleKind, type SkillKey } from '../data/work';
+import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext, DAILY_XP_SOFTCAP, OVER_CAP_MULT, type ScheduleKind, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
@@ -28,7 +28,7 @@ import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_K
 const TICKS_PER_TILE = 18;
 const FOOD_PER_TICK = 1 / (0.9 * TICKS_PER_DAY);
 const REST_DRAIN = 1 / (0.75 * TICKS_PER_DAY);
-const REST_GAIN_BED = 1 / (7 * TICKS_PER_HOUR);
+const REST_GAIN_BED = 1 / (8 * TICKS_PER_HOUR); // 標準のベッドで8時間眠ると0→100%（品質で増減）
 const REST_GAIN_GROUND = REST_GAIN_BED * 0.7;
 const MOOD_RATE = 1 / (3 * TICKS_PER_HOUR);
 const JOY_DRAIN = 1 / (1.6 * TICKS_PER_DAY); // 起きている間に減る
@@ -116,13 +116,20 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
   const s = c.skills[skill];
   if (s.level >= MAX_SKILL) return;
-  s.xp += amount * passionMult(c, skill);
-  if (s.xp >= XP_PER_LEVEL) {
-    s.xp -= XP_PER_LEVEL;
+  // 1日の上限を超えた分は2割だけ（RimWorld と同じ）
+  const day = Math.floor(w.tick / TICKS_PER_DAY);
+  if (s.day !== day) (s.day = day), (s.today = 0);
+  let got = amount * passionMult(c, skill);
+  if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
+  s.today = (s.today ?? 0) + got;
+  s.xp += got;
+  while (s.level < MAX_SKILL && s.xp >= xpToNext(s.level)) {
+    s.xp -= xpToNext(s.level);
     s.level++;
     w.onLog(`${c.name}の${SKILLS.find((k) => k.key === skill)?.name}スキルが Lv${s.level} に上がった！`);
     emote(c, w, '✨', 200);
   }
+  if (s.level >= MAX_SKILL) s.xp = 0;
 }
 
 /** 義肢を取り付ける（失った部位の傷もふさがる） */
@@ -625,7 +632,7 @@ function goto(c: Colonist, w: World, job: Job, target: number, adjacent: boolean
 /** 作業を進める。speedSkill: 速さに効くスキル（芸術の彫刻は経験値だけでスキルは速さに効かない） */
 function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null, speedSkill: SkillKey | null = skill): boolean {
   job.work += workSpeed(c, speedSkill);
-  if (skill) gainXp(c, w, skill, 1);
+  if (skill) gainXp(c, w, skill, WORK_XP[skill] ?? 0.1);
   return job.work >= amount;
 }
 
@@ -1066,7 +1073,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const down = (3 + social * 0.8) * (0.7 + c.needs.mood * 0.6);
       e.resistance = Math.max(0, (e.resistance ?? 0) - down);
       e.nextChatAt = w.tick + 0.35 * TICKS_PER_DAY;
-      gainXp(c, w, 'social', 120);
+      gainXp(c, w, 'social', 30); // 勧誘の会話1回ぶん
       if (e.resistance <= 0) {
         if (w.rng.next() < 0.45 + social * 0.05) {
           recruitPrisoner(w, e, c);
@@ -1114,7 +1121,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         emote(c, w, d?.joy ? `${d.joy.label}♪` : isNight(w) ? '星がきれい' : 'のんびり', 200);
       }
       c.needs.joy = Math.min(1, c.needs.joy + ((d?.joy?.perHour ?? JOY_IDLE_PER_HOUR) * (th ? quality(th.q).joy : 1)) / TICKS_PER_HOUR);
-      if (d?.joy?.skill) gainXp(c, w, d.joy.skill, 0.3);
+      if (d?.joy?.skill) gainXp(c, w, d.joy.skill, 0.02);
       // 家具なしは短めに切り上げて、空いた家具があればそちらへ
       if (++job.work < (th ? RELAX_MAX : TICKS_PER_HOUR) && c.needs.joy < 0.98) return 'continue';
       if (d?.joy?.thought) addThought(c, w, d.joy.thought);
@@ -1164,7 +1171,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 1;
       }
       w.addResearch(workSpeed(c, 'intellect') * RESEARCH_PER_TICK); // 知識Lv4で100%
-      gainXp(c, w, 'intellect', 1);
+      gainXp(c, w, 'intellect', WORK_XP.intellect!);
       // 1時間ごとに区切って欲求を見直す
       return ++job.work >= TICKS_PER_HOUR ? 'done' : 'continue';
     }
@@ -1222,7 +1229,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         c.carry.count -= n;
         if (c.carry.count <= 0) c.carry = null;
         w.version++;
-        gainXp(c, w, 'animals', 30);
+        gainXp(c, w, 'animals', 10);
       }
       return 'done';
     }
@@ -1418,7 +1425,7 @@ function shootAnimal(c: Colonist, w: World, a: Animal): void {
   const st = statsOf(c);
   c.cooldown = st.cooldown;
   w.effects.push({ x1: c.x, y1: c.y, x2: a.x, y2: a.y, kind: st.role, until: w.tick + 14 });
-  gainXp(c, w, st.role === 'magic' ? 'magic' : 'shooting', 25);
+  gainXp(c, w, st.role === 'magic' ? 'magic' : 'shooting', 30);
   const small = ANIMAL_BY_KEY[a.def].size < 0.25 ? 0.8 : 1;
   if (w.rng.next() > st.accuracy * small) {
     a.emote = { text: 'ミス', until: w.tick + 40 };

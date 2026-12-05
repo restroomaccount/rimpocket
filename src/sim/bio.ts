@@ -12,7 +12,8 @@ import type { World } from './world';
 
 export const GENDER_NAME: Record<Gender, string> = { male: '男性', female: '女性', none: '無性' };
 export const GENDER_MARK: Record<Gender, string> = { male: '♂', female: '♀', none: '◇' };
-export const PASSION_MULT = [1, 1.35, 2] as const;
+/** 情熱による経験値倍率（RimWorld と同じ: なし35%・小100%・大150%） */
+export const PASSION_MULT = [0.35, 1, 1.5] as const;
 export const PASSION_NAME = ['', '情熱', '燃える情熱'] as const;
 export const PASSION_MARK = ['', '🔥', '🔥🔥'] as const;
 

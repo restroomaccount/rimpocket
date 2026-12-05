@@ -4,9 +4,8 @@ import { ITEM_BY_KEY, itemName } from '../data/items';
 import { rollQuality } from '../data/quality';
 import { GIVEN_NAMES } from '../data/species';
 import type { Colonist, ItemStack } from './types';
-import { MAX_SKILL, XP_PER_LEVEL } from '../data/work';
 import { releaseJob } from './colonist';
-import { PASSION_MULT } from './bio';
+import { gainXp } from './colonist';
 import { makeJob } from './jobs';
 import type { World } from './world';
 
@@ -194,9 +193,7 @@ export function endTrade(v: Visitor): void {
 function tradeXp(w: World, v: Visitor, amount: number): void {
   const c = negotiatorOf(w, v);
   if (!c) return;
-  const s = c.skills.social;
-  s.xp += Math.min(400, amount * 4) * PASSION_MULT[s.passion ?? 0];
-  while (s.xp >= XP_PER_LEVEL && s.level < MAX_SKILL) (s.xp -= XP_PER_LEVEL), s.level++;
+  gainXp(c, w, 'social', Math.min(400, amount * 2));
 }
 
 export function silverAvailable(w: World): number {

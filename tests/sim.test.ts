@@ -1339,7 +1339,7 @@ describe('家具の再設置', () => {
     const [x0, y0] = [bed.x, bed.y];
     expect(w.placeReinstall(bed.id, x0 + 4, y0 + 3, 2)).toBe(true);
     expect(w.reinstallOf(bed.id)).toBeTruthy();
-    run(w, 4000);
+    run(w, 6000);
     const moved = w.things.get(bed.id)!;
     expect(moved).toBeTruthy();
     expect([moved.x, moved.y, moved.rot]).toEqual([x0 + 4, y0 + 3, 2]);
@@ -1664,6 +1664,7 @@ function defaultScheduleOf() {
 
 import { canRomance, MIN_AGE } from '../src/sim/bio';
 import { gainXp } from '../src/sim/colonist';
+import { xpToNext } from '../src/data/work';
 import { DAYS_PER_YEAR } from '../src/core/time';
 import { tickSocial } from '../src/sim/social';
 
@@ -1679,7 +1680,7 @@ describe('住人のプロフィール（性別・年齢・誕生日・情熱）'
     }
   });
 
-  it('情熱で経験値の入りが ×1 / ×1.35 / ×2', () => {
+  it('情熱で経験値の入りが ×0.35 / ×1 / ×1.5（RimWorld と同じ）', () => {
     const w = World.create(302);
     const c = w.colonists[0];
     const got = (p: 0 | 1 | 2) => {
@@ -1687,9 +1688,25 @@ describe('住人のプロフィール（性別・年齢・誕生日・情熱）'
       gainXp(c, w, 'cooking', 100);
       return c.skills.cooking.xp;
     };
-    expect(got(0)).toBeCloseTo(100);
-    expect(got(1)).toBeCloseTo(135);
-    expect(got(2)).toBeCloseTo(200);
+    expect(got(0)).toBeCloseTo(35);
+    expect(got(1)).toBeCloseTo(100);
+    expect(got(2)).toBeCloseTo(150);
+  });
+
+  it('次のLvまでの経験値は RimWorld と同じカーブ、1日4000を超えると2割だけ入る', () => {
+    expect(xpToNext(0)).toBe(1000);
+    expect(xpToNext(9)).toBe(10000);
+    expect(xpToNext(19)).toBe(30000);
+    const w = World.create(305);
+    const c = w.colonists[0];
+    c.skills.cooking = { level: 0, xp: 0, passion: 1 };
+    gainXp(c, w, 'cooking', 1000);
+    expect(c.skills.cooking.level).toBe(1);
+    expect(c.skills.cooking.xp).toBeCloseTo(0);
+    c.skills.cooking = { level: 15, xp: 0, passion: 1 };
+    gainXp(c, w, 'cooking', 4000);
+    gainXp(c, w, 'cooking', 1000);
+    expect(c.skills.cooking.xp).toBeCloseTo(4200);
   });
 
   it('誕生日に1歳とる', () => {
@@ -1912,6 +1929,23 @@ describe('部屋の評価', () => {
     w.addThing('bed', x + 3, y + 3);
     w.tick += 100;
     expect(w.roomStatsAt(at)!.role).toBe('barracks');
+  });
+
+  it('標準のベッドで眠ると8時間で睡眠が0→100%回復する', () => {
+    const w = World.create(12);
+    const [hx, hy] = w.home();
+    const bed = w.addThing('bed', hx + 2, hy + 2);
+    const c = w.colonists[0];
+    w.colonists = [c];
+    c.x = c.fromX = bed.x;
+    c.y = c.fromY = bed.y;
+    c.needs.rest = 0;
+    c.needs.food = 1;
+    c.job = { kind: 'sleep', stage: 0, target: w.idx(bed.x, bed.y), targetId: bed.id, work: 0, reserve: [], fails: 0 };
+    run(w, TICKS_PER_HOUR * 7.5);
+    expect(c.asleep).toBe(true);
+    expect(c.needs.rest).toBeGreaterThan(0.9);
+    expect(c.needs.rest).toBeLessThan(0.97);
   });
 
   it('掃除の仕事で部屋の中の汚れが消える', () => {

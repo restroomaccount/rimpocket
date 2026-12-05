@@ -111,7 +111,7 @@ export interface Colonist {
   /** 部位ごとの怪我・出血・失った部位 */
   health: Health;
   /** passion: 情熱 0 なし / 1 / 2（経験値 ×1 / ×1.35 / ×2） */
-  skills: Record<SkillKey, { level: number; xp: number; passion?: 0 | 1 | 2 }>;
+  skills: Record<SkillKey, { level: number; xp: number; passion?: 0 | 1 | 2; day?: number; today?: number }>;
   gender: Gender;
   /** 年齢（歳） */
   age: number;

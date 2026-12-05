@@ -10,7 +10,7 @@ import { TICKS_PER_DAY } from '../core/time';
 import { canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
-import { DIRECT_SPEED_SKILLS, SKILLS, skillSpeed, workLabel } from '../data/work';
+import { DIRECT_SPEED_SKILLS, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
 import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import type { World } from '../sim/world';
@@ -316,6 +316,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           {SKILLS.map((s) => (
             <div class="small">
               {s.name} <b>Lv{c.skills[s.key].level}</b>
+              {c.skills[s.key].level < MAX_SKILL && <XpBar ratio={c.skills[s.key].xp / xpToNext(c.skills[s.key].level)} />}
               {!!c.skills[s.key].passion && <span title={PASSION_NAME[c.skills[s.key].passion!]}>{PASSION_MARK[c.skills[s.key].passion!]}</span>}
               {DIRECT_SPEED_SKILLS.includes(s.key) && <span class="muted"> 速さ{Math.round(skillSpeed(c.skills[s.key].level, s.key) * 100)}%</span>}
             </div>
@@ -680,5 +681,15 @@ function CorpsePicker({ game, mode, grave }: { game: Game; mode: 'bury' | 'crema
         ))}
       </ul>
     </div>
+  );
+}
+
+/** 次のLvまでの経験値（小さな横棒） */
+function XpBar({ ratio }: { ratio: number }) {
+  const pct = Math.max(0, Math.min(100, Math.floor(ratio * 100)));
+  return (
+    <span title={`次のLvまで ${pct}%`} style={{ display: 'inline-block', width: '22px', height: '4px', margin: '0 4px 2px', verticalAlign: 'middle', background: '#0002', borderRadius: '2px', overflow: 'hidden' }}>
+      <span style={{ display: 'block', width: `${pct}%`, height: '100%', background: '#d9822b' }} />
+    </span>
   );
 }
