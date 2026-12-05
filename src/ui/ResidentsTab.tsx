@@ -82,12 +82,13 @@ function WorkSummary({ game }: { game: Game }) {
 
 function Animals({ game }: { game: Game }) {
   const w = game.world;
+  const tame = w.animals.filter((a) => a.tame && !a.gone);
   return (
     <>
-      <h3>家畜 {w.animals.filter((a) => a.tame).length}頭{w.animals.some((a) => !a.tame) && `（野生 ${w.animals.filter((a) => !a.tame).length}）`}</h3>
-      {w.animals.length === 0 && <p class="muted small">まだいません。野生の動物をタップすると手なずけ指定できます。</p>}
+      <h3>家畜 {tame.length}頭</h3>
+      {tame.length === 0 && <p class="muted small">まだいません。野生の動物は 管理→野生動物 から手なずけ指定できます。</p>}
       <ul class="people">
-        {[...w.animals].sort((a, b) => Number(b.tame) - Number(a.tame)).map((a) => {
+        {tame.map((a) => {
           const d = ANIMAL_BY_KEY[a.def];
           return (
             <li
@@ -97,11 +98,11 @@ function Animals({ game }: { game: Game }) {
               }}
             >
               <span class="dot" style={{ background: a.food < HUNGRY ? '#d0644a' : a.food < 0.6 ? '#e0b240' : '#5bb36a' }} />
-              <b>{a.tame ? a.name : d.name}</b>
-              <span class="muted small">{a.tame ? d.name : '野生'}</span>
+              <b>{a.name}</b>
+              <span class="muted small">{d.name}</span>
               <span class="grow" />
               <span class="small">{animalStatus(w, a)}</span>
-              {a.tame && d.produce && (
+              {d.produce && (
                 <span class="mini-bar" title={ITEM_BY_KEY[d.produce.item].name}>
                   <span style={{ width: `${a.produce * 100}%` }} />
                 </span>
