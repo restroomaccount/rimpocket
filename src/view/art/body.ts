@@ -48,7 +48,7 @@ export interface BodyGeo {
 
 export const BODY_CX = 20;
 /** 頭のあご（体の座標） */
-export const CHIN_Y = 26.4;
+export const CHIN_Y = 27.2;
 
 export function bodyGeo(l: PawnLook, view: View): BodyGeo {
   const cx = BODY_CX;

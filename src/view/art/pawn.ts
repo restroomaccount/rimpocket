@@ -19,7 +19,7 @@ const OFF_Y = 8;
 /** 足の裏の y（キャンバス） */
 export const PAWN_FOOT = 45.5 + OFF_Y;
 /** 頭のてっぺん（髪）の y（キャンバス） */
-export const PAWN_HEAD_TOP = 10 + OFF_Y;
+export const PAWN_HEAD_TOP = 10.8 + OFF_Y;
 /** 体の真ん中の y（キャンバス。横になったときに回す中心） */
 export const PAWN_MID = 34 + OFF_Y;
 /** マップでの大きさ: 体の座標の 32 がマス何個ぶんか（localStorage のキー） */
@@ -58,7 +58,9 @@ const mir = (s: string) => `<g transform="${MIR}">${s}</g>`;
 /** 体の座標の左右反転（中心 x=20） */
 const MIRB = `matrix(-1 0 0 1 ${BODY_CX * 2} 0)`;
 const HEAD_S = 1.18;
-const headT = (up: number) => `translate(${BODY_CX} ${(18.6 - up).toFixed(2)}) scale(${HEAD_S}) translate(-16 -16.6)`;
+/** 頭の中心の高さ（体の座標。首とつながって見えるよう少し下げた） */
+const HEAD_Y = 19.4;
+const headT = (up: number) => `translate(${BODY_CX} ${(HEAD_Y - up).toFixed(2)}) scale(${HEAD_S}) translate(-16 -16.6)`;
 const inHead = (up: number, s: string) => (s ? `<g transform="${headT(up)}">${s}</g>` : '');
 const dark = (c: number, t: number) => mix(c, 0x1a1020, t);
 const light = (c: number, t: number) => mix(c, 0xffffff, t);
@@ -164,14 +166,14 @@ const EARS: Record<string, EarShape> = {
 
 
 /** 立ち耳の大きさ（形の定義に対する倍率）と外への開き */
-const EAR_K: Record<string, number> = { rabbit: 1.25, catFold: 1.3, rabbitLop: 1.3, dogDrop: 1.35 };
+const EAR_K: Record<string, number> = { rabbit: 1.1, catFold: 1.15, rabbitLop: 1.15, dogDrop: 1.2 };
 const EAR_OPEN = -17;
 
 /** 片耳（左）。back=後ろ姿（内側は見えない） */
 function earSvg(shape: string, p: Pal, size: number, id: string, back = false, rot = 0): string {
   const e = EARS[shape] ?? EARS.cat;
   const droop = !!EAR_SHAPES[shape]?.droop;
-  const k = size * (EAR_K[shape] ?? 1.45);
+  const k = size * (EAR_K[shape] ?? 1.25);
   const open = droop ? 0 : EAR_OPEN + rot;
   const tr = `translate(${e.bx - (droop ? 0.2 : 0.5)} ${e.by + (droop ? 0 : 0.7)}) rotate(${open}) scale(${k}) translate(${-e.bx} ${-e.by})`;
   const outerFill = back || droop ? p.hairDark : p.hair;
