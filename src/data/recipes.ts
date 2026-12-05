@@ -33,6 +33,11 @@ export const RECIPES: RecipeDef[] = [
   // 石臼（料理係）: 小麦を小麦粉に
   { key: 'flour', name: '小麦を挽く', ingredients: FLOUR_RECIPE.ingredients, count: FLOUR_RECIPE.count, work: FLOUR_RECIPE.work, defaultTarget: 20, bench: 'mill' },
   // 工作台（装備）
+  { key: 'club', ingredients: { wood: 10 }, work: 20, defaultTarget: 0, bench: 'craft' },
+  { key: 'knife', ingredients: { stone: 6, wood: 2 }, work: 25, defaultTarget: 0, bench: 'craft' },
+  { key: 'spear', ingredients: { wood: 12, stone: 4 }, work: 30, defaultTarget: 0, bench: 'craft' },
+  { key: 'smallbow', ingredients: { wood: 14 }, work: 30, defaultTarget: 0, bench: 'craft' },
+  { key: 'twigstaff', ingredients: { wood: 6, manastone: 2 }, work: 35, defaultTarget: 0, bench: 'craft' },
   { key: 'woodsword', ingredients: { wood: 15 }, work: 40, defaultTarget: 0, bench: 'craft' },
   { key: 'stonehammer', ingredients: { stone: 20, wood: 5 }, work: 60, defaultTarget: 0, bench: 'craft' },
   { key: 'shortbow', ingredients: { wood: 20, wool: 3 }, work: 50, defaultTarget: 0, bench: 'craft' },

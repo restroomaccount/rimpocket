@@ -10,6 +10,8 @@ import { addThought } from './colonist';
 import { spawnTrader, traderPresent } from './visitors';
 import type { World } from './world';
 import { newColonist } from './world';
+import { raidSize, spawnRaid } from './enemies';
+import { raidCandidates } from '../data/enemies';
 
 /** プレイヤーの判断を待つ出来事 */
 export interface PendingChoice {
@@ -42,41 +44,52 @@ function mealsStored(w: World): number {
   return w.countFree((d) => ITEM_BY_KEY[d].group === 'meal', true);
 }
 
-type EventDef = { key: string; weight: (w: World) => number; fire: (w: World) => boolean };
+/**
+ * 出来事の定義。cat で語り部（storyteller.ts）のどの流れから起きるかが決まる:
+ * - threat: 脅威（襲撃など）。数日おきの「脅威の番」に重みで抽選
+ * - misc: それ以外（恵み・ちょっとした困りごと）。1.5〜3.5日おきに重みで抽選
+ */
+export type EventCat = 'threat' | 'misc';
+export type EventDef = { key: string; cat: EventCat; weight: (w: World) => number; fire: (w: World) => boolean };
 
 export const EVENTS: EventDef[] = [
-  { key: 'wanderer', weight: (w) => (w.colonists.length < 8 ? 2 : 0.3), fire: wanderer },
-  { key: 'trader', weight: (w) => (traderPresent(w) ? 0 : 2.5), fire: (w) => {
+  // ---- 脅威 ----
+  { key: 'raid', cat: 'threat', weight: () => 1, fire: (w) => {
+    // 盗賊団は黒爪団と敵対しているときだけ来る。日が経つと強い襲撃も混ざる
+    const types = raidCandidates(w.tick / TICKS_PER_DAY, w.goodwill('kurozume') < 0);
+    return types.length > 0 && spawnRaid(w, w.rng.pick(types).key, raidSize(w)) > 0;
+  } },
+  // ---- その他 ----
+  { key: 'wanderer', cat: 'misc', weight: (w) => (w.colonists.length < 8 ? 2 : 0.3), fire: wanderer },
+  { key: 'trader', cat: 'misc', weight: (w) => (traderPresent(w) ? 0 : 2.5), fire: (w) => {
     const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
     return fs.length > 0 && !!spawnTrader(w, w.rng.pick(fs).key);
   } },
-  { key: 'cargo', weight: () => 1.5, fire: cargo },
-  { key: 'meteor', weight: () => 1, fire: meteor },
-  { key: 'blight', weight: (w) => (cropCount(w) >= 6 ? 1 : 0), fire: blight },
-  { key: 'weather', weight: (w) => (w.weather ? 0 : 1), fire: weatherEvent },
-  { key: 'request', weight: (w) => (w.tick > 5 * TICKS_PER_DAY ? 1 : 0), fire: request },
-  { key: 'allyGift', weight: (w) => (FACTIONS.some((f) => w.goodwill(f.key) >= 60 && !f.raids) ? 1 : 0), fire: allyGift },
-  { key: 'stray', weight: (w) => (w.animals.filter((a) => !a.tame && !!ANIMAL_BY_KEY[a.def].produce).length < 2 ? 0.6 : 0), fire: (w) => {
+  { key: 'cargo', cat: 'misc', weight: () => 1.5, fire: cargo },
+  { key: 'meteor', cat: 'misc', weight: () => 1, fire: meteor },
+  { key: 'blight', cat: 'misc', weight: (w) => (cropCount(w) >= 6 ? 1 : 0), fire: blight },
+  { key: 'weather', cat: 'misc', weight: (w) => (w.weather ? 0 : 1), fire: weatherEvent },
+  { key: 'request', cat: 'misc', weight: (w) => (w.tick > 5 * TICKS_PER_DAY ? 1 : 0), fire: request },
+  { key: 'allyGift', cat: 'misc', weight: (w) => (FACTIONS.some((f) => w.goodwill(f.key) >= 60 && !f.raids) ? 1 : 0), fire: allyGift },
+  { key: 'stray', cat: 'misc', weight: (w) => (w.animals.filter((a) => !a.tame && !!ANIMAL_BY_KEY[a.def].produce).length < 2 ? 0.6 : 0), fire: (w) => {
     const a = spawnStray(w);
     if (a) w.notice(`🐾 はぐれた${ANIMAL_BY_KEY[a.def].name}が拠点に近づいてきた`);
     return !!a;
   } },
 ];
 
-/** 一定間隔でランダムな出来事を起こす */
-export function tickEvents(w: World): void {
+/** 判断待ちの期限切れ・寒波熱波の終わり（語り部が毎回呼ぶ） */
+export function tickEventState(w: World): void {
   for (const p of w.pendingEvents) if (w.tick >= p.expiresAt) resolveChoice(w, p.id, false, true);
   if (w.weather && w.tick >= w.weather.until) {
     w.onLog(w.weather.kind === 'cold' ? '寒波が去った' : '熱波がおさまった');
     w.weather = null;
   }
-  if (w.tick < w.nextEventAt) return;
-  w.nextEventAt = w.tick + (1.5 + w.rng.next() * 2) * TICKS_PER_DAY;
-  fireRandomEvent(w);
 }
 
-export function fireRandomEvent(w: World, key?: string): boolean {
-  const list = key ? EVENTS.filter((e) => e.key === key) : EVENTS.filter((e) => e.weight(w) > 0);
+/** 出来事をひとつ起こす。key を指定すればそれを、なければ cat の中から重みで抽選（起こせなければ引き直す） */
+export function fireRandomEvent(w: World, key?: string, cat: EventCat = 'misc'): boolean {
+  const list = key ? EVENTS.filter((e) => e.key === key) : EVENTS.filter((e) => e.cat === cat && e.weight(w) > 0);
   for (let tries = 0; tries < 4 && list.length; tries++) {
     const total = list.reduce((s, e) => s + (key ? 1 : e.weight(w)), 0);
     let r = w.rng.next() * total;

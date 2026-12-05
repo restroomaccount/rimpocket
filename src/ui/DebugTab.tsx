@@ -3,7 +3,7 @@ import { DEBUG_SPEEDS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { THING_BY_KEY } from '../data/things';
 import { SKILLS, MAX_SKILL } from '../data/work';
 import { RESEARCH } from '../data/research';
-import { spawnHerd } from '../sim/animals';
+import { downAnimal, spawnHerd } from '../sim/animals';
 import { ANIMALS } from '../data/animals';
 import { spawnRaid } from '../sim/enemies';
 import { RAID_TYPES } from '../data/enemies';
@@ -17,7 +17,7 @@ import { ignite } from '../sim/fire';
 
 const EVENT_LABEL: Record<string, string> = {
   wanderer: '旅人', trader: '行商人', cargo: '荷車', meteor: '魔石の流星', blight: '枯れ病', weather: '寒波/熱波',
-  request: '頼みごと', allyGift: '贈り物', herd: '動物の群れ',
+  request: '頼みごと', allyGift: '贈り物', herd: '動物の群れ', raid: '襲撃（今の規模）', stray: 'はぐれ動物',
 };
 
 /** 開発・調整用の機能。リリース時は非表示にする想定 */
@@ -133,6 +133,15 @@ export function DebugTab({ game }: { game: Game }) {
           }, '住人1人にけがを負わせてダウンさせました')}
         >
           住人をダウン
+        </button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            for (const c of w.colonists) for (const p of ['lleg', 'rleg', 'larm', 'rarm', 'torso', 'torso'] as const) if (!c.downed) w.hurtColonist(c, 30, 'bruise', p);
+            for (const a of w.animals) if (a.tame && !a.downed) downAnimal(w, a);
+          }, '住人と家畜を全員ダウンさせました（打撲）')}
+        >
+          全員ダウン
         </button>
         <button class="tool" onClick={act(() => w.colonists[0] && w.hurtColonist(w.colonists[0], 50, 'cut', 'rarm'), '住人1人の右腕を失わせました')}>
           右腕を失う

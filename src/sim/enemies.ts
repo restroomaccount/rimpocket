@@ -3,15 +3,17 @@ import { dressStarter } from './apparel';
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
 import { THING_BY_KEY, maxHp } from '../data/things';
 import { findPath, type PathGrid } from './pathfind';
-import type { Thing } from './types';
+import type { ItemStack, Thing } from './types';
 import { TICKS_PER_DAY } from '../core/time';
 import { attack, attackAnimal, dist, statsOf } from './combat';
 import type { World } from './world';
 import { newColonist } from './world';
 import type { Colonist } from './types';
+import type { Animal } from './animals';
 import { addThought } from './colonist';
 import { addOpinion } from './social';
-import { FACTION_BY_KEY } from '../data/factions';
+import { FACTION_BY_KEY, itemValue } from '../data/factions';
+import { ITEM_BY_KEY } from '../data/items';
 import { corpseKey } from '../data/items';
 import { easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
 
@@ -59,6 +61,12 @@ export interface Enemy {
   emote: { text: string; until: number } | null;
   gone?: boolean;
   looted?: boolean; // 魔石を落とし済み
+  /** 住人も家畜も全員倒れたので、物資を奪って帰る（人型の襲撃者のみ） */
+  steal?: boolean;
+  /** 奪いに行くアイテムのマス */
+  lootTile?: number;
+  /** 奪って運んでいる物（倒されたらその場に落とす） */
+  carry?: ItemStack;
   // ---- M4b: 所属・捕虜 ----
   species?: string;
   faction?: string;
@@ -74,6 +82,8 @@ export interface RaidGroup {
   name: string;
   total: number;
   active: boolean;
+  /** 全員倒れて物資を奪われた */
+  stole?: boolean;
 }
 
 const TICKS_PER_TILE = 20;
@@ -213,6 +223,104 @@ function springTrap(e: Enemy, w: World, i: number): void {
   w.hurtEnemy(e, dmg, 'cut');
 }
 
+/** マップの外へ去る（奪った物があれば持ち去られる） */
+function leaveMap(e: Enemy, w: World): void {
+  e.gone = true;
+  if (e.carry) {
+    w.onLog(`${e.name}が${ITEM_BY_KEY[e.carry.def].name}×${e.carry.count}を持ち去った…`);
+    e.carry = undefined;
+  }
+}
+
+/** 住人に倒されるなどして、奪った物をその場に落とす */
+export function dropStolen(e: Enemy, w: World): void {
+  if (!e.carry) return;
+  const s = e.carry;
+  e.carry = undefined;
+  w.dropItem(e.x, e.y, s.def, s.count, s.q ?? 0, s.age ?? 0, s.keep);
+}
+
+/** 住人が戦う相手か（襲撃中、または奪った物を持って逃げている） */
+export function isRaider(e: Enemy): boolean {
+  return e.state === 'raid' || (e.state === 'flee' && !!e.carry);
+}
+
+/** 住人も家畜もみんな倒れているか（そもそも誰もいないときも） */
+export function allDefendersDown(w: World): boolean {
+  return w.colonists.every((c) => c.downed) && w.animals.every((a) => !a.tame || a.gone || a.downed);
+}
+
+/** 一度に運べる重さ（kg） */
+const STEAL_KG = 40;
+function stealCount(def: string, count: number): number {
+  return Math.min(count, Math.max(1, Math.floor(STEAL_KG / ITEM_BY_KEY[def].mass)));
+}
+function canSteal(w: World, i: number): boolean {
+  const st = w.items.get(i);
+  return !!st && ITEM_BY_KEY[st.def].group !== 'corpse';
+}
+/** 奪いに行く物を選ぶ（運べる分の値打ちが高く、近いもの。仲間と同じ物は狙わない） */
+function pickLoot(e: Enemy, w: World): number | null {
+  const taken = new Set(w.enemies.filter((o) => o !== e && o.steal && o.lootTile !== undefined).map((o) => o.lootTile!));
+  let best: number | null = null, bs = 0;
+  for (const [i, st] of w.items) {
+    if (taken.has(i) || !canSteal(w, i)) continue;
+    const [x, y] = w.xy(i);
+    const v = itemValue(st.def, st.q ?? 0) * stealCount(st.def, st.count);
+    const sc = v / (10 + Math.hypot(x - e.x, y - e.y));
+    if (sc > bs) (bs = sc), (best = i);
+  }
+  return best;
+}
+/** 物資を奪う: いちばん良さそうな物のところへ行って拾い、マップの外へ持ち去る */
+function stealStep(e: Enemy, w: World): void {
+  if (e.carry) {
+    e.state = 'flee';
+    e.path = [];
+    return;
+  }
+  if (step(e, w)) return;
+  if (e.lootTile === undefined || !canSteal(w, e.lootTile)) {
+    const i = pickLoot(e, w);
+    if (i === null) {
+      e.state = 'flee'; // もう奪う物がない
+      e.lootTile = undefined;
+      return;
+    }
+    e.lootTile = i;
+    e.path = [];
+  }
+  const [tx, ty] = w.xy(e.lootTile);
+  if (Math.max(Math.abs(tx - e.x), Math.abs(ty - e.y)) <= 1) {
+    const st = w.items.get(e.lootTile)!;
+    const got = w.takeItem(e.lootTile, stealCount(st.def, st.count));
+    e.lootTile = undefined;
+    if (got) {
+      e.carry = got;
+      e.emote = { text: `${ITEM_BY_KEY[got.def].name}をいただき！`, until: w.tick + 150 };
+      e.state = 'flee';
+      e.path = [];
+    }
+    return;
+  }
+  const p = w.path(w.idx(e.x, e.y), e.lootTile, true, false);
+  if (!p) {
+    e.lootTile = undefined;
+    e.state = 'flee'; // 取りに行けない（壁の中）。あきらめて帰る
+    return;
+  }
+  e.path = p.slice(0, 8);
+}
+
+/** 襲撃者が狙っている相手（倒れていない住人・家畜） */
+function raidTargetById(w: World, id: number): Colonist | Animal | undefined {
+  if (!id) return undefined;
+  const c = w.colonists.find((c) => c.id === id);
+  if (c) return c.downed || c.carriedBy ? undefined : c;
+  const a = w.animals.find((a) => a.id === id);
+  return a && a.tame && !a.downed && !a.gone ? a : undefined;
+}
+
 const HEALTH_INTERVAL = 60;
 export function tickEnemy(e: Enemy, w: World): void {
   if (e.emote && e.emote.until <= w.tick) e.emote = null;
@@ -242,13 +350,10 @@ export function tickEnemy(e: Enemy, w: World): void {
 
   if (e.state === 'flee') {
     if (step(e, w)) return;
-    if (e.x === 0 || e.y === 0 || e.x === w.width - 1 || e.y === w.height - 1) {
-      e.gone = true;
-      return;
-    }
+    if (e.x === 0 || e.y === 0 || e.x === w.width - 1 || e.y === w.height - 1) return leaveMap(e, w);
     const exit = w.nearestEdge(e.x, e.y);
     const p = exit !== null ? w.path(w.idx(e.x, e.y), exit, false, false) : null;
-    if (!p) e.gone = true;
+    if (!p) leaveMap(e, w);
     else e.path = p;
     return;
   }
@@ -258,6 +363,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     e.state = 'flee';
     return;
   }
+  if (e.steal) return stealStep(e, w);
   const s = statsOf(e);
   // 襲いかかってくる動物（戦う家畜・怒った野生の動物）がそばにいれば先に相手をする
   let beast = null, bd = 3;
@@ -276,13 +382,19 @@ export function tickEnemy(e: Enemy, w: World): void {
     const p = w.path(w.idx(e.x, e.y), w.idx(beast.x, beast.y), true, false);
     if (p) return void (e.path = p.slice(0, 2));
   }
-  let target = w.colonists.find((c) => c.id === e.targetId && !c.downed);
+  // 狙う相手: 住人と家畜（いちばん近いもの）
+  let target: Colonist | Animal | undefined = raidTargetById(w, e.targetId);
   if (!target || w.tick % 30 === e.id % 30) {
-    let best = null, bestD = Infinity;
+    let best: Colonist | Animal | null = null, bestD = Infinity;
     for (const c of w.colonists) {
       if (c.downed || c.carriedBy) continue;
       const d = dist(c, e);
       if (d < bestD) (bestD = d), (best = c);
+    }
+    for (const a of w.animals) {
+      if (!a.tame || a.downed || a.gone) continue;
+      const d = dist(a, e);
+      if (d < bestD) (bestD = d), (best = a);
     }
     target = best ?? undefined;
     e.targetId = target?.id ?? 0;
@@ -290,7 +402,10 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (target && dist(target, e) <= s.range && e.moveProgress >= 1) {
     e.path = [];
     e.breachId = undefined;
-    if (e.cooldown <= 0) attack(w, e, target);
+    if (e.cooldown <= 0) {
+      if ('needs' in target) attack(w, e, target);
+      else attackAnimal(w, e, target);
+    }
     return;
   }
   if (step(e, w)) return;

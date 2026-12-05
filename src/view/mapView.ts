@@ -162,6 +162,8 @@ interface EnemySprite {
   hp: Graphics;
   tag: Text;
   dir: Dir;
+  /** 奪った物（襲撃者） */
+  carry?: Graphics;
 }
 
 /** マップ描画。world を読むだけ（カメラ・塗りプレビューのみ自前の状態） */
@@ -901,9 +903,10 @@ export class MapView {
     const emote = this.emoteText(0xd0302a);
     if (pawn) emote.y = PAWN_TOP - 2;
     const hp = new Graphics();
-    root.addChild(body, tag, hp, emote);
+    const carry = new Graphics();
+    root.addChild(body, carry, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, pawn, emote, hp, tag, dir: '0' };
+    return { root, body, pic, key, pawn, emote, hp, tag, dir: '0', carry };
   }
 
   private makeVisitorSprite(v: Visitor): EnemySprite {
@@ -1124,6 +1127,12 @@ export class MapView {
       const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : e.finishWanted ? 'トドメ指定' : '');
       if (s.emote.text !== em) s.emote.text = em;
       this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a, s.pawn ? PAWN_TOP - 6 : undefined);
+      const ck = e.carry?.def ?? '';
+      if (s.carry && s.carry.label !== ck) {
+        s.carry.label = ck;
+        s.carry.clear();
+        if (e.carry) s.carry.roundRect(TILE * 0.1, -TILE * 0.32, 9, 9, 2).fill(ITEM_BY_KEY[e.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
+      }
     }
     for (const [id, s] of this.enemySprites) if (!liveE.has(id)) (s.root.destroy({ children: true }), this.enemySprites.delete(id));
 

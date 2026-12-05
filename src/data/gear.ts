@@ -36,13 +36,20 @@ export interface GearDef {
 }
 
 export const GEAR: GearDef[] = [
+  // 弱い武器（初期の盗賊・はぐれ魔術師が持つ。手軽に作れる）
+  { key: 'club', name: 'こんぼう', slot: 'weapon', color: 0x8a5a32, role: 'melee', damage: 8, range: 1.5, cooldown: 75, accuracy: 0.85 },
+  { key: 'knife', name: 'ナイフ', slot: 'weapon', color: 0xc8ccd0, role: 'melee', damage: 6, range: 1.5, cooldown: 45, accuracy: 0.9 },
+  { key: 'spear', name: '手槍', slot: 'weapon', color: 0xa07848, role: 'melee', damage: 9, range: 2, cooldown: 85, accuracy: 0.82 },
+  { key: 'smallbow', name: 'ショートボウ', slot: 'weapon', color: 0xb08a5a, role: 'ranged', damage: 6, range: 6, cooldown: 80, accuracy: 0.42 },
+  { key: 'twigstaff', name: '枝の杖', slot: 'weapon', color: 0x8a9a5a, role: 'magic', damage: 8, range: 5, cooldown: 110, accuracy: 0.55 },
+  // 遠距離（弓・弩・杖）は命中が低め。近接は当たりやすいが近づく必要がある
   { key: 'woodsword', name: '木の剣', slot: 'weapon', color: 0xb08850, role: 'melee', damage: 10, range: 1.5, cooldown: 70, accuracy: 0.85 },
   { key: 'stonehammer', name: '石の大槌', slot: 'weapon', color: 0x8a8a92, role: 'melee', damage: 17, range: 1.5, cooldown: 110, accuracy: 0.75 },
-  { key: 'shortbow', name: '短弓', slot: 'weapon', color: 0x9a6a3a, role: 'ranged', damage: 8, range: 7, cooldown: 90, accuracy: 0.7 },
-  { key: 'longbow', name: 'ふわ毛の長弓', slot: 'weapon', color: 0xc9a46a, role: 'ranged', damage: 11, range: 9, cooldown: 110, accuracy: 0.72 },
-  { key: 'staff', name: '魔晶の杖', slot: 'weapon', color: 0x9b6cf0, role: 'magic', damage: 13, range: 6, cooldown: 120, accuracy: 0.9 },
+  { key: 'shortbow', name: '狩猟弓', slot: 'weapon', color: 0x9a6a3a, role: 'ranged', damage: 8, range: 7, cooldown: 90, accuracy: 0.47 },
+  { key: 'longbow', name: 'ふわ毛の長弓', slot: 'weapon', color: 0xc9a46a, role: 'ranged', damage: 11, range: 9, cooldown: 110, accuracy: 0.5 },
+  { key: 'staff', name: '魔晶の杖', slot: 'weapon', color: 0x9b6cf0, role: 'magic', damage: 13, range: 6, cooldown: 120, accuracy: 0.6 },
   { key: 'ironsword', name: '鉄の剣', slot: 'weapon', color: 0xb8c0cc, role: 'melee', damage: 15, range: 1.5, cooldown: 70, accuracy: 0.88 },
-  { key: 'crossbow', name: '鉄の弩', slot: 'weapon', color: 0x7a7f8a, role: 'ranged', damage: 17, range: 8, cooldown: 130, accuracy: 0.8 },
+  { key: 'crossbow', name: '鉄の弩', slot: 'weapon', color: 0x7a7f8a, role: 'ranged', damage: 17, range: 8, cooldown: 130, accuracy: 0.55 },
   { key: 'woolcoat', name: 'ふわ毛の胴着', slot: 'armor', color: 0xf0ece0, armor: 0.15 },
   { key: 'woodarmor', name: '木の鎧', slot: 'armor', color: 0x9a6a3a, armor: 0.28, moveMult: 0.9 },
   { key: 'ironarmor', name: '鉄の鎧', slot: 'armor', color: 0x9aa0ac, armor: 0.42, moveMult: 0.85 },

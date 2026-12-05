@@ -23,8 +23,8 @@ import { rollQuality } from '../data/quality';
 import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
 import { initTame, populateWild, tickAnimal, tickWildlife, type Animal } from './animals';
-import { enemyCorpse, spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
-import { ENEMY_BY_KEY, raidCandidates } from '../data/enemies';
+import { allDefendersDown, dropStolen, enemyCorpse, isRaider, tickEnemy, type Enemy, type RaidGroup } from './enemies';
+import { ENEMY_BY_KEY } from '../data/enemies';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { guardShot } from './combat';
 import { addThought } from './colonist';
@@ -33,7 +33,8 @@ import type { Role } from '../data/gear';
 import { dressStarter, emptyGear } from './apparel';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { tickVisitor, type Visitor } from './visitors';
-import { tickEvents, type PendingChoice, type Weather } from './events';
+import { tickStoryteller } from './storyteller';
+import { type PendingChoice, type Weather } from './events';
 import { decayOpinions, onColonistDied } from './social';
 import { rollTraits, romanceOk, traitDamageTakenMult } from './traits';
 import { TRAIT_BY_KEY } from '../data/traits';
@@ -48,7 +49,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -94,7 +95,10 @@ export interface SaveData {
   roomTemps?: [number, number][]; // [タイル, 温度]（部屋ごとの代表タイル）
   enemies?: Enemy[];
   raidGroups?: Record<number, RaidGroup>;
+  /** v31以前: 次の襲撃（v32で nextThreatAt に） */
   nextRaidAt?: number;
+  /** 語り部: 次の脅威の番（v32〜） */
+  nextThreatAt?: number;
   factions?: Record<string, FactionState>;
   visitors?: Visitor[];
   pendingEvents?: PendingChoice[];
@@ -200,7 +204,8 @@ export class World implements PathGrid {
   // ---- 戦闘 ----
   enemies: Enemy[] = [];
   raidGroups: Record<number, RaidGroup> = {};
-  nextRaidAt = 4.5 * TICKS_PER_DAY;
+  /** 語り部: 次の脅威の番（src/sim/storyteller.ts） */
+  nextThreatAt = 4.5 * TICKS_PER_DAY;
   effects: Effect[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
@@ -741,12 +746,6 @@ export class World implements PathGrid {
       this.animals = this.animals.filter((a) => !a.gone);
       this.version++;
     }
-    if (this.tick >= this.nextRaidAt) {
-      this.nextRaidAt = this.tick + (5 + this.rng.next() * 3) * TICKS_PER_DAY;
-      // 盗賊団は黒爪団と敵対しているときだけ来る。日が経つと強い襲撃も混ざる
-      const types = raidCandidates(this.tick / TICKS_PER_DAY, this.goodwill('kurozume') < 0);
-      spawnRaid(this, this.rng.pick(types).key);
-    }
     for (const e of this.enemies) tickEnemy(e, this);
     if (this.activeMagic.guard.length && this.tick % 10 === 0) this.fireGuards();
     for (const v of this.visitors) tickVisitor(v, this);
@@ -754,7 +753,7 @@ export class World implements PathGrid {
       this.visitors = this.visitors.filter((v) => !v.gone);
       this.version++;
     }
-    if (this.tick % 60 === 30) tickEvents(this);
+    if (this.tick % 60 === 30) tickStoryteller(this);
     if (this.tick % SKY_STEP === 45) tickSky(this);
     if (this.tick % SNOW_STEP === 125) tickSnow(this);
     if (this.tick % FIRE_STEP === 7) tickFires(this);
@@ -778,14 +777,31 @@ export class World implements PathGrid {
       const members = this.enemies.filter((e) => e.group === +gid);
       const fighting = members.filter((e) => e.state === 'raid');
       const out = g.total - fighting.length - members.filter((e) => e.state === 'flee').length;
+      // 住人も家畜も全員倒れた: 人型の襲撃者は物資を奪い、魔物は去っていく
+      if (fighting.length && !g.stole && allDefendersDown(this)) {
+        g.stole = true;
+        for (const e of fighting) {
+          e.path = [];
+          if (ENEMY_BY_KEY[e.def].humanoid) {
+            e.steal = true;
+            e.leaveAt = Math.max(e.leaveAt, this.tick + TICKS_PER_DAY / 2);
+          } else e.state = 'flee';
+        }
+        const thieves = fighting.some((e) => e.steal);
+        this.notice(thieves ? `😱 みんな倒れてしまった…${g.name}が物資を奪いはじめた！` : `😱 みんな倒れてしまった…${g.name}は去っていく`);
+        continue;
+      }
       if (fighting.length && out * 2 >= g.total) {
         for (const e of fighting) e.state = 'flee';
         this.onLog(`${g.name}は撤退していった！`);
       }
       if (!members.some((e) => e.state === 'raid' || e.state === 'flee')) {
         g.active = false;
-        this.onLog(`${g.name}を撃退した！`);
-        for (const c of this.colonists) addThought(c, this, 'victory');
+        if (g.stole) this.onLog(`${g.name}は去っていった…`);
+        else {
+          this.onLog(`${g.name}を撃退した！`);
+          for (const c of this.colonists) addThought(c, this, 'victory');
+        }
       }
     }
   }
@@ -796,7 +812,7 @@ export class World implements PathGrid {
       const r = THING_BY_KEY[th.def].magic!.radius;
       let best: Enemy | null = null, bestD = Infinity;
       for (const e of this.enemies) {
-        if (e.state !== 'raid') continue;
+        if (!isRaider(e)) continue;
         const d = Math.hypot(e.x - th.x, e.y - th.y);
         if (d <= r && d < bestD) (best = e), (bestD = d);
       }
@@ -855,6 +871,7 @@ export class World implements PathGrid {
     this.version++;
   }
   private dropEnemyLoot(e: Enemy): void {
+    dropStolen(e, this);
     if (e.weapon) {
       this.dropItem(e.x, e.y, e.weapon, 1);
       e.weapon = null;
@@ -874,6 +891,8 @@ export class World implements PathGrid {
     e.bleedAt = this.tick + (0.5 + this.rng.next() * 0.5) * TICKS_PER_DAY;
     e.recoverAt = this.tick + (0.25 + this.rng.next() * 0.35) * TICKS_PER_DAY;
     this.dropEnemyLoot(e);
+    e.steal = false;
+    e.lootTile = undefined;
     this.onLog(`${e.name}をダウンさせた（タップで${ENEMY_BY_KEY[e.def].humanoid ? '捕縛・' : ''}トドメを指定できます）`);
   }
   killColonist(c: Colonist, cause = ''): void {
@@ -1746,7 +1765,7 @@ export class World implements PathGrid {
       roomTemps: this.roomTempSamples(),
       enemies: structuredClone(this.enemies),
       raidGroups: structuredClone(this.raidGroups),
-      nextRaidAt: this.nextRaidAt,
+      nextThreatAt: this.nextThreatAt,
       factions: structuredClone(this.factions),
       visitors: structuredClone(this.visitors),
       pendingEvents: structuredClone(this.pendingEvents),
@@ -1877,8 +1896,9 @@ export class World implements PathGrid {
     w.nextEventAt = d.nextEventAt ?? Math.max(w.nextEventAt, w.tick + TICKS_PER_DAY);
     w.weather = d.weather ?? null;
     w.raidGroups = d.raidGroups ?? {};
-    if (d.nextRaidAt !== undefined) w.nextRaidAt = d.nextRaidAt;
-    else w.nextRaidAt = Math.max(w.nextRaidAt, w.tick + 2 * TICKS_PER_DAY); // 古いセーブはすぐ襲われないように
+    const nextThreat = d.nextThreatAt ?? d.nextRaidAt; // v31以前は nextRaidAt
+    if (nextThreat !== undefined) w.nextThreatAt = nextThreat;
+    else w.nextThreatAt = Math.max(w.nextThreatAt, w.tick + 2 * TICKS_PER_DAY); // 古いセーブはすぐ襲われないように
     for (const [i, t] of d.roomTemps ?? []) {
       const r = w.roomAt(i);
       if (r) w.roomTemps.set(r, t);

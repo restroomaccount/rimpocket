@@ -460,7 +460,7 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
     const st = w.rng.state;
     expect(compat(a, b)).toBe(compat(b, a));
     expect(w.rng.state).toBe(st);
-    w.nextRaidAt = Infinity;
+    w.nextThreatAt = Infinity;
     run(w, TICKS_PER_DAY * 3);
     const total = w.colonists.reduce((s, c) => s + Object.values(c.rel).reduce((x, v) => x + Math.abs(v), 0), 0);
     expect(total).toBeGreaterThan(0);
@@ -469,7 +469,7 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
 
   it('行商人が来て、買う・売るができ、そのうち帰る', () => {
     const w = World.create(22);
-    w.nextRaidAt = Infinity;
+    w.nextThreatAt = Infinity;
     w.nextEventAt = Infinity;
     const c = w.colonists[0];
     // 備蓄所を作って木材を置く
@@ -509,7 +509,7 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
 
   it('捕虜は看守の勧誘で仲間になり、解放すると友好度が上がる', () => {
     const w = World.create(24);
-    w.nextRaidAt = Infinity;
+    w.nextThreatAt = Infinity;
     w.nextEventAt = Infinity;
     const c = w.colonists[0];
     for (const k of w.colonists) {
@@ -1418,7 +1418,7 @@ describe('家具の再設置', () => {
     w.map.tiles.fill(TERRAIN_BY_KEY.soil.id);
     for (const th of [...w.things.values()]) w.removeThing(th.id);
     w.items.clear();
-    w.nextRaidAt = Infinity;
+    w.nextThreatAt = Infinity;
     w.nextEventAt = Infinity;
     for (const k of w.colonists) k.priorities.construction = 1;
     const c = w.colonists[0];
@@ -1491,7 +1491,7 @@ describe('家具の撤去（梱包）と設置', () => {
     w.map.tiles.fill(TERRAIN_BY_KEY.soil.id);
     for (const th of [...w.things.values()]) w.removeThing(th.id);
     w.items.clear();
-    w.nextRaidAt = Infinity;
+    w.nextThreatAt = Infinity;
     w.nextEventAt = Infinity;
     w.research.done.push('manastone');
     for (const k of w.colonists) k.priorities.construction = 1;
@@ -2129,7 +2129,7 @@ describe('狩猟・死体・解体・弔い', () => {
   /** 仕事を1種類だけにする。野生動物・襲撃は来ないように */
   const only = (w: World, work: string) => {
     w.resetJobs();
-    w.nextWildAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextThreatAt = Infinity;
     for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
   };
   const corpses = (w: World, def?: string) => [...w.items.values()].filter((s) => s.keep?.corpse && (!def || s.def === def));
@@ -2165,7 +2165,7 @@ describe('狩猟・死体・解体・弔い', () => {
     expect(corpseStage(2.1)).toBe('rotten');
     expect(corpseStage(15)).toBe('bones');
     const w = World.create(503);
-    w.nextWildAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextThreatAt = Infinity;
     const [x, y] = near(w);
     w.dropCorpse(x, y, 'corpse_deer');
     const s = w.items.get(w.idx(x, y))!;
@@ -2173,7 +2173,7 @@ describe('狩猟・死体・解体・弔い', () => {
     run(w, 3 * TICKS_PER_DAY);
     expect(corpseStage(s.keep!.corpse!.rot)).toBe('rotten');
     const f = World.create(504);
-    f.nextWildAt = f.nextRaidAt = Infinity;
+    f.nextWildAt = f.nextThreatAt = Infinity;
     f.weather = { kind: 'cold', until: Infinity, offset: -60 };
     const [fx, fy] = near(f);
     f.dropCorpse(fx, fy, 'corpse_deer');
@@ -2183,7 +2183,7 @@ describe('狩猟・死体・解体・弔い', () => {
 
   it('5℃以下の冷蔵では死体の傷みが半分の速さになる', () => {
     const w = World.create(508);
-    w.nextWildAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextThreatAt = Infinity;
     const [x, y] = near(w);
     w.dropCorpse(x, y, 'corpse_deer');
     w.tempAt = () => 3;
@@ -2381,7 +2381,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
   };
   const quiet = (w: World, work?: string) => {
     w.resetJobs();
-    w.nextWildAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextThreatAt = Infinity;
     if (work) for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
   };
   const place = (u: { x: number; y: number; fromX: number; fromY: number; path: number[] }, x: number, y: number) => Object.assign(u, { x, y, fromX: x, fromY: y, path: [] });
@@ -2580,7 +2580,7 @@ import { isHostileAnimal, tickWildlife } from '../src/sim/animals';
 
 describe('野生の動物の出入り・動物の格闘', () => {
   const calm = (w: World) => {
-    w.nextRaidAt = w.nextEventAt = Infinity;
+    w.nextThreatAt = w.nextEventAt = Infinity;
     w.enemies = [];
   };
   const spot = (w: World, dx: number): [number, number] => {
@@ -2852,7 +2852,7 @@ import { allocateDelivered } from '../src/sim/world';
 describe('作物と料理の整理', () => {
   const only = (w: World, work: string) => {
     w.resetJobs();
-    w.nextWildAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextThreatAt = Infinity;
     for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
   };
 
@@ -3353,9 +3353,11 @@ describe('コロニーゾーン・耐久度・壁破り', () => {
     for (const o of w.colonists) {
       o.x = o.fromX = cx; o.y = o.fromY = cy; o.path = []; o.job = null; o.drafted = true;
     }
+    w.animals = w.animals.filter((a) => !a.tame); // 家畜も狙われるので、部屋の外にいないように
     spawnRaid(w, 'bandits', 1);
     const e = w.enemies[0];
     e.leaveAt = w.tick + 10 * TICKS_PER_DAY;
+    e.weapon = 'club'; // 弓だと壁越しに射ってしまう（射線の判定はまだない）
     let broke = false;
     for (let k = 0; k < 20000 && !broke; k++) {
       w.step();
@@ -3634,5 +3636,114 @@ describe('天気・雷・火事・雪', () => {
     expect(old.sky.kind).toBe('clear');
     expect(old.sky.until).toBeGreaterThan(old.tick);
     expect(old.fires.map.size).toBe(0);
+  });
+});
+
+import { THREAT_GAP_DAYS, threatBlocked, tickStoryteller } from '../src/sim/storyteller';
+import { EVENTS } from '../src/sim/events';
+import { GEAR_BY_KEY } from '../src/data/gear';
+import { RECIPE_BY_KEY } from '../src/data/recipes';
+import { ENEMY_BY_KEY } from '../src/data/enemies';
+import { isRaider } from '../src/sim/enemies';
+
+describe('襲撃の改修（語り部・弱い武器・家畜・略奪）', () => {
+  const quietAll = (w: World) => {
+    w.resetJobs();
+    w.nextWildAt = w.nextThreatAt = w.nextEventAt = Infinity;
+  };
+  /** 住人を全員、打撲でダウンさせる（出血しない） */
+  const downAll = (w: World) => {
+    for (const c of w.colonists) for (const p of ['lleg', 'rleg', 'larm', 'rarm', 'torso', 'torso'] as const) if (!c.downed) w.hurtColonist(c, 30, 'bruise', p);
+  };
+
+  it('語り部: 脅威の番に襲撃が起き、襲撃中や半数以上ダウン中は先送りする', () => {
+    const w = World.create(901);
+    quietAll(w);
+    expect(EVENTS.find((e) => e.key === 'raid')?.cat).toBe('threat');
+    expect(EVENTS.filter((e) => e.cat === 'misc').some((e) => e.key === 'raid')).toBe(false);
+    w.tick = TICKS_PER_DAY * 5;
+    w.nextThreatAt = w.tick;
+    tickStoryteller(w);
+    expect(w.activeRaid()).toBeGreaterThan(0);
+    expect(w.nextThreatAt).toBeGreaterThanOrEqual(w.tick + THREAT_GAP_DAYS[0] * TICKS_PER_DAY);
+    // 襲撃中は次の脅威を起こさない
+    expect(threatBlocked(w)).not.toBeNull();
+    w.nextThreatAt = w.tick;
+    const n = w.enemies.length;
+    tickStoryteller(w);
+    expect(w.enemies.length).toBe(n);
+    expect(w.nextThreatAt).toBeGreaterThan(w.tick);
+    // 敵がいなくなっても、住人の半数以上がダウンしていれば先送り
+    w.enemies = [];
+    downAll(w);
+    expect(threatBlocked(w)).toBe('コロニーが立て直せていない');
+  });
+
+  it('古いセーブの nextRaidAt は語り部の nextThreatAt に移る', () => {
+    const w = World.create(902);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 31;
+    delete d.nextThreatAt;
+    d.nextRaidAt = 123456;
+    expect(World.deserialize(d).nextThreatAt).toBe(123456);
+  });
+
+  it('弱い武器が作れて、遠距離武器は近接より当たりにくい', () => {
+    for (const k of ['club', 'knife', 'spear', 'smallbow', 'twigstaff']) {
+      expect(GEAR_BY_KEY[k]?.slot).toBe('weapon');
+      expect(RECIPE_BY_KEY[k]).toBeTruthy();
+      expect(GEAR_BY_KEY[k].damage!).toBeLessThan(GEAR_BY_KEY.woodsword.damage! + 0.1);
+    }
+    expect(GEAR_BY_KEY.smallbow.name).toBe('ショートボウ');
+    expect(ENEMY_BY_KEY.bandit.weapons).toContain('club');
+    for (const g of Object.values(GEAR_BY_KEY)) {
+      if (g.role === 'ranged' || g.role === 'magic') expect(g.accuracy!).toBeLessThanOrEqual(0.6);
+      if (g.role === 'melee') expect(g.accuracy!).toBeGreaterThanOrEqual(0.75);
+    }
+  });
+
+  it('襲撃者は家畜も狙い、家畜は戦わない種でも攻撃されたら反撃する', () => {
+    const w = World.create(903);
+    quietAll(w);
+    const a = spawnStray(w, 'piyo')!;
+    a.tame = true;
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    // 住人はみんな遠くでダウン、家畜のすぐそばに敵
+    downAll(w);
+    Object.assign(e, { x: a.x + 1, y: a.y, fromX: a.x + 1, fromY: a.y, path: [], cooldown: 0, weapon: 'club' });
+    e.leaveAt = Infinity;
+    w.raidGroups = {}; // 略奪に移らないように
+    for (let k = 0; k < 400 && !a.downed && !a.gone; k++) tickEnemy(e, w);
+    expect(e.targetId === a.id || a.downed || a.gone).toBe(true);
+    expect(a.health.injuries.length > 0 || a.downed || a.gone).toBe(true);
+    if (!a.downed && !a.gone) expect(a.fightId).toBe(e.id);
+  });
+
+  it('住人も家畜も全員ダウンすると、襲撃者は物資を奪って去る（倒せば取り返せる）', () => {
+    const w = World.create(904);
+    quietAll(w);
+    for (const an of w.animals) if (an.tame) an.tame = false;
+    const [hx, hy] = w.home();
+    w.dropItem(hx, hy, 'silver', 300);
+    const silver0 = w.countItem('silver');
+    spawnRaid(w, 'bandits', 3);
+    for (const e of w.enemies) e.leaveAt = Infinity;
+    downAll(w);
+    run(w, 120);
+    expect(w.enemies.some((e) => e.steal)).toBe(true);
+    // 運んでいる1人を倒すと、その場に落とす
+    for (let k = 0; k < TICKS_PER_DAY / 6 && !w.enemies.some((e) => e.carry); k++) w.step();
+    const thief = w.enemies.find((e) => e.carry);
+    expect(thief).toBeTruthy();
+    expect(isRaider(thief!)).toBe(true);
+    const got = thief!.carry!;
+    w.downEnemy(thief!);
+    expect(thief!.carry).toBeUndefined();
+    expect([...w.items.values()].some((s) => s.def === got.def)).toBe(true);
+    // 残りは持ち去る
+    run(w, TICKS_PER_DAY / 2);
+    expect(w.enemies.filter((e) => e.state === 'raid' || e.state === 'flee').length).toBe(0);
+    expect(w.countItem('silver')).toBeLessThan(silver0);
   });
 });

@@ -310,8 +310,12 @@ export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, ki
   if ((a.angryUntil ?? 0) > w.tick || a.fightId) return;
   const isEnemy = w.enemies.some((e) => e.id === from.id);
   if (a.tame) {
-    if (isEnemy && fights(def)) a.fightId = from.id;
-    else (a.fleeUntil = w.tick + 600), fleeFrom(w, a, from);
+    // 家畜は襲撃者に攻撃されたら、共闘の訓練がなくても反撃する
+    if (isEnemy) {
+      a.fightId = from.id;
+      a.fleeUntil = undefined;
+      a.path = [];
+    } else (a.fleeUntil = w.tick + 600), fleeFrom(w, a, from);
     return;
   }
   if (w.rng.next() < def.revenge) {

@@ -1,5 +1,5 @@
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
-import { recruitPrisoner } from './enemies';
+import { isRaider, recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
@@ -236,7 +236,7 @@ const isEnemy = (f: Foe): f is Enemy => 'state' in f;
 function nearestRaider(c: Colonist, w: World, range: number): Foe | null {
   let best: Foe | null = null, bestD = range;
   for (const e of w.enemies) {
-    if (e.state !== 'raid') continue;
+    if (!isRaider(e)) continue;
     const d = dist(c, e);
     if (d <= bestD) (bestD = d), (best = e);
   }
@@ -270,7 +270,7 @@ function combatReaction(c: Colonist, w: World): Job | null {
 
 /** 敵へ近づき、射程に入ったら攻撃。倒したら近くの次の敵へ。命令なら、怒っていない動物も攻撃できる */
 function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean, ordered = false): number | null {
-  let e: Foe | undefined = w.enemies.find((x) => x.id === targetId && x.state === 'raid');
+  let e: Foe | undefined = w.enemies.find((x) => x.id === targetId && isRaider(x));
   if (!e) e = w.animals.find((a) => a.id === targetId && !a.gone && !a.downed && (ordered || isHostileAnimal(w, a)));
   if (!e && retarget) e = nearestRaider(c, w, ENGAGE_RANGE) ?? undefined;
   if (!e) return null;

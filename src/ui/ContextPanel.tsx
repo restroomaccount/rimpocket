@@ -127,6 +127,8 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
       <p class="muted small" style={{ display: e.state === 'prisoner' || e.state === 'downed' ? 'none' : undefined }}>
         {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${GEAR_BY_KEY[e.armor].name}`}
       </p>
+      {e.carry && <p class="small neg">奪った物: {ITEM_BY_KEY[e.carry.def].name}×{e.carry.count}（倒せば取り返せます）</p>}
+      {e.steal && !e.carry && <p class="small neg">物資を奪おうとしている</p>}
       {e.state === 'downed' && (
         <p class="small neg">{e.tended ? '' : 'このまま放っておくと力尽きるか、起き上がって逃げていきます'}</p>
       )}

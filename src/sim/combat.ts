@@ -29,7 +29,7 @@ export interface CombatStats {
 }
 
 /** 武器・攻撃の種類から怪我の種類を決める（魔法=やけど、鈍器・素手・体当たり=打撲、刃物・矢・牙=切り傷） */
-const BLUNT = new Set(['stonehammer', 'fists']);
+const BLUNT = new Set(['stonehammer', 'club', 'fists']);
 function woundOf(role: Role, weapon: string | null, def?: string): WoundKind {
   if (role === 'magic') return 'burn';
   if (weapon) return BLUNT.has(weapon) ? 'bruise' : 'cut';
