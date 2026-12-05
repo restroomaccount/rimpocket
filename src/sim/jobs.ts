@@ -1,8 +1,9 @@
 import { THING_BY_KEY, fuelOf, joyOf, type Bench } from '../data/things';
 import { ITEM_BY_KEY, humanVariant } from '../data/items';
+import { hasTrait } from './traits';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
-import { CROP_BY_KEY, cropThingKey } from '../data/crops';
+import { cropThingKey } from '../data/crops';
 import { RECIPES, TARGET_UNLIMITED, productOf, type RecipeDef } from '../data/recipes';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_FEED, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
@@ -243,7 +244,7 @@ function findGrowing(c: Colonist, w: World): Job | null {
         }
         continue;
       }
-      if (!z.crop || !CROP_BY_KEY[z.crop] || !w.walkable(i) || z.noSow) continue;
+      if (!z.crop || !w.canSow(z.crop, i) || !w.walkable(i) || z.noSow) continue;
       const crop = z.crop;
       cands.push({ i, adjacent: true, make: () => makeJob('sow', i, { def: cropThingKey(crop), reserve: [`tile:${i}`] }) });
     }
@@ -273,7 +274,7 @@ function pickRecipe(w: World, bench: Bench): string | null {
   unlimited.sort((a, b) => productCount(w, productOf(a)) - productCount(w, productOf(b)));
   return unlimited.find((r) => hasIngredients(w, r))?.key ?? null;
 }
-const hasIngredients = (w: World, r: RecipeDef) => Object.entries(r.ingredients).every(([k, n]) => w.countIngredient(k) >= n);
+const hasIngredients = (w: World, r: RecipeDef) => w.canMake(r.ingredients);
 /** 目標数として数える数（人肉入りの同じ料理も含む） */
 export function productCount(w: World, product: string): number {
   const h = humanVariant(product);
@@ -286,7 +287,7 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   for (const th of w.things.values()) {
     if (th.bp || THING_BY_KEY[th.def].workbench !== bench || w.isReserved(`thing:${th.id}`, c.id)) continue;
     // 材料をまだ何も運んでいないのに、もう材料がそろわない（死体が腐った・食べられた）なら選び直す
-    if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && w.materialNeeds(th).some(([k, n]) => w.countIngredient(k) < n)) {
+    if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && !w.canMake(Object.fromEntries(w.materialNeeds(th)))) {
       th.craft = undefined;
       w.version++;
     }
@@ -555,7 +556,7 @@ export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | nul
   art: (c, w) => findBenchWork(c, w, 'art'),
   cleaning: findCleaning,
   // 料理係は解体場での解体もする
-  cooking: (c, w) => findBenchWork(c, w, 'stove') ?? findBenchWork(c, w, 'butcher'),
+  cooking: (c, w) => findBenchWork(c, w, 'stove') ?? findBenchWork(c, w, 'butcher') ?? findBenchWork(c, w, 'mill'),
   hunting: findHunting,
   animals: findAnimals,
   research: findResearch,
@@ -575,6 +576,8 @@ export function findFood(c: Colonist, w: World): Job | null {
     if (!ITEM_BY_KEY[s.def].nutrition || w.isReserved(`item:${i}`, c.id)) continue;
     const d = ITEM_BY_KEY[s.def];
     if (d.human && !starving) continue;
+    // デザートはおやつ（娯楽のとき）に食べる。おなかがぺこぺこなら食事にもする
+    if (d.mealTier === 'dessert' && !starving) continue;
     // 料理 > ベリー > 生の野菜 > 生肉 > 人肉。料理なら多少遠くても取りに行く
     const bonus = (d.mealMood ? 40 + d.mealMood * 100 : d.rawMeat ? -40 : d.eatThought === 'ateRaw' ? -10 : 5) - (d.human ? 300 : 0);
     cands.push({ i, adjacent: false, bonus, make: () => makeJob('eat', i, { reserve: [`item:${i}`] }) });
@@ -647,6 +650,14 @@ export function findJoy(c: Colonist, w: World): Job | null {
     const blocks = THING_BY_KEY[th.def].blocks;
     // 楽しい家具ほど少し遠くても行く
     cands.push({ i, adjacent: blocks, bonus: j.perHour * 20, make: () => makeJob('relax', i, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+  }
+  // おやつ: 今日まだ食べていなければ、デザートを食べに行く（いちばんの楽しみ）
+  if (!c.thoughts.some((t) => t.key === 'dessert')) {
+    for (const [i, s] of w.items) {
+      const d = ITEM_BY_KEY[s.def];
+      if (d.mealTier !== 'dessert' || (d.human && !hasTrait(c, 'cannibal')) || w.isReserved(`item:${i}`, c.id)) continue;
+      cands.push({ i, adjacent: false, bonus: 80, make: () => makeJob('eat', i, { def: 'snack', reserve: [`item:${i}`] }) });
+    }
   }
   return pickReachable(c, w, cands) ?? makeJob('relax', w.idx(c.x, c.y));
 }

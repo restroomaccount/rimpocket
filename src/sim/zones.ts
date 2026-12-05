@@ -59,7 +59,8 @@ export function components(w: World, tiles: number[]): number[][] {
 
 export function canZone(w: World, kind: ZoneKind, i: number): boolean {
   const t = TERRAINS[w.map.tiles[i]];
-  return kind === 'farm' ? (t.fertility ?? 0) > 0 : t.passable;
+  // 畑: 肥沃な地面か浅瀬（浅瀬は米だけ育つ）
+  return kind === 'farm' ? (t.fertility ?? 0) > 0 || t.key === 'shallow' : t.passable;
 }
 
 function nextName(w: World, kind: ZoneKind): string {

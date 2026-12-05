@@ -3,7 +3,7 @@ import { recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
-import { CROP_HARVEST_WORK, SOW_WORK, cropThingKey, harvestYieldMult } from '../data/crops';
+import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, cropThingKey, cropYieldMult, harvestYieldMult } from '../data/crops';
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
 import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
 import type { Thing } from './types';
@@ -531,6 +531,9 @@ function updateNeeds(c: Colonist, w: World): void {
   if (!c.asleep && !c.emote && n.mood > 0.7 && w.rng.next() < 1 / 2500) emote(c, w, w.rng.pick(['♪', '♡', '〜♪']));
 }
 
+/** おやつ（デザート）で増える娯楽 */
+export const DESSERT_JOY = 0.25;
+
 function shouldInterrupt(c: Colonist, w: World): boolean {
   const k = c.job!.kind;
   if (k === 'eat') return false;
@@ -696,7 +699,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         const def = ITEM_BY_KEY[s.def];
         const n = Math.max(1, Math.ceil((0.98 - c.needs.food) / def.nutrition!));
-        c.carry = w.takeItem(job.target, def.mealMood ? 1 : n);
+        c.carry = w.takeItem(job.target, def.mealMood || job.def === 'snack' ? 1 : n);
         w.reservations.delete(`item:${job.target}`);
         job.fails = 0;
         // テーブルの隣の椅子があれば持って行って座って食べる
@@ -723,11 +726,19 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const got = c.carry;
       c.carry = null;
       const def = ITEM_BY_KEY[got.def];
-      if (job.stage !== 3) addThought(c, w, 'ateStanding');
-      else roomThought(c, w, 'roomDining', w.idx(c.x, c.y));
+      const snack = def.mealTier === 'dessert';
+      // おやつは立ったままでも気にしない
+      if (job.stage !== 3) {
+        if (!snack) addThought(c, w, 'ateStanding');
+      } else roomThought(c, w, 'roomDining', w.idx(c.x, c.y));
       {
         c.needs.food = Math.min(1, c.needs.food + got.count * def.nutrition!);
-        if (def.mealMood) {
+        if (snack) {
+          // おやつ: 気分（1日）と娯楽が上がる
+          addThought(c, w, 'dessert', { label: `おやつに${itemName(got.def)}を食べた`, mood: def.mealMood });
+          c.needs.joy = Math.min(1, c.needs.joy + DESSERT_JOY);
+          emote(c, w, 'あま〜い♡', 200);
+        } else if (def.mealMood) {
           addThought(c, w, 'meal', { label: `${itemName(got.def)}を食べた`, mood: def.mealMood });
           emote(c, w, def.mealMood >= 0.12 ? 'おいしい〜！' : 'おいしい♪', 200);
         } else {
@@ -790,16 +801,19 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      if (!work(c, w, job, isCrop ? CROP_HARVEST_WORK : d.cutTicks ?? 100, 'plants')) return 'continue';
+      const crop = d.crop ? CROP_BY_KEY[d.crop] : undefined;
+      if (!work(c, w, job, crop ? crop.harvestWork ?? CROP_HARVEST_WORK : d.cutTicks ?? 100, 'plants')) return 'continue';
       // 植物スキルで収穫量アップ（作物・ベリーの収穫は大きく、木材は控えめ：Lv0 0.8倍〜Lv20 1.4倍）
       const cut = job.kind === 'cut';
       const lv = c.skills.plants.level;
-      const bonus = cut ? 0.8 + lv * 0.03 : harvestYieldMult(lv);
+      let bonus = cut || crop?.wood ? 0.8 + lv * 0.03 : harvestYieldMult(lv);
+      // 肥沃度が収穫量に効く作物（米）
+      if (crop) bonus *= cropYieldMult(crop, w.cropFertilityAt(crop.key, w.idx(th.x, th.y)));
       for (const [k, n] of Object.entries(d.yields ?? {})) {
         // 木は伐採で木材。茂み・作物を伐採した場合は何も出ない（収穫は採集で）
-        if (cut && (d.regrowDays || isCrop)) continue;
+        if (cut && (d.regrowDays || (isCrop && !crop?.wood))) continue;
         // 育ちきっていない木は育ち具合に応じて少ない（若木は何も出ない）
-        const m = th.mature ?? 1;
+        const m = crop?.wood ? th.growth ?? 1 : th.mature ?? 1; // 植林した木は育ち具合
         const got = Math.round(n * bonus * m);
         if (m < 1 ? got >= 1 : true) w.dropItem(th.x, th.y, k, Math.max(1, got));
       }
@@ -914,7 +928,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
 
     case 'sow': {
       const crop = w.cropAt(job.target);
-      if (w.mainAt(job.target) || !crop || cropThingKey(crop) !== job.def || w.zoneAt(job.target)?.noSow) return 'fail';
+      if (w.mainAt(job.target) || !crop || cropThingKey(crop) !== job.def || w.zoneAt(job.target)?.noSow || !w.canSow(crop, job.target)) return 'fail';
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';
@@ -961,7 +975,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
       const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus) : 0;
       th.craft = undefined;
-      w.dropItem(th.x, th.y, product, 1, q);
+      w.dropItem(th.x, th.y, product, r.count ?? 1, q);
       if (q >= 3) w.onLog(`${c.name}が${itemName(product, q)}を作った！`);
       emote(c, w, q >= 1 ? '✨' : q < 0 ? '…' : '♪');
       return 'done';
@@ -1537,7 +1551,7 @@ export function activityLabel(c: Colonist, w?: World): string {
   if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : '命令モード待機';
   if (!c.job) return 'ひと休み';
   const base = { wander: 'おさんぽ中', clean: '掃除中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
-    cut: '伐採中', harvest: 'ベリー採集中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
+    cut: '伐採中', harvest: '収穫中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
@@ -1560,7 +1574,7 @@ export function activityLabel(c: Colonist, w?: World): string {
       const b = THING_BY_KEY[th.def].workbench;
       if (b === 'butcher') return th.craft?.corpse ? `${corpseName(th.craft.corpse.def, th.craft.corpse.keep?.corpse?.name)}を解体中` : '解体中';
       const what = r ? `${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を` : '';
-      return b === 'craft' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : `${what}料理中`;
+      return b === 'craft' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : b === 'mill' ? '小麦を挽いている' : `${what}料理中`;
     }
   }
   return base;

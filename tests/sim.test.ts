@@ -151,9 +151,11 @@ describe('M3a 農業・料理', () => {
   it('畑は元手なしで種まき→成長→収穫できる', () => {
     const w = World.create(21);
     const tiles = fertileNear(w, 6);
-    expect(w.paintZone('farm', tiles.map(([x, y]) => w.idx(x, y)))).toBe(tiles.length);
-    run(w, TICKS_PER_DAY * 4);
-    expect(w.countItem('potato')).toBeGreaterThan(0);
+    const ids = tiles.map(([x, y]) => w.idx(x, y));
+    expect(w.paintZone('farm', ids)).toBe(tiles.length);
+    w.setZoneCrop(w.zoneAt(ids[0])!, 'rice'); // 米は4日（肥沃度1.0）
+    run(w, TICKS_PER_DAY * 5.5);
+    expect(w.countItem('rice')).toBeGreaterThan(0);
   });
 
   it('調理台で料理の目標数まで料理を作り、品質がつくこともある', () => {
@@ -162,7 +164,8 @@ describe('M3a 農業・料理', () => {
     const [sx, sy] = fertileNear(w, 1)[0];
     w.addThing('stove', sx, sy);
     w.dropItem(c.x, c.y, 'potato', 60);
-    w.cookTargets = { soup: 6, bread: 0, herbstew: 0, pie: 0 };
+    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
+    w.cookTargets.soup = 6;
     for (const col of w.colonists) col.skills.cooking.level = 15;
     run(w, TICKS_PER_DAY / 2);
     const soups = [...w.items.values()].filter((s) => s.def === 'soup');
@@ -177,7 +180,7 @@ describe('M3a 農業・料理', () => {
     const [sx, sy] = fertileNear(w, 1)[0];
     w.addThing('stove', sx, sy);
     w.dropItem(c.x, c.y, 'potato', 60);
-    w.dropItem(c.x + 1, c.y, 'wheat', 8);
+    w.dropItem(c.x + 1, c.y, 'flour', 8);
     for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
     w.cookTargets.soup = TARGET_UNLIMITED;
     w.cookTargets.bread = 1;
@@ -192,12 +195,12 @@ describe('M3a 農業・料理', () => {
     const c = w.colonists[0];
     w.items.clear();
     w.dropItem(c.x + 1, c.y, 'potato', 20);
-    w.dropItem(c.x + 6, c.y, 'herbstew', 3, 2);
+    w.dropItem(c.x + 6, c.y, 'nikujaga', 3, 2);
     c.needs.food = 0.2;
     run(w, 1500);
     const meal = c.thoughts.find((t) => t.key === 'meal');
     expect(meal?.mood).toBeCloseTo(0.12); // 料理に品質はない（品質を付けて置いても外れる）
-    expect(meal?.label).toBe('香草シチューを食べた');
+    expect(meal?.label).toBe('肉じゃがを食べた');
   });
 });
 
@@ -2275,7 +2278,7 @@ describe('狩猟・死体・解体・弔い', () => {
     const [x, y] = near(w);
     w.addThing('stove', x, y - 1);
     w.dropItem(x + 2, y + 2, 'humanmeat', 8);
-    w.dropItem(x - 2, y + 2, 'herb', 2);
+    w.dropItem(x - 2, y + 2, 'potato', 2);
     run(w, 3000);
     expect(w.countItem('steak') + w.countItem('steak_h')).toBe(0);
     w.humanMeatCooking = true;
@@ -2820,5 +2823,167 @@ describe('特性', () => {
     expect(opinionOf(a, b) - v).toBe(20);
     a.traits = ['misogynist'];
     expect(opinionOf(a, b) - v).toBe(-5);
+  });
+});
+
+import { CROP_BY_KEY, cropGrowthMult, cropYieldMult, PADDY_FERTILITY } from '../src/data/crops';
+import { MEALS, MEAL_BY_KEY } from '../src/data/foods';
+import { canZone } from '../src/sim/zones';
+import { allocateDelivered } from '../src/sim/world';
+
+describe('作物と料理の整理', () => {
+  const only = (w: World, work: string) => {
+    w.resetJobs();
+    w.nextWildAt = w.nextRaidAt = Infinity;
+    for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
+  };
+
+  it('肥沃度の効き方: じゃがいもは土地を選ばず、米は肥沃度で速さと量が上がる', () => {
+    const potato = CROP_BY_KEY.potato, wheat = CROP_BY_KEY.wheat, rice = CROP_BY_KEY.rice;
+    expect(cropGrowthMult(potato, 0.5)).toBeGreaterThan(0.8);
+    expect(cropGrowthMult(potato, 1.4)).toBeLessThan(1.2);
+    expect(cropGrowthMult(wheat, 0.5)).toBeCloseTo(0.5);
+    expect(cropGrowthMult(rice, 1.4)).toBeGreaterThan(cropGrowthMult(wheat, 1.4));
+    expect(cropGrowthMult(rice, PADDY_FERTILITY)).toBeGreaterThan(cropGrowthMult(rice, 1.4));
+    expect(cropYieldMult(rice, PADDY_FERTILITY)).toBeGreaterThan(1.3);
+    expect(cropYieldMult(potato, 1.4)).toBe(1);
+  });
+
+  it('浅瀬は畑にでき、米だけ育つ。薬草・カカオ・マナベリー・木は研究が要る', () => {
+    const w = World.create(901);
+    const [x, y] = fertileNear(w, 1)[0];
+    const i = w.idx(x, y);
+    w.map.tiles[i] = 1; // 浅瀬
+    expect(canZone(w, 'farm', i)).toBe(true);
+    expect(w.canSow('rice', i)).toBe(true);
+    expect(w.canSow('potato', i)).toBe(false);
+    const j = w.idx(...fertileNear(w, 2)[1]);
+    expect(w.canSow('potato', j)).toBe(true);
+    for (const k of ['herb', 'cacao', 'manaberry', 'tree']) {
+      expect(w.canSow(k, j)).toBe(false);
+      w.research.done.push(CROP_BY_KEY[k].research!);
+      expect(w.canSow(k, j)).toBe(true);
+    }
+  });
+
+  it('植林した木は育つと伐採（収穫）で木材35前後', () => {
+    const w = World.create(902);
+    only(w, 'growing');
+    w.research.done.push('forestry');
+    const tiles = fertileNear(w, 1).map(([x, y]) => w.idx(x, y));
+    w.paintZone('farm', tiles);
+    w.setZoneCrop(w.zoneAt(tiles[0])!, 'tree');
+    const [x, y] = w.xy(tiles[0]);
+    w.addThing('crop_tree', x, y, { growth: 1 });
+    for (const c of w.colonists) c.skills.plants.level = 7; // 0.8 + 7*0.03 ≒ 1
+    const before = w.countItem('wood');
+    run(w, 2500);
+    const got = w.countItem('wood') - before;
+    expect(got).toBeGreaterThanOrEqual(30);
+    expect(got).toBeLessThanOrEqual(40);
+  });
+
+  it('材料の分類: 決まった材料を先に、「野菜（何でも）」は残りから数える', () => {
+    // 炊き込みご飯: 米3・野菜1（何でも）・肉3
+    const ing = MEAL_BY_KEY.takikomi.ingredients;
+    expect(allocateDelivered(ing, { rice: 4, meat: 3 })).toEqual({ rice: 3, meat: 3, '@veg': 1 });
+    expect(allocateDelivered(ing, { rice: 3, potato: 1 })).toEqual({ rice: 3, meat: 0, '@veg': 1 });
+    const w = World.create(903);
+    w.items.clear();
+    const c = w.colonists[0];
+    w.dropItem(c.x, c.y, 'rice', 3);
+    w.dropItem(c.x + 1, c.y, 'meat', 3);
+    expect(w.canMake(ing)).toBe(false); // 米3は米の枠で使うので野菜が足りない
+    w.dropItem(c.x + 2, c.y, 'wheat', 1);
+    expect(w.canMake(ing)).toBe(true);
+    expect(w.canMake({ '@fruit': 1 })).toBe(false);
+  });
+
+  it('野菜スープはどの野菜でも作れる（小麦・米でも）', () => {
+    const w = World.create(904);
+    only(w, 'cooking');
+    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
+    w.cookTargets.soup = 2;
+    w.items.clear();
+    const [sx, sy] = fertileNear(w, 1)[0];
+    w.addThing('stove', sx, sy);
+    const c = w.colonists[0];
+    w.dropItem(c.x, c.y, 'wheat', 3);
+    w.dropItem(c.x + 1, c.y, 'rice', 3);
+    for (const col of w.colonists) col.needs.food = 1;
+    run(w, 4000);
+    expect(w.countItem('soup')).toBe(2);
+    expect(w.countItem('wheat') + w.countItem('rice')).toBe(0);
+  });
+
+  it('石臼で小麦5→小麦粉4。小麦粉は傷まない', () => {
+    expect(ITEM_BY_KEY.flour.spoilDays).toBeUndefined();
+    const w = World.create(905);
+    only(w, 'cooking');
+    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
+    w.cookTargets.flour = 4;
+    w.items.clear();
+    const [sx, sy] = fertileNear(w, 1)[0];
+    w.addThing('millstone', sx, sy);
+    const c = w.colonists[0];
+    w.dropItem(c.x, c.y, 'wheat', 12);
+    run(w, 3000);
+    expect(w.countItem('flour')).toBe(4);
+    expect(w.countItem('wheat')).toBe(7);
+  });
+
+  it('料理は4分類。肉を使う料理には人肉版がある', () => {
+    const tiers = new Set(MEALS.map((m) => m.tier));
+    expect([...tiers].sort()).toEqual(['dessert', 'fine', 'lavish', 'simple']);
+    for (const m of MEALS) {
+      expect(ITEM_BY_KEY[m.key].mealTier).toBe(m.tier);
+      const meat = 'meat' in m.ingredients;
+      expect(!!ITEM_BY_KEY[`${m.key}_h`]?.human).toBe(meat);
+    }
+    expect(MEAL_BY_KEY.curry.tier).toBe('lavish');
+    expect(MEAL_BY_KEY.omurice.tier).toBe('lavish');
+  });
+
+  it('デザートは食事にはせず、おやつとして1日1回食べると気分と娯楽が上がる', () => {
+    const w = World.create(906);
+    only(w, 'none');
+    w.items.clear();
+    const c = w.colonists[0];
+    w.dropItem(c.x + 2, c.y, 'pudding', 3);
+    // ほかの住人は今日はもうおやつを食べたことに
+    for (const o of w.colonists) if (o !== c) o.thoughts.push({ key: 'dessert', until: Infinity });
+    c.needs.food = 0.25;
+    c.needs.joy = 1;
+    run(w, 600);
+    expect(w.countItem('pudding')).toBe(3); // 食事には食べない
+    c.needs.food = 0.9;
+    c.needs.joy = 0.3;
+    const j = findJoy(c, w);
+    expect(j?.kind).toBe('eat');
+    expect(j?.def).toBe('snack');
+    w.resetJobs();
+    c.job = j;
+    for (const k of j!.reserve) w.reservations.set(k, c.id);
+    const joy = c.needs.joy;
+    run(w, 600);
+    expect(w.countItem('pudding')).toBe(2);
+    expect(c.thoughts.find((t) => t.key === 'dessert')?.label).toBe('おやつにプリンを食べた');
+    expect(c.needs.joy).toBeGreaterThan(joy);
+    expect(findJoy(c, w)?.def).not.toBe('snack'); // 今日はもう食べた
+  });
+
+  it('v26以前のセーブ: 香草シチューは肉じゃがに、作りかけの料理は材料を戻す', () => {
+    const w = World.create(907);
+    const c = w.colonists[0];
+    const [sx, sy] = fertileNear(w, 1)[0];
+    const st = w.addThing('stove', sx, sy);
+    st.craft = { recipe: 'bread', delivered: { wheat: 4 }, progress: 0.5 };
+    w.dropItem(c.x + 3, c.y, 'nikujaga', 2);
+    const raw = JSON.parse(JSON.stringify(w.serialize()).replaceAll('"nikujaga"', '"herbstew"'));
+    raw.version = 26;
+    const b = World.deserialize(raw);
+    expect(b.countItem('nikujaga')).toBe(2);
+    expect(b.things.get(st.id)!.craft).toBeUndefined();
+    expect(b.countItem('wheat')).toBeGreaterThanOrEqual(4);
   });
 });

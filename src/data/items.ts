@@ -4,6 +4,8 @@ import { GEAR } from './gear';
 import { ANIMALS } from './animals';
 import { quality } from './quality';
 import { THINGS } from './things';
+import { MEALS, TIER_STATS, usesMeat, type FoodCat, type MealTier } from './foods';
+export { MEAL_TIER_NAME, type MealTier } from './foods';
 
 /** 備蓄設定のカテゴリ。新しいアイテムは store（なければ group から決まる）で自動的にどれかに入る */
 export type StoreCat = 'material' | 'mineral' | 'ingredient' | 'meal' | 'medical' | 'weapon' | 'apparel' | 'furniture' | 'silver' | 'corpse';
@@ -32,8 +34,10 @@ export interface ItemDef {
   store?: StoreCat; // 備蓄設定のカテゴリ（省略時は group から）
   mass: number; // 1個の重さ（kg）。運ぶときの量の上限に効く
   spoilDays?: number; // 常温（5℃より上）で腐るまでの日数。5℃以下（冷蔵）で2倍、0℃以下（冷凍）で腐らない
-  /** 料理の分類（簡単な料理・手の込んだ料理・豪華な料理） */
+  /** 料理の分類（簡単な食事・手の込んだ食事・豪華な食事・デザート） */
   mealTier?: MealTier;
+  /** 食材の大分類（肉・野菜・果物・畜産物）。レシピの「野菜×3（何でも）」などに使える */
+  foodCat?: FoodCat;
   /** 生肉（そのまま食べると「生肉を食べた」と食中毒のおそれ。ほかの食べ物を優先） */
   rawMeat?: boolean;
   /** 人肉、または人肉が入った料理（食べると「人肉を食べた」） */
@@ -44,8 +48,6 @@ export interface ItemDef {
   corpse?: { kind: 'human' | 'animal'; meat: number; item: string; work: number };
 }
 
-export type MealTier = 'simple' | 'fine' | 'lavish';
-export const MEAL_TIER_NAME: Record<MealTier, string> = { simple: '簡単な料理', fine: '手の込んだ料理', lavish: '豪華な料理' };
 
 /** 死体の状態: 新鮮（解体できる）→ 2日で腐敗 → 15日で白骨化（RimWorld と同じ。0℃以下では進まない） */
 export const CORPSE_ROT_DAYS = 2;
@@ -77,29 +79,29 @@ export const ITEMS: ItemDef[] = [
   { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 50, mass: 2 },
   { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 250, mass: 0.1 },
   { key: 'silver', name: '銀貨', group: 'material', store: 'silver', color: 0xd8dde6, stackMax: 5000, mass: 0.01 },
-  { key: 'berry', name: 'ベリー', group: 'ingredient', color: 0xc8304a, stackMax: 750, mass: 0.05, nutrition: 0.1, eatThought: 'ateBerry', spoilDays: 15 },
-  { key: 'potato', name: 'じゃがいも', group: 'ingredient', color: 0xc9a25a, stackMax: 750, mass: 0.1, nutrition: 0.06, eatThought: 'ateRaw', spoilDays: 15 },
-  { key: 'wheat', name: '小麦', group: 'ingredient', color: 0xe6cf6a, stackMax: 750, mass: 0.05, spoilDays: 15 },
-  { key: 'herb', name: '香草', group: 'ingredient', color: 0x62b35a, stackMax: 750, mass: 0.03, spoilDays: 15 },
-  { key: 'egg', name: 'たまご', group: 'ingredient', color: 0xfff3c4, stackMax: 500, mass: 0.1, spoilDays: 15 },
-  { key: 'milk', name: 'ミルク', group: 'ingredient', color: 0xe8f0ff, stackMax: 500, mass: 0.1, spoilDays: 15 },
-  { key: 'honey', name: 'はちみつ', group: 'ingredient', color: 0xf0b030, stackMax: 500, mass: 0.05, nutrition: 0.08, eatThought: 'ateHoney', spoilDays: 60 },
-  { key: 'soup', name: '野菜スープ', group: 'meal', color: 0xe08a3c, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.06, spoilDays: 4, mealTier: 'simple' },
-  { key: 'bread', name: 'パン', group: 'meal', color: 0xd9a35e, stackMax: 200, mass: 0.4, nutrition: 0.45, mealMood: 0.06, spoilDays: 4, mealTier: 'simple' },
-  { key: 'herbstew', name: '香草シチュー', group: 'meal', color: 0x8fbf5a, stackMax: 200, mass: 0.4, nutrition: 0.6, mealMood: 0.12, spoilDays: 4, mealTier: 'fine' },
-  { key: 'pie', name: 'ベリーパイ', group: 'meal', color: 0xb8456a, stackMax: 200, mass: 0.4, nutrition: 0.55, mealMood: 0.14, spoilDays: 4, mealTier: 'fine' },
-  { key: 'omelette', name: 'ふわふわオムレツ', group: 'meal', color: 0xf2d35a, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.1, spoilDays: 4, mealTier: 'fine' },
-  { key: 'porridge', name: 'ミルク粥', group: 'meal', color: 0xf0eadc, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.08, spoilDays: 4, mealTier: 'simple' },
-  { key: 'honeycake', name: 'はちみつケーキ', group: 'meal', color: 0xe8b050, stackMax: 200, mass: 0.4, nutrition: 0.55, mealMood: 0.14, spoilDays: 4, mealTier: 'fine' },
-  { key: 'feast', name: 'ごちそうプレート', group: 'meal', color: 0xe0603c, stackMax: 200, mass: 0.4, nutrition: 0.9, mealMood: 0.22, spoilDays: 4, mealTier: 'lavish' },
-  // お肉（狩猟・解体）。生のままでも食べられるが、ほかの食べ物を優先する
-  { key: 'meat', name: 'お肉', group: 'ingredient', color: 0xc8564a, stackMax: 750, mass: 0.03, nutrition: 0.05, eatThought: 'ateRawMeat', rawMeat: true, spoilDays: 15 },
-  { key: 'humanmeat', name: '人肉', group: 'ingredient', color: 0xb0484a, stackMax: 750, mass: 0.03, nutrition: 0.05, eatThought: 'ateRawMeat', rawMeat: true, human: true, ingredientOf: 'meat', spoilDays: 15 },
-  { key: 'meatball', name: '肉団子', group: 'meal', color: 0x9a5a3a, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.06, spoilDays: 4, mealTier: 'simple' },
-  { key: 'steak', name: 'ステーキ', group: 'meal', color: 0x8a3a2a, stackMax: 200, mass: 0.4, nutrition: 0.6, mealMood: 0.12, spoilDays: 4, mealTier: 'fine' },
-  // 人肉で作った料理（材料に人肉が入ると、こちらができる）
-  { key: 'meatball_h', name: '肉団子（人肉）', group: 'meal', color: 0x9a5a3a, stackMax: 200, mass: 0.4, nutrition: 0.5, mealMood: 0.06, human: true, spoilDays: 4, mealTier: 'simple' },
-  { key: 'steak_h', name: 'ステーキ（人肉）', group: 'meal', color: 0x8a3a2a, stackMax: 200, mass: 0.4, nutrition: 0.6, mealMood: 0.12, human: true, spoilDays: 4, mealTier: 'fine' },
+  // 食材（素材は常温で15日。小麦粉は傷まない）
+  { key: 'potato', name: 'じゃがいも', group: 'ingredient', foodCat: 'veg', color: 0xc9a25a, stackMax: 750, mass: 0.1, nutrition: 0.06, eatThought: 'ateRaw', spoilDays: 15 },
+  { key: 'rice', name: '米', group: 'ingredient', foodCat: 'veg', color: 0xf4f0e0, stackMax: 750, mass: 0.05, spoilDays: 15 },
+  { key: 'wheat', name: '小麦', group: 'ingredient', foodCat: 'veg', color: 0xe6cf6a, stackMax: 750, mass: 0.05, spoilDays: 15 },
+  { key: 'berry', name: 'ベリー', group: 'ingredient', foodCat: 'fruit', color: 0xc8304a, stackMax: 750, mass: 0.05, nutrition: 0.1, eatThought: 'ateBerry', spoilDays: 15 },
+  { key: 'egg', name: 'たまご', group: 'ingredient', foodCat: 'animal', color: 0xfff3c4, stackMax: 500, mass: 0.1, spoilDays: 15 },
+  { key: 'milk', name: 'ミルク', group: 'ingredient', foodCat: 'animal', color: 0xe8f0ff, stackMax: 500, mass: 0.1, spoilDays: 15 },
+  { key: 'honey', name: 'はちみつ', group: 'ingredient', foodCat: 'animal', color: 0xf0b030, stackMax: 500, mass: 0.05, nutrition: 0.08, eatThought: 'ateHoney', spoilDays: 60 },
+  { key: 'meat', name: 'お肉', group: 'ingredient', foodCat: 'meat', color: 0xc8564a, stackMax: 750, mass: 0.03, nutrition: 0.05, eatThought: 'ateRawMeat', rawMeat: true, spoilDays: 15 },
+  { key: 'humanmeat', name: '人肉', group: 'ingredient', foodCat: 'meat', color: 0xb0484a, stackMax: 750, mass: 0.03, nutrition: 0.05, eatThought: 'ateRawMeat', rawMeat: true, human: true, ingredientOf: 'meat', spoilDays: 15 },
+  { key: 'flour', name: '小麦粉', group: 'ingredient', color: 0xf4ecdc, stackMax: 750, mass: 0.05 },
+  { key: 'cacao', name: 'カカオ豆', group: 'ingredient', color: 0x8a4a2a, stackMax: 750, mass: 0.05, spoilDays: 15 },
+  { key: 'manaberry', name: 'マナベリー', group: 'ingredient', color: 0x8a5ae0, stackMax: 750, mass: 0.05, spoilDays: 15 },
+  { key: 'herb', name: '薬草', group: 'material', store: 'medical', color: 0x62b35a, stackMax: 750, mass: 0.03, spoilDays: 15 },
+  // 料理・デザート（常温で4日。src/data/foods.ts）
+  ...MEALS.flatMap((m): ItemDef[] => {
+    const base: ItemDef = {
+      key: m.key, name: m.name, group: 'meal', color: m.color, stackMax: 200, mass: 0.4,
+      nutrition: TIER_STATS[m.tier].nutrition, mealMood: TIER_STATS[m.tier].mood, spoilDays: 4, mealTier: m.tier,
+    };
+    // 人肉で作った料理（材料に人肉が入ると、こちらができる）
+    return usesMeat(m) ? [base, { ...base, key: `${m.key}_h`, name: `${m.name}（人肉）`, human: true }] : [base];
+  }),
   // 装備（1マス1個）
   ...GEAR.map((g): ItemDef => ({
     key: g.key, name: g.name, group: 'gear', store: g.slot === 'weapon' ? 'weapon' : 'apparel', color: g.color, stackMax: 1,

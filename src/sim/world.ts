@@ -7,7 +7,8 @@ import { DIRS, GRAVE_DAYS, THING_BY_KEY, footprint, type ThingDef } from '../dat
 import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
-import { CROP_BY_KEY } from '../data/crops';
+import { CROP_BY_KEY, cropFertility, cropGrowthMult } from '../data/crops';
+import { keyCat } from '../data/foods';
 import { clearZoneTiles, migrateZones, paintZone, storeAllows, type Zone, type ZoneKind } from './zones';
 import { CORPSE_ANIMAL, CORPSE_HUMAN, RECIPES, RECIPE_BY_KEY } from '../data/recipes';
 import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
@@ -42,7 +43,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -298,8 +299,26 @@ export class World implements PathGrid {
       const c = s.keep?.corpse;
       return !!d.corpse && d.corpse.kind === (k === CORPSE_HUMAN ? 'human' : 'animal') && !!c && !c.order && corpseStage(c.rot) === 'fresh';
     }
-    if (d.ingredientOf !== k) return false;
+    const cat = keyCat(k);
+    if (cat ? d.foodCat !== cat : d.ingredientOf !== k) return false;
     return !d.human || this.humanMeatCooking;
+  }
+  /** マップ上の材料で ingredients がそろうか（決まった材料を先に、分類の材料は残りから数える） */
+  canMake(ingredients: Record<string, number>): boolean {
+    const left = new Map<ItemStack, number>();
+    for (const [k, n] of sortIngredients(ingredients)) {
+      let need = n;
+      for (const s of this.items.values()) {
+        if (need <= 0) break;
+        if (!this.ingredientFits(k, s)) continue;
+        const have = left.get(s) ?? s.count;
+        const take = Math.min(have, need);
+        left.set(s, have - take);
+        need -= take;
+      }
+      if (need > 0) return false;
+    }
+    return true;
   }
   /** 材料として使える数（予約・指示のあるものも含む） */
   countIngredient(k: string): number {
@@ -634,17 +653,12 @@ export class World implements PathGrid {
     if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) >= 1 ? [] : [[packKey(th.def), 1]]; // 梱包品を1つ運び込む
     const cost = th.bp ? THING_BY_KEY[th.def].cost ?? {} : th.craft ? RECIPE_BY_KEY[th.craft.recipe].ingredients : {};
     const got = th.bp?.delivered ?? th.craft?.delivered ?? {};
-    return Object.entries(cost).map(([k, n]) => [k, n - this.deliveredAs(k, got)] as [string, number]).filter(([, n]) => n > 0);
+    const filled = allocateDelivered(cost, got);
+    return Object.entries(cost).map(([k, n]) => [k, n - filled[k]] as [string, number]).filter(([, n]) => n > 0);
   }
-  /** 運び込み済みのうち材料 k として数える分（人肉 → お肉、死体 → 死体の材料） */
-  deliveredAs(k: string, got: Record<string, number>): number {
-    let n = 0;
-    for (const [d, m] of Object.entries(got)) {
-      const it = ITEM_BY_KEY[d];
-      const corpse = it?.corpse && ((k === CORPSE_ANIMAL && it.corpse.kind === 'animal') || (k === CORPSE_HUMAN && it.corpse.kind === 'human'));
-      if (d === k || it?.ingredientOf === k || corpse) n += m;
-    }
-    return n;
+  /** 運び込み済みのうち材料 k として数える分 */
+  deliveredAs(k: string, cost: Record<string, number>, got: Record<string, number>): number {
+    return allocateDelivered(cost, got)[k] ?? 0;
   }
 
   // ---------- 予約 ----------
@@ -1176,8 +1190,10 @@ export class World implements PathGrid {
         const before = th.growth ?? 0;
         if (before >= 1) continue;
         const boost = this.nearMagic('growth', th.x, th.y) ? 1.5 : 1;
-        const fert = (TERRAINS[this.map.tiles[this.idx(th.x, th.y)]].fertility ?? 0) * boost * growthTempFactor(this.tempAt(this.idx(th.x, th.y)));
-        th.growth = Math.min(1, before + (PLANT_INTERVAL * fert) / (CROP_BY_KEY[d.crop].growDays * 60000));
+        const crop = CROP_BY_KEY[d.crop];
+        const i = this.idx(th.x, th.y);
+        const rate = cropGrowthMult(crop, cropFertility(crop, TERRAINS[this.map.tiles[i]])) * boost * growthTempFactor(this.tempAt(i));
+        th.growth = Math.min(1, before + (PLANT_INTERVAL * rate) / (crop.growDays * 60000));
         // 見た目が変わる段階（4段階）でだけ再描画
         if (Math.floor(th.growth * 4) !== Math.floor(before * 4)) this.version++;
         continue;
@@ -1424,6 +1440,16 @@ export class World implements PathGrid {
   cropAt(i: number): string | undefined {
     const z = this.zoneAt(i);
     return z?.kind === 'farm' ? z.crop : undefined;
+  }
+  /** このマスの肥沃度（作物ごと。浅瀬は米だけ） */
+  cropFertilityAt(crop: string, i: number): number {
+    const c = CROP_BY_KEY[crop];
+    return c ? cropFertility(c, TERRAINS[this.map.tiles[i]]) : 0;
+  }
+  /** このマスに作物の種をまけるか（研究済みで、育つ地面） */
+  canSow(crop: string, i: number): boolean {
+    const c = CROP_BY_KEY[crop];
+    return !!c && this.isResearched(c.research) && this.cropFertilityAt(crop, i) > 0;
   }
   hasZone(kind: ZoneKind): boolean {
     for (const z of this.zones.values()) if (z.kind === kind) return true;
@@ -1718,6 +1744,15 @@ export class World implements PathGrid {
         if (p && !romanceOk(c, p)) for (const x of [c, p]) x.traits = x.traits.filter((k) => TRAIT_BY_KEY[k]?.group !== 'sexuality');
       }
     }
+    // v26以前: 料理のレシピが変わった → 作りかけの料理は材料をその場に戻して選び直す
+    if (d.version < 27) {
+      for (const th of w.things.values()) {
+        const bench = THING_BY_KEY[th.def].workbench;
+        if (!th.craft || bench !== 'stove') continue;
+        w.dropCraftContents(th);
+        th.craft = undefined;
+      }
+    }
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨
@@ -1813,5 +1848,37 @@ function migrate(raw: unknown): SaveData {
   const d = raw as SaveData;
   if (!d || typeof d !== 'object' || typeof d.version !== 'number') throw new Error('セーブデータの形式が不正です');
   if (d.version > SAVE_VERSION) throw new Error('新しいバージョンのセーブデータです');
+  // v26以前: 香草シチューがなくなった → 肉じゃが（同じ「手の込んだ食事」）に
+  if (d.version < 27) return JSON.parse(JSON.stringify(d).replaceAll('"herbstew"', '"nikujaga"')) as SaveData;
   return d;
+}
+
+/** 決まった材料を先に、分類（「野菜なら何でも」）の材料を後に */
+function sortIngredients(ing: Record<string, number>): [string, number][] {
+  return Object.entries(ing).sort((a, b) => Number(!!keyCat(a[0])) - Number(!!keyCat(b[0])));
+}
+/** 材料 k の代わりに使えるアイテムの種類か（人肉 → お肉、死体 → 死体の材料、分類） */
+function fitsDef(k: string, def: string): boolean {
+  if (def === k) return true;
+  const it = ITEM_BY_KEY[def];
+  if (!it) return false;
+  if (it.corpse) return (k === CORPSE_ANIMAL && it.corpse.kind === 'animal') || (k === CORPSE_HUMAN && it.corpse.kind === 'human');
+  const cat = keyCat(k);
+  return cat ? it.foodCat === cat : it.ingredientOf === k;
+}
+/** 運び込み済みのアイテムを材料の枠に割り当てる（決まった材料が先）。枠ごとに埋まった数 */
+export function allocateDelivered(cost: Record<string, number>, got: Record<string, number>): Record<string, number> {
+  const left = { ...got };
+  const filled: Record<string, number> = {};
+  for (const [k, n] of sortIngredients(cost)) {
+    filled[k] = 0;
+    for (const d of Object.keys(left)) {
+      if (filled[k] >= n) break;
+      if (left[d] <= 0 || !fitsDef(k, d)) continue;
+      const take = Math.min(left[d], n - filled[k]);
+      left[d] -= take;
+      filled[k] += take;
+    }
+  }
+  return filled;
 }

@@ -1,3 +1,4 @@
+import { MEALS, usesMeat } from '../../data/foods';
 /**
  * SVGで描くゲーム素材。すべてコードで生成する（外部画像なし）。
  * 座標は 1タイル = 32 の viewBox。テクスチャ化するときに2倍で書き出す。
@@ -218,6 +219,22 @@ export function cropSvg(crop: string, stage: number): string {
       for (const dx of [-2.5, 0, 2.5]) {
         p += `<path d="M${cx + dx} ${cy} L${cx + dx * 1.3} ${f(cy - 11 * s)}" stroke="${col}" stroke-width="1.1"/>`;
         if (stage >= 2) p += `<ellipse cx="${f(cx + dx * 1.3)}" cy="${f(cy - 11 * s)}" rx="1.3" ry="2.6" fill="${col}"/>`;
+      }
+    } else if (crop === 'rice') {
+      // 細い葉がまっすぐ伸び、実ると金色の穂が垂れる
+      const col = stage >= 3 ? '#d8c060' : stage >= 2 ? '#a8c858' : '#6ab04a';
+      for (const dx of [-3, -1.5, 0, 1.5, 3]) p += `<path d="M${cx + dx * 0.5} ${cy} L${f(cx + dx)} ${f(cy - 12 * s)}" stroke="${col}" stroke-width="0.8"/>`;
+      if (stage >= 2) for (const dx of [-3, 0, 3]) p += `<path d="M${f(cx + dx)} ${f(cy - 12 * s)} q${dx >= 0 ? 2 : -2} 1 ${dx >= 0 ? 2.5 : -2.5} 4" stroke="${stage >= 3 ? '#e8c860' : '#c8d070'}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+    } else if (crop === 'berry' || crop === 'manaberry' || crop === 'cacao') {
+      // 小さな茂み。実ると実がなる
+      const leaf = crop === 'cacao' ? '#3a7a3a' : crop === 'manaberry' ? '#4a7a5a' : '#3f7f3a';
+      const r = 3.2 * s + 1;
+      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2]]) p += `<circle cx="${f(cx + dx * s)}" cy="${f(cy - 3 * s + dy * s)}" r="${f(r)}" fill="${leaf}"/>`;
+      p += `<circle cx="${f(cx - 1)}" cy="${f(cy - 4.5 * s)}" r="${f(r * 0.5)}" fill="#6aaa5a" opacity="0.7"/>`;
+      if (stage >= 3) {
+        if (crop === 'cacao') for (const [dx, dy] of [[-2.5, -2], [2, -3]]) p += `<ellipse cx="${cx + dx}" cy="${cy + dy}" rx="1.2" ry="1.9" fill="#c06a2a" stroke="#6a3418" stroke-width="0.4"/>`;
+        else for (const [dx, dy] of [[-2.5, -3], [2, -4], [0, -1.5], [3, -1]]) p += `<circle cx="${cx + dx}" cy="${cy + dy}" r="1.1" fill="${crop === 'manaberry' ? '#a070f0' : '#d8324f'}"/>`;
+        if (crop === 'manaberry') p += `<circle cx="${cx}" cy="${cy - 3}" r="5" fill="#c8a0ff" opacity="0.2"/>`;
       }
     } else if (crop === 'potato') {
       for (const a of [-0.9, -0.3, 0.3, 0.9]) p += `<ellipse cx="${f(cx + Math.sin(a) * 4 * s)}" cy="${f(cy - 3 * s - Math.cos(a) * 2 * s)}" rx="${f(2.6 * s + 0.6)}" ry="${f(1.6 * s + 0.4)}" transform="rotate(${f(a * 50)} ${f(cx + Math.sin(a) * 4 * s)} ${f(cy - 3 * s)})" fill="#5e9a3a"/>`;
@@ -492,7 +509,6 @@ export const ITEM_ART: Record<string, string> = {
   milk: svg(32, 32, '<path d="M13 8 h6 v4 l3 4 v11 a2 2 0 0 1 -2 2 h-8 a2 2 0 0 1 -2 -2 v-11 l3 -4 Z" fill="#e8f0ff" stroke="#8a9ab8"/><rect x="12.5" y="6" width="7" height="3" rx="1" fill="#6a8ad8"/><rect x="10" y="19" width="12" height="5" fill="#b8c8f0"/><circle cx="16" cy="21.5" r="1.4" fill="#fff8c0"/>'),
   soup: svg(32, 32, bowl('#e08a3c', '<circle cx="13" cy="17" r="1.2" fill="#f4d03f"/><circle cx="18" cy="16.5" r="1.2" fill="#6e9e3e"/>')),
   bread: svg(32, 32, plate('<path d="M8 19 a8 6 0 0 1 16 0 v1.5 a1 1 0 0 1 -1 1 h-14 a1 1 0 0 1 -1 -1 Z" fill="#d9a35e" stroke="#a06a2a" stroke-width="0.8"/><path d="M12 14.5 l1.5 2.5 M16 13.5 l1.5 2.5 M20 14.5 l1.5 2.5" stroke="#a06a2a" stroke-width="0.8"/>')),
-  herbstew: svg(32, 32, bowl('#8fbf5a', '<ellipse cx="13" cy="17" rx="2" ry="1" fill="#c9a25a"/><circle cx="19" cy="16.5" r="1.1" fill="#3f8a4a"/>')),
   pie: svg(32, 32, plate('<path d="M7 20 a9 6 0 0 1 18 0 Z" fill="#e8b46a" stroke="#a8722a" stroke-width="0.8"/><path d="M10 18 h12 M12 15.5 h8" stroke="#b8456a" stroke-width="1.6"/>')),
   omelette: svg(32, 32, plate('<path d="M8 21 a8 5.5 0 0 1 16 -1 Z" fill="#f2d35a" stroke="#c8a830" stroke-width="0.8"/><path d="M14 16 q2 2 5 1" stroke="#d84a3a" stroke-width="1.4" fill="none" stroke-linecap="round"/>')),
   porridge: svg(32, 32, bowl('#f0eadc', '<circle cx="18" cy="16.5" r="1.3" fill="#c8304a"/>')),
@@ -571,6 +587,48 @@ ITEM_ART.meatball = svg(32, 32, meatballs);
 ITEM_ART.meatball_h = svg(32, 32, meatballs + humanMark);
 ITEM_ART.steak = svg(32, 32, steak);
 ITEM_ART.steak_h = svg(32, 32, steak + humanMark);
+
+// ---------- 作物の整理で増えた食材・料理・デザート ----------
+const sack = (body: string, top: string) => `<path d="M9 13 q-3 6 -2 12 q1 3 9 3 q8 0 9 -3 q1 -6 -2 -12 Z" fill="${body}" stroke="#8a7050" stroke-width="0.9"/><path d="M10 13 q6 -3 12 0 l-1 -3 q-5 -2 -10 0 Z" fill="#c8a878" stroke="#8a7050" stroke-width="0.7"/><ellipse cx="16" cy="13" rx="6" ry="1.8" fill="${top}"/>`;
+ITEM_ART.rice = svg(32, 32, sack('#d8c49a', '#fbf8ee') + [[13, 12.5], [16, 12], [19, 12.6], [15, 13.6], [18, 13.8]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="1" ry="0.55" fill="#fff" stroke="#d8d0b8" stroke-width="0.3"/>`).join('') + '<path d="M12 20 q4 3 8 0" stroke="#8a7050" stroke-width="0.8" fill="none"/>');
+ITEM_ART.flour = svg(32, 32, sack('#f4ecdc', '#ffffff') + '<circle cx="21" cy="10" r="1.6" fill="#fff" opacity="0.8"/><circle cx="23.5" cy="8" r="1" fill="#fff" opacity="0.6"/><path d="M13 19 l3 -2 l3 2 l-3 4 Z" fill="#e6cf6a" stroke="#b89a3a" stroke-width="0.5"/>');
+const pod = (x: number, y: number, r: number) => `<g transform="rotate(${r} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="4" ry="6.5" fill="#c06a2a" stroke="#6a3418" stroke-width="0.8"/>${[-2, 0, 2].map((dx) => `<path d="M${x + dx} ${y - 5.5} q${dx * 0.6} 5.5 0 11" stroke="#8a4418" stroke-width="0.6" fill="none"/>`).join('')}<ellipse cx="${x - 1.4}" cy="${y - 2}" rx="1" ry="2" fill="#e8945a" opacity="0.7"/></g>`;
+ITEM_ART.cacao = svg(32, 32, pod(12, 19, -25) + pod(20, 19, 20));
+ITEM_ART.manaberry = svg(32, 32, '<circle cx="16" cy="19" r="10" fill="#b48cff" opacity="0.18"/>' + [[12, 18], [18, 17], [15, 22], [21, 22], [10, 23]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#8a5ae0" stroke="#5a2cb0" stroke-width="0.5"/><circle cx="${x - 1}" cy="${y - 1}" r="1" fill="#e0d0ff"/>`).join('') + '<path d="M15 14 q2 -4 6 -4" stroke="#4f8a3c" stroke-width="1.2" fill="none"/><path d="M24 9 l0.8 2 l2 0.8 l-2 0.8 l-0.8 2 l-0.8 -2 l-2 -0.8 l2 -0.8 Z" fill="#f4e8ff"/>');
+
+const riceBall = (x: number, y: number) => `<path d="M${x} ${y - 7} q1.5 0 5 6.5 q1 2.5 -1.5 2.5 h-7 q-2.5 0 -1.5 -2.5 q3.5 -6.5 5 -6.5 Z" fill="#fbf8ee" stroke="#c8c0a8" stroke-width="0.7"/><rect x="${x - 3}" y="${y - 1}" width="6" height="3" rx="0.5" fill="#2a3a2a"/>`;
+const bun = (x: number, y: number) => `<path d="M${x - 6} ${y + 2} q0 -8 6 -8 q6 0 6 8 Z" fill="#f8f2e6" stroke="#c8bca4" stroke-width="0.8"/><path d="M${x - 2} ${y - 4.5} q2 2 4 0 M${x} ${y - 6} v2" stroke="#c8bca4" stroke-width="0.7" fill="none"/>`;
+const meatChunk = (x: number, y: number) => `<rect x="${x - 1.8}" y="${y - 1.4}" width="3.6" height="2.8" rx="0.8" fill="#8a4a2a"/>`;
+const potatoChunk = (x: number, y: number) => `<rect x="${x - 1.8}" y="${y - 1.5}" width="3.6" height="3" rx="1" fill="#e8c878" stroke="#b8904a" stroke-width="0.4"/>`;
+const carrot = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="1.2" fill="#e8782a"/>`;
+const green = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="0.9" fill="#5aa03a"/>`;
+const MEAL_INNER: Record<string, string> = {
+  onigiri: plate(riceBall(12, 21) + riceBall(20, 21)),
+  nikuman: `<ellipse cx="16" cy="22" rx="12" ry="5.5" fill="#c8a06a" stroke="#8a6a3a" stroke-width="0.8"/><ellipse cx="16" cy="21" rx="10" ry="3.6" fill="#e8d4a8"/>${bun(11, 20)}${bun(21, 20)}`,
+  nikujaga: bowl('#a8743a', potatoChunk(12, 16.5) + potatoChunk(18, 17) + meatChunk(15, 15.5) + carrot(20.5, 15.5) + green(10, 17)),
+  friedrice: plate('<path d="M8 21 q2 -9 8 -9 q6 0 8 9 Z" fill="#ecc860" stroke="#c8a040" stroke-width="0.7"/>' + [[12, 18], [16, 15], [19, 19], [14, 20]].map(([x, y]) => green(x, y)).join('') + [[17, 18], [13, 16.5], [20, 16.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="0.9" fill="#e06a5a"/>`).join('')),
+  takikomi: bowl('#c8a06a', [[11, 17], [15, 16], [19, 17], [21, 16]].map(([x, y], i) => (i % 2 ? carrot(x, y) : green(x, y))).join('') + meatChunk(16, 17.5) + '<ellipse cx="13" cy="16" rx="1.6" ry="0.7" fill="#6a4a2a"/>'),
+  meatpie: plate('<path d="M7 21 q1 -9 9 -9 q8 0 9 9 Z" fill="#d89a4a" stroke="#a86a2a" stroke-width="0.8"/><path d="M7 21 h18" stroke="#a86a2a" stroke-width="1.6"/><path d="M13 15 l2 2 M17 14.5 l1.5 2.5 M20 16 l1.5 2" stroke="#7a4020" stroke-width="1"/>'),
+  pizza: '<circle cx="16" cy="18" r="11" fill="#d8a050" stroke="#a87030" stroke-width="0.8"/><circle cx="16" cy="18" r="9" fill="#d8402a"/><path d="M9 16 q3 -3 6 -1 q4 2 7 -1 q2 3 -1 6 q-4 3 -8 1 q-5 -1 -4 -5 Z" fill="#f8e0a0"/>' + [[12, 15], [19, 14], [15, 21], [21, 20], [11, 20]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.4" fill="#9a3a2a"/>`).join('') + green(17, 17) + green(13, 18),
+  gozen: '<rect x="3" y="11" width="26" height="17" rx="2" fill="#8a4a2a" stroke="#5a2e18" stroke-width="0.8"/><circle cx="10" cy="17" r="4" fill="#fbf8ee" stroke="#c8c0a8" stroke-width="0.6"/><circle cx="21" cy="17" r="4" fill="#b8703a" stroke="#7a4020" stroke-width="0.6"/><circle cx="21" cy="16.5" r="1" fill="#5aa03a"/><ellipse cx="10" cy="24.5" rx="4" ry="2" fill="#e8e0d0"/><ellipse cx="10" cy="24" rx="2.5" ry="1" fill="#8a3a2a"/><ellipse cx="21" cy="24.5" rx="4" ry="2" fill="#e8e0d0"/><circle cx="20" cy="24" r="1" fill="#c8304a"/><circle cx="22" cy="24.2" r="1" fill="#c8304a"/><circle cx="21" cy="25" r="0.6" fill="#fff3c4"/>',
+  creamstew: bowl('#f4ecd8', potatoChunk(12, 16.5) + meatChunk(17, 16) + carrot(20.5, 17) + carrot(14.5, 15.5) + green(19, 15.3) + green(11, 15.5)),
+  gratin: '<ellipse cx="16" cy="19" rx="13" ry="7.5" fill="#f4f0e6" stroke="#a89a80" stroke-width="0.8"/><ellipse cx="16" cy="18.5" rx="10.5" ry="5.5" fill="#f0d080"/>' + [[11, 17, 2.2], [17, 16, 1.8], [20, 20, 2], [14, 21, 1.6], [22, 16.5, 1.2]].map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.7}" fill="#c87a2a" opacity="0.8"/>`).join('') + '<path d="M3 19 h-1.5 M29 19 h1.5" stroke="#a89a80" stroke-width="2" stroke-linecap="round"/>',
+  omurice: plate('<path d="M7 21 q1 -9 9 -9 q8 0 9 9 q-9 3 -18 0 Z" fill="#f4d050" stroke="#c8a030" stroke-width="0.8"/><path d="M10 16 l2 -1.5 l2 1.5 l2 -1.5 l2 1.5 l2 -1.5 l2 1.5" stroke="#d8302a" stroke-width="1.4" fill="none" stroke-linecap="round"/>' + green(23, 22)),
+  churrasco: plate('<path d="M5 26 L27 9" stroke="#9aa0ac" stroke-width="1.2"/>' + [[9, 23], [14, 19], [19, 15.3], [24, 11.5]].map(([x, y], i) => `<rect x="${x - 3}" y="${y - 3}" width="6" height="6" rx="1.5" fill="${i % 2 ? '#7a3020' : '#9a4a2a'}" stroke="#4e1a14" stroke-width="0.6" transform="rotate(-38 ${x} ${y})"/><path d="M${x - 1.5} ${y} l3 -1.2" stroke="#5a2014" stroke-width="0.6"/>`).join('') + green(22, 22) + green(24, 21)),
+  curry: plate('<path d="M6 20 q0 -6 7 -6 q3 0 3 6 q0 4 -5 4 q-5 0 -5 -4 Z" fill="#fbf8ee" stroke="#d8d0b8" stroke-width="0.5"/><path d="M15 15 q8 -2 11 4 q0 4 -6 5 q-6 0 -5 -4 Z" fill="#b8702a"/>' + potatoChunk(19, 18) + meatChunk(22.5, 20) + carrot(18.5, 21.5)),
+  cookie: plate([[11, 19], [20, 19], [15.5, 15]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.3" fill="#d8a860" stroke="#a87030" stroke-width="0.7"/><circle cx="${x - 1.5}" cy="${y - 1}" r="0.8" fill="#5a3220"/><circle cx="${x + 1.3}" cy="${y + 0.6}" r="0.8" fill="#5a3220"/><circle cx="${x + 0.5}" cy="${y - 2}" r="0.6" fill="#5a3220"/>`).join('')),
+  pudding: plate('<path d="M10 22 L12 12 h8 L22 22 Z" fill="#f4d070" stroke="#c8a040" stroke-width="0.7"/><path d="M12 12 h8 l0.6 3 q-4.6 1.5 -9.2 0 Z" fill="#8a4a1a"/><circle cx="16" cy="10.6" r="1.6" fill="#d8304a"/>'),
+  dango: plate('<path d="M5 25 L26 10" stroke="#c8a878" stroke-width="1.2"/>' + [[10, 21.5], [15, 18], [20, 14.4]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6" fill="#f4ecd8" stroke="#c8b898" stroke-width="0.6"/><path d="M${x - 3} ${y - 0.5} a3.4 3.4 0 0 1 6 -1.6" fill="#c8843a" opacity="0.85"/>`).join('')),
+  chocolate: '<g transform="rotate(-12 16 18)"><rect x="6" y="9" width="20" height="16" rx="1.5" fill="#5a3220" stroke="#2e180e" stroke-width="0.8"/>' + [0, 1, 2].map((i) => [0, 1].map((j) => `<rect x="${7.5 + i * 6.2}" y="${10.5 + j * 6.6}" width="5" height="5.4" rx="0.6" fill="#6e4028"/>`).join('')).join('') + '<path d="M6 18 h20 v7 h-20 Z" fill="#e8e0d0" opacity="0.9"/><path d="M6 18 h20" stroke="#c8304a" stroke-width="1.6"/></g>',
+  chococake: plate('<path d="M8 21 v-7 l14 -4 v7 Z" fill="#6a3a24" stroke="#3e1e10" stroke-width="0.7"/><path d="M8 14 l14 -4 l3 2 l-14 4 Z" fill="#4a2414" stroke="#3e1e10" stroke-width="0.6"/><path d="M8 17.5 l14 -4" stroke="#f0e0c8" stroke-width="1"/><path d="M22 10 l3 2 v7 l-3 -2" fill="#5a3020" stroke="#3e1e10" stroke-width="0.6"/><circle cx="17" cy="11.5" r="1.6" fill="#d8304a"/>'),
+};
+for (const [k, inner] of Object.entries(MEAL_INNER)) ITEM_ART[k] = svg(32, 32, inner);
+// 人肉で作った料理: 元の絵に黒い×の印
+for (const m of MEALS) if (usesMeat(m) && ITEM_ART[m.key] && !ITEM_ART[`${m.key}_h`]) ITEM_ART[`${m.key}_h`] = ITEM_ART[m.key].replace('</svg>', `${humanMark}</svg>`);
+
+BUILD.millstone = svg(32, 32, '<ellipse cx="16" cy="18" rx="13" ry="12" fill="#8a8a92" stroke="#55555c" stroke-width="1"/><ellipse cx="16" cy="16" rx="11" ry="10" fill="#a8a8b0" stroke="#6e6e76" stroke-width="0.8"/>' +
+  [0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * Math.PI * 2; return `<path d="M${f(16 + Math.cos(a) * 3)} ${f(16 + Math.sin(a) * 3)} L${f(16 + Math.cos(a + 0.4) * 10)} ${f(16 + Math.sin(a + 0.4) * 9)}" stroke="#8e8e96" stroke-width="0.8"/>`; }).join('') +
+  '<circle cx="16" cy="16" r="2.6" fill="#5a5a62"/><rect x="23" y="5" width="3" height="9" rx="1.2" fill="#8a5a32" stroke="#5e3b1f" stroke-width="0.6"/><path d="M5 27 q2 2 4 1" stroke="#f4ecdc" stroke-width="2" stroke-linecap="round"/>');
 
 /** 人の死体（布をかけた姿） */
 ITEM_ART.corpse_human = svg(32, 32, '<ellipse cx="16" cy="24" rx="14" ry="3" fill="#000" opacity="0.18"/><path d="M4 21 q0 -7 7 -7 h12 q6 0 6 7 q0 4 -6 4 h-13 q-6 0 -6 -4 Z" fill="#e8e2d4" stroke="#9a9080" stroke-width="0.9"/><path d="M8 14 l-1 -5 l4 3 Z M12 13.6 l1 -5 l2 4.4 Z" fill="#c8b8a0" stroke="#8a7a60" stroke-width="0.6"/><path d="M15 15 v9 M21 15 v9" stroke="#c8c0b0" stroke-width="0.8"/><circle cx="9" cy="18" r="3.4" fill="#d8d0c0" stroke="#9a9080" stroke-width="0.6"/>');

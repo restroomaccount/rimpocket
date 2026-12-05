@@ -6,7 +6,7 @@ import { CROPS, cropThingKey } from './crops';
  * layer: 'main' は1マス1つ（木・壁・ベッド等）, 'floor' は床。
  * 見た目は view/art.ts で key から引く（後でスプライトに差し替え）。
  */
-export type Bench = 'stove' | 'craft' | 'art' | 'butcher';
+export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill';
 
 export interface ThingDef {
   key: string;
@@ -93,7 +93,7 @@ export const SCULPTURES: SculptureDef[] = SCULPT_SIZES.flatMap((z) => SCULPT_MAT
 })));
 
 export const THINGS: ThingDef[] = [
-  { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, cutTicks: 280, yields: { wood: 28 }, matureDays: 10 },
+  { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, cutTicks: 280, yields: { wood: 35 }, matureDays: 10 },
   {
     key: 'bush', name: 'ベリーの茂み', layer: 'main', category: 'plant', blocks: false, passCost: 1.3,
     cutTicks: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
@@ -221,6 +221,10 @@ export const THINGS: ThingDef[] = [
   {
     key: 'grave', name: 'お墓', layer: 'main', category: 'furniture', blocks: false, passCost: 1.4,
     cost: {}, work: 30, paint: 'path', fixed: true, grave: true,
+  },
+  {
+    key: 'millstone', name: '石臼', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { stone: 40, wood: 10 }, work: 60, paint: 'path', rotatable: true, workSpot: true, workbench: 'mill',
   },
   {
     key: 'artbench', name: '彫刻台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

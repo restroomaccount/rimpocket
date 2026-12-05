@@ -477,12 +477,12 @@ function thingStatus(w: World, th: Thing): string {
   if (d.workbench) {
     if (!th.craft) return d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
-    const verb = d.workbench === 'craft' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : '調理';
+    const verb = d.workbench === 'craft' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
     if (r.butcher) {
       const cp = th.craft.corpse;
       return cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`;
     }
-    const mats = Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, th.craft!.delivered)}/${n}`).join('・');
+    const mats = Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, r.ingredients, th.craft!.delivered)}/${n}`).join('・');
     return `${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`;
   }
   if (d.grave) {

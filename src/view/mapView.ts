@@ -37,6 +37,7 @@ const NIGHT_ALPHA = 0.55;
 const STALE_AGE = 0.7;
 /** 芽吹いた植物の育ち具合（0..3段階、4=育ちきり）ごとの大きさ */
 const SPROUT_SCALE = [0.35, 0.5, 0.68, 0.85, 1];
+const d0 = (th: Thing) => THING_BY_KEY[th.def];
 
 function tileNoise(x: number, y: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
@@ -443,6 +444,7 @@ export class MapView {
   /** 物の見た目のキー（状態が変わったら絵を差し替える） */
   private thingKey(th: Thing): string {
     const d = THING_BY_KEY[th.def];
+    if (d.crop && CROP_BY_KEY[d.crop].wood) return `tree:${this.treeStyle()}:${th.id % 4}`; // 植林した木は野生の木と同じ絵（育ち具合で大きさ）
     if (d.crop) return `crop:${CROP_BY_KEY[d.crop].key}:${Math.min(3, Math.floor((th.growth ?? 0) * 4))}`;
     switch (th.def) {
       case 'tree':
@@ -531,7 +533,8 @@ export class MapView {
       const key = this.thingKey(th);
       const bp = !!th.bp;
       // 芽吹いたばかりの植物は小さく描く（4段階）
-      const stage = th.mature === undefined ? 4 : Math.min(3, Math.floor(th.mature * 4));
+      const young = d0(th).crop && CROP_BY_KEY[d0(th).crop!].wood ? ((th.growth ?? 0) < 1 ? th.growth ?? 0 : undefined) : th.mature;
+      const stage = young === undefined ? 4 : Math.min(3, Math.floor(young * 4));
       let e = this.thingSprites.get(th.id);
       const d = THING_BY_KEY[th.def];
       const rot = d.size ? 0 : th.rot ?? 0; // 大きい物は縦横の絵を使う。1マスの物は絵を回す

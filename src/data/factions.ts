@@ -1,4 +1,5 @@
 import { ITEM_BY_KEY, unpackDef } from './items';
+import { MEALS } from './foods';
 import { quality } from './quality';
 import { THING_BY_KEY } from './things';
 /** 周辺の勢力（外交）。友好度 -100..100 */
@@ -19,7 +20,7 @@ export const FACTIONS: FactionDef[] = [
   {
     key: 'tsukimi', name: '月見の里', desc: '山あいにある狐耳族と兎耳族の里。おだやかで、食べ物の贈り物を喜ぶ',
     color: 0xe0a050, species: ['kitsune', 'usagi'], start: 20, trades: true, raids: false,
-    stock: [['potato', 40], ['wheat', 40], ['herb', 25], ['berry', 30], ['egg', 15], ['bread', 8], ['herbstew', 6], ['wool', 20], ['charm', 1], ['feather', 1]],
+    stock: [['potato', 40], ['rice', 40], ['wheat', 60], ['flour', 30], ['herb', 6], ['berry', 30], ['egg', 15], ['cacao', 15], ['bread', 8], ['nikujaga', 6], ['cookie', 6], ['wool', 20], ['charm', 1], ['feather', 1]],
   },
   {
     key: 'guild', name: '旅商ギルド', desc: '各地をめぐる商人たちの組合。資材も装備もなんでも売り買いする',
@@ -44,12 +45,16 @@ export function goodwillLabel(g: number): { label: string; color: string } {
 /** アイテムの基本価値（銀貨）。品質で ×0.5〜×5（quality.ts） */
 export const ITEM_VALUE: Record<string, number> = {
   silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4, iron: 4, salve: 18,
-  berry: 1.5, potato: 1.2, wheat: 1, herb: 2, egg: 3, milk: 3, honey: 4,
-  soup: 8, bread: 7, herbstew: 12, pie: 14, omelette: 11, porridge: 9, honeycake: 14, feast: 26,
-  meat: 1.5, humanmeat: 0.5, meatball: 8, steak: 13, meatball_h: 2, steak_h: 3,
+  berry: 1.5, potato: 1.2, rice: 1.2, wheat: 0.8, flour: 1.4, herb: 15, cacao: 3, manaberry: 4, egg: 3, milk: 3, honey: 4,
+  meat: 1.5, humanmeat: 0.5,
   woodsword: 45, stonehammer: 70, shortbow: 60, longbow: 110, staff: 120,
   woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, charm: 80, feather: 100, ring: 130,
 };
+// 料理・デザート: 簡単8・手の込んだ13・豪華26・デザート14（人肉入りは1/4）
+for (const m of MEALS) {
+  ITEM_VALUE[m.key] ??= { simple: 8, fine: 13, lavish: 26, dessert: 14 }[m.tier];
+  ITEM_VALUE[`${m.key}_h`] ??= Math.round(ITEM_VALUE[m.key] / 4);
+}
 export function itemValue(def: string, q = 0): number {
   // 梱包した家具は設置した家具と同じ値打ち
   const packed = unpackDef(def);

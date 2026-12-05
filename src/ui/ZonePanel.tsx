@@ -1,5 +1,18 @@
 import type { Game } from '../game';
-import { CROPS } from '../data/crops';
+import { CROPS, CROP_BY_KEY, type CropDef } from '../data/crops';
+import { RESEARCH_BY_KEY } from '../data/research';
+import { TERRAIN_BY_KEY } from '../data/terrain';
+
+/** 作物の育ち方の説明 */
+function cropNote(c: CropDef): string {
+  const parts: string[] = [];
+  if (c.fertSens < 0.5) parts.push('荒れた土地でもよく育つが、肥えた土地でもあまり変わらない');
+  else if (c.fertSens > 1) parts.push('肥えた土地ほど速く育ち、たくさん取れる');
+  else parts.push('肥えた土地ほど速く育つ');
+  if (c.paddy) parts.push('浅瀬（水田）でも育ち、浅瀬がいちばんよく育つ');
+  if (c.wood) parts.push('育ったら伐採して木材に');
+  return `${c.name}：${parts.join('。')}`;
+}
 import { ITEMS, STORE_CATEGORIES, storeCat } from '../data/items';
 import { STORE_PRIORITY_NAME, storeAllows, type Zone } from '../sim/zones';
 
@@ -23,14 +36,21 @@ export function ZonePanel({ game, zone }: { game: Game; zone: Zone }) {
         <>
           <p class="small zone-label">育てる作物</p>
           <div class="tools">
-            {CROPS.map((c) => (
-              <button class={`tool ${zone.crop === c.key ? 'on' : ''}`} onClick={act(() => w.setZoneCrop(zone, c.key))}>
-                {c.name}
-                <small>約{c.growDays}日</small>
-              </button>
-            ))}
+            {CROPS.map((c) => {
+              const locked = !w.isResearched(c.research);
+              return (
+                <button class={`tool ${zone.crop === c.key ? 'on' : ''}`} disabled={locked} onClick={act(() => w.setZoneCrop(zone, c.key))}>
+                  {c.name}
+                  <small>{locked ? `🔒${RESEARCH_BY_KEY[c.research!].name}` : `${c.growDays}日・${c.yield}${c.wood ? '（木材）' : ''}`}</small>
+                </button>
+              );
+            })}
           </div>
-          <p class="muted small">作物を変えても、いま育っている株は実ったら収穫します</p>
+          {CROP_BY_KEY[zone.crop ?? ''] && <p class="small">{cropNote(CROP_BY_KEY[zone.crop!])}</p>}
+          {zone.crop !== 'rice' && zone.tiles.some((i) => w.map.tiles[i] === TERRAIN_BY_KEY.shallow.id) && (
+            <p class="small warn">浅瀬のマスには米しか育ちません</p>
+          )}
+          <p class="muted small">日数と収穫量は肥沃度1.0（草地）・植物スキル8のとき。作物を変えても、いま育っている株は実ったら収穫します</p>
           <div class="btn-row">
             <button class="btn" onClick={act(() => w.setZoneSowing(zone, !!zone.noSow))}>
               {zone.noSow ? '種まきを再開' : '種まきを止める'}

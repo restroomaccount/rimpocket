@@ -1,5 +1,6 @@
 import { ITEM_BY_KEY, packKey, unpackDef } from './items';
 import { SCULPTURES, THING_BY_KEY, type Bench } from './things';
+import { FLOUR_RECIPE, FOOD_CAT_NAME, MEALS, keyCat } from './foods';
 
 /** 料理レシピ（調理台で作る） */
 export interface RecipeDef {
@@ -14,6 +15,8 @@ export interface RecipeDef {
   /** 解体場: 死体を解体する（材料は死体1つ、工数は死体ごと） */
   butcher?: 'animal' | 'human';
   name?: string;
+  /** 1回でできる数（省略時は1） */
+  count?: number;
 }
 
 /** 目標数の「無制限」（材料がある限り作り続ける） */
@@ -24,13 +27,10 @@ export const CORPSE_ANIMAL = '@corpse_animal';
 export const CORPSE_HUMAN = '@corpse_human';
 
 export const RECIPES: RecipeDef[] = [
-  { key: 'soup', ingredients: { potato: 3 }, work: 4, defaultTarget: 8 },
-  { key: 'bread', ingredients: { wheat: 4 }, work: 6, defaultTarget: 4 },
-  { key: 'herbstew', ingredients: { potato: 2, herb: 1 }, work: 8, defaultTarget: 4 },
-  { key: 'pie', ingredients: { wheat: 2, berry: 4 }, work: 10, defaultTarget: 4 },
-  { key: 'omelette', ingredients: { egg: 2, herb: 1 }, work: 5, defaultTarget: 4 },
-  { key: 'porridge', ingredients: { milk: 1, wheat: 2 }, work: 5, defaultTarget: 4 },
-  { key: 'honeycake', ingredients: { honey: 2, wheat: 2 }, work: 8, defaultTarget: 4 },
+  // 調理台（料理・デザート。src/data/foods.ts）
+  ...MEALS.map((m): RecipeDef => ({ key: m.key, ingredients: m.ingredients, work: m.work, defaultTarget: m.target, ...(m.research ? { research: m.research } : {}) })),
+  // 石臼（料理係）: 小麦を小麦粉に
+  { key: 'flour', name: '小麦を挽く', ingredients: FLOUR_RECIPE.ingredients, count: FLOUR_RECIPE.count, work: FLOUR_RECIPE.work, defaultTarget: 20, bench: 'mill' },
   // 工作台（装備）
   { key: 'woodsword', ingredients: { wood: 15 }, work: 40, defaultTarget: 0, bench: 'craft' },
   { key: 'stonehammer', ingredients: { stone: 20, wood: 5 }, work: 60, defaultTarget: 0, bench: 'craft' },
@@ -45,11 +45,8 @@ export const RECIPES: RecipeDef[] = [
   { key: 'ironsword', ingredients: { iron: 12, wood: 3 }, work: 70, defaultTarget: 0, bench: 'craft', research: 'smithing' },
   { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 80, defaultTarget: 0, bench: 'craft', research: 'smithing' },
   { key: 'ironarmor', ingredients: { iron: 30 }, work: 100, defaultTarget: 0, bench: 'craft', research: 'smithing' },
-  { key: 'salve', ingredients: { herb: 3, wool: 1 }, work: 35, defaultTarget: 3, bench: 'craft', research: 'medicine' },
+  { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, defaultTarget: 3, bench: 'craft', research: 'medicine' },
   { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, defaultTarget: 0, bench: 'craft', research: 'prosthetics' },
-  { key: 'meatball', ingredients: { meat: 10 }, work: 5, defaultTarget: 4 },
-  { key: 'steak', ingredients: { meat: 8, herb: 2 }, work: 9, defaultTarget: 2 },
-  { key: 'feast', ingredients: { egg: 1, milk: 1, potato: 2, wheat: 2, berry: 2 }, work: 14, defaultTarget: 2, research: 'gourmet' },
   // 解体場（料理係）: 新鮮な死体をお肉に。目標数はお肉の数（人の死体ははじめ0 = しない）
   { key: 'butcher_animal', name: '動物を解体', product: 'meat', butcher: 'animal', ingredients: { [CORPSE_ANIMAL]: 1 }, work: 0, defaultTarget: 150, bench: 'butcher' },
   { key: 'butcher_human', name: '人の死体を解体', product: 'humanmeat', butcher: 'human', ingredients: { [CORPSE_HUMAN]: 1 }, work: 0, defaultTarget: 0, bench: 'butcher' },
@@ -65,6 +62,8 @@ export function productOf(r: RecipeDef): string {
 }
 /** 材料の名前（特別なキーは「新鮮な動物の死体」など） */
 export function ingredientName(k: string): string {
+  const cat = keyCat(k);
+  if (cat) return `${FOOD_CAT_NAME[cat]}（何でも）`;
   return k === CORPSE_ANIMAL ? '新鮮な動物の死体' : k === CORPSE_HUMAN ? '新鮮な人の死体' : ITEM_BY_KEY[k]?.name ?? k;
 }
 

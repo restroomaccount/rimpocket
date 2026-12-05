@@ -1,5 +1,6 @@
 import type { Game } from '../game';
-import { RECIPES, TARGET_UNLIMITED, productOf, recipeLabel, type RecipeDef } from '../data/recipes';
+import { RECIPES, TARGET_UNLIMITED, ingredientName, productOf, recipeLabel, type RecipeDef } from '../data/recipes';
+import { MEAL_TIERS } from '../data/foods';
 import { GEAR_BY_KEY, SLOT_NAME } from '../data/gear';
 import { SCULPT_SIZES, SCULPTURES, type Bench } from '../data/things';
 import { itemIcon } from '../view/art/icons';
@@ -95,6 +96,7 @@ function ResearchSummary({ game }: { game: Game }) {
 
 const BENCHES: { key: Bench; name: string; note: string }[] = [
   { key: 'stove', name: '料理', note: '調理台で「常にこの数だけ用意」します。0で作りません。∞は材料がある限り作り続けます（数のあるものが優先）。' },
+  { key: 'mill', name: '石臼', note: '料理係が石臼で小麦を挽いて、小麦粉がこの数になるまで作ります（小麦5→小麦粉4）。小麦粉は傷みません。' },
   { key: 'butcher', name: '解体', note: '料理係が新鮮な死体（死んで2日まで）を運んできて、お肉がこの数になるまで解体します。' },
   { key: 'craft', name: '製作', note: '工作台で装備などを作ります。装備中の分は数えません。' },
   { key: 'art', name: '彫刻', note: '芸術係が彫刻を作ります（梱包品として備蓄所へ）。しまってある数がこの数になるまで作り、設置した分は数えません。品質は芸術スキルで決まります。' },
@@ -111,7 +113,8 @@ function recipeGroup(r: RecipeDef): string {
     const sc = SCULPTURES.find((x) => packKey(x.key) === p);
     return SCULPT_SIZES.find((z) => z.key === sc?.sizeKey)?.name ?? '';
   }
-  return '';
+  const tier = ITEM_BY_KEY[p]?.mealTier;
+  return tier ? MEAL_TIER_NAME[tier] : '';
 }
 
 /** 目標数: 作業台ごとに切り替え、中は種類ごとの見出しで分ける */
@@ -119,7 +122,7 @@ function TargetsView({ game }: { game: Game }) {
   const w = game.world;
   const [bench, pick] = useCat(game, 'targets', 'stove');
   const b = BENCHES.find((x) => x.key === bench) ?? BENCHES[0];
-  const tierOrder = (r: RecipeDef) => ['simple', 'fine', 'lavish'].indexOf(ITEM_BY_KEY[productOf(r)]?.mealTier ?? '');
+  const tierOrder = (r: RecipeDef) => MEAL_TIERS.indexOf(ITEM_BY_KEY[productOf(r)]?.mealTier ?? 'simple');
   const list = RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === b.key).sort((a, c) => tierOrder(a) - tierOrder(c)); // 料理は格の順
   const groups = new Map<string, RecipeDef[]>();
   for (const r of list) {
@@ -150,7 +153,7 @@ function TargetsView({ game }: { game: Game }) {
               game.changed.emit();
             }}
           />{' '}
-          料理（肉団子・ステーキ）に人肉も使う（食べた住人に「人肉を食べた」の大きな悪い思い）
+          肉を使う料理に人肉も使う（食べた住人に「人肉を食べた」の大きな悪い思い）
         </label>
       )}
     </>
@@ -167,9 +170,9 @@ function Targets({ game, bench, list }: { game: Game; bench: Bench; list: Recipe
       {list.map((r) => {
         const t = w.cookTargets[r.key] ?? 0;
         const inf = t === TARGET_UNLIMITED;
-        const step = bench === 'butcher' ? 25 : bench === 'stove' ? 2 : 1; // 装備・彫刻は1つずつ、料理は2つずつ、お肉は25ずつ
+        const step = bench === 'butcher' ? 25 : bench === 'mill' ? 10 : bench === 'stove' ? 2 : 1; // 装備・彫刻は1つずつ、料理は2つずつ、小麦粉は10、お肉は25ずつ
         const set = (v: number) => {
-          w.cookTargets[r.key] = v === TARGET_UNLIMITED ? v : Math.max(0, Math.min(bench === 'butcher' ? 999 : 99, v));
+          w.cookTargets[r.key] = v === TARGET_UNLIMITED ? v : Math.max(0, Math.min(bench === 'butcher' || bench === 'mill' ? 999 : 99, v));
           game.changed.emit();
         };
         const toggleInf = () => {
@@ -177,14 +180,14 @@ function Targets({ game, bench, list }: { game: Game; bench: Bench; list: Recipe
           lastTarget.set(r.key, t);
           set(TARGET_UNLIMITED);
         };
-        const prod = ITEM_BY_KEY[productOf(r)];
         return (
           <li>
             <img class="ricon" src={itemIcon(productOf(r))} alt="" />
             <div class="grow">
               <b>{recipeLabel(r)}</b>
               <div class="muted small">
-                {prod?.mealTier && `${MEAL_TIER_NAME[prod.mealTier]}・`}在庫{productCount(w, productOf(r))}
+                在庫{productCount(w, productOf(r))}
+                {!r.butcher && `・${Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)}${n}`).join('・')}`}
               </div>
             </div>
             <button class={`step inf ${inf ? 'on' : ''}`} onClick={toggleInf} aria-label="無制限" aria-pressed={inf}>∞</button>

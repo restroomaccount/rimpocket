@@ -66,7 +66,7 @@ export function DebugTab({ game }: { game: Game }) {
       <div class="tools">
         <button class="tool" onClick={() => give({ wood: 100 }, '木材100')}>木材+100</button>
         <button class="tool" onClick={() => give({ stone: 100 }, '石材100')}>石材+100</button>
-        <button class="tool" onClick={() => give({ potato: 30, wheat: 30, herb: 30, berry: 30 }, '食材各30')}>食材 各+30</button>
+        <button class="tool" onClick={() => give({ potato: 30, rice: 30, wheat: 30, flour: 30, berry: 30, egg: 20, milk: 20, honey: 20, meat: 60, cacao: 20 }, '食材各30')}>食材 各+30</button>
         <button class="tool" onClick={() => give({ soup: 10 }, '野菜スープ10')}>料理+10</button>
         <button class="tool" onClick={() => give({ manastone: 30 }, '魔石30')}>魔石+30</button>
         <button class="tool" onClick={() => give({ iron: 40 }, '鉄40')}>鉄+40</button>

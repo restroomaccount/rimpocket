@@ -185,7 +185,7 @@ function blight(w: World): boolean {
   let n = 0;
   for (const t of [...w.things.values()]) {
     const d = THING_BY_KEY[t.def];
-    if (!d.crop || t.bp || !CROP_BY_KEY[d.crop]) continue;
+    if (!d.crop || t.bp || !CROP_BY_KEY[d.crop] || CROP_BY_KEY[d.crop].wood) continue; // 植林した木は枯れない
     if (w.rng.next() < 0.35) {
       w.removeThing(t.id);
       n++;
