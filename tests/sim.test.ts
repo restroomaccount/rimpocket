@@ -2370,6 +2370,33 @@ describe('生き物の体・トドメ・手なずけ', () => {
     expect(w.countItem('meat')).toBe(30);
   });
 
+  it('手なずけに失敗したら、その動物には2時間たつまで次を試さない', () => {
+    const w = World.create(608);
+    quiet(w, 'animals');
+    const a = spawnGame(w, 'boar')[0]; // 雑食・必要Lv6
+    const [x, y] = open(w);
+    place(a, x, y);
+    a.leaveAt = Infinity;
+    a.tameWanted = true;
+    for (const c of w.colonists) c.skills.animals.level = 6; // 25%
+    w.dropItem(x + 2, y, 'berry', 200);
+    let tries = 0, last = -Infinity, minGap = Infinity;
+    const origLog = w.onLog;
+    w.onLog = (m: string) => origLog(m);
+    for (let t = 0; t < TICKS_PER_DAY && !a.tame; t++) {
+      const before = a.tameRetryAt;
+      w.step();
+      if (a.tameRetryAt !== before) {
+        tries++;
+        minGap = Math.min(minGap, w.tick - last);
+        last = w.tick;
+      }
+    }
+    expect(tries).toBeGreaterThan(0);
+    if (tries > 1) expect(minGap).toBeGreaterThanOrEqual(2 * TICKS_PER_HOUR);
+    expect(tries).toBeLessThanOrEqual(12);
+  });
+
   it('肉食の動物はお肉でしか手なずけられず、草は食べない', () => {
     const w = World.create(606);
     quiet(w, 'animals');

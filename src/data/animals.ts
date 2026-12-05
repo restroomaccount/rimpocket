@@ -54,6 +54,8 @@ export function eatsFeed(diet: Diet, item: string): boolean {
 }
 /** 手なずけ1回に使う餌の量（FEED_VALUE で数える。ベリーなら2個、お肉なら3個） */
 export const TAME_FEED = 0.3;
+/** 手なずけに失敗したら、その動物にまた試せるまでの時間（ゲーム内2時間） */
+export const TAME_INTERVAL_HOURS = 2;
 /** 手なずけの成功率: 必要レベルちょうどで25%、1上がるごとに+15%（+5で100%）。足りなければ0 */
 export function tameChance(level: number, need: number): number {
   if (level < need) return 0;

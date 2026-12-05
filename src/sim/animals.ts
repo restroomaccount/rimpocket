@@ -26,6 +26,8 @@ export interface Animal {
   exit: number; // 野生: 去る先のタイル
   heldBy: number; // 作業中の住人ID（0 = なし）
   tameWanted: boolean; // 手なずけ指定
+  /** 手なずけに失敗した後、この tick まで次を試さない */
+  tameRetryAt?: number;
   trough?: number; // 食べに向かっている餌箱のID
   gone?: boolean;
   emote?: { text: string; until: number } | null;

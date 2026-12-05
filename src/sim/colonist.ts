@@ -14,7 +14,7 @@ import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
-import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TROUGH_CAPACITY, tameChance } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TROUGH_CAPACITY, tameChance } from '../data/animals';
 import { hurtAnimal, killAnimal, tameAnimal, type Animal } from './animals';
 /** トドメを刺すのにかかる時間 */
 const FINISH_TICKS = 90;
@@ -1230,7 +1230,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     case 'tame': {
       // 0: 餌を取りに行く 1: 動物を追いかける 2: 手なずけを試す（失敗しても餌は使う）
       const a = w.animals.find((x) => x.id === job.targetId);
-      if (!a || a.gone || a.tame || !a.tameWanted) return 'fail';
+      if (!a || a.gone || a.tame || !a.tameWanted || (a.tameRetryAt ?? 0) > w.tick) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
         if (!s || s.def !== job.def || s.count < job.count!) return 'fail';
@@ -1468,6 +1468,7 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
     emote(c, w, '♡', 240);
   } else {
     emote(c, w, 'むむ…');
+    a.tameRetryAt = w.tick + TAME_INTERVAL_HOURS * TICKS_PER_HOUR;
   }
   return 'done';
 }

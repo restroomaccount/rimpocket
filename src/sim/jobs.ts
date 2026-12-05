@@ -367,6 +367,7 @@ function findAnimals(c: Colonist, w: World): Job | null {
     const i = w.idx(a.x, a.y);
     const d = ANIMAL_BY_KEY[a.def];
     if (!a.tame && a.tameWanted) {
+      if ((a.tameRetryAt ?? 0) > w.tick) continue; // 失敗してから2時間は休む
       // 手なずけ: 動物スキルが足りれば、食性に合った餌を持って試しにいく（失敗しても餌は使う）
       if (!canTame(c, a)) continue;
       let best = -1, bestD = Infinity;

@@ -15,7 +15,7 @@ import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
-import { ANIMAL_BY_KEY, DIET_NAME, FEED_VALUE, HUNGRY, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
+import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
 import { animalStatus } from './animalStatus';
 import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
@@ -207,7 +207,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
           手なずけ：必要な動物スキル Lv{d.tameLevel}
           {best && (chance > 0 ? `（${best.name} Lv${best.skills.animals.level}なら成功率${Math.round(chance * 100)}%）` : <span class="neg">（足りる住人がいない）</span>)}
           <br />
-          <span class="muted">1回ごとに餌（{foods.map((k) => `${ITEM_BY_KEY[k].name}${tameFeedCount(k)}個`).join('・')}のどれか）を使う。失敗しても餌はなくなる</span>
+          <span class="muted">1回ごとに餌（{foods.map((k) => `${ITEM_BY_KEY[k].name}${tameFeedCount(k)}個`).join('・')}のどれか）を使う。失敗しても餌はなくなり、次に試せるのは{TAME_INTERVAL_HOURS}時間後</span>
         </p>
       )}
       {!a.tame && (
