@@ -175,6 +175,7 @@ export class MapView {
   private thingLayer = new Container();
   private itemLayer = new Container();
   private marks = new Graphics();
+  private doorIds = new Set<number>();
   private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number; rot?: number }>();
   private itemSprites = new Map<number, { c: Container; key: string; n?: BitmapText }>();
   /** 小さな文字（スタック数・ベッドの持ち主）。引いて見ているときは隠す */
@@ -477,8 +478,46 @@ export class MapView {
         return footprint(th.def, th.rot)[0] >= 2 ? 'b:butcher' : 'b:butcher_v';
       case 'grave':
         return th.buried ? 'b:grave_full' : 'b:grave_empty';
+      case 'wall':
+      case 'stonewall': {
+        // 隣の壁とつなげ、手前に壁がなければ側面と影を描く
+        const m = (this.isWall(th.x, th.y + 1) ? 1 : 0) | (this.isWall(th.x - 1, th.y) ? 2 : 0) | (this.isWall(th.x + 1, th.y) ? 4 : 0) | (this.isWall(th.x, th.y - 1) ? 8 : 0);
+        return `b:${th.def}_${m}`;
+      }
+      case 'door':
+        return this.isWall(th.x - 1, th.y) || this.isWall(th.x + 1, th.y) || !(this.isWall(th.x, th.y - 1) || this.isWall(th.x, th.y + 1)) ? 'b:door' : 'b:door_v';
       default:
         return `b:${th.def}`;
+    }
+  }
+
+  private isWall(x: number, y: number): boolean {
+    const w = this.game.world;
+    if (!w.inBounds(x, y)) return false;
+    const t = w.mainAt(w.idx(x, y));
+    return !!t && (t.def === 'wall' || t.def === 'stonewall');
+  }
+
+  /** 誰かが通っている扉は開いた絵にする（毎フレーム） */
+  private updateDoors(): void {
+    if (!this.doorIds.size) return;
+    const w = this.game.world;
+    const occ = new Set<number>();
+    const add = (p: { x: number; y: number; fromX: number; fromY: number; moveProgress: number }) => {
+      occ.add(w.idx(p.x, p.y));
+      if (p.moveProgress < 1) occ.add(w.idx(p.fromX, p.fromY));
+    };
+    for (const c of w.colonists) add(c);
+    for (const a of w.animals) add(a);
+    for (const e of w.enemies) add(e);
+    for (const v of w.visitors) add(v);
+    for (const id of this.doorIds) {
+      const e = this.thingSprites.get(id);
+      const th = w.things.get(id);
+      if (!e || !th) continue;
+      const open = !th.bp && occ.has(w.idx(th.x, th.y));
+      const tex = T(open ? e.key.replace('b:door', 'b:door_open') : e.key);
+      if (e.s.texture !== tex) e.s.texture = tex;
     }
   }
 
@@ -546,6 +585,8 @@ export class MapView {
       e.stage = stage;
     }
     for (const [id, e] of this.thingSprites) if (!live.has(id)) (e.s.destroy(), this.thingSprites.delete(id));
+    this.doorIds.clear();
+    for (const th of w.things.values()) if (th.def === 'door') this.doorIds.add(th.id);
 
     // 汚れ（種類と厚みで絵を変える。マスごとに向きを変えて単調にしない）
     for (const [i, f] of w.filth) {
@@ -953,6 +994,7 @@ export class MapView {
       this.drawnVersion = world.version;
       this.drawObjects();
     }
+    this.updateDoors();
 
     for (const c of world.colonists) {
       let s = this.sprites.get(c.id);

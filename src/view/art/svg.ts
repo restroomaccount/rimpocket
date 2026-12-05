@@ -259,6 +259,50 @@ export const BUILD: Record<string, string> = {
   researchbench: svg(32, 32, `<rect x="2" y="6" width="28" height="20" rx="2" fill="#8a6a48"/><rect x="2" y="6" width="28" height="3" fill="#a8845e"/><rect x="5" y="10" width="11" height="8" fill="#f4f0e6" transform="rotate(-6 10 14)"/><path d="M7 12 h7 M7 14 h6 M7 16 h7" stroke="#8a8070" stroke-width="0.6" transform="rotate(-6 10 14)"/><path d="M21 8 h4 v4 l3 7 a2 2 0 0 1 -2 2.5 h-6 a2 2 0 0 1 -2 -2.5 l3 -7 Z" fill="#cfe8ff" stroke="#5a8ad8" stroke-width="0.8"/><path d="M19.5 17 h9" stroke="#5a8ad8" stroke-width="0"/><path d="M19.8 16 l8.4 0 l0.8 2.5 a1.6 1.6 0 0 1 -1.6 2 h-6.8 a1.6 1.6 0 0 1 -1.6 -2 Z" fill="#7ab8ff" opacity="0.8"/><rect x="4" y="24" width="3" height="6" fill="#6e4e30"/><rect x="25" y="24" width="3" height="6" fill="#6e4e30"/>`),
 };
 for (let k = 0; k <= 3; k++) BUILD[`trough_${k}`] = troughSvg(k);
+// ---- 立体的な壁: 隣の壁とつながる上面＋手前の側面＋下への影（mask: 1=下 2=左 4=右 8=上 に壁） ----
+const WALL_STYLE = {
+  wall: { top: '#d09a62', topLine: '#b48050', edge: '#5e3c20', face: '#865628', faceAlt: '#764a22', faceLine: '#4e321a', hi: '#dcaa72' },
+  stonewall: { top: '#c4c4cc', topLine: '#a8a8b0', edge: '#55555c', face: '#7e7e88', faceAlt: '#72727c', faceLine: '#55555c', hi: '#d4d4da' },
+};
+export const WALL_FACE = 13; // 側面の高さ（px / 32）
+export const WALL_SHADOW = 8; // 下のマスに落ちる影
+export function wallSvg(mat: 'wall' | 'stonewall', mask: number): string {
+  const c = WALL_STYLE[mat];
+  const below = mask & 1, left = mask & 2, right = mask & 4, above = mask & 8;
+  const topH = below ? 32 : 32 - WALL_FACE;
+  let b = `<rect width="32" height="${topH}" fill="${c.top}"/>`;
+  // 上面の模様
+  if (mat === 'wall') for (const y of [6, 14, 22, 30]) if (y < topH) b += `<path d="M0 ${y} H32" stroke="${c.topLine}" stroke-width="0.7" opacity="0.7"/>`;
+  if (mat === 'stonewall') for (const [x, y, w, h] of [[2, 2, 13, 9], [17, 3, 13, 8], [3, 13, 11, 8], [16, 13, 14, 9], [2, 24, 14, 7], [18, 25, 12, 6]]) if (y < topH - 1) b += `<rect x="${x}" y="${y}" width="${w}" height="${Math.min(h, topH - 1 - y)}" rx="1.5" fill="${c.topLine}" opacity="0.45"/>`;
+  // 上面のふち（壁が続かない側を濃く）
+  if (!above) b += `<rect x="0" y="0" width="32" height="1.6" fill="${c.edge}"/><rect x="0" y="1.6" width="32" height="1" fill="${c.hi}" opacity="0.7"/>`;
+  if (!left) b += `<rect x="0" y="0" width="1.6" height="${topH}" fill="${c.edge}"/><rect x="1.6" y="0" width="1" height="${topH}" fill="${c.hi}" opacity="0.5"/>`;
+  if (!right) b += `<rect x="30.4" y="0" width="1.6" height="${topH}" fill="${c.edge}"/>`;
+  if (!below) {
+    // 手前の側面
+    const fy = topH;
+    b += `<rect x="0" y="${fy}" width="32" height="${WALL_FACE}" fill="${c.face}"/>`;
+    if (mat === 'wall') {
+      b += `<rect x="0" y="${fy + 4.5}" width="32" height="4.3" fill="${c.faceAlt}"/><path d="M0 ${fy + 4.5} H32 M0 ${fy + 8.8} H32" stroke="${c.faceLine}" stroke-width="0.8"/><circle cx="${left ? 8 : 26}" cy="${fy + 2.4}" r="0.8" fill="${c.faceLine}"/><circle cx="${left ? 22 : 7}" cy="${fy + 10.8}" r="0.8" fill="${c.faceLine}"/>`;
+    } else {
+      b += `<rect x="0" y="${fy + 6.5}" width="32" height="6.5" fill="${c.faceAlt}"/><path d="M0 ${fy + 6.5} H32" stroke="${c.faceLine}" stroke-width="0.8"/>` + [[10, 26], [3, 18]].map((xs, r) => xs.map((x) => `<path d="M${x} ${fy + r * 6.5} V${fy + r * 6.5 + 6.5}" stroke="${c.faceLine}" stroke-width="0.8"/>`).join('')).join('');
+    }
+    b += `<rect x="0" y="${fy}" width="32" height="1.4" fill="${c.edge}"/><rect x="0" y="${fy + WALL_FACE - 1.2}" width="32" height="1.2" fill="#000" opacity="0.25"/>`;
+    if (!left) b += `<rect x="0" y="${fy}" width="1.6" height="${WALL_FACE}" fill="${c.edge}"/>`;
+    if (!right) b += `<rect x="30.4" y="${fy}" width="1.6" height="${WALL_FACE}" fill="${c.edge}"/>`;
+    // 下のマスへの影
+    b += `<defs><linearGradient id="ws" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.32"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs><rect x="0" y="32" width="32" height="${WALL_SHADOW}" fill="url(#ws)"/>`;
+    return svg(32, 32 + WALL_SHADOW, b);
+  }
+  return svg(32, 32, b);
+}
+for (const mat of ['wall', 'stonewall'] as const) for (let m = 0; m < 16; m++) BUILD[`${mat}_${m}`] = wallSvg(mat, m);
+// ---- 扉: 縦の壁用（_v）と、通過中の開いた絵 ----
+const doorOpen = `<rect x="2" y="9" width="28" height="14" fill="#000" opacity="0.12"/><rect x="0" y="8" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="27" y="8" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="4.5" y="22" width="4" height="9" rx="0.8" fill="#000" opacity="0.15"/><rect x="3.5" y="1" width="4" height="22" rx="1" fill="${woodLight}" stroke="${woodDark}" stroke-width="1"/><path d="M5.5 3 V21" stroke="#a8723e" stroke-width="0.6"/>`;
+BUILD.door_open = svg(32, 32, doorOpen);
+BUILD.door_v = svg(32, 32, `<g transform="rotate(90 16 16)">${BUILD.door.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`);
+BUILD.door_open_v = svg(32, 32, `<g transform="rotate(90 16 16)">${doorOpen}</g>`);
+
 BUILD.manawell = svg(32, 32, '<circle cx="16" cy="16" r="14" fill="#b48cff" opacity="0.18"/><ellipse cx="16" cy="21" rx="13" ry="8" fill="#8a8a94" stroke="#55555c" stroke-width="1"/><ellipse cx="16" cy="19" rx="10.5" ry="5.6" fill="#6a5a9a"/><ellipse cx="16" cy="19" rx="8.5" ry="4.2" fill="#9b6cf0"/><ellipse cx="13" cy="18" rx="3" ry="1.2" fill="#e8dcff" opacity="0.8"/>' + [[8, 24], [13, 27], [19, 27], [24, 24]].map(([x, y]) => `<rect x="${x - 2}" y="${y - 1.6}" width="4" height="3.2" rx="1" fill="#9a9aa4" stroke="#55555c" stroke-width="0.5"/>`).join('') + '<path d="M16 4 L19 10 L16 15 L13 10 Z" fill="#d8c4ff" stroke="#6a3cc0" stroke-width="0.7"/><circle cx="22" cy="9" r="1" fill="#fff"/><circle cx="10" cy="11" r="0.8" fill="#fff"/>');
 // 娯楽家具
 BUILD.boardgame = svg(32, 32, `<rect x="3" y="5" width="26" height="20" rx="2" fill="${wood}" stroke="${woodDark}"/><rect x="7" y="8" width="18" height="14" fill="#f4ead8" stroke="${woodDark}" stroke-width="0.6"/>` + [0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3].map((k) => ((r + k) % 2 ? `<rect x="${7 + k * 4.5}" y="${8 + r * 3.5}" width="4.5" height="3.5" fill="#5e3b1f"/>` : ''))).join('') + `<circle cx="11.5" cy="13.5" r="1.4" fill="#d0544a"/><circle cx="20.5" cy="17" r="1.4" fill="#f4f0e6" stroke="#333" stroke-width="0.4"/><rect x="5" y="25" width="3" height="5" fill="${woodDark}"/><rect x="24" y="25" width="3" height="5" fill="${woodDark}"/>`);
