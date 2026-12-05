@@ -1748,8 +1748,8 @@ export class World implements PathGrid {
         if (p && !romanceOk(c, p)) for (const x of [c, p]) x.traits = x.traits.filter((k) => TRAIT_BY_KEY[k]?.group !== 'sexuality');
       }
     }
-    // v28以前: 衣服の枠なし → 見た目のふだん着をはじめの服として着せる
-    if (d.version < 29) for (const c of w.colonists) dressStarter(c);
+    // v28以前: 衣服の枠なし → 簡素な衣類からはじめの服を着せる（シードとIDのハッシュで決める）
+    if (d.version < 29) for (const c of w.colonists) dressStarter(c, w.seed);
     // v26以前: 料理のレシピが変わった → 作りかけの料理は材料をその場に戻して選び直す
     if (d.version < 27) {
       for (const th of w.things.values()) {
@@ -1798,7 +1798,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
     rel: {}, partner: 0,
     traits: rollTraits(w.seed, id),
   };
-  dressStarter(c);
+  dressStarter(c, w.seed);
   return c;
 }
 

@@ -150,7 +150,7 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   c.gender = genderFromSeed(w.seed, e.id);
   c.look = rollLook(w.seed, e.id, c.species, c.gender);
   c.gear.weapon = null;
-  dressStarter(c);
+  dressStarter(c, w.seed);
   // 怪我はそのまま引き継ぐ（住人の体の大きさは1）
   const size = e.health.size ?? 1;
   c.health = { injuries: e.health.injuries.map((i) => ({ ...i, dmg: i.dmg / size })), blood: e.health.blood, lost: { ...e.health.lost } };

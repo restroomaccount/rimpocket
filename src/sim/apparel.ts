@@ -1,7 +1,9 @@
 /**
  * 衣服のルール: 着る・脱ぐ・快適温度・はじめの服。
  */
-import { CLOTHES_SLOTS, GEAR_BY_KEY, slotsOf, type Slot } from '../data/gear';
+import { APPAREL } from '../data/apparel';
+import { CLOTHES_SLOTS, GEAR_BY_KEY, canWear, slotsOf, type Slot } from '../data/gear';
+import { Rng, hashString } from '../core/rng';
 import { quality } from '../data/quality';
 import { SPECIES_BY_KEY } from '../data/species';
 import type { Colonist, Gear } from './types';
@@ -58,24 +60,22 @@ export function wearsFancy(c: Colonist): boolean {
   });
 }
 
-/** 見た目のふだん着 → はじめに着ている服 */
-const STARTER: Record<string, string[]> = {
-  gothic: ['gothicdress'],
-  lolita: ['blouse', 'jumperskirt', 'headdress'],
-  witch: ['witchdress'],
-  vest: ['vestshirt', 'shorts'],
-  coat: ['longcoat', 'pants'],
-};
-
-/** はじめの服を着せる（look.outfit から。乱数は使わない）。武器・防具はそのまま */
-export function dressStarter(c: Colonist): void {
+/**
+ * はじめの服を着せる: 簡素な衣類からランダム（下着＋上下、またはワンピースなどの上下服。ときどき帽子）。
+ * ワールドの乱数は使わず、シードとIDのハッシュで決める（ロード時の移行でも同じ結果）。武器・防具・装飾品はそのまま
+ */
+export function dressStarter(c: Colonist, worldSeed: number): void {
   for (const s of ['head', 'top', 'bottom', 'under'] as const) c.gear[s] = null;
+  const r = new Rng(hashString(`dress:${worldSeed}:${c.id}`));
   const fem = c.gender === 'female' || (c.gender === 'none' && c.look.fem);
-  const list = [fem ? 'underF' : 'underM', ...(STARTER[c.look.outfit] ?? (fem ? ['onepiece'] : ['dressshirt', 'pants']))];
-  for (const k of list) {
-    const d = GEAR_BY_KEY[k];
-    if (d && !(d.slot === 'accessory' && c.gear.accessory)) putOn(c, { def: k, q: 0 });
-  }
+  const gender = fem ? 'female' : 'male';
+  const simple = (slot: Slot, whole = false) => APPAREL.filter((a) => a.tier === 'simple' && a.slot === slot && !!a.covers === whole && canWear(a, gender)).map((a) => a.key);
+  const list = [fem ? 'underF' : 'underM'];
+  const whole = simple('top', true);
+  if (whole.length && r.next() < (fem ? 0.4 : 0.15)) list.push(r.pick(whole));
+  else list.push(r.pick(simple('top')), r.pick(simple('bottom')));
+  if (r.next() < 0.25) list.push(r.pick(simple('head')));
+  for (const k of list) putOn(c, { def: k, q: 0 });
 }
 
 export function emptyGear(): Colonist['gear'] {

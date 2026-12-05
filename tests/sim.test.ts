@@ -3172,6 +3172,26 @@ describe('衣服', () => {
     }
   });
 
+  it('はじめの服は簡素な衣類からばらばらに選ばれ、同じシードとIDなら同じ', async () => {
+    const { dressStarter } = await import('../src/sim/apparel');
+    const { APPAREL } = await import('../src/data/apparel');
+    const tops = new Set<string>();
+    for (let seed = 1; seed <= 6; seed++) {
+      const w = World.create(seed);
+      for (const c of w.colonists) {
+        for (const s of ['head', 'top', 'bottom', 'under'] as const) {
+          const g = c.gear[s];
+          if (g) expect(APPAREL.find((a) => a.key === g.def)?.tier).toBe('simple');
+        }
+        tops.add(c.gear.top!.def);
+        const before = JSON.stringify(c.gear);
+        dressStarter(c, w.seed);
+        expect(JSON.stringify(c.gear)).toBe(before);
+      }
+    }
+    expect(tops.size).toBeGreaterThan(3);
+  });
+
   it('ワンピースは上と下をふさぎ、上だけ着ると脱いで落とす。性別の合わない服は着ない', async () => {
     const { putOn, coveredBy, emptyGear } = await import('../src/sim/apparel');
     const { canWear, GEAR_BY_KEY } = await import('../src/data/gear');
@@ -3233,10 +3253,12 @@ describe('衣服', () => {
     d.version = 28;
     for (const c of d.colonists) c.gear = { weapon: c.gear.weapon, armor: null, accessory: null };
     const b = World.deserialize(d);
-    for (const c of b.colonists) {
+    b.colonists.forEach((c, i) => {
       expect(c.gear.under).not.toBeNull();
       expect(c.gear.top).not.toBeNull();
-      expect(c.gear.head).toBeNull();
-    }
+      // 新しく始めたときと同じ服（シードとIDで決まる）
+      const { weapon: _w, ...clothes } = a.colonists[i].gear;
+      expect(c.gear).toMatchObject(clothes);
+    });
   });
 });
