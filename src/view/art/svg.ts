@@ -273,8 +273,6 @@ export const BUILD: Record<string, string> = {
     `<path d="M0 ${y} H32" stroke="#9a7044" stroke-width="0.9"/><path d="M${i % 2 ? 10 : 22} ${y} V${y + 8}" stroke="#9a7044" stroke-width="0.8"/><rect x="${i * 5 + 2}" y="${y + 3}" width="4" height="0.8" fill="#a67a4a"/>`).join('')}`),
   stonefloor: svg(32, 32, `<rect width="32" height="32" fill="#8f8b82"/>${[[1, 1, 14, 14], [17, 1, 14, 9], [17, 12, 14, 19], [1, 17, 14, 14]].map(([x, y, w, h], i) =>
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="${['#b4b0a6', '#aca89e', '#bab6ac', '#b0aca2'][i]}"/>`).join('')}`),
-  bed: bedSvg('#7a8fd0', '#5a6fb0'),
-  bed_prisoner: bedSvg('#e0a04a', '#b07a2a', true),
   stove_off: stoveSvg(false),
   stove_on: stoveSvg(true),
   craftbench_off: craftSvg(false),
@@ -407,13 +405,83 @@ for (const [dev, col] of [['lamp', '#ffe27a'], ['climate', '#7ad8ff'], ['growth'
   BUILD[`${dev}_empty`] = deviceSvg(col, 'empty');
 }
 
-function bedSvg(blanket: string, dark: string, bars = false): string {
-  let b = `<rect x="4" y="2" width="24" height="28" rx="3" fill="${woodDark}"/><rect x="5.5" y="3.5" width="21" height="25" rx="2" fill="#f4f0e6"/>`;
-  b += `<rect x="8" y="5" width="16" height="6" rx="3" fill="#ffffff" stroke="#d8d0c0" stroke-width="0.6"/>`;
-  b += `<rect x="5.5" y="12" width="21" height="16.5" rx="2" fill="${blanket}"/><path d="M5.5 14 H26.5" stroke="${dark}" stroke-width="1.2"/>`;
-  if (bars) b += [10, 16, 22].map((x) => `<path d="M${x} 15 V28" stroke="${dark}" stroke-width="1.4"/>`).join('');
-  else b += `<path d="M9 20 q3 -2 6 0 t6 0" stroke="${dark}" stroke-width="0.8" fill="none"/>`;
-  return svg(32, 32, b);
+// ---- ベッド（1×2）: 上から見た面（マットレス・枕・掛け布団）は「枕を上」にした向きで描いて回し、
+// 頭板・足板・手前の側面は向きごとに描き足して立体感を出す。座標は枕のマスの中心が原点 ----
+/** 掛け布団の範囲（枕を上にした向き。枕のマスの中心から。寝ている人の上に重ねる絵も同じ位置） */
+export const BED_COVER = { x: -12, y: 6, w: 24, h: 36 };
+const BED_COLORS = { normal: ['#7a8fd0', '#5a6fb0', '#9aaee6'], prisoner: ['#e6a85a', '#9a5a2a', '#f4c88a'] } as const;
+type BedKind = keyof typeof BED_COLORS;
+const bedWood = { top: '#c89058', face: '#8a5a30', dark: '#5e3c20', mid: '#a8723e' };
+
+/** 掛け布団（0,0 が左上、BED_COVER の大きさ）。occupied: 中に人がいるふくらみ */
+function blanketSvg(kind: BedKind, occupied = false): string {
+  const [c, dark, light] = BED_COLORS[kind];
+  const { w, h } = BED_COVER;
+  let b = `<rect x="0" y="0" width="${w}" height="${h}" rx="3" fill="${c}"/>`;
+  // 体のふくらみ（真ん中を明るく、両脇に影）
+  b += `<path d="M1.5 6 Q${w / 2} ${occupied ? 3.5 : 5} ${w - 1.5} 6 V${h - 3} H1.5 Z" fill="${light}" opacity="${occupied ? 0.55 : 0.3}"/>`;
+  b += `<rect x="0" y="0" width="2.4" height="${h}" rx="1.2" fill="${dark}" opacity="0.45"/><rect x="${w - 2.4}" y="0" width="2.4" height="${h}" rx="1.2" fill="${dark}" opacity="0.45"/>`;
+  if (occupied) b += `<ellipse cx="${w / 2}" cy="${h * 0.45}" rx="${w * 0.3}" ry="${h * 0.3}" fill="${light}" opacity="0.35"/><path d="M${w * 0.28} ${h * 0.62} q${w * 0.22} 3 ${w * 0.44} 0" stroke="${dark}" stroke-width="0.7" fill="none" opacity="0.6"/>`;
+  // 捕虜用はチェック柄
+  if (kind === 'prisoner') b += [6, 12, 18].map((x) => `<path d="M${x} 5.5 V${h - 0.5}" stroke="${dark}" stroke-width="2" opacity="0.4"/>`).join('') + [12, 20, 28].map((y) => `<path d="M0.5 ${y} H${w - 0.5}" stroke="${dark}" stroke-width="2" opacity="0.4"/>`).join('');
+  else b += `<path d="M5 ${h * 0.7} q3.5 -2 7 0 t7 0" stroke="${dark}" stroke-width="0.8" fill="none"/>`;
+  // 折り返したシーツ
+  b += `<rect x="0" y="0" width="${w}" height="5" rx="2" fill="#fbf8f0"/><path d="M0.6 5 H${w - 0.6}" stroke="${dark}" stroke-width="1.1"/><path d="M1 1.6 H${w - 1}" stroke="#e2dccf" stroke-width="0.6"/>`;
+  return b;
+}
+
+/** 寝ている人の上に重ねる掛け布団 */
+export function bedCoverSvg(kind: BedKind): string {
+  return svg(BED_COVER.w, BED_COVER.h, blanketSvg(kind, true));
+}
+
+/** 上から見た面（枕を上にした向き。枕のマスの中心が原点） */
+function bedTop(kind: BedKind): string {
+  let b = `<rect x="-14.5" y="-14" width="29" height="60" rx="3" fill="${bedWood.mid}" stroke="${bedWood.dark}" stroke-width="1"/>`;
+  b += `<rect x="-12" y="-10" width="24" height="53" rx="3" fill="#f4f0e6"/><rect x="-12" y="-10" width="24" height="53" rx="3" fill="none" stroke="#d8d0c0" stroke-width="0.6"/>`;
+  b += `<rect x="-9.5" y="-8.5" width="19" height="11" rx="4.5" fill="#ffffff" stroke="#d0c8b8" stroke-width="0.7"/><path d="M-6 0.5 q6 1.8 12 0" stroke="#e0d8c8" stroke-width="0.8" fill="none"/><path d="M-7 -6 q7 -1.5 14 0" stroke="#ffffff" stroke-width="1" fill="none"/>`;
+  b += `<g transform="translate(${BED_COVER.x} ${BED_COVER.y})">${blanketSvg(kind)}</g>`;
+  return b;
+}
+
+/** ベッドの絵（rot: 足の向く方向 0=下 1=左 2=上 3=右） */
+export function bedSvg(kind: BedKind, rot: number): string {
+  const [, dark] = BED_COLORS[kind];
+  const W = bedWood;
+  if (rot === 3) return bedSvg(kind, 1).replace(/^(<svg[^>]*>)([\s\S]*)<\/svg>$/, `$1<g transform="matrix(-1 0 0 1 64 0)">$2</g></svg>`);
+  if (rot === 0) {
+    // 枕が上: 奥に高い頭板、手前に低い足板と掛け布団の垂れ
+    let b = `<g transform="translate(16 16)">${bedTop(kind)}</g>`;
+    b += `<rect x="3.5" y="56" width="25" height="3.5" fill="${dark}"/>`; // 掛け布団の垂れ（手前の側面）
+    b += `<rect x="1" y="58" width="30" height="6" rx="1.2" fill="${W.face}" stroke="${W.dark}" stroke-width="0.8"/><rect x="1" y="57.2" width="30" height="2" rx="1" fill="${W.top}"/>`;
+    b += `<path d="M1.5 1.5 Q16 -1.5 30.5 1.5 V9 H1.5 Z" fill="${W.face}" stroke="${W.dark}" stroke-width="0.8"/><path d="M2 1.8 Q16 -0.8 30 1.8 V3.6 Q16 1 2 3.6 Z" fill="${W.top}"/>`;
+    b += [8, 16, 24].map((x) => `<path d="M${x} 4.5 V8.2" stroke="${W.dark}" stroke-width="0.8" opacity="0.7"/>`).join('');
+    return svg(32, 64, b);
+  }
+  if (rot === 2) {
+    // 枕が下: 奥に低い足板、手前に頭板の正面
+    let b = `<g transform="translate(16 48) rotate(180)">${bedTop(kind)}</g>`;
+    b += `<rect x="1.5" y="0.5" width="29" height="3.5" rx="1.2" fill="${W.top}" stroke="${W.dark}" stroke-width="0.8"/>`;
+    b += `<rect x="1" y="57" width="30" height="7" rx="1.2" fill="${W.face}" stroke="${W.dark}" stroke-width="0.8"/><rect x="1" y="55.6" width="30" height="2.6" rx="1.2" fill="${W.top}" stroke="${W.dark}" stroke-width="0.6"/>`;
+    b += [8, 16, 24].map((x) => `<path d="M${x} 59 V63" stroke="${W.dark}" stroke-width="0.8" opacity="0.7"/>`).join('');
+    return svg(32, 64, b);
+  }
+  // 枕が右（rot 1）: 右に頭板、左に足板、手前（下）に側面
+  let b = `<g transform="translate(48 16) rotate(90)">${bedTop(kind)}</g>`;
+  b += `<rect x="${48 - BED_COVER.y - BED_COVER.h}" y="27" width="${BED_COVER.h}" height="2.6" fill="${dark}"/>`; // 掛け布団の垂れ
+  b += `<rect x="1.5" y="28.5" width="61" height="3" rx="1" fill="${W.face}" stroke="${W.dark}" stroke-width="0.6"/>`; // 手前の枠
+  b += `<rect x="0.5" y="1.5" width="4" height="29" rx="1.2" fill="${W.top}" stroke="${W.dark}" stroke-width="0.8"/><rect x="0.5" y="26" width="4" height="5" fill="${W.face}" stroke="${W.dark}" stroke-width="0.6"/>`;
+  b += `<path d="M57 0.5 h5.5 a1 1 0 0 1 1 1 V30.5 h-6.5 Z" fill="${W.top}" stroke="${W.dark}" stroke-width="0.8"/><rect x="57" y="23" width="6.5" height="8" fill="${W.face}" stroke="${W.dark}" stroke-width="0.6"/>`;
+  b += `<path d="M58.5 4 V20" stroke="${W.dark}" stroke-width="0.6" opacity="0.5"/>`;
+  return svg(64, 32, b);
+}
+
+for (const kind of ['normal', 'prisoner'] as const) {
+  const pre = kind === 'normal' ? 'bed' : 'bed_prisoner';
+  for (let r = 0; r < 4; r++) BUILD[`${pre}_${r}`] = bedSvg(kind, r);
+  BUILD[`${pre}cover`] = bedCoverSvg(kind);
+  // アイコン用（正方形に縦長のベッドを収める）
+  BUILD[pre] = svg(32, 32, `<svg x="8" y="0" width="16" height="32" viewBox="0 0 32 64">${bedSvg(kind, 0).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`);
 }
 
 function stoveSvg(on: boolean): string {

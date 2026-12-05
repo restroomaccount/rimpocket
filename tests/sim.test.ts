@@ -7,7 +7,8 @@ import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../
 import { spawnHerd } from '../src/sim/animals';
 import { activeThoughts, observeCorpses } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
-import { findJoy } from '../src/sim/jobs';
+import { findBed, findJoy } from '../src/sim/jobs';
+import { bedHead } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
 
@@ -1598,6 +1599,57 @@ describe('温泉（2×2）', () => {
   });
 });
 
+describe('ベッド（1×2）', () => {
+  const openSpot = (w: World): [number, number] => {
+    const [hx, hy] = w.home();
+    for (let r = 4; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = hx + dx, y = hy + dy;
+      let ok = true;
+      for (let j = -1; j <= 1 && ok; j++) for (let i = -1; i <= 1 && ok; i++) ok = w.placeProblem('wall', x + i, y + j, 0, -1) === null && !w.items.has(w.idx(x + i, y + j));
+      if (ok) return [x, y];
+    }
+    throw new Error('no spot');
+  };
+
+  it('向きごとに枕のマスが決まり、寝る仕事は枕のマスへ行く', () => {
+    expect(bedHead({ x: 5, y: 5, rot: 0 })).toEqual([5, 5]);
+    expect(bedHead({ x: 5, y: 5, rot: 1 })).toEqual([6, 5]);
+    expect(bedHead({ x: 5, y: 5, rot: 2 })).toEqual([5, 6]);
+    expect(bedHead({ x: 5, y: 5, rot: 3 })).toEqual([5, 5]);
+    const w = World.create(7);
+    const [x, y] = openSpot(w);
+    const bed = w.addThing('bed', x, y - 1, { rot: 2 });
+    expect(w.tilesOf(bed)).toEqual([w.idx(x, y - 1), w.idx(x, y)]);
+    const job = findBed(w.colonists[0], w)!;
+    expect(job.targetId).toBe(bed.id);
+    expect(job.target).toBe(w.idx(x, y));
+  });
+
+  it('旧セーブ（1マスのベッド）は元のマスを枕にして空いている向きに伸び、ふさがっていれば梱包される', () => {
+    const w = World.create(7);
+    const [x, y] = openSpot(w);
+    w.addThing('wall', x, y + 1);
+    w.addThing('bed', x, y);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 33;
+    const b = World.deserialize(d);
+    const bed = [...b.things.values()].find((t) => t.def === 'bed')!;
+    expect(bedHead(bed)).toEqual([x, y]);
+    expect(bed.rot).toBe(2);
+    expect(b.tilesOf(bed).every((i) => b.mainGrid[i] === bed.id)).toBe(true);
+    expect(b.mainAt(b.idx(x, y + 1))?.def).toBe('wall');
+
+    const w2 = World.create(7);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) w2.addThing('wall', x + i, y + j);
+    w2.addThing('bed', x, y);
+    const d2 = JSON.parse(JSON.stringify(w2.serialize()));
+    d2.version = 33;
+    const b2 = World.deserialize(d2);
+    expect([...b2.things.values()].some((t) => t.def === 'bed')).toBe(false);
+    expect(b2.countItem('pack_bed')).toBe(1);
+  });
+});
+
 describe('重さと運搬量', () => {
   it('1回に運べるのは40kgぶんまで（木材80個・石材40個・銀貨4000枚）。重くても1個は運べる', async () => {
     const { carryLimit, ITEM_BY_KEY } = await import('../src/data/items');
@@ -1947,7 +1999,7 @@ describe('部屋の評価', () => {
     expect(impressiveTier(240)).toBe(9);
   });
 
-  it('広さは何もないマス1.4・物のあるマス0.5（3×5に物4つ → 17.4）。椅子は空き扱い', () => {
+  it('広さは何もないマス1.4・物のあるマス0.5（3×5に物5マス（ベッドは2マス）→ 16.5）。椅子は空き扱い', () => {
     const w = World.create(8);
     const [hx, hy] = w.home();
     const at = rectRoom(w, hx + 8, hy + 8, 3, 5);
@@ -1959,7 +2011,7 @@ describe('部屋の評価', () => {
     w.addThing('chair', x + 1, y + 1);
     const st = w.roomStatsAt(at)!;
     expect(st.size).toBe(15);
-    expect(st.space).toBeCloseTo(17.4);
+    expect(st.space).toBeCloseTo(16.5);
     expect(st.role).toBe('bedroom');
   });
 

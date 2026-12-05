@@ -104,7 +104,8 @@ export const THINGS: ThingDef[] = [
   },
   { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, paint: 'path', hp: 200 },
   { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true, hp: 150 },
-  { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 50, paint: 'path', rotatable: true, beauty: 1, quality: true },
+  // ベッドは 1×2。向き = 足の向く方向（0=下なら枕は上のマス）
+  { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 50, paint: 'single', size: [1, 2], rotatable: true, beauty: 1, quality: true },
   {
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 30, stone: 10 }, work: 70, paint: 'path', rotatable: true, workSpot: true, workbench: 'stove',
@@ -321,6 +322,11 @@ export function joyOf(def: string, seatOk: boolean): ThingDef['joy'] {
 /** 向き: 0=下 1=左 2=上 3=右（椅子なら座ったときに向く方向） */
 export const DIRS: [number, number][] = [[0, 1], [-1, 0], [0, -1], [1, 0]];
 export const DIR_NAME = ['下', '左', '上', '右'];
+/** ベッドの枕側のマス（寝る位置。向き = 足の向く方向） */
+export function bedHead(th: { x: number; y: number; rot?: number }): [number, number] {
+  const r = th.rot ?? 0;
+  return r === 1 ? [th.x + 1, th.y] : r === 2 ? [th.x, th.y + 1] : [th.x, th.y];
+}
 /** 向きを考えた大きさ [横, 縦] */
 export function footprint(def: string, rot = 0): [number, number] {
   const [w, h] = THING_BY_KEY[def].size ?? [1, 1];

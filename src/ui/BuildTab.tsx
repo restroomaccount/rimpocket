@@ -31,6 +31,7 @@ function toolName(t: Tool): string {
 
 /** 向きボタンの表示（大きい物は縦横、それ以外は向き） */
 function rotLabel(def: string, rot: number): string {
+  if (def === 'bed') return `枕：${DIR_NAME[(rot + 2) % 4]}`;
   if (THING_BY_KEY[def].size) {
     const [w, h] = footprint(def, rot);
     return `横${w}×縦${h}`;

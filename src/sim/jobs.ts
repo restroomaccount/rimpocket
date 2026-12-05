@@ -1,4 +1,4 @@
-import { THING_BY_KEY, fuelOf, joyOf, type Bench } from '../data/things';
+import { THING_BY_KEY, bedHead, fuelOf, joyOf, type Bench } from '../data/things';
 import { ITEM_BY_KEY, humanVariant } from '../data/items';
 import { hasTrait } from './traits';
 import { TERRAINS } from '../data/terrain';
@@ -635,7 +635,7 @@ export function findBed(c: Colonist, w: World): Job | null {
     if (th.def !== 'bed' || th.bp || th.prisoner) continue;
     if (w.colonists.some((o) => o.bedId === th.id) || w.enemies.some((e) => e.bedId === th.id)) continue;
     if (th.ownerId !== undefined && th.ownerId !== c.id && w.colonists.some((o) => o.id === th.ownerId)) continue;
-    const i = w.idx(th.x, th.y);
+    const i = w.idx(...bedHead(th));
     const mine = th.ownerId === c.id;
     cands.push({
       i: i, adjacent: false,

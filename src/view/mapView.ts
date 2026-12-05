@@ -1,6 +1,7 @@
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
+import { BED_COVER } from './art/svg';
 import { apparelSig, colonistApparel } from './art/dress';
 import { PAWN_FOOT, PAWN_H, PAWN_HEAD_TOP, PAWN_MID, PAWN_SCALE_KEY, PAWN_UNIT_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
 import { genderFromSeed, rollLook } from '../sim/looks';
@@ -22,7 +23,7 @@ import type { Enemy } from '../sim/enemies';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf } from '../sim/combat';
-import { DIRS, THING_BY_KEY, footprint, maxHp } from '../data/things';
+import { DIRS, THING_BY_KEY, bedHead, footprint, maxHp } from '../data/things';
 import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
 import { WeatherFx } from './weatherFx';
@@ -80,6 +81,9 @@ const PAWN_AY = (PAWN_FOOT - FOOT_DY / PAWN_UNIT) / PAWN_H;
 /** 横になっているときは体の真ん中で回す */
 const LYING_AY = PAWN_MID / PAWN_H;
 const LYING_SCALE = 0.8;
+/** ベッドの中: 頭のてっぺんを枕のマスの中心からこれだけ上に */
+const IN_BED_SCALE = 0.8;
+const IN_BED_AY = (PAWN_HEAD_TOP + (TILE * 0.32) / (PAWN_UNIT * IN_BED_SCALE)) / PAWN_H;
 /** 頭のてっぺん（マスの中心からの y） */
 const PAWN_TOP = FOOT_DY - (PAWN_FOOT - PAWN_HEAD_TOP) * PAWN_UNIT;
 /** 人型の敵の頭巾・覆面・服の色 */
@@ -101,6 +105,8 @@ interface PawnPic {
   /** 着ている衣服のキー（住人。変わったら作り直す） */
   sig?: string;
   lying: boolean;
+  /** ベッドの中（頭を枕に、体は掛け布団の下） */
+  inBed: boolean;
 }
 
 type PawnPose = Dir | 'sleep' | 'bath';
@@ -111,22 +117,53 @@ function newPawnPic(art: PawnArt, extra: PawnOpt = {}): PawnPic {
   pic.scale.set(PAWN_UNIT / CHAR_RES);
   pic.anchor.set(0.5, PAWN_AY);
   pic.cullable = true;
-  return { pic, art, extra, base: artKey(art, extra), ref: art.look, lying: false };
+  return { pic, art, extra, base: artKey(art, extra), ref: art.look, lying: false, inBed: false };
 }
 
 function artKey(a: PawnArt, o: PawnOpt): string {
   return `${a.species}|${a.outfit}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}${a.apparel ? `|${a.apparel.map((p) => `${p.key}:${p.color}:${p.accent}`).join(',')}` : ''}`;
 }
 
-function setPawnPose(p: PawnPic, pose: PawnPose): void {
+function setPawnPose(p: PawnPic, pose: PawnPose, inBed = false): void {
   const tex = charT(`${p.base}|${pose}`, () => pawnSvg(p.art, { ...p.extra, ...POSE_OPT[pose] }));
   if (p.pic.texture !== tex) p.pic.texture = tex;
   const lying = pose === 'sleep';
-  if (lying !== p.lying) {
+  if (lying !== p.lying || inBed !== p.inBed) {
     p.lying = lying;
-    p.pic.anchor.set(0.5, lying ? LYING_AY : PAWN_AY);
-    p.pic.scale.set((PAWN_UNIT / CHAR_RES) * (lying ? LYING_SCALE : 1));
+    p.inBed = inBed;
+    p.pic.anchor.set(0.5, inBed ? IN_BED_AY : lying ? LYING_AY : PAWN_AY);
+    p.pic.scale.set((PAWN_UNIT / CHAR_RES) * (inBed ? IN_BED_SCALE : lying ? LYING_SCALE : 1));
   }
+}
+
+/** ベッドの向き（足の向く方向）→ 寝ている体の回転（頭が枕の側） */
+const BED_ANGLE = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+const bedCovers = new WeakMap<Container, Sprite>();
+/** ベッドの中なら体を枕の向きに寝かせて掛け布団をかける。bed: 寝ているベッド（なければ外す） */
+function tuckIn(body: Container, bed: Thing | undefined): void {
+  let cover = bedCovers.get(body);
+  if (!bed) {
+    if (cover) cover.visible = false;
+    return;
+  }
+  if (!cover) {
+    cover = new Sprite(Texture.EMPTY);
+    cover.width = (BED_COVER.w / 32) * TILE;
+    cover.height = (BED_COVER.h / 32) * TILE;
+    cover.position.set((BED_COVER.x / 32) * TILE, (BED_COVER.y / 32) * TILE);
+    body.addChild(cover);
+    bedCovers.set(body, cover);
+  }
+  const tex = T(bed.prisoner ? 'b:bed_prisonercover' : 'b:bedcover');
+  if (cover.texture !== tex) {
+    cover.texture = tex;
+    cover.width = (BED_COVER.w / 32) * TILE;
+    cover.height = (BED_COVER.h / 32) * TILE;
+  }
+  cover.visible = true;
+  body.rotation = BED_ANGLE[bed.rot ?? 0];
+  body.scale.x = 1;
+  body.alpha = 1;
 }
 
 interface ColonistSprite {
@@ -476,7 +513,7 @@ export class MapView {
       case 'bush':
         return `bush:${(th.growth ?? 0) >= 1 ? 1 : 0}`;
       case 'bed':
-        return th.prisoner ? 'b:bed_prisoner' : 'b:bed';
+        return `b:${th.prisoner ? 'bed_prisoner' : 'bed'}_${th.rot ?? 0}`;
       case 'table2x2':
       case 'table2x3':
       case 'table3x3': {
@@ -965,6 +1002,14 @@ export class MapView {
     return s;
   }
 
+  /** 枕のマスで寝ているベッド（寝ているベッドの ID から） */
+  private bedUnder(p: { x: number; y: number; moveProgress: number }, bedId: number): Thing | undefined {
+    const th = bedId ? this.game.world.things.get(bedId) : undefined;
+    if (!th || th.def !== 'bed' || th.bp || p.moveProgress < 1) return undefined;
+    const [hx, hy] = bedHead(th);
+    return hx === p.x && hy === p.y ? th : undefined;
+  }
+
   private colonistPos(c: Colonist | Animal | Enemy | Visitor): [number, number] {
     const p = c.moveProgress;
     return [(c.fromX + (c.x - c.fromX) * p + 0.5) * TILE, (c.fromY + (c.y - c.fromY) * p + 0.5) * TILE];
@@ -1101,9 +1146,11 @@ export class MapView {
         const art = this.colonistArt(c);
         Object.assign(s.pawn, { art, ref: c.look, sig, base: artKey(art, s.pawn.extra) });
       }
-      setPawnPose(s.pawn, bath ? 'bath' : c.asleep || c.downed ? 'sleep' : s.dir);
+      const bed = this.bedUnder(c, c.downed ? c.bedId : c.asleep && c.job?.kind === 'sleep' ? c.job.targetId ?? 0 : 0);
+      setPawnPose(s.pawn, bath ? 'bath' : c.asleep || c.downed ? 'sleep' : s.dir, !!bed);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
+      tuckIn(s.body, bed);
       s.flag.visible = c.drafted;
       this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a, PAWN_TOP - 6);
       const em = c.emote?.text ?? '';
@@ -1121,9 +1168,11 @@ export class MapView {
       s.root.position.set(px, py);
       const down = e.state === 'downed' || e.state === 'prisoner';
       if (!down) face(s, e);
-      if (s.pawn) setPawnPose(s.pawn, down ? 'sleep' : s.dir);
+      const bed = s.pawn && down ? this.bedUnder(e, e.bedId) : undefined;
+      if (s.pawn) setPawnPose(s.pawn, down ? 'sleep' : s.dir, !!bed);
       s.body.rotation = down ? Math.PI / 2 : 0;
       s.body.alpha = down ? 0.6 : 1;
+      tuckIn(s.body, bed);
       const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : e.finishWanted ? 'トドメ指定' : '');
       if (s.emote.text !== em) s.emote.text = em;
       this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a, s.pawn ? PAWN_TOP - 6 : undefined);

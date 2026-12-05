@@ -5,7 +5,7 @@ import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, cropThingKey, cropYieldMult, harvestYieldMult } from '../data/crops';
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
-import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, buildTicks, fuelOf, joyOf } from '../data/things';
+import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelOf, joyOf } from '../data/things';
 import type { Thing } from './types';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
@@ -260,7 +260,7 @@ function combatReaction(c: Colonist, w: World): Job | null {
   if (c.needs.hp < FLEE_HP) {
     const [hx, hy] = w.home();
     const bed = [...w.things.values()].find((t) => t.def === 'bed' && t.ownerId === c.id && !t.bp);
-    const target = bed ? w.idx(bed.x, bed.y) : w.idx(hx, hy);
+    const target = bed ? w.idx(...bedHead(bed)) : w.idx(hx, hy);
     emote(c, w, 'こわい！');
     return makeJob('flee', target);
   }
@@ -1043,12 +1043,13 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 1;
         job.fails = 0;
       }
-      const g = goto(c, w, job, w.idx(bed.x, bed.y), false);
+      const [bx, by] = bedHead(bed);
+      const g = goto(c, w, job, w.idx(bx, by), false);
       if (g === 'fail') return 'fail';
       if (!g) return 'continue';
       u.carriedBy = 0;
-      u.x = u.fromX = bed.x;
-      u.y = u.fromY = bed.y;
+      u.x = u.fromX = bx;
+      u.y = u.fromY = by;
       u.moveProgress = 1;
       u.bedId = bed.id;
       if ('needs' in u) {

@@ -3,7 +3,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { DIRS, GRAVE_DAYS, THING_BY_KEY, footprint, maxHp, type ThingDef } from '../data/things';
+import { DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, footprint, maxHp, type ThingDef } from '../data/things';
 import { buildInitialHome, expandHomeForThing, setHomeTiles } from './home';
 import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
@@ -50,7 +50,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 33;
+export const SAVE_VERSION = 34;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -1820,6 +1820,7 @@ export class World implements PathGrid {
       w.things.set(th.id, th);
       if (th.bp?.onWall) continue; // 壁の上のドアの設計図: マスは壁のもの
       if (d.version < 16 && th.def === 'hotspring') continue; // 2×2 になったので後で置き直す
+      if (d.version < 34 && th.def === 'bed') continue; // 1×2 になったので後で置き直す
       const g = w.grid(THING_BY_KEY[th.def]);
       for (const i of w.tilesOf(th)) g[i] = th.id;
     }
@@ -1856,6 +1857,28 @@ export class World implements PathGrid {
           w.things.delete(th.id);
           if (!th.bp) w.dropItem(th.x, th.y, packKey(th.def), 1);
           else for (const [k, n] of Object.entries(th.bp.delivered)) if (n > 0) w.dropItem(th.x, th.y, k, n);
+        }
+      }
+    }
+    // v33以前: ベッドは1マスだった → 元のマスを枕にして 1×2 が置ける向きにする。どこにも置けなければ梱包して足元に置く
+    if (d.version < 34) {
+      for (const th of [...w.things.values()]) {
+        if (th.def !== 'bed') continue;
+        const ox = th.x, oy = th.y;
+        const r0 = th.rot ?? 0;
+        const at = [r0, 0, 2, 1, 3].map((r) => {
+          const x = r === 1 ? ox - 1 : ox, y = r === 2 ? oy - 1 : oy;
+          return [x, y, r] as const;
+        }).find(([x, y, r]) => !w.placeProblem('bed', x, y, r, -1) && bedHead({ x, y, rot: r })[0] === ox && bedHead({ x, y, rot: r })[1] === oy);
+        if (at) {
+          [th.x, th.y] = at;
+          if (at[2]) th.rot = at[2];
+          else delete th.rot;
+          for (const i of w.tilesOf(th)) w.mainGrid[i] = th.id;
+        } else {
+          w.things.delete(th.id);
+          if (!th.bp) w.dropItem(ox, oy, packKey(th.def), 1);
+          else for (const [k, n] of Object.entries(th.bp.delivered)) if (n > 0) w.dropItem(ox, oy, k, n);
         }
       }
     }

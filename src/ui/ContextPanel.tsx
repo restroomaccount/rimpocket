@@ -726,7 +726,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       <div class="btn-row">
         {main && THING_BY_KEY[main.def].rotatable && (
           <button class="btn ghost" onClick={act(() => !w.rotateThing(main) && game.addLog('回した先に空きがないため回せません'))}>
-            ↻ 回す（{THING_BY_KEY[main.def].size ? `横${footprint(main.def, main.rot)[0]}×縦${footprint(main.def, main.rot)[1]}` : `向き：${DIR_NAME[main.rot ?? 0]}`}）
+            ↻ 回す（{main.def === 'bed' ? `枕：${DIR_NAME[((main.rot ?? 0) + 2) % 4]}` : THING_BY_KEY[main.def].size ? `横${footprint(main.def, main.rot)[0]}×縦${footprint(main.def, main.rot)[1]}` : `向き：${DIR_NAME[main.rot ?? 0]}`}）
           </button>
         )}
         {dup && (
