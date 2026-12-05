@@ -78,6 +78,8 @@ export interface Job {
   dest?: number; // 運搬先タイル
   def?: string; // 運ぶアイテム
   count?: number;
+  /** 調教の項目（TrainKey） */
+  train?: string;
   work: number;
   reserve: string[];
   fails: number;

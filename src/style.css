@@ -435,3 +435,10 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .pips.neg { color: #d0443a; }
 .grow-r { flex: 1; text-align: right; }
 .nowrap { white-space: nowrap; }
+.people.livestock li { display: block; }
+.ls-row { display: flex; align-items: center; gap: 8px; }
+.ls-train { display: flex; gap: 4px; margin-top: 4px; padding-left: 16px; }
+.train-chip { flex: 1; min-width: 0; height: 28px; border-radius: 8px; border: 1.5px solid #d8cfe0; background: #fff; color: #9a90a0; font-size: 12px; padding: 0 2px; white-space: nowrap; }
+.train-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.train-chip.warn b { color: #d0443a; }
+.train-chip.on.warn b { color: #ffe0a0; }

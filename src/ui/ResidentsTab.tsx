@@ -4,7 +4,7 @@ import { WORK_TYPES } from '../data/work';
 import { activityLabel } from '../sim/colonist';
 import { moodColor } from './Bar';
 import { ITEM_BY_KEY } from '../data/items';
-import { ANIMAL_BY_KEY, HUNGRY } from '../data/animals';
+import { ANIMAL_BY_KEY, HUNGRY, TRAINS, TRAIN_KEYS } from '../data/animals';
 import { animalStatus } from './animalStatus';
 import { masterOf, trainLv } from '../sim/animals';
 import { CatLayout, useCat } from './CatLayout';
@@ -88,7 +88,7 @@ function Animals({ game }: { game: Game }) {
     <>
       <h3>家畜 {tame.length}頭</h3>
       {tame.length === 0 && <p class="muted small">まだいません。野生の動物は 管理→野生動物 から手なずけ指定できます。</p>}
-      <ul class="people">
+      <ul class="people livestock">
         {tame.map((a) => {
           const d = ANIMAL_BY_KEY[a.def];
           return (
@@ -98,23 +98,47 @@ function Animals({ game }: { game: Game }) {
                 game.select({ kind: 'animal', id: a.id });
               }}
             >
-              <span class="dot" style={{ background: a.food < HUNGRY ? '#d0644a' : a.food < 0.6 ? '#e0b240' : '#5bb36a' }} />
-              <b class="nowrap">{a.name}</b>
-              <span class="muted small" title="服従">
-                {d.name} 🤝{trainLv(a, 'obedience')}
-                {masterOf(w, a) ? ` 👤${masterOf(w, a)!.name}` : ''}
-              </span>
-              <span class="grow" />
-              <span class="small">{animalStatus(w, a)}</span>
-              {d.produce && (
-                <span class="mini-bar" title={ITEM_BY_KEY[d.produce.item].name}>
-                  <span style={{ width: `${a.produce * 100}%` }} />
+              <div class="ls-row">
+                <span class="dot" style={{ background: a.food < HUNGRY ? '#d0644a' : a.food < 0.6 ? '#e0b240' : '#5bb36a' }} />
+                <b class="nowrap">{a.name}</b>
+                <span class="muted small">
+                  {d.name}
+                  {masterOf(w, a) ? ` 👤${masterOf(w, a)!.name}` : ''}
                 </span>
-              )}
+                <span class="grow" />
+                <span class="small">{animalStatus(w, a)}</span>
+                {d.produce && (
+                  <span class="mini-bar" title={ITEM_BY_KEY[d.produce.item].name}>
+                    <span style={{ width: `${a.produce * 100}%` }} />
+                  </span>
+                )}
+              </div>
+              <div class="ls-train">
+                {TRAIN_KEYS.map((k) => {
+                  const on = !!a.trainOn?.[k];
+                  const lv = trainLv(a, k);
+                  return (
+                    <button
+                      class={`train-chip ${on ? 'on' : ''} ${k === 'obedience' && lv <= 1 ? 'warn' : ''}`}
+                      title={TRAINS[k].desc}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        (a.trainOn ??= { obedience: true, combat: false, clean: false, growth: false })[k] = !on;
+                        w.version++;
+                        game.changed.emit();
+                      }}
+                    >
+                      {TRAINS[k].icon}
+                      {TRAINS[k].name} <b>{lv}</b>
+                    </button>
+                  );
+                })}
+              </div>
             </li>
           );
         })}
       </ul>
+      {tame.length > 0 && <p class="muted small">調教の項目をタップでオン（色つき）/オフ。数字は今の段階（0〜5）。1回ごとに餌を使います</p>}
     </>
   );
 }

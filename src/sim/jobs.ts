@@ -390,9 +390,18 @@ function findAnimals(c: Colonist, w: World): Job | null {
       cands.push({ i, adjacent: true, make: () => makeJob('gather', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
     } else if (a.tame && !a.downed && !a.asleep) {
       // 調教: 項目ごとに半日おき。成功率が0なら試さない
+      // 1回ごとに手なずけと同じだけ餌を使う（食性に合った近くの餌を持っていく）
       const k = dueTraining(w, a);
       if (k && trainChance(c.skills.animals.level, d.tameLevel) > 0) {
-        cands.push({ i, adjacent: true, make: () => makeJob('train', i, { targetId: a.id, def: k, reserve: [`animal:${a.id}`] }) });
+        let best = -1, bestD = Infinity;
+        for (const [si] of tameFeeds(c, w, a)) {
+          const dd = octile(w, si, i);
+          if (dd < bestD) (bestD = dd), (best = si);
+        }
+        if (best >= 0) {
+          const si = best, def = w.items.get(si)!.def;
+          cands.push({ i: si, adjacent: false, make: () => makeJob('train', si, { targetId: a.id, def, count: tameFeedCount(def), train: k, reserve: [`animal:${a.id}`, `item:${si}`] }) });
+        }
       }
     }
   }

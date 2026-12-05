@@ -2543,7 +2543,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
     w.dropItem(x + 2, y, 'meat', 10);
     run(w, 3000);
     expect(fox.tame).toBe(true);
-    expect(w.countItem('meat')).toBe(7);
+    expect([7, 4]).toContain(w.countItem('meat')); // 手なずけで3個（すぐ服従の調教をすればさらに3個）
     // 草は食べない
     fox.food = 0.2;
     const [hx, hy] = w.home();
@@ -3048,7 +3048,7 @@ describe('家畜の世話と調教', () => {
     expect(a.name).toBe('');
   });
 
-  it('住人が調教し、項目ごとに半日あける。成功すると段階が上がる', () => {
+  it('住人が餌を持って調教し、項目ごとに半日あける。成功すると段階が上がる', async () => {
     const w = World.create(42);
     const a = pet(w, 'piyo');
     for (const c of w.colonists) {
@@ -3058,7 +3058,17 @@ describe('家畜の世話と調教', () => {
     a.trainOn!.clean = true;
     a.train!.obedience = 4;
     expect(dueTraining(w, a)).toBe('obedience');
+    // 餌がないと調教しない（はじめの食料は片付ける。住人は満腹にしておく）
+    const { FEED_VALUE } = await import('../src/data/animals');
+    for (const [i, st] of [...w.items]) if (FEED_VALUE[st.def]) w.items.delete(i);
+    for (const c of w.colonists) c.needs.food = 1;
+    run(w, TICKS_PER_HOUR);
+    expect(a.train!.obedience).toBe(4);
+    // 餌（小麦2個×2回）を用意すると調教し、使った分だけ減る
+    const c0 = w.colonists[0];
+    w.dropItem(c0.x, c0.y, 'wheat', 10);
     run(w, TICKS_PER_DAY / 4);
+    expect(w.countItem('wheat')).toBe(6);
     expect(a.train!.obedience).toBe(5);
     expect(a.train!.clean).toBe(1);
     expect((a.trainAt!.clean ?? 0) - w.tick).toBeGreaterThan(0);

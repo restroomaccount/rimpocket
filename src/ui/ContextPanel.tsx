@@ -278,7 +278,7 @@ function LivestockCare({ game, a }: { game: Game; a: Animal }) {
         );
       })}
       <p class="small muted">
-        {TRAIN_KEYS.map((k) => `${TRAINS[k].name}: ${TRAINS[k].desc}`).join(' / ')}。調教は項目ごとに半日おき、成功率は難易度ちょうどで15%・動物スキル1ごとに±5%
+        {TRAIN_KEYS.map((k) => `${TRAINS[k].name}: ${TRAINS[k].desc}`).join(' / ')}。調教は項目ごとに半日おき、成功率は難易度ちょうどで15%・動物スキル1ごとに±5%。1回ごとに餌（{Object.keys(FEED_VALUE).filter((f) => eatsFeed(d.diet, f) && !ITEM_BY_KEY[f].human).map((f) => `${ITEM_BY_KEY[f].name}${tameFeedCount(f)}個`).join('・')}のどれか）を使い、失敗してもなくなる
         {trainLv(a, 'obedience') > 0 && a.obeyDecay !== undefined && `。服従が下がるまで約${Math.max(1, Math.round((1 - a.obeyDecay) * OBEDIENCE_DECAY_DAYS))}日`}
       </p>
       {trainLv(a, 'combat') > 0 && !master && <p class="small neg">共闘するには主人を決めてください</p>}

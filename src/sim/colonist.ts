@@ -1271,10 +1271,12 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
-    case 'tame': {
-      // 0: 餌を取りに行く 1: 動物を追いかける 2: 手なずけを試す（失敗しても餌は使う）
+    case 'tame':
+    case 'train': {
+      // 0: 餌を取りに行く 1: 動物を追いかける 2: 手なずけ・調教を試す（失敗しても餌は使う）
       const a = w.animals.find((x) => x.id === job.targetId);
-      if (!a || a.gone || a.tame || !a.tameWanted || (a.tameRetryAt ?? 0) > w.tick) return 'fail';
+      if (!a || a.gone) return 'fail';
+      if (job.kind === 'tame' ? a.tame || !a.tameWanted || (a.tameRetryAt ?? 0) > w.tick : !a.tame || a.downed || a.asleep || !a.trainOn?.[job.train as TrainKey] || (a.trainAt?.[job.train as TrainKey] ?? 0) > w.tick) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
         if (!s || s.def !== job.def || s.count < job.count!) return 'fail';
@@ -1323,11 +1325,9 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     }
 
     case 'gather':
-    case 'train':
     case 'pet': {
       const a = w.animals.find((x) => x.id === job.targetId);
       if (!a || a.gone || a.downed || (job.kind !== 'pet' && (!a.tame || a.asleep))) return 'fail';
-      if (job.kind === 'train' && (!a.trainOn?.[job.def as TrainKey] || (a.trainAt?.[job.def as TrainKey] ?? 0) > w.tick)) return 'fail';
       if (job.kind === 'gather' && a.produce < 1) return 'fail';
       if (job.stage === 0) {
         // 動く相手なので、着くたびに今の位置へ経路を引き直す
@@ -1493,12 +1493,12 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
     emote(c, w, '♪');
     return 'done';
   }
-  if (job.kind === 'train') return trainResult(c, w, a, job.def as TrainKey);
   // 餌は成功しても失敗しても使う
   if (c.carry) {
     c.carry.count -= job.count ?? 0;
     if (c.carry.count <= 0) c.carry = null;
   }
+  if (job.kind === 'train') return trainResult(c, w, a, job.train as TrainKey);
   const chance = tameChance(c.skills.animals.level, d.tameLevel);
   if (w.rng.next() < chance) {
     tameAnimal(w, a);
