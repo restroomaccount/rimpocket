@@ -21,7 +21,7 @@ export type Tool =
   | { kind: 'build'; def: string; rot?: number; /** 家具の再設置: 動かす家具のID */ moveId?: number; /** 梱包した家具から設置 */ pack?: boolean }
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
-  | { kind: 'zone'; zone: ZoneKind | 'clear' }
+  | { kind: 'zone'; zone: ZoneKind | 'clear'; /** 拡張: このゾーンにつながるマスはここへ合流させる */ extend?: number }
   | { kind: 'template'; key: string };
 
 export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
@@ -263,7 +263,7 @@ export class Game {
     }
     if (t.kind === 'zone') {
       const idx = tiles.filter(([x, y]) => w.inBounds(x, y)).map(([x, y]) => w.idx(x, y));
-      n = t.zone === 'clear' ? w.clearZones(idx) : w.paintZone(t.zone, idx);
+      n = t.zone === 'clear' ? w.clearZones(idx) : w.paintZone(t.zone, idx, t.extend);
     }
     this.changed.emit();
     return n;

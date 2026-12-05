@@ -75,6 +75,7 @@ export function ZonePanel({ game, zone }: { game: Game; zone: Zone }) {
       {zone.kind === 'pasture' && <p class="muted small">家畜はこの中で草を食べて過ごします</p>}
 
       <div class="btn-row">
+        <button class="btn small-btn" onClick={act(() => game.setTool({ kind: 'zone', zone: zone.kind, extend: zone.id }))}>＋ 拡張する</button>
         <button class="btn danger small-btn" onClick={act(() => w.deleteZone(zone))}>このゾーンを消す</button>
       </div>
     </div>

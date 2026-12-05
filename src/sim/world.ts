@@ -1455,8 +1455,8 @@ export class World implements PathGrid {
     for (const z of this.zones.values()) if (z.kind === kind) return true;
     return false;
   }
-  paintZone(kind: ZoneKind, tiles: number[]): number {
-    return paintZone(this, kind, tiles);
+  paintZone(kind: ZoneKind, tiles: number[], prefer?: number): number {
+    return paintZone(this, kind, tiles, prefer);
   }
   clearZones(tiles: number[]): number {
     return clearZoneTiles(this, tiles);

@@ -85,7 +85,7 @@ function addTiles(w: World, z: Zone, tiles: number[]): void {
 }
 
 /** ゾーンを塗る。塗れたマス数を返す */
-export function paintZone(w: World, kind: ZoneKind, tiles: number[]): number {
+export function paintZone(w: World, kind: ZoneKind, tiles: number[], prefer?: number): number {
   const all = [...new Set(tiles)];
   const fresh = all.filter((i) => !w.zoneGrid[i] && canZone(w, kind, i));
   if (!fresh.length) return 0;
@@ -103,12 +103,12 @@ export function paintZone(w: World, kind: ZoneKind, tiles: number[]): number {
       if (z?.kind === kind) touched.add(z.id);
     }
     const near = [...touched].map((id) => w.zones.get(id)!)
-      .sort((a, b) => (swept.get(b.id) ?? 0) - (swept.get(a.id) ?? 0) || b.tiles.length - a.tiles.length || a.id - b.id);
+      .sort((a, b) => +(b.id === prefer) - +(a.id === prefer) || (swept.get(b.id) ?? 0) - (swept.get(a.id) ?? 0) || b.tiles.length - a.tiles.length || a.id - b.id);
     if (!near.length) {
       newZone(w, kind, comp);
       continue;
     }
-    // 巻き込んだゾーン（なければいちばん大きいゾーン）に合流（ほかにつながったゾーンとはまとめない）
+    // 拡張中のゾーン → 巻き込んだゾーン → いちばん大きいゾーン の順で合流先を選ぶ（ほかにつながったゾーンとはまとめない）
     addTiles(w, near[0], comp);
   }
   w.version++;

@@ -1239,6 +1239,23 @@ describe('ゾーン', () => {
     expect(a.tiles).toHaveLength(12);
   });
 
+  it('拡張: 選んだゾーンにつながるマスは、ほかのゾーンを巻き込んでもそのゾーンに入る', () => {
+    const w = flat();
+    w.paintZone('stockpile', rect(w, 10, 10, 13, 12)); // 大きい a
+    const a = w.zoneAt(w.idx(10, 10))!;
+    w.paintZone('stockpile', rect(w, 16, 10, 16, 12)); // 小さい b
+    const b = w.zoneAt(w.idx(16, 10))!;
+    // b を巻き込んで間を塗っても、a の拡張なら a に入る
+    expect(w.paintZone('stockpile', rect(w, 14, 10, 16, 12), a.id)).toBe(6);
+    expect(w.zoneAt(w.idx(15, 11))).toBe(a);
+    expect(b.tiles).toHaveLength(3);
+    // 離れた所を塗ると、同じ種類の新しいゾーンになる
+    w.paintZone('stockpile', rect(w, 20, 10, 21, 11), a.id);
+    const c = w.zoneAt(w.idx(20, 10))!;
+    expect(c).not.toBe(a);
+    expect(c.kind).toBe('stockpile');
+  });
+
   it('壁の下には床を置けず、床の上には壁を置ける', () => {
     const w = flat();
     expect(w.placeBlueprint('wall', 20, 20)).toBe(true);

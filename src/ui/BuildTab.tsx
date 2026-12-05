@@ -23,7 +23,7 @@ function toolName(t: Tool): string {
     case 'build': return `${THING_BY_KEY[t.def]?.name ?? ''}${t.moveId ? 'の再設置' : t.pack ? 'を設置' : ''}`;
     case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '解体指定', uninstall: '撤去指定' }[t.type];
     case 'cancel': return '指定の取り消し';
-    case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : ZONE_KIND_NAME[t.zone];
+    case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : `${ZONE_KIND_NAME[t.zone]}${t.extend ? 'の拡張' : ''}`;
     case 'template': return TEMPLATES.find((x) => x.key === t.key)?.name ?? '';
   }
 }
