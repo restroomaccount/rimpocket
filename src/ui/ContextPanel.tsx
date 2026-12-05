@@ -2,6 +2,7 @@ import { WOUNDS, armMult, bleedRate, bodyOf, eyeMult, hpPct, legMult, partHp, pa
 import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
+import { PawnImg, colonistArt, lookLabel } from './PawnImg';
 import { THING_BY_KEY, DIR_NAME, footprint, fuelOf } from '../data/things';
 import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
@@ -289,12 +290,18 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
   const n = c.needs;
   return (
     <>
-      <h2>
-        {c.name} <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
-      </h2>
-      <p class="small muted">
-        {GENDER_MARK[c.gender]} {GENDER_NAME[c.gender]} ・ {c.age}歳 ・ 誕生日 {birthdayLabel(c.birthday)}
-      </p>
+      <div class="who">
+        <PawnImg art={colonistArt(c)} crop="face" scale={2.2} />
+        <div>
+          <h2>
+            {c.name} <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
+          </h2>
+          <p class="small muted">
+            {GENDER_MARK[c.gender]} {GENDER_NAME[c.gender]} ・ {c.age}歳 ・ 誕生日 {birthdayLabel(c.birthday)}
+          </p>
+          <p class="small muted">{lookLabel(c.look)}</p>
+        </div>
+      </div>
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}
         {c.carry && (

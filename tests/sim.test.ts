@@ -2610,3 +2610,50 @@ describe('野生の動物の出入り・動物の格闘', () => {
     expect(hpPct(a.health) < 100 || a.gone).toBe(true);
   });
 });
+
+describe('見た目（髪型・顔・耳・体つき）', () => {
+  it('同じシード・IDなら同じ見た目。性別に合った候補から選ばれる', async () => {
+    const { rollLook } = await import('../src/sim/looks');
+    const { HAIR_BY_KEY, EYES_BY_KEY, EAR_SHAPES } = await import('../src/data/looks');
+    const { SPECIES_BY_KEY } = await import('../src/data/species');
+    expect(rollLook(5, 9, 'neko', 'female')).toEqual(rollLook(5, 9, 'neko', 'female'));
+    for (let id = 0; id < 200; id++) {
+      for (const sp of ['neko', 'kitsune', 'usagi', 'inu']) {
+        const g = id % 2 ? 'male' : 'female';
+        const l = rollLook(123, id, sp, g);
+        expect(l.fem).toBe(g === 'female');
+        expect(HAIR_BY_KEY[l.hair].w[l.fem ? 0 : 1]).toBeGreaterThan(0);
+        expect(EYES_BY_KEY[l.eyes].w[l.fem ? 0 : 1]).toBeGreaterThan(0);
+        expect(EAR_SHAPES[l.ear]).toBeDefined();
+        expect(SPECIES_BY_KEY[sp].ears.some(([k]) => k === l.ear)).toBe(true);
+        expect(SPECIES_BY_KEY[sp].hairColors).toContain(l.hairColor);
+      }
+    }
+  });
+
+  it('住人は見た目を持ち、セーブ・ロードで変わらない。古いセーブは乱数を使わずに補う', () => {
+    const a = World.create(77);
+    for (const c of a.colonists) expect(c.look.fem).toBe(c.gender === 'female');
+    const b = World.deserialize(JSON.parse(JSON.stringify(a.serialize())));
+    expect(b.colonists.map((c) => c.look)).toEqual(a.colonists.map((c) => c.look));
+    const old = JSON.parse(JSON.stringify(a.serialize()));
+    old.version = 23;
+    for (const c of old.colonists) delete c.look;
+    const o = World.deserialize(old);
+    expect(o.colonists.map((c) => c.look)).toEqual(a.colonists.map((c) => c.look));
+    expect(o.rng.next()).toBe(b.rng.next());
+  });
+
+  it('捕虜が仲間になっても見た目はそのまま', async () => {
+    const { recruitPrisoner } = await import('../src/sim/enemies');
+    const { rollLook, genderFromSeed } = await import('../src/sim/looks');
+    const w = World.create(31);
+    const [x, y] = w.home();
+    const e = { id: w.nextId++, def: 'bandit', name: 'テスト', x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [], health: { injuries: [], blood: 1, lost: {} }, weapon: null, armor: null, state: 'prisoner', group: 0, targetId: 0, cooldown: 0, bleedAt: 0, recoverAt: 0, tended: true, captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: 0, emote: null, species: 'kitsune', faction: 'kurozume' } as never;
+    w.enemies.push(e);
+    const c = recruitPrisoner(w, e);
+    const g = genderFromSeed(31, (e as { id: number }).id);
+    expect(c.gender).toBe(g);
+    expect(c.look).toEqual(rollLook(31, (e as { id: number }).id, 'kitsune', g));
+  });
+});

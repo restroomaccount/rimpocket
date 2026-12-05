@@ -1,3 +1,4 @@
+import { genderFromSeed, rollLook } from './looks';
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
@@ -144,6 +145,9 @@ function tickPrisoner(e: Enemy, w: World): void {
 /** 捕虜が仲間になる */
 export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   const c = newColonist(w, e.name, e.species ?? 'inu', e.x, e.y);
+  // 見た目と性別は捕虜のときのまま
+  c.gender = genderFromSeed(w.seed, e.id);
+  c.look = rollLook(w.seed, e.id, c.species, c.gender);
   c.gear.weapon = null;
   // 怪我はそのまま引き継ぐ（住人の体の大きさは1）
   const size = e.health.size ?? 1;

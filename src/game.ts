@@ -62,7 +62,7 @@ export class Game {
   tool: Tool | null = null;
   /** タブごとに開いているカテゴリ */
   tabCategory: Record<string, string> = {};
-  modal: 'priorities' | 'schedule' | 'research' | 'researchDone' | 'equip' | 'trade' | 'tradeStart' | 'events' | 'newgame' | null = null;
+  modal: 'priorities' | 'schedule' | 'research' | 'researchDone' | 'equip' | 'trade' | 'tradeStart' | 'events' | 'newgame' | 'looks' | null = null;
   /** 直近に完了した研究（お知らせ用） */
   researchDone: string | null = null;
   /** カメラが追いかける住人（0 = なし） */

@@ -1,3 +1,4 @@
+import type { PawnLook } from '../data/looks';
 import type { Health } from './health';
 import type { Priority, ScheduleKind, SkillKey, WorkType } from '../data/work';
 
@@ -113,6 +114,8 @@ export interface Colonist {
   /** passion: 情熱 0 なし / 1 / 2（経験値 ×1 / ×1.35 / ×2） */
   skills: Record<SkillKey, { level: number; xp: number; passion?: 0 | 1 | 2; day?: number; today?: number }>;
   gender: Gender;
+  /** 見た目（髪型・顔・耳・体つき。能力には影響しない） */
+  look: PawnLook;
   /** 年齢（歳） */
   age: number;
   /** 誕生日: 1年のうちの何日目か（0始まり） */

@@ -1,6 +1,9 @@
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
-import { loadArt, OUTFITS, T } from './art/textures';
+import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
+import { PAWN_FOOT, PAWN_H, PAWN_SCALE_KEY, PAWN_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
+import { genderFromSeed, rollLook } from '../sim/looks';
+import type { PawnLook } from '../data/looks';
 import type { Thing } from '../sim/types';
 import { CROP_BY_KEY } from '../data/crops';
 
@@ -19,6 +22,7 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf } from '../sim/combat';
 import { DIRS, THING_BY_KEY, footprint } from '../data/things';
+import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
 
 export const TILE = 32;
@@ -64,10 +68,66 @@ function sprite(tex: Texture, size = TILE): Sprite {
 /** 住人の服の色（IDから決まる） */
 const outfitOf = (id: number) => (Math.imul(id, 2654435761) >>> 0) % OUTFITS.length;
 
+/** 人型キャラの表示幅（絵の横幅 32 がこの幅になる）。デバッグの見た目カタログで切り替えられる */
+const PAWN_SIZE = TILE * (Number(globalThis.localStorage?.getItem(PAWN_SCALE_KEY)) || 1.3);
+const PAWN_UNIT = PAWN_SIZE / PAWN_W;
+/** 足元はマスの中心からこれだけ下 */
+const FOOT_DY = TILE * 0.36;
+const PAWN_AY = (PAWN_FOOT - FOOT_DY / PAWN_UNIT) / PAWN_H;
+/** 横になっているときは体の真ん中で回す */
+const LYING_AY = 31 / PAWN_H;
+const LYING_SCALE = 0.8;
+/** 頭のてっぺん（マスの中心からの y） */
+const PAWN_TOP = FOOT_DY - (PAWN_FOOT - 8) * PAWN_UNIT;
+/** 人型の敵の頭巾・覆面・服の色 */
+const FOE_STYLE: Record<string, [hood: string, mask: string, outfit: string]> = {
+  bandit: ['#5a3a30', '#2a2228', '#7a4a3a'],
+  rogueMage: ['#6a3ab0', '', '#4a2a80'],
+  raider: ['#2a2a34', '#c0543c', '#3a3440'],
+};
+
+/** 人型キャラの絵（見た目ごとにテクスチャを作る） */
+interface PawnPic {
+  pic: Sprite;
+  art: PawnArt;
+  extra: PawnOpt;
+  /** 見た目のキー（テクスチャのキャッシュ用） */
+  base: string;
+  /** 元の look（住人の見た目が変わったら作り直す） */
+  ref: PawnLook | null;
+  lying: boolean;
+}
+
+type PawnPose = Dir | 'sleep' | 'bath';
+const POSE_OPT: Record<PawnPose, PawnOpt> = { '0': {}, b: { dir: 'back' }, s: { dir: 'side' }, sleep: { sleep: true }, bath: { bath: true } };
+
+function newPawnPic(art: PawnArt, extra: PawnOpt = {}): PawnPic {
+  const pic = new Sprite(Texture.EMPTY);
+  pic.scale.set(PAWN_UNIT / CHAR_RES);
+  pic.anchor.set(0.5, PAWN_AY);
+  pic.cullable = true;
+  return { pic, art, extra, base: artKey(art, extra), ref: art.look, lying: false };
+}
+
+function artKey(a: PawnArt, o: PawnOpt): string {
+  return `${a.species}|${a.outfit}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}`;
+}
+
+function setPawnPose(p: PawnPic, pose: PawnPose): void {
+  const tex = charT(`${p.base}|${pose}`, () => pawnSvg(p.art, { ...p.extra, ...POSE_OPT[pose] }));
+  if (p.pic.texture !== tex) p.pic.texture = tex;
+  const lying = pose === 'sleep';
+  if (lying !== p.lying) {
+    p.lying = lying;
+    p.pic.anchor.set(0.5, lying ? LYING_AY : PAWN_AY);
+    p.pic.scale.set((PAWN_UNIT / CHAR_RES) * (lying ? LYING_SCALE : 1));
+  }
+}
+
 interface ColonistSprite {
   root: Container;
   body: Container;
-  pic: Sprite;
+  pawn: PawnPic;
   carry: Graphics;
   emote: Text;
   hp: Graphics;
@@ -91,6 +151,8 @@ interface EnemySprite {
   body: Container;
   pic: Sprite;
   key: string;
+  /** 人型のとき */
+  pawn?: PawnPic;
   emote: Text;
   hp: Graphics;
   tag: Text;
@@ -675,15 +737,21 @@ export class MapView {
     return t;
   }
 
-  private colonistKey(c: Colonist, dir: Dir = '0'): string {
-    return `kemo:${c.species}:${outfitOf(c.id)}:${c.asleep || c.downed ? 1 : dir}`;
+  private colonistArt(c: Colonist): PawnArt {
+    return { look: c.look, species: c.species, outfit: OUTFITS[outfitOf(c.id)] };
+  }
+
+  /** 敵・行商人の見た目（IDから毎回同じ） */
+  private strangerLook(id: number, species: string): PawnLook {
+    const seed = this.game.world.seed;
+    return rollLook(seed, id, species, genderFromSeed(seed, id));
   }
 
   private makeSprite(c: Colonist): ColonistSprite {
     const root = new Container();
     const body = new Container();
-    const pic = this.charPic(this.colonistKey(c));
-    body.addChild(pic);
+    const pawn = newPawnPic(this.colonistArt(c));
+    body.addChild(pawn.pic);
     const label = this.label(c.name, 0xffffff);
     label.style.fontSize = 11;
     const carry = new Graphics();
@@ -692,50 +760,56 @@ export class MapView {
     const flag = new Text({ text: '⚑', style: { fontSize: 12, fill: 0xff5a4a, stroke: { color: 0xffffff, width: 3 } }, resolution: 3 });
     flag.anchor.set(0.5, 1);
     flag.position.set(TILE * 0.4, -TILE * 0.2);
+    emote.y = PAWN_TOP - 2;
     root.addChild(body, carry, label, hp, flag, emote);
     this.units.addChild(root);
-    return { root, body, pic, carry, emote, hp, flag, dir: '0' };
-  }
-
-  private enemyKey(e: Enemy, dir: Dir = '0'): string {
-    if (!ENEMY_BY_KEY[e.def].humanoid) return `m:${e.def}`;
-    const down = e.state === 'downed' || e.state === 'prisoner';
-    return `foe:${e.species ?? 'inu'}:${e.def}:${down ? 1 : dir}`;
+    return { root, body, pawn, carry, emote, hp, flag, dir: '0' };
   }
 
   private makeEnemySprite(e: Enemy): EnemySprite {
     const root = new Container();
     const body = new Container();
-    const key = this.enemyKey(e);
-    const pic = this.charPic(key);
-    if (e.def === 'ogre') pic.scale.set(pic.scale.x * 1.35, pic.scale.y * 1.35); // 大鬼はひとまわり大きく
+    let pawn: PawnPic | undefined;
+    let pic: Sprite;
+    const key = `m:${e.def}`;
+    if (ENEMY_BY_KEY[e.def].humanoid) {
+      const sp = e.species ?? 'inu';
+      const [hood, mask, outfit] = FOE_STYLE[e.def] ?? FOE_STYLE.bandit;
+      pawn = newPawnPic({ look: this.strangerLook(e.id, sp), species: sp, outfit }, { hood, mask: mask || undefined });
+      pic = pawn.pic;
+    } else {
+      pic = this.charPic(key);
+      if (e.def === 'ogre') pic.scale.set(pic.scale.x * 1.35, pic.scale.y * 1.35); // 大鬼はひとまわり大きく
+    }
     body.addChild(pic);
     const tag = this.label(e.name, 0xffb0a0);
     const emote = this.emoteText(0xd0302a);
+    if (pawn) emote.y = PAWN_TOP - 2;
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, emote, hp, tag, dir: '0' };
+    return { root, body, pic, key, pawn, emote, hp, tag, dir: '0' };
   }
 
   private makeVisitorSprite(v: Visitor): EnemySprite {
     const root = new Container();
     const body = new Container();
-    const key = `vis:${v.species}:${v.faction}`;
-    const pic = this.charPic(key);
-    body.addChild(pic);
+    const f = FACTION_BY_KEY[v.faction];
+    const pawn = newPawnPic({ look: this.strangerLook(v.id, v.species), species: v.species, outfit: f ? `#${f.color.toString(16).padStart(6, '0')}` : OUTFITS[0] }, { pack: '#9a6a3a' });
+    body.addChild(pawn.pic);
     const tag = this.label(`🛒${v.name}`, 0xbfe6ff);
     const emote = this.emoteText(0x2a5a8a);
+    emote.y = PAWN_TOP - 2;
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, emote, hp, tag, dir: '0' };
+    return { root, body, pic: pawn.pic, key: '', pawn, emote, hp, tag, dir: '0' };
   }
 
-  private drawHp(g: Graphics, hp: number, max: number, color: number): void {
+  private drawHp(g: Graphics, hp: number, max: number, color: number, y = -TILE * 0.62): void {
     g.clear();
     if (hp >= max) return;
-    const w = TILE * 0.8, y = -TILE * 0.62;
+    const w = TILE * 0.8;
     g.rect(-w / 2, y, w, 4).fill(0x2a2018);
     g.rect(-w / 2, y, (w * Math.max(0, hp)) / max, 4).fill(color);
   }
@@ -902,16 +976,19 @@ export class MapView {
       // 温泉につかっているときは服を脱いだ姿
       const bath = !!seat && seat.def === 'hotspring' && c.job!.stage > 0 && c.moveProgress >= 1 && !c.asleep && !c.downed;
       if (bath) s.body.scale.x = 1;
-      const ck = bath ? `bath:${c.species}` : this.colonistKey(c, s.dir);
-      if (s.pic.texture !== T(ck)) s.pic.texture = T(ck);
+      if (s.pawn.ref !== c.look) {
+        const art = this.colonistArt(c);
+        Object.assign(s.pawn, { art, ref: c.look, base: artKey(art, s.pawn.extra) });
+      }
+      setPawnPose(s.pawn, bath ? 'bath' : c.asleep || c.downed ? 'sleep' : s.dir);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
       s.flag.visible = c.drafted;
-      this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a);
+      this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a, PAWN_TOP - 6);
       const em = c.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
       s.carry.clear();
-      if (c.carry && !bath) s.carry.roundRect(TILE * 0.12, -TILE * 0.05, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
+      if (c.carry && !bath) s.carry.roundRect(TILE * 0.1, -TILE * 0.32, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
     }
 
     const liveE = new Set<number>();
@@ -923,13 +1000,12 @@ export class MapView {
       s.root.position.set(px, py);
       const down = e.state === 'downed' || e.state === 'prisoner';
       if (!down) face(s, e);
-      const ek = this.enemyKey(e, s.dir);
-      if (s.key !== ek) (s.pic.texture = T(ek)), (s.key = ek);
+      if (s.pawn) setPawnPose(s.pawn, down ? 'sleep' : s.dir);
       s.body.rotation = down ? Math.PI / 2 : 0;
       s.body.alpha = down ? 0.6 : 1;
       const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : e.finishWanted ? 'トドメ指定' : '');
       if (s.emote.text !== em) s.emote.text = em;
-      this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a);
+      this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a, s.pawn ? PAWN_TOP - 6 : undefined);
     }
     for (const [id, s] of this.enemySprites) if (!liveE.has(id)) (s.root.destroy({ children: true }), this.enemySprites.delete(id));
 
@@ -941,8 +1017,7 @@ export class MapView {
       const [px, py] = this.colonistPos(v);
       s.root.position.set(px, py);
       face(s, v);
-      const vk = `vis:${v.species}:${v.faction}${s.dir === '0' ? '' : ':' + s.dir}`;
-      if (s.key !== vk) (s.pic.texture = T(vk)), (s.key = vk);
+      setPawnPose(s.pawn!, s.dir);
       const em = v.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
     }

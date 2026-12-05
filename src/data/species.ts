@@ -1,17 +1,56 @@
-/** 種族定義（データ追加で種族を増やせる） */
+/**
+ * 種族定義（データ追加で種族を増やせる）
+ * 見た目: 耳・しっぽの形と毛色の候補。耳の外側としっぽは髪と同じ毛色（耳と髪がなじむように）。
+ * 一人ひとりの見た目（髪型・顔・耳の形や大きさ・体つき）は `src/data/looks.ts` と `src/sim/looks.ts`。
+ */
+export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog';
+
 export interface SpeciesDef {
   key: string;
   name: string;
-  color: number; // プレースホルダーの体色
-  earColor: number;
   moveSpeed: number; // 1 = 基準
+  /** 出る耳の形と重み（形は `EAR_SHAPES`） */
+  ears: [string, number][];
+  tail: TailKind;
+  /** 髪＝耳＝しっぽの毛色の候補 */
+  hairColors: number[];
+  /** 耳の内側の色 */
+  earInner: number;
+  /** 耳の先の色（[色, 出る確率]）。なければ毛色のまま */
+  earTips?: [number, number][];
+  /** しっぽの先の色（狐の白い先など） */
+  tailTip?: number;
 }
 
 export const SPECIES: SpeciesDef[] = [
-  { key: 'neko', name: '猫耳族', color: 0xf2c29b, earColor: 0x8a5a3a, moveSpeed: 1.05 },
-  { key: 'kitsune', name: '狐耳族', color: 0xf5d0a8, earColor: 0xd9822b, moveSpeed: 1.0 },
-  { key: 'usagi', name: '兎耳族', color: 0xf7dcc7, earColor: 0xf0f0f0, moveSpeed: 1.1 },
-  { key: 'inu', name: '犬耳族', color: 0xeec39a, earColor: 0x5c4630, moveSpeed: 1.0 },
+  {
+    key: 'neko', name: '猫耳族', moveSpeed: 1.05, tail: 'cat',
+    ears: [['cat', 5], ['catBig', 3], ['catFold', 1]],
+    hairColors: [0x2e2a30, 0xf4efe8, 0x8a8a94, 0xe08a3a, 0x7a5236, 0xe8cfa0, 0x4a4a58],
+    earInner: 0xf4a8b8,
+    earTips: [[0x2e2a30, 0.12]],
+  },
+  {
+    key: 'kitsune', name: '狐耳族', moveSpeed: 1.0, tail: 'fox',
+    ears: [['fox', 5], ['foxWide', 3]],
+    hairColors: [0xe0822b, 0xf0b24a, 0xc85a28, 0xf2ead8, 0xc8c8d4, 0x5a3a2a],
+    earInner: 0xfff4e0,
+    earTips: [[0x3a2a26, 0.55]],
+    tailTip: 0xffffff,
+  },
+  {
+    key: 'usagi', name: '兎耳族', moveSpeed: 1.1, tail: 'rabbit',
+    ears: [['rabbit', 5], ['rabbitLop', 2], ['rabbitHalf', 2]],
+    hairColors: [0xf6f2ec, 0xe8d8c0, 0xa07a5a, 0x9a9aa6, 0x3a3236, 0xf2c8d4],
+    earInner: 0xf4b8c8,
+  },
+  {
+    key: 'inu', name: '犬耳族', moveSpeed: 1.0, tail: 'dog',
+    ears: [['dogDrop', 4], ['dogPrick', 3], ['dogSemi', 2]],
+    hairColors: [0x6a4a30, 0x2e2a2c, 0xe8d0a8, 0xf2ede4, 0xc8743a, 0x8a8a90, 0xa0703e],
+    earInner: 0xf0c8b0,
+    earTips: [[0x3a2a22, 0.15]],
+  },
 ];
 
 export const SPECIES_BY_KEY = Object.fromEntries(SPECIES.map((s) => [s.key, s])) as Record<string, SpeciesDef>;
