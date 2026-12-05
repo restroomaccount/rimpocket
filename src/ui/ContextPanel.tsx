@@ -262,7 +262,7 @@ function LivestockCare({ game, a }: { game: Game; a: Animal }) {
         const lv = trainLv(a, k);
         const on = !!a.trainOn?.[k];
         const wait = (a.trainAt?.[k] ?? 0) - w.tick;
-        const max = k !== 'obedience' && lv >= TRAIN_MAX;
+        const max = lv >= TRAIN_MAX;
         return (
           <div class="train-row">
             <label class="check">

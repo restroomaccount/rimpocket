@@ -3076,6 +3076,15 @@ describe('家畜の世話と調教', () => {
     expect(dueTraining(w, a)).toBe(null);
   });
 
+  it('服従も5なら調教しない（下がったらまた調教する）', () => {
+    const w = World.create(48);
+    const a = pet(w);
+    a.train!.obedience = 5;
+    expect(dueTraining(w, a)).toBe(null);
+    a.train!.obedience = 4;
+    expect(dueTraining(w, a)).toBe('obedience');
+  });
+
   it('発育で部位の耐久と産物の量が増える', async () => {
     const { partMax } = await import('../src/sim/health');
     const { syncGrowth, produceCount } = await import('../src/sim/animals');

@@ -408,12 +408,12 @@ function findAnimals(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
-/** いま調教できる項目（オンで、間隔があいていて、まだ伸ばせるもの。服従は最大でも維持のために続ける） */
+/** いま調教できる項目（オンで、間隔があいていて、まだ伸ばせるもの） */
 export function dueTraining(w: World, a: Animal): TrainKey | null {
   if (!a.tame || !a.train || !a.trainOn) return null;
   for (const k of TRAIN_KEYS) {
     if (!a.trainOn[k] || (a.trainAt?.[k] ?? 0) > w.tick) continue;
-    if (k !== 'obedience' && a.train[k] >= TRAIN_MAX) continue;
+    if (a.train[k] >= TRAIN_MAX) continue;
     return k;
   }
   return null;

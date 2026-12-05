@@ -1511,14 +1511,13 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
   return 'done';
 }
 
-/** 調教の結果: 成功で段階+1（服従は下がるまでの進みも戻る）。どちらでも半日あける */
+/** 調教の結果: 成功で段階+1。どちらでも半日あける */
 function trainResult(c: Colonist, w: World, a: Animal, k: TrainKey): Status {
   const d = ANIMAL_BY_KEY[a.def];
   if (!a.train) return 'fail';
   (a.trainAt ??= {})[k] = w.tick + TRAIN_INTERVAL_DAYS * TICKS_PER_DAY;
   const chance = trainChance(c.skills.animals.level, d.tameLevel);
   if (w.rng.next() < chance) {
-    if (k === 'obedience') a.obeyDecay = 0;
     if (a.train[k] < TRAIN_MAX) {
       a.train[k]++;
       if (k === 'growth') syncGrowth(a);
