@@ -1281,7 +1281,7 @@ describe('ゾーン', () => {
     expect(w.mainAt(w.idx(21, 20))!.def).toBe('door');
   });
 
-  it('ドアを通れるのは入植者と家畜だけ', () => {
+  it('敵対者と野生動物はドアを通れない', () => {
     const w = flat();
     // 縦の壁で左右に分けて、真ん中にドア
     for (let y = 0; y < w.height; y++) {

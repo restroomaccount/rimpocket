@@ -419,7 +419,7 @@ export class World implements PathGrid {
     const th = this.things.get(m)!;
     return !th.bp && th.def === 'door';
   }
-  /** doors=false なら完成したドアを通れない（入植者・家畜以外の生き物） */
+  /** doors=false なら完成したドアを通れない（敵対者・野生動物） */
   canStep(i: number, doors = true): boolean {
     return this.cost(i) > 0 && (doors || !this.isDoor(i));
   }
