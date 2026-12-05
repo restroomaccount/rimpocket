@@ -42,10 +42,11 @@ export function DebugTab({ game }: { game: Game }) {
   return (
     <div>
       <p class="build">版：{__BUILD__}</p>
-      <h3>見た目・特性</h3>
+      <h3>見た目・特性・衣服</h3>
       <div class="tools">
         <button class="tool" onClick={() => game.openModal('looks')}>見た目カタログ・キャラの大きさ</button>
         <button class="tool" onClick={() => game.openModal('traits')}>特性の一覧</button>
+        <button class="tool" onClick={() => game.openModal('apparel')}>衣服カタログ</button>
       </div>
       <h3>超高速</h3>
       <div class="tools">

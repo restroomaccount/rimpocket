@@ -12,6 +12,7 @@ import { PriorityModal } from './PriorityModal';
 import { ResearchDoneModal, ResearchModal } from './ResearchModal';
 import { RESEARCH } from '../data/research';
 import { EquipModal } from './EquipModal';
+import { ApparelModal } from './ApparelModal';
 import { setDrafted } from '../sim/colonist';
 import { negotiatorOf, traderPresent } from '../sim/visitors';
 import { TradeModal, TradeStartModal } from './TradeModal';
@@ -325,5 +326,6 @@ export function Modals({ game }: { game: Game }) {
   if (game.modal === 'newgame') return <NewGameModal game={game} />;
   if (game.modal === 'looks') return <LooksModal game={game} />;
   if (game.modal === 'traits') return <TraitsModal game={game} />;
+  if (game.modal === 'apparel') return <ApparelModal game={game} />;
   return null;
 }
