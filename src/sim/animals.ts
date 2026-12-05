@@ -1,10 +1,13 @@
 import { BIOME_BY_KEY } from '../data/biomes';
-import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES, GRAZE_PER_DAY, HUNGRY, WILD_POP_BY_SEASON, WILD_STAY_DAYS, grazes, habitatWeight, type AnimalDef } from '../data/animals';
+import {
+  ANIMALS, ANIMAL_BY_KEY, ANIMAL_FILTH_CHANCE, ANIMAL_NAMES, ANIMAL_SLEEP_HOURS, GRAZE_PER_DAY, HUNGRY, OBEDIENCE_DECAY_DAYS, TRAINS, TRAIN_KEYS, WILD_POP_BY_SEASON, WILD_STAY_DAYS,
+  combatDealt, combatTaken, grazes, growthMult, habitatWeight, type AnimalDef, type TrainKey,
+} from '../data/animals';
 import { healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
 import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
-import { TICKS_PER_DAY, toCalendar } from '../core/time';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, toCalendar } from '../core/time';
 import { statsOf } from './combat';
 import type { Colonist } from './types';
 import type { Enemy } from './enemies';
@@ -53,6 +56,84 @@ export interface Animal {
   preyId?: number;
   /** 家畜が戦っている敵のID */
   fightId?: number;
+  // ---- 家畜の世話と調教（SAVE_VERSION 28） ----
+  /** 主人の住人ID（0/undefined = なし） */
+  master?: number;
+  /** 許可ゾーン: none=指定なし（拠点のまわりを自由に）, pasture=放牧地 */
+  zone?: 'none' | 'pasture';
+  /** 調教の段階（0..5） */
+  train?: Record<TrainKey, number>;
+  /** 調教するか（項目ごと） */
+  trainOn?: Record<TrainKey, boolean>;
+  /** 項目ごとの次に調教できる tick */
+  trainAt?: Partial<Record<TrainKey, number>>;
+  /** 服従が下がるまでの進み（1で1下がる） */
+  obeyDecay?: number;
+  /** 眠気 0..1（家畜だけ） */
+  rest?: number;
+  /** 眠っている */
+  asleep?: boolean;
+  /** 使っている寝床・家畜のベッド */
+  bedId?: number;
+}
+
+/** 手なずけたときの家畜の設定（名前以外） */
+export function initTame(a: Animal): void {
+  a.train = Object.fromEntries(TRAIN_KEYS.map((k) => [k, TRAINS[k].init])) as Record<TrainKey, number>;
+  a.trainOn = { obedience: true, combat: false, clean: false, growth: false };
+  a.trainAt = {};
+  a.obeyDecay = 0;
+  a.zone ??= 'pasture';
+  a.rest ??= 1;
+  syncGrowth(a);
+}
+export function trainLv(a: Animal, k: TrainKey): number {
+  return a.train?.[k] ?? 0;
+}
+/** 発育に合わせて部位の耐久を上げる */
+export function syncGrowth(a: Animal): void {
+  const d = ANIMAL_BY_KEY[a.def];
+  const size = d.bodySize * growthMult(trainLv(a, 'growth'));
+  if (size === 1) delete a.health.size;
+  else a.health.size = size;
+}
+/** 主人（いなければ null） */
+export function masterOf(w: World, a: Animal): Colonist | null {
+  return a.master ? w.colonists.find((c) => c.id === a.master) ?? null : null;
+}
+/** 主人の徴兵中、そばで共に戦っているか */
+export function fightsWithMaster(w: World, a: Animal): Colonist | null {
+  if (!a.tame || a.downed || trainLv(a, 'combat') < 1) return null;
+  const m = masterOf(w, a);
+  return m && m.drafted && !m.downed ? m : null;
+}
+/** 小数の個数を確率で丸める */
+function roundRandom(w: World, x: number): number {
+  const n = Math.floor(x);
+  return n + (w.rng.next() < x - n ? 1 : 0);
+}
+/** 産物の量（発育で増える） */
+export function produceCount(w: World, a: Animal, base: number): number {
+  return Math.max(1, roundRandom(w, base * growthMult(trainLv(a, 'growth'))));
+}
+/** 野生に帰る（服従が0になった） */
+export function goWild(w: World, a: Animal): void {
+  const name = a.name;
+  a.tame = false;
+  a.master = undefined;
+  a.train = a.trainOn = a.trainAt = undefined;
+  a.obeyDecay = a.rest = a.bedId = undefined;
+  a.asleep = false;
+  a.fightId = undefined;
+  a.trough = undefined;
+  a.tameWanted = false;
+  const exit = edgeTile(w, w.rng.int(4));
+  if (exit !== null) a.exit = exit;
+  a.leaveAt = w.tick + TICKS_PER_DAY;
+  a.name = '';
+  syncGrowth(a);
+  w.notice(`🐾 ${name}（${ANIMAL_BY_KEY[a.def].name}）は服従しなくなり、野生に帰ってしまった…（服従の調教を続けよう）`);
+  w.version++;
 }
 
 /** 草を食べられる場所か（家畜は放牧地の中だけ。野生はどこでも） */
@@ -60,7 +141,7 @@ export function canGraze(w: World, a: Animal): boolean {
   if (!grazes(ANIMAL_BY_KEY[a.def].diet)) return false;
   const i = w.idx(a.x, a.y);
   if ((TERRAINS[w.map.tiles[i]].fertility ?? 0) <= 0) return false;
-  return !a.tame || w.isPasture(i);
+  return !a.tame || a.zone === 'none' || w.isPasture(i);
 }
 
 export function grazeRate(w: World): number {
@@ -215,6 +296,10 @@ export type Attacker = { id: number; x: number; y: number };
  */
 export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, kind: WoundKind = 'cut'): void {
   const def = ANIMAL_BY_KEY[a.def];
+  if (a.tame) {
+    dmg = Math.max(1, Math.round(dmg * combatTaken(trainLv(a, 'combat'))));
+    a.asleep = false;
+  }
   const r = injureHealth(a.health, pickPart(a.health, w.rng.next()), kind, dmg);
   a.emote = { text: r.lost ? `-${dmg} ${partName(a.health, r.part)}` : `-${dmg}`, until: w.tick + (r.lost ? 100 : 40) };
   if (r.fatal) return killAnimal(w, a, `${animalName(a)}は${partName(a.health, r.part)}に致命傷を負った`);
@@ -276,7 +361,8 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
     return;
   }
   const armor = atk.wound === 'burn' ? (st?.armor ?? 0) * 0.5 : st?.armor ?? 0;
-  const dmg = Math.max(1, Math.round(atk.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
+  const mult = a.tame ? combatDealt(trainLv(a, 'combat')) : 1;
+  const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
   t.u.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (t.kind === 'colonist') w.hurtColonist(t.u, dmg, atk.wound);
@@ -316,6 +402,7 @@ function findPrey(w: World, a: Animal): Animal | null {
 export function downAnimal(w: World, a: Animal): void {
   if (a.downed) return;
   a.downed = true;
+  a.asleep = false;
   a.path = [];
   a.heldBy = 0;
   a.trough = undefined;
@@ -348,6 +435,9 @@ export function tameAnimal(w: World, a: Animal): void {
   a.tameWanted = false;
   const used = new Set(w.animals.map((o) => o.name));
   a.name = ANIMAL_NAMES.find((n) => !used.has(n)) ?? `${ANIMAL_BY_KEY[a.def].name}${a.id}`;
+  a.huntWanted = a.finishWanted = false;
+  a.angryAt = a.angryUntil = a.preyId = undefined;
+  initTame(a);
 }
 
 export function tickAnimal(a: Animal, w: World): void {
@@ -356,7 +446,7 @@ export function tickAnimal(a: Animal, w: World): void {
   a.food = Math.max(0, a.food - 1 / TICKS_PER_DAY);
   // 出血・傷の治り。血が尽きたら死ぬ。ダウンから回復したら起き上がる
   if (w.tick % HEALTH_INTERVAL === a.id % HEALTH_INTERVAL && (a.health.injuries.length || a.health.blood < 1)) {
-    if (tickHealth(a.health, HEALTH_INTERVAL, 1) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
+    if (tickHealth(a.health, HEALTH_INTERVAL, a.asleep ? (onAnimalBed(w, a) === 'bed' ? 1.6 : 1.1) : 1) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
     if (!a.downed && healthDown(a.health)) downAnimal(w, a);
     else if (a.downed && healthCanGetUp(a.health)) {
       a.downed = false;
@@ -364,13 +454,24 @@ export function tickAnimal(a: Animal, w: World): void {
       w.version++;
     }
   }
+  if (a.tame && a.train) {
+    a.obeyDecay = (a.obeyDecay ?? 0) + 1 / (OBEDIENCE_DECAY_DAYS * TICKS_PER_DAY);
+    if (a.obeyDecay >= 1) {
+      a.obeyDecay = 0;
+      a.train.obedience = Math.max(0, a.train.obedience - 1);
+      if (a.train.obedience <= 0) return goWild(w, a);
+      if (a.train.obedience === 1) w.notice(`⚠ ${a.name}の服従が1になった。0になると野生に帰ります（服従の調教を）`);
+    }
+    // 眠気（起きている間に減り、眠ると戻る）
+    if (!a.asleep) a.rest = Math.max(0, (a.rest ?? 1) - 1 / (18 * TICKS_PER_HOUR));
+  }
   if (a.downed) return;
   if (a.cooldown) a.cooldown--;
   // おなかがすいていると産物は育たない（死にはしない）
   if (a.tame && a.food >= HUNGRY && def.produce) {
     a.produce = Math.min(1, a.produce + 1 / (def.produce.days * TICKS_PER_DAY));
     if (a.produce >= 1 && def.produce.mode === 'auto') {
-      w.dropItem(a.x, a.y, def.produce.item, def.produce.count);
+      w.dropItem(a.x, a.y, def.produce.item, produceCount(w, a, def.produce.count));
       a.produce = 0;
     }
   }
@@ -381,7 +482,7 @@ export function tickAnimal(a: Animal, w: World): void {
     a.heldBy = 0;
   }
   if (a.moveProgress < 1) {
-    a.moveProgress = Math.min(1, a.moveProgress + def.moveSpeed / a.stepTicks);
+    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1)) / a.stepTicks);
     return;
   }
   // 戦い・捕食（反撃・家畜の防衛・狩り）
@@ -400,9 +501,21 @@ export function tickAnimal(a: Animal, w: World): void {
     a.x = nx;
     a.y = ny;
     a.moveProgress = 0;
+    if (a.tame) animalFilth(w, a, next);
     return;
   }
   if (busy) return;
+  // 眠っている（おなかがぺこぺこなら起きる）
+  if (a.asleep) {
+    const gain = onAnimalBed(w, a) === 'bed' ? 1 : 0.7;
+    a.rest = Math.min(1, (a.rest ?? 0) + gain / (8 * TICKS_PER_HOUR));
+    if (!a.emote && w.tick % 200 === a.id % 200) a.emote = { text: 'z', until: w.tick + 120 };
+    if (a.rest >= 1 || (!sleepTime(w) && a.rest > 0.6) || a.food < 0.1) {
+      a.asleep = false;
+      a.idle = 30;
+    }
+    return;
+  }
   // 餌箱に着いたら食べる
   if (a.trough !== undefined) {
     const th = w.things.get(a.trough);
@@ -436,6 +549,12 @@ export function tickAnimal(a: Animal, w: World): void {
         return;
       }
     }
+  }
+
+  // 家畜は夜（または眠気が限界）になったら寝床へ
+  if (a.tame && ((sleepTime(w) && (a.rest ?? 1) < 0.9) || (a.rest ?? 1) < 0.1) && w.tick % 30 === a.id % 30) {
+    goSleep(w, a);
+    return;
   }
 
   if (!a.tame && w.tick >= a.leaveAt && !a.tameWanted && !a.huntWanted) {
@@ -498,6 +617,9 @@ function combatTick(w: World, a: Animal): boolean {
     return false;
   }
   if (a.angryAt) a.angryAt = a.angryUntil = undefined;
+  // 共闘: 主人の徴兵中はそばにいて、主人の近くの敵と戦う
+  const m = fightsWithMaster(w, a);
+  if (m) return followMaster(w, a, m);
   // 家畜: 近くの敵と戦う（戦わない種は逃げる）
   if (a.tame && (a.fightId || (w.enemies.length && w.tick % 30 === a.id % 30))) {
     if (a.fightId && chaseAndAttack(w, a, a.fightId)) return true;
@@ -561,7 +683,7 @@ function combatTick(w: World, a: Animal): boolean {
 
 function wanderTarget(a: Animal, w: World): number | null {
   if (a.tame) {
-    const pasture = w.pastureTiles();
+    const pasture = a.zone === 'none' ? [] : w.pastureTiles();
     if (pasture.length) {
       // 放牧地から出ていたら戻る
       return w.rng.pick(pasture);
@@ -572,4 +694,93 @@ function wanderTarget(a: Animal, w: World): number | null {
   }
   const x = a.x + w.rng.int(11) - 5, y = a.y + w.rng.int(11) - 5;
   return w.inBounds(x, y) && w.walkable(w.idx(x, y)) ? w.idx(x, y) : null;
+}
+
+/** 共闘: 主人のそばで待機し、主人の近くの敵（襲撃者・怒った動物）と戦う */
+function followMaster(w: World, a: Animal, m: Colonist): boolean {
+  a.asleep = false;
+  a.trough = undefined;
+  if (a.fightId) {
+    const t = findTarget(w, a.fightId);
+    if (t && Math.hypot(t.u.x - m.x, t.u.y - m.y) <= 9 && chaseAndAttack(w, a, a.fightId)) return true;
+    a.fightId = undefined;
+  }
+  if (w.tick % 20 === a.id % 20) {
+    let near: { id: number } | null = null, nd = 7;
+    for (const e of w.enemies) {
+      if (e.state !== 'raid') continue;
+      const d = Math.hypot(e.x - m.x, e.y - m.y);
+      if (d < nd) (nd = d), (near = e);
+    }
+    for (const o of w.animals) {
+      if (!isHostileAnimal(w, o)) continue;
+      const d = Math.hypot(o.x - m.x, o.y - m.y);
+      if (d < nd) (nd = d), (near = o);
+    }
+    if (near) {
+      a.fightId = near.id;
+      a.emote = { text: '！', until: w.tick + 100 };
+      return chaseAndAttack(w, a, near.id);
+    }
+  }
+  // 主人から2マスより離れていたら寄っていく
+  if (Math.max(Math.abs(m.x - a.x), Math.abs(m.y - a.y)) > 2) {
+    if (!a.path.length || w.tick % 30 === a.id % 30) {
+      const p = w.path(w.idx(a.x, a.y), w.idx(m.x, m.y), true, true);
+      a.path = p ? p.slice(0, 4) : [];
+    }
+  } else if (a.path.length > 1 && w.tick % 30 === a.id % 30) a.path = a.path.slice(0, 1);
+  return true;
+}
+
+/** 家畜の寝る時間帯か */
+export function sleepTime(w: World): boolean {
+  const h = toCalendar(w.tick).hour;
+  const [from, to] = ANIMAL_SLEEP_HOURS;
+  return h >= from || h < to;
+}
+/** いるマスが自分の寝床・家畜のベッドならその種類 */
+export function onAnimalBed(w: World, a: Animal): 'spot' | 'bed' | null {
+  if (!a.bedId) return null;
+  const th = w.things.get(a.bedId);
+  if (!th || th.bp || th.x !== a.x || th.y !== a.y) return null;
+  return THING_BY_KEY[th.def].animalBed ?? null;
+}
+/** 使える寝床（自分のものがあればそれ。なければ空いているもののうち、ベッドを優先して近いもの） */
+export function findAnimalBed(w: World, a: Animal) {
+  const mine = a.bedId ? w.things.get(a.bedId) : undefined;
+  if (mine && !mine.bp && THING_BY_KEY[mine.def].animalBed) return mine;
+  a.bedId = undefined;
+  const taken = new Set(w.animals.filter((o) => o !== a && o.tame && !o.gone && o.bedId).map((o) => o.bedId));
+  let best = null, bestS = Infinity;
+  for (const th of w.things.values()) {
+    const kind = THING_BY_KEY[th.def].animalBed;
+    if (!kind || th.bp || taken.has(th.id)) continue;
+    const sc = Math.hypot(th.x - a.x, th.y - a.y) + (kind === 'bed' ? 0 : 40);
+    if (sc < bestS) (bestS = sc), (best = th);
+  }
+  if (best) a.bedId = best.id;
+  return best;
+}
+/** 寝床へ向かう（着いていれば眠る。寝床がない・行けなければその場で眠る） */
+function goSleep(w: World, a: Animal): void {
+  const bed = findAnimalBed(w, a);
+  if (bed && (bed.x !== a.x || bed.y !== a.y)) {
+    const p = w.path(w.idx(a.x, a.y), w.idx(bed.x, bed.y), false, true);
+    if (p && p.length) {
+      a.path = p;
+      a.idle = 60;
+      return;
+    }
+  }
+  a.asleep = true;
+  a.path = [];
+  a.emote = { text: 'z', until: w.tick + 120 };
+}
+/** 家畜が床（部屋の中・床の上）を歩くと、ときどき汚す（清潔の調教で減る） */
+function animalFilth(w: World, a: Animal, i: number): void {
+  const fl = w.floorAt(i);
+  if (!w.roomAt(i) && !(fl && !fl.bp)) return;
+  const chance = ANIMAL_FILTH_CHANCE * Math.max(0, 1 - 0.2 * trainLv(a, 'clean')) * Math.min(2, Math.max(0.5, ANIMAL_BY_KEY[a.def].bodySize));
+  if (chance > 0 && w.rng.next() < chance) w.addFilth(i, 'dirt');
 }

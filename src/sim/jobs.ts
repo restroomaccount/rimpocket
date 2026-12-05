@@ -5,7 +5,7 @@ import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { cropThingKey } from '../data/crops';
 import { RECIPES, TARGET_UNLIMITED, productOf, type RecipeDef } from '../data/recipes';
-import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_FEED, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { Animal } from './animals';
 import type { World } from './world';
@@ -14,7 +14,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', clean: '掃除', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
   cut: '伐採', harvest: '採集', mine: '採掘', build: '建設', deliver: '資材運び',
   deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
-  research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
+  research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
   feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
   hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ',
@@ -386,16 +386,33 @@ function findAnimals(c: Colonist, w: World): Job | null {
       if (best < 0) continue;
       const si = best, def = w.items.get(si)!.def;
       cands.push({ i: si, adjacent: false, make: () => makeJob('tame', si, { targetId: a.id, def, count: tameFeedCount(def), reserve: [`animal:${a.id}`, `item:${si}`] }) });
-    } else if (a.tame && !a.downed && d.produce?.mode === 'gather' && a.produce >= 1) {
+    } else if (a.tame && !a.downed && !a.asleep && d.produce?.mode === 'gather' && a.produce >= 1) {
       cands.push({ i, adjacent: true, make: () => makeJob('gather', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
+    } else if (a.tame && !a.downed && !a.asleep) {
+      // 調教: 項目ごとに半日おき。成功率が0なら試さない
+      const k = dueTraining(w, a);
+      if (k && trainChance(c.skills.animals.level, d.tameLevel) > 0) {
+        cands.push({ i, adjacent: true, make: () => makeJob('train', i, { targetId: a.id, def: k, reserve: [`animal:${a.id}`] }) });
+      }
     }
   }
   return pickReachable(c, w, cands);
 }
 
+/** いま調教できる項目（オンで、間隔があいていて、まだ伸ばせるもの。服従は最大でも維持のために続ける） */
+export function dueTraining(w: World, a: Animal): TrainKey | null {
+  if (!a.tame || !a.train || !a.trainOn) return null;
+  for (const k of TRAIN_KEYS) {
+    if (!a.trainOn[k] || (a.trainAt?.[k] ?? 0) > w.tick) continue;
+    if (k !== 'obedience' && a.train[k] >= TRAIN_MAX) continue;
+    return k;
+  }
+  return null;
+}
+
 /** ひまなときに近くの家畜をなでる */
 export function findPet(c: Colonist, w: World): Job | null {
-  const near = w.animals.filter((a) => a.tame && !a.gone && !a.downed && Math.hypot(a.x - c.x, a.y - c.y) < 10 && !w.isReserved(`animal:${a.id}`, c.id));
+  const near = w.animals.filter((a) => a.tame && !a.gone && !a.downed && !a.asleep && Math.hypot(a.x - c.x, a.y - c.y) < 10 && !w.isReserved(`animal:${a.id}`, c.id));
   if (!near.length) return null;
   const a = w.rng.pick(near);
   const i = w.idx(a.x, a.y);

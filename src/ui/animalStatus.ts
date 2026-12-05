@@ -1,6 +1,6 @@
 import { ANIMAL_BY_KEY, HUNGRY } from '../data/animals';
 import { TICKS_PER_HOUR } from '../core/time';
-import type { Animal } from '../sim/animals';
+import { fightsWithMaster, type Animal } from '../sim/animals';
 import type { World } from '../sim/world';
 
 /** 一覧・詳細に出す家畜の様子 */
@@ -15,7 +15,12 @@ export function animalStatus(w: World, a: Animal): string {
     if (a.tameWanted && (a.tameRetryAt ?? 0) > w.tick) return `手なずけ待ち（次は約${Math.max(1, Math.round((a.tameRetryAt! - w.tick) / TICKS_PER_HOUR * 60))}分後）`;
     return a.tameWanted ? '手なずけ待ち' : '野生（そのうち去る）';
   }
-  if (a.heldBy) return 'お世話されている';
+  if (a.asleep) return '眠っている';
+  if (a.heldBy) {
+    const c = w.colonists.find((c) => c.id === a.heldBy);
+    return c?.job?.kind === 'train' ? '調教されている' : 'お世話されている';
+  }
+  if (fightsWithMaster(w, a)) return `${fightsWithMaster(w, a)!.name}のそばで待機`;
   if (a.trough !== undefined) return '餌箱へ向かっている';
   if (a.food < HUNGRY) return 'おなかぺこぺこ';
   if (a.path.length) return 'おさんぽ中';

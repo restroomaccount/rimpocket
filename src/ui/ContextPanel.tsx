@@ -18,7 +18,7 @@ import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import { DARK_LIGHT, type World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
-import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
+import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, OBEDIENCE_DECAY_DAYS, TRAINS, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance } from '../data/animals';
 import { animalStatus } from './animalStatus';
 import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
@@ -177,7 +177,8 @@ function GearRow({ game, c, slot }: { game: Game; c: Colonist; slot: Slot }) {
   );
 }
 import { GENDER_MARK, GENDER_NAME, PASSION_MARK, PASSION_NAME, birthdayLabel } from '../sim/bio';
-import { fights, type Animal } from '../sim/animals';
+import { fights, masterOf, trainLv, type Animal } from '../sim/animals';
+import { TICKS_PER_HOUR } from '../core/time';
 
 /** 攻撃されたときの反撃のしやすさ */
 function temperLabel(r: number): string {
@@ -185,6 +186,104 @@ function temperLabel(r: number): string {
   if (r < 0.3) return `気性：ややおとなしい（反撃${Math.round(r * 100)}%）`;
   if (r < 0.7) return `気性：気が強い（反撃${Math.round(r * 100)}%）`;
   return `気性：獰猛（反撃${Math.round(r * 100)}%）`;
+}
+
+/** 家畜の世話: 名前・主人・許可ゾーン・寝床・調教 */
+function LivestockCare({ game, a }: { game: Game; a: Animal }) {
+  const w = game.world;
+  const d = ANIMAL_BY_KEY[a.def];
+  const [editing, setEditing] = useState<string | null>(null);
+  const set = (f: () => void) => () => (f(), w.version++, game.changed.emit());
+  const master = masterOf(w, a);
+  const bed = a.bedId ? w.things.get(a.bedId) : undefined;
+  const bedKind = bed && !bed.bp ? THING_BY_KEY[bed.def].animalBed : undefined;
+  // 調教: 飼育の仕事をする住人のうち、いちばん動物スキルの高い住人での成功率
+  const trainers = w.colonists.filter((c) => c.priorities.animals > 0);
+  const best = trainers.reduce<Colonist | null>((b, c) => (!b || c.skills.animals.level > b.skills.animals.level ? c : b), null);
+  const chance = best ? trainChance(best.skills.animals.level, d.tameLevel) : 0;
+  const commitName = () => {
+    const n = (editing ?? '').trim();
+    if (n) a.name = n.slice(0, 12);
+    setEditing(null);
+    w.version++;
+    game.changed.emit();
+  };
+  return (
+    <div class="care">
+      <div class="care-row">
+        <span class="care-k">名前</span>
+        {editing === null ? (
+          <>
+            <b>{a.name}</b>
+            <button class="btn small-btn ghost" onClick={() => setEditing(a.name)}>✏️ 変更</button>
+          </>
+        ) : (
+          <>
+            <input class="name-input" value={editing} maxLength={12} onInput={(e) => setEditing((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && commitName()} />
+            <button class="btn small-btn" onClick={commitName}>OK</button>
+          </>
+        )}
+      </div>
+      <div class="care-row">
+        <span class="care-k">主人</span>
+        <select
+          value={String(master?.id ?? 0)}
+          onChange={(e) => {
+            const id = Number((e.target as HTMLSelectElement).value);
+            a.master = id || undefined;
+            w.version++;
+            game.changed.emit();
+          }}
+        >
+          <option value="0">なし</option>
+          {w.colonists.map((c) => (
+            <option value={String(c.id)}>{c.name}</option>
+          ))}
+        </select>
+      </div>
+      <div class="care-row">
+        <span class="care-k">ゾーン</span>
+        <div class="seg grow">
+          <button class={a.zone === 'none' ? 'on' : ''} onClick={set(() => (a.zone = 'none'))}>指定なし</button>
+          <button class={a.zone !== 'none' ? 'on' : ''} onClick={set(() => (a.zone = 'pasture'))}>放牧</button>
+        </div>
+      </div>
+      <p class="small muted">
+        {a.zone === 'none' ? '拠点のまわりを自由に歩き、どこでも草を食べます' : w.pastureTiles().length ? '放牧地の中で過ごし、草を食べます' : <span class="neg">放牧地がありません（拠点のまわりで過ごし、草は食べられない）</span>}
+        <br />
+        寝床：{bedKind === 'bed' ? '家畜のベッド（眠り・傷の治りが早い）' : bedKind === 'spot' ? '家畜の寝床' : 'なし（その場で眠る）'}
+        {a.asleep ? '・眠っている' : ''}
+      </p>
+      <h3 class="care-h">
+        調教 <span class="muted small">（難易度 Lv{d.tameLevel}・{best ? `${best.name} Lv${best.skills.animals.level}で成功率${Math.round(chance * 100)}%` : '飼育の仕事をする住人がいない'}）</span>
+      </h3>
+      {TRAIN_KEYS.map((k) => {
+        const t = TRAINS[k];
+        const lv = trainLv(a, k);
+        const on = !!a.trainOn?.[k];
+        const wait = (a.trainAt?.[k] ?? 0) - w.tick;
+        const max = k !== 'obedience' && lv >= TRAIN_MAX;
+        return (
+          <div class="train-row">
+            <label class="check">
+              <input type="checkbox" checked={on} onChange={set(() => ((a.trainOn ??= { obedience: true, combat: false, clean: false, growth: false })[k] = !on))} />
+              {t.icon} {t.name}
+            </label>
+            <span class={`pips ${k === 'obedience' && lv <= 1 ? 'neg' : ''}`}>
+              {'●'.repeat(lv)}
+              <span class="muted">{'○'.repeat(TRAIN_MAX - lv)}</span>
+            </span>
+            <span class="small muted grow-r">{max ? '最大' : !on ? '' : wait > 0 ? `次は約${Math.max(1, Math.round(wait / TICKS_PER_HOUR))}時間後` : chance > 0 ? '調教待ち' : <span class="neg">スキル不足</span>}</span>
+          </div>
+        );
+      })}
+      <p class="small muted">
+        {TRAIN_KEYS.map((k) => `${TRAINS[k].name}: ${TRAINS[k].desc}`).join(' / ')}。調教は項目ごとに半日おき、成功率は難易度ちょうどで15%・動物スキル1ごとに±5%
+        {trainLv(a, 'obedience') > 0 && a.obeyDecay !== undefined && `。服従が下がるまで約${Math.max(1, Math.round((1 - a.obeyDecay) * OBEDIENCE_DECAY_DAYS))}日`}
+      </p>
+      {trainLv(a, 'combat') > 0 && !master && <p class="small neg">共闘するには主人を決めてください</p>}
+    </div>
+  );
 }
 
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
@@ -199,7 +298,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   return (
     <>
       <h2>
-        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜` : '野生'}・{DIET_NAME[d.diet]}{d.fantasy ? '・幻獣' : ''}</span>
+        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜${masterOf(w, a) ? `・主人 ${masterOf(w, a)!.name}` : ''}` : '野生'}・{DIET_NAME[d.diet]}{d.fantasy ? '・幻獣' : ''}</span>
       </h2>
       <p class="small activity">{animalStatus(w, a)}</p>
       <div class="btn-row">
@@ -213,8 +312,10 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       <div class="bars">
         <Bar label="満腹" value={a.food} color="#e0954a" />
         <Bar label="体力" value={hpPct(a.health) / 100} color="#d0644a" />
+        {a.tame && <Bar label="睡眠" value={a.rest ?? 1} color="#6a8fd0" />}
         {a.tame && d.produce && <Bar label="産物" value={a.produce} color="#c9a0f0" />}
       </div>
+      {a.tame && <LivestockCare game={game} a={a} />}
       <p class="muted small">
         {d.produce
           ? `産物：${ITEM_BY_KEY[d.produce.item].name}×${d.produce.count}（${d.produce.days}日ごと・${d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）`
@@ -223,6 +324,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
         <br />
         格闘：{d.attack.name} {d.attack.damage}・{temperLabel(d.revenge)}{d.predator ? '・捕食者（おなかがすくと小さい動物を襲う）' : ''}
         {a.tame && (fights(d) ? '・敵が来たら戦う' : '・敵が来たら逃げる')}
+        {a.tame && trainLv(a, 'combat') > 0 && '・主人の徴兵中は共に戦う'}
       </p>
       {!a.tame && (
         <p class="small">
@@ -469,6 +571,10 @@ function thingStatus(w: World, th: Thing): string {
   if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
   if (d.spring) return `1日に魔石 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
+  if (d.animalBed) {
+    const user = w.animals.find((a) => a.tame && !a.gone && a.bedId === th.id);
+    return `${d.animalBed === 'bed' ? '家畜が眠る場所（眠気の回復1.4倍・眠っている間の傷の治り1.6倍）' : '家畜が眠る場所（効果はなし。地面と同じ）'} ・ ${user ? `${user.name}が使っている` : '空き（夜になると家畜が使う）'}`;
+  }
   if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（野菜は小麦・じゃがいも・ベリー。お肉は肉食の家畜がいるときだけ飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;

@@ -21,7 +21,7 @@ import { buildBeautyGrid, computeRoomStats, FILTH_MAX, FILTHS, OUTDOOR_FILTH_DAY
 import { rollQuality } from '../data/quality';
 import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
-import { populateWild, tickAnimal, tickWildlife, type Animal } from './animals';
+import { initTame, populateWild, tickAnimal, tickWildlife, type Animal } from './animals';
 import { enemyCorpse, spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
 import { ENEMY_BY_KEY, raidCandidates } from '../data/enemies';
 import { ANIMAL_BY_KEY } from '../data/animals';
@@ -43,7 +43,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -834,6 +834,7 @@ export class World implements PathGrid {
     this.colonists = this.colonists.filter((o) => o !== c);
     this.dropCorpse(c.x, c.y, 'corpse_human', c.name);
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
+    for (const a of this.animals) if (a.master === c.id) a.master = undefined;
     onColonistDied(c, this);
     this.onLog(`${c.name}は${cause}力尽きてしまった…`);
     this.version++;
@@ -1701,6 +1702,8 @@ export class World implements PathGrid {
       const def = ANIMAL_BY_KEY[a.def];
       if (!a.health && def) a.health = healthFromFrac(def.body, def.bodySize, old.hp !== undefined ? old.hp / ({ piyo: 25, moongoat: 60, cloudsheep: 65, hare: 20, deer: 80 }[a.def] ?? 50) : 1);
       delete old.hp;
+      // v27以前: 家畜の世話と調教（服従3・ほかは0、放牧地、眠気満タン）
+      if (a.tame && !a.train) initTame(a);
     }
     if (d.research) w.research = d.research;
     // v11以前: 研究ポイントの単位を1/10に（研究コストを1/10にしたため）

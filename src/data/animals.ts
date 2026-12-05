@@ -143,3 +143,35 @@ export const GRAZE_PER_DAY = [1.8, 2.2, 0.9, 0.15];
 export const HUNGRY = 0.3;
 
 export const ANIMAL_NAMES = ['ころん', 'ぷに', 'もこ', 'わた', 'ぴぴ', 'めぇこ', 'ふわり', 'まる', 'しろ', 'ちゃちゃ'];
+
+// ---- 家畜の世話と調教 ----
+/** 調教の項目 */
+export type TrainKey = 'obedience' | 'combat' | 'clean' | 'growth';
+export const TRAIN_KEYS: TrainKey[] = ['obedience', 'combat', 'clean', 'growth'];
+export const TRAINS: Record<TrainKey, { name: string; icon: string; init: number; desc: string }> = {
+  obedience: { name: '服従', icon: '🤝', init: 3, desc: '約10日で1下がる。0になると野生に帰る' },
+  combat: { name: '共闘', icon: '⚔', init: 0, desc: '1以上で主人の徴兵中にそばで共に戦う。1ごとに与えるダメージ+15%・受けるダメージ−8%' },
+  clean: { name: '清潔', icon: '🧼', init: 0, desc: '1ごとに床を汚す確率−20%' },
+  growth: { name: '発育', icon: '🌱', init: 0, desc: '1ごとに産物の量+20%・部位の耐久+20%' },
+};
+export const TRAIN_MAX = 5;
+/** 調教のインターバル（項目ごと）: 半日 */
+export const TRAIN_INTERVAL_DAYS = 0.5;
+/** 服従が1下がるまでの日数 */
+export const OBEDIENCE_DECAY_DAYS = 10;
+/**
+ * 調教の成功率: 動物スキルが調教難易度（手なずけの必要レベルと同じ）ちょうどで15%、
+ * 1レベルごとに±5%（3足りなければ0%）
+ */
+export function trainChance(level: number, need: number): number {
+  return Math.max(0, Math.min(1, 0.15 + 0.05 * (level - need)));
+}
+/** 共闘の倍率 */
+export const combatDealt = (lv: number) => 1 + 0.15 * lv;
+export const combatTaken = (lv: number) => Math.max(0.2, 1 - 0.08 * lv);
+/** 発育の倍率（産物の量・部位の耐久） */
+export const growthMult = (lv: number) => 1 + 0.2 * lv;
+/** 家畜が床（部屋の中・床の上）を歩いたとき汚す確率（1歩ごと）。清潔1ごとに−20% */
+export const ANIMAL_FILTH_CHANCE = 0.05;
+/** 家畜の眠り: 起きて18時間で眠気0。寝る時間帯（22時〜6時） */
+export const ANIMAL_SLEEP_HOURS: [number, number] = [22, 6];

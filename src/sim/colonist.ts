@@ -15,8 +15,8 @@ import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
-import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TROUGH_CAPACITY, tameChance } from '../data/animals';
-import { isHostileAnimal, killAnimal, tameAnimal, type Animal } from './animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
+import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type Animal } from './animals';
 import type { Enemy } from './enemies';
 /** トドメを刺すのにかかる時間 */
 const FINISH_TICKS = 90;
@@ -204,7 +204,7 @@ export function tickColonist(c: Colonist, w: World): void {
   if (c.job && w.tick % 120 === c.id % 120 && shouldInterrupt(c, w)) releaseJob(c, w);
 
   if (c.job) {
-    const animalJob = ['tame', 'gather', 'pet', 'trade'].includes(c.job.kind); // 動く相手は何度か追い直す
+    const animalJob = ['tame', 'gather', 'pet', 'trade', 'train'].includes(c.job.kind); // 動く相手は何度か追い直す
     if (c.job.fails > (c.job.kind === 'hunt' ? 150 : animalJob ? 40 : 3)) return releaseJob(c, w);
     const r = runJob(c, w, c.job);
     if (r !== 'continue') releaseJob(c, w);
@@ -1323,9 +1323,11 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     }
 
     case 'gather':
+    case 'train':
     case 'pet': {
       const a = w.animals.find((x) => x.id === job.targetId);
-      if (!a || a.gone || a.downed) return 'fail';
+      if (!a || a.gone || a.downed || (job.kind !== 'pet' && (!a.tame || a.asleep))) return 'fail';
+      if (job.kind === 'train' && (!a.trainOn?.[job.def as TrainKey] || (a.trainAt?.[job.def as TrainKey] ?? 0) > w.tick)) return 'fail';
       if (job.kind === 'gather' && a.produce < 1) return 'fail';
       if (job.stage === 0) {
         // 動く相手なので、着くたびに今の位置へ経路を引き直す
@@ -1485,12 +1487,13 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
   if (!work(c, w, job, amount, 'animals')) return 'continue';
   if (job.kind === 'gather') {
     if (!d.produce) return 'fail';
-    const n = Math.max(1, Math.round(d.produce.count * (0.8 + c.skills.animals.level * 0.03)));
+    const n = produceCount(w, a, d.produce.count * (0.8 + c.skills.animals.level * 0.03));
     w.dropItem(a.x, a.y, d.produce.item, n);
     a.produce = 0;
     emote(c, w, '♪');
     return 'done';
   }
+  if (job.kind === 'train') return trainResult(c, w, a, job.def as TrainKey);
   // 餌は成功しても失敗しても使う
   if (c.carry) {
     c.carry.count -= job.count ?? 0;
@@ -1505,6 +1508,25 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
     emote(c, w, 'むむ…');
     a.tameRetryAt = w.tick + TAME_INTERVAL_HOURS * TICKS_PER_HOUR;
   }
+  return 'done';
+}
+
+/** 調教の結果: 成功で段階+1（服従は下がるまでの進みも戻る）。どちらでも半日あける */
+function trainResult(c: Colonist, w: World, a: Animal, k: TrainKey): Status {
+  const d = ANIMAL_BY_KEY[a.def];
+  if (!a.train) return 'fail';
+  (a.trainAt ??= {})[k] = w.tick + TRAIN_INTERVAL_DAYS * TICKS_PER_DAY;
+  const chance = trainChance(c.skills.animals.level, d.tameLevel);
+  if (w.rng.next() < chance) {
+    if (k === 'obedience') a.obeyDecay = 0;
+    if (a.train[k] < TRAIN_MAX) {
+      a.train[k]++;
+      if (k === 'growth') syncGrowth(a);
+      w.onLog(`${c.name}が${a.name}の${TRAINS[k].name}の調教に成功した（${TRAINS[k].name} ${a.train[k]}）`);
+    }
+    emote(c, w, '♪');
+    a.emote = { text: '♡', until: w.tick + 120 };
+  } else emote(c, w, 'むむ…');
   return 'done';
 }
 
@@ -1554,7 +1576,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     cut: '伐採中', harvest: '収穫中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
-    fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
+    fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）',
     hunt: '狩猟中', finish: 'トドメを刺しに行く', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {

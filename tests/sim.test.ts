@@ -3004,3 +3004,133 @@ describe('作物と料理の整理', () => {
     expect(b.countItem('wheat')).toBeGreaterThanOrEqual(4);
   });
 });
+
+import { goWild, initTame, sleepTime, tameAnimal, trainLv } from '../src/sim/animals';
+import { trainChance, OBEDIENCE_DECAY_DAYS, TRAIN_INTERVAL_DAYS } from '../src/data/animals';
+import { dueTraining } from '../src/sim/jobs';
+
+describe('家畜の世話と調教', () => {
+  function pet(w: World, key = 'dog') {
+    const a = spawnStray(w, key)!;
+    tameAnimal(w, a);
+    a.food = 1;
+    a.path = [];
+    const [hx, hy] = w.home();
+    a.x = a.fromX = hx + 2;
+    a.y = a.fromY = hy + 2;
+    return a;
+  }
+
+  it('手なずけると服従3・ほかは0、調教は服従だけオン、ゾーンは放牧', () => {
+    const w = World.create(40);
+    const a = pet(w);
+    expect(a.train).toEqual({ obedience: 3, combat: 0, clean: 0, growth: 0 });
+    expect(a.trainOn).toEqual({ obedience: true, combat: false, clean: false, growth: false });
+    expect(a.zone).toBe('pasture');
+  });
+
+  it('成功率: 難易度ちょうど15%・1レベルごとに±5%', () => {
+    expect(trainChance(3, 3)).toBeCloseTo(0.15);
+    expect(trainChance(5, 3)).toBeCloseTo(0.25);
+    expect(trainChance(1, 3)).toBeCloseTo(0.05);
+    expect(trainChance(0, 3)).toBe(0);
+    expect(trainChance(20, 0)).toBe(1);
+  });
+
+  it('服従は約10日で1下がり、0になると野生に帰る', () => {
+    const w = World.create(41);
+    const a = pet(w);
+    a.trainOn!.obedience = false;
+    a.train!.obedience = 1;
+    a.obeyDecay = 1 - 100 / (OBEDIENCE_DECAY_DAYS * TICKS_PER_DAY);
+    run(w, 120);
+    expect(a.tame).toBe(false);
+    expect(a.name).toBe('');
+  });
+
+  it('住人が調教し、項目ごとに半日あける。成功すると段階が上がる', () => {
+    const w = World.create(42);
+    const a = pet(w, 'piyo');
+    for (const c of w.colonists) {
+      c.priorities.animals = 1;
+      c.skills.animals.level = 20; // 成功率100%
+    }
+    a.trainOn!.clean = true;
+    a.train!.obedience = 4;
+    expect(dueTraining(w, a)).toBe('obedience');
+    run(w, TICKS_PER_DAY / 4);
+    expect(a.train!.obedience).toBe(5);
+    expect(a.train!.clean).toBe(1);
+    expect((a.trainAt!.clean ?? 0) - w.tick).toBeGreaterThan(0);
+    expect((a.trainAt!.clean ?? 0) - w.tick).toBeLessThanOrEqual(TRAIN_INTERVAL_DAYS * TICKS_PER_DAY);
+    expect(dueTraining(w, a)).toBe(null);
+  });
+
+  it('発育で部位の耐久と産物の量が増える', async () => {
+    const { partMax } = await import('../src/sim/health');
+    const { syncGrowth, produceCount } = await import('../src/sim/animals');
+    const w = World.create(43);
+    const a = pet(w, 'cow');
+    const before = partMax(a.health, 'torso');
+    a.train!.growth = 5;
+    syncGrowth(a);
+    expect(partMax(a.health, 'torso')).toBeCloseTo(before * 2);
+    expect(produceCount(w, a, 8)).toBe(16);
+  });
+
+  it('夜は寝床で眠り、家畜のベッドなら眠気の回復が早い', () => {
+    const w = World.create(44);
+    const a = pet(w, 'piyo');
+    const [hx, hy] = w.home();
+    const bed = w.addThing('animalbed', hx + 3, hy + 3);
+    w.tick = Math.ceil(w.tick / TICKS_PER_DAY) * TICKS_PER_DAY + 22.5 * TICKS_PER_HOUR;
+    expect(sleepTime(w)).toBe(true);
+    a.rest = 0.3;
+    run(w, TICKS_PER_HOUR * 2);
+    expect(a.bedId).toBe(bed.id);
+    expect(a.asleep).toBe(true);
+    expect(a.x).toBe(bed.x);
+    expect(a.rest!).toBeGreaterThan(0.4);
+  });
+
+  it('共闘: 主人の徴兵中はそばに寄って待機する', () => {
+    const w = World.create(45);
+    const a = pet(w, 'dog');
+    const m = w.colonists[0];
+    a.master = m.id;
+    a.train!.combat = 1;
+    const [hx, hy] = w.home();
+    a.x = a.fromX = hx + 10;
+    a.y = a.fromY = hy + 10;
+    setDrafted(m, w, true);
+    run(w, 1200);
+    expect(Math.max(Math.abs(a.x - m.x), Math.abs(a.y - m.y))).toBeLessThanOrEqual(3);
+  });
+
+  it('清潔5なら床を汚さない', async () => {
+    const w = World.create(46);
+    const a = pet(w, 'cow');
+    a.train!.clean = 5;
+    const [hx, hy] = w.home();
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) w.addThing('woodfloor', hx + x, hy + y);
+    a.zone = 'none';
+    w.filth.clear();
+    w.colonists = [];
+    run(w, TICKS_PER_DAY / 2);
+    expect(w.filth.size).toBe(0);
+  });
+
+  it('古いセーブの家畜は服従3で読み込む', () => {
+    const w = World.create(47);
+    const a = pet(w);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    const sa = d.animals.find((x: { id: number }) => x.id === a.id);
+    delete sa.train;
+    delete sa.trainOn;
+    d.version = 27;
+    const b = World.deserialize(d);
+    expect(trainLv(b.animals.find((x) => x.id === a.id)!, 'obedience')).toBe(3);
+    void initTame;
+    void goWild;
+  });
+});

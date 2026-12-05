@@ -42,6 +42,8 @@ export interface ThingDef {
   /** 壁の上に建てられる（完成時に壁を解体する。ドア） */
   onWall?: boolean;
   trough?: boolean; // 家畜の餌箱
+  /** 家畜の寝る場所: spot=寝床（場所の指定だけ）, bed=ベッド（眠りと傷の治りが早い） */
+  animalBed?: 'spot' | 'bed';
   research?: string; // 建てるのに必要な研究
   /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
   /**
@@ -153,6 +155,14 @@ export const THINGS: ThingDef[] = [
   {
     key: 'trough', name: '餌箱', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { wood: 20 }, work: 15, paint: 'path', research: 'husbandry', trough: true,
+  },
+  {
+    key: 'animalspot', name: '家畜の寝床', layer: 'main', category: 'furniture', blocks: false, passCost: 1,
+    cost: {}, work: 1, paint: 'path', animalBed: 'spot',
+  },
+  {
+    key: 'animalbed', name: '家畜のベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.3,
+    cost: { wood: 30 }, work: 30, paint: 'path', research: 'husbandry', animalBed: 'bed', beauty: 0.5,
   },
   {
     key: 'lamp', name: '魔法灯', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

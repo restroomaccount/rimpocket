@@ -6,6 +6,7 @@ import { moodColor } from './Bar';
 import { ITEM_BY_KEY } from '../data/items';
 import { ANIMAL_BY_KEY, HUNGRY } from '../data/animals';
 import { animalStatus } from './animalStatus';
+import { masterOf, trainLv } from '../sim/animals';
 import { CatLayout, useCat } from './CatLayout';
 import { ScheduleGrid } from './ScheduleModal';
 
@@ -98,8 +99,11 @@ function Animals({ game }: { game: Game }) {
               }}
             >
               <span class="dot" style={{ background: a.food < HUNGRY ? '#d0644a' : a.food < 0.6 ? '#e0b240' : '#5bb36a' }} />
-              <b>{a.name}</b>
-              <span class="muted small">{d.name}</span>
+              <b class="nowrap">{a.name}</b>
+              <span class="muted small" title="服従">
+                {d.name} 🤝{trainLv(a, 'obedience')}
+                {masterOf(w, a) ? ` 👤${masterOf(w, a)!.name}` : ''}
+              </span>
               <span class="grow" />
               <span class="small">{animalStatus(w, a)}</span>
               {d.produce && (
