@@ -1,4 +1,5 @@
 import { genderFromSeed, rollLook } from './looks';
+import { dressStarter } from './apparel';
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
@@ -149,6 +150,7 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   c.gender = genderFromSeed(w.seed, e.id);
   c.look = rollLook(w.seed, e.id, c.species, c.gender);
   c.gear.weapon = null;
+  dressStarter(c);
   // 怪我はそのまま引き継ぐ（住人の体の大きさは1）
   const size = e.health.size ?? 1;
   c.health = { injuries: e.health.injuries.map((i) => ({ ...i, dmg: i.dmg / size })), blood: e.health.blood, lost: { ...e.health.lost } };

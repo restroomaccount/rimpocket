@@ -25,16 +25,18 @@ export interface QualityDef {
   rest: number;
   /** 娯楽家具の楽しさ */
   joy: number;
+  /** 衣服の耐寒・耐暑 */
+  insul: number;
 }
 
 export const QUALITIES: QualityDef[] = [
-  { q: -2, name: '粗悪', prefix: '粗悪な', beauty: -0.1, value: 0.5, weapon: 0.8, armor: 0.6, rest: 0.86, joy: 0.76 },
-  { q: -1, name: '低品質', prefix: '低品質の', beauty: 0.5, value: 0.75, weapon: 0.9, armor: 0.8, rest: 0.92, joy: 0.88 },
-  { q: 0, name: '標準', prefix: '', beauty: 1, value: 1, weapon: 1, armor: 1, rest: 1, joy: 1 },
-  { q: 1, name: '良品', prefix: '良品の', beauty: 2, value: 1.25, weapon: 1.1, armor: 1.15, rest: 1.08, joy: 1.12 },
-  { q: 2, name: '秀品', prefix: '秀品の', beauty: 3, value: 1.5, weapon: 1.2, armor: 1.3, rest: 1.14, joy: 1.24 },
-  { q: 3, name: '名品', prefix: '名品の', beauty: 5, value: 2.5, weapon: 1.45, armor: 1.45, rest: 1.25, joy: 1.4 },
-  { q: 4, name: '幻の一品', prefix: '幻の', beauty: 8, value: 5, weapon: 1.65, armor: 1.8, rest: 1.6, joy: 1.8 },
+  { q: -2, name: '粗悪', prefix: '粗悪な', beauty: -0.1, value: 0.5, weapon: 0.8, armor: 0.6, rest: 0.86, joy: 0.76, insul: 0.8 },
+  { q: -1, name: '低品質', prefix: '低品質の', beauty: 0.5, value: 0.75, weapon: 0.9, armor: 0.8, rest: 0.92, joy: 0.88, insul: 0.9 },
+  { q: 0, name: '標準', prefix: '', beauty: 1, value: 1, weapon: 1, armor: 1, rest: 1, joy: 1, insul: 1 },
+  { q: 1, name: '良品', prefix: '良品の', beauty: 2, value: 1.25, weapon: 1.1, armor: 1.15, rest: 1.08, joy: 1.12, insul: 1.1 },
+  { q: 2, name: '秀品', prefix: '秀品の', beauty: 3, value: 1.5, weapon: 1.2, armor: 1.3, rest: 1.14, joy: 1.24, insul: 1.2 },
+  { q: 3, name: '名品', prefix: '名品の', beauty: 5, value: 2.5, weapon: 1.45, armor: 1.45, rest: 1.25, joy: 1.4, insul: 1.3 },
+  { q: 4, name: '幻の一品', prefix: '幻の', beauty: 8, value: 5, weapon: 1.65, armor: 1.8, rest: 1.6, joy: 1.8, insul: 1.4 },
 ];
 
 export function quality(q = 0): QualityDef {

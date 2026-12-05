@@ -6,7 +6,7 @@ import { CROPS, cropThingKey } from './crops';
  * layer: 'main' は1マス1つ（木・壁・ベッド等）, 'floor' は床。
  * 見た目は view/art.ts で key から引く（後でスプライトに差し替え）。
  */
-export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill';
+export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill' | 'sew';
 
 export interface ThingDef {
   key: string;
@@ -235,6 +235,10 @@ export const THINGS: ThingDef[] = [
   {
     key: 'millstone', name: '石臼', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { stone: 40, wood: 10 }, work: 60, paint: 'path', rotatable: true, workSpot: true, workbench: 'mill',
+  },
+  {
+    key: 'sewbench', name: '裁縫台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { wood: 40 }, work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'sew', research: 'sewing',
   },
   {
     key: 'artbench', name: '彫刻台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,

@@ -9,7 +9,7 @@
 import type { PawnLook } from '../../data/looks';
 import { EAR_SHAPES } from '../../data/looks';
 import { SPECIES_BY_KEY, type TailKind } from '../../data/species';
-import { BODY_CX, LINE, LINE_W, baseBody, bodyClips, bodyGeo, dressedBody, outfitApparel, type Apparel, type BodyGeo } from './body';
+import { BODY_CX, LINE, LINE_W, baseBody, bodyClips, bodyGeo, dressedBody, headwear, outfitApparel, type Apparel, type BodyGeo } from './body';
 import { hex, mix, svg } from './svg';
 
 export const PAWN_W = 40;
@@ -438,11 +438,12 @@ function frontSvg(a: PawnArt, o: PawnOpt): string {
   const ears = earsSvg(l, p);
   let b = SHADOW + tailOf(a, p, g, 'front');
   if (o.pack) b += `<rect x="12.4" y="${29 - g.up}" width="5" height="7.4" rx="1.6" fill="${o.pack}" stroke="${LINE}" stroke-width="${LINE_W}"/>`;
-  if (!o.hood) b += inHead(g.up, backHair(l, p));
+  const hw = o.nude ? undefined : a.apparel;
+  if (!o.hood) b += inHead(g.up, headwear(hw, 'front', 'behind') + backHair(l, p));
   b += bodySvg(a, o, g, p);
   if (o.pack) b += `<path d="M${g.cx - 2.4} ${g.shY} L${g.cx - 2.0} ${g.waistY + 1} M${g.cx + 2.4} ${g.shY} L${g.cx + 2.0} ${g.waistY + 1}" stroke="#6a4424" stroke-width="0.7"/>`;
   let h = `<path d="${FACE}" fill="${p.skin}" stroke="${p.skinLine}" stroke-width="${HW}"/>` + brows(l, p);
-  h += o.hood ? crownHairBangsOnly(l, p) + hoodFront(o.hood) : ears.under + crownHair(l, p) + ears.over;
+  h += o.hood ? crownHairBangsOnly(l, p) + hoodFront(o.hood) : headwear(hw, 'front', 'back') + ears.under + crownHair(l, p) + headwear(hw, 'front', 'front') + ears.over;
   h += faceParts(l, p, !!o.sleep, o.mask);
   b += inHead(g.up, h);
   return wrap(bodyClips(g) + eyeDefs(l), b);
@@ -454,7 +455,8 @@ function backSvg(a: PawnArt, o: PawnOpt): string {
   const ears = earsSvg(l, p, true);
   const f = `fill="${p.hair}" stroke="${p.hairLine}" stroke-width="${HW}" stroke-linejoin="round"`;
   let b = SHADOW;
-  if (!o.hood) b += inHead(g.up, ears.under);
+  const hw = o.nude ? undefined : a.apparel;
+  if (!o.hood) b += inHead(g.up, headwear(hw, 'back', 'back') + ears.under);
   b += bodySvg(a, o, g, p);
   let h = '';
   if (o.hood) {
@@ -476,7 +478,7 @@ function backSvg(a: PawnArt, o: PawnOpt): string {
     if (l.hair === 'pony' || l.hair === 'tied') h += `<circle cx="16" cy="${l.hair === 'pony' ? 13.2 : 20.6}" r="0.85" fill="${p.accent}"/>`;
     if (l.hair === 'bun') h += `<circle cx="16" cy="11.4" r="3.2" ${f}/><path d="M14 9.6 q2 -1 4 0" stroke="${p.accent}" stroke-width="0.8" fill="none"/>`;
     if (l.ahoge) h += `<path d="M16.4 9.2 Q15.0 6.0 17.8 5.2 Q16.4 6.6 17.2 8.8" fill="${p.hair}" stroke="${p.hairLine}" stroke-width="0.4"/>`;
-    h += ears.over;
+    h += headwear(hw, 'back', 'front') + ears.over + headwear(hw, 'back', 'behind');
   }
   if (o.mask) h += `<path d="M13.6 19.6 l-2.6 2.6 M18.4 19.6 l2.6 2.6" stroke="${o.mask}" stroke-width="1.1" stroke-linecap="round"/>`;
   b += inHead(g.up, h);
@@ -508,6 +510,8 @@ function sideSvg(a: PawnArt, o: PawnOpt): string {
     else if (l.hair === 'tied') bh += `<path d="M10.0 19.6 Q6.0 21.0 6.4 26.0 Q7.8 24.2 10.2 23.4 Z" ${f}/>`;
     if (l.hair === 'bun') bh += `<circle cx="9.4" cy="12.0" r="3.0" ${f}/>`;
   }
+  const hw = o.nude ? undefined : a.apparel;
+  if (!o.hood) bh = headwear(hw, 'side', 'behind') + bh;
   b += inHead(g.up, bh);
   b += bodySvg(a, o, g, p);
   // 頭
@@ -515,7 +519,7 @@ function sideSvg(a: PawnArt, o: PawnOpt): string {
   const earAt = (shape: string, x: number, y: number, rot: number, far: boolean, id: string) =>
     `<g transform="translate(${x} ${y}) rotate(${rot}) translate(-11 -12.6)">${earSvg(shape, far ? { ...p, hair: p.hairDark, inner: p.hairDark } : p, l.earSize, id, far, 17)}</g>`;
   const shape = l.ear === 'rabbitHalf' ? 'rabbit' : l.ear;
-  let h = '';
+  let h = o.hood ? '' : headwear(hw, 'side', 'back');
   if (!o.hood && !droop) h += earAt(shape, 13.2, 12.4, l.ear === 'rabbitHalf' ? -60 : -22, true, 'sF') + earAt(shape, 15.8, 11.6, 6, false, 'sN');
   h += `<path d="${SIDE_FACE}" fill="${p.skin}" stroke="${p.skinLine}" stroke-width="${HW}"/>`;
   h += `<path d="${SIDE_CROWN}" ${f}/>`;
@@ -526,6 +530,7 @@ function sideSvg(a: PawnArt, o: PawnOpt): string {
     if (l.hair === 'braids') h += [0, 1, 2].map((i) => `<ellipse cx="${16.8 + i * 0.3}" cy="${22.2 + i * 2.0}" rx="1.3" ry="1.2" ${f}/>`).join('') + `<circle cx="17.6" cy="27.4" r="0.7" fill="${p.accent}"/>`;
     if (l.hair === 'twin' || l.hair === 'side') h += `<circle cx="11.2" cy="13.0" r="1.1" fill="${p.accent}"/>`;
     if (l.ahoge) h += `<path d="M17.0 9.4 Q15.8 6.2 18.4 5.4 Q17.0 6.8 17.8 9.0" fill="${p.hair}" stroke="${p.hairLine}" stroke-width="0.4"/>`;
+    h += headwear(hw, 'side', 'front');
     if (droop) h += `<g transform="translate(3.6 0)">${earSvg(l.ear, p, l.earSize, 'sD')}</g>`;
   }
   // 目（横顔は細め）と口

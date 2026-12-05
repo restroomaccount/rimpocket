@@ -1,5 +1,6 @@
 import { ITEM_BY_KEY, packKey, unpackDef } from './items';
 import { SCULPTURES, THING_BY_KEY, type Bench } from './things';
+import { APPAREL, TIER_RESEARCH, TIER_WORK } from './apparel';
 import { FLOUR_RECIPE, FOOD_CAT_NAME, MEALS, keyCat } from './foods';
 
 /** 料理レシピ（調理台で作る） */
@@ -47,6 +48,8 @@ export const RECIPES: RecipeDef[] = [
   { key: 'ironarmor', ingredients: { iron: 30 }, work: 100, defaultTarget: 0, bench: 'craft', research: 'smithing' },
   { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, defaultTarget: 3, bench: 'craft', research: 'medicine' },
   { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, defaultTarget: 0, bench: 'craft', research: 'prosthetics' },
+  // 裁縫台（製作係）: 衣服
+  ...APPAREL.map((a): RecipeDef => ({ key: a.key, ingredients: a.cost, work: TIER_WORK[a.tier], defaultTarget: 0, bench: 'sew', research: TIER_RESEARCH[a.tier] })),
   // 解体場（料理係）: 新鮮な死体をお肉に。目標数はお肉の数（人の死体ははじめ0 = しない）
   { key: 'butcher_animal', name: '動物を解体', product: 'meat', butcher: 'animal', ingredients: { [CORPSE_ANIMAL]: 1 }, work: 0, defaultTarget: 150, bench: 'butcher' },
   { key: 'butcher_human', name: '人の死体を解体', product: 'humanmeat', butcher: 'human', ingredients: { [CORPSE_HUMAN]: 1 }, work: 0, defaultTarget: 0, bench: 'butcher' },

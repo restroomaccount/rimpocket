@@ -22,7 +22,8 @@ import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, OBED
 import { animalStatus } from './animalStatus';
 import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
-import { GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
+import { CLOTHES_SLOTS, GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
+import { comfortRange, coveredBy } from '../sim/apparel';
 import { setDrafted, unequip } from '../sim/colonist';
 import { statsOf } from '../sim/combat';
 import type { Enemy, PrisonerMode } from '../sim/enemies';
@@ -155,10 +156,13 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
 
 function GearRow({ game, c, slot }: { game: Game; c: Colonist; slot: Slot }) {
   const g = c.gear[slot];
+  const by = coveredBy(c, slot);
+  const d = g && GEAR_BY_KEY[g.def];
+  const temp = d && (d.cold || d.heat) ? `（${[d.cold ? `寒${d.cold > 0 ? '+' : ''}${d.cold}` : '', d.heat ? `暑${d.heat > 0 ? '+' : ''}${d.heat}` : ''].filter(Boolean).join(' ')}）` : '';
   return (
     <div class="gear-row">
       <span class="muted small">{SLOT_NAME[slot]}</span>
-      <span class="grow small">{g ? itemName(g.def, g.q) : 'なし'}</span>
+      <span class="grow small">{g ? `${itemName(g.def, g.q)}${temp}` : by ? <span class="muted">（{c.gear[by] ? itemName(c.gear[by]!.def) : ''}）</span> : 'なし'}</span>
       <button
         class="step mini"
         onClick={() => {
@@ -487,7 +491,11 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
       <h3>
         装備 <span class="muted small">（{ROLE_NAME[statsOf(c).role]}・攻撃{Math.round(statsOf(c).damage)}・射程{statsOf(c).range}）</span>
       </h3>
-      {(['weapon', 'armor', 'accessory'] as Slot[]).map((s) => <GearRow game={game} c={c} slot={s} />)}
+      {(['weapon', 'armor'] as Slot[]).map((s) => <GearRow game={game} c={c} slot={s} />)}
+      <h3>
+        衣服 <span class="muted small">（快適温度 {comfortRange(c).join('〜')}℃）</span>
+      </h3>
+      {CLOTHES_SLOTS.map((s) => <GearRow game={game} c={c} slot={s} />)}
       <Relations game={game} c={c} />
     </>
   );
@@ -583,7 +591,7 @@ function thingStatus(w: World, th: Thing): string {
   if (d.workbench) {
     if (!th.craft) return d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
-    const verb = d.workbench === 'craft' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
+    const verb = d.workbench === 'craft' || d.workbench === 'sew' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
     if (r.butcher) {
       const cp = th.craft.corpse;
       return cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`;

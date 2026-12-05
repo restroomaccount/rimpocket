@@ -1,4 +1,5 @@
 import type { PawnLook } from '../data/looks';
+import type { Slot } from '../data/gear';
 import type { Health } from './health';
 import type { Priority, ScheduleKind, SkillKey, WorkType } from '../data/work';
 
@@ -138,7 +139,8 @@ export interface Colonist {
   /** 環境（60tickごとに更新）: 体感温度・屋内か・明かりがあるか */
   env?: { temp: number; indoor: boolean; dark: boolean };
   // ---- 戦闘（M4a） ----
-  gear: { weapon: Gear | null; armor: Gear | null; accessory: Gear | null };
+  /** 装備（武器・防具・衣服の各枠。ワンピースなど上下の服は top に入り、bottom は空） */
+  gear: Record<Slot, Gear | null>;
   drafted: boolean; // 命令モード
   order: { kind: 'move'; target: number } | { kind: 'attack'; id: number } | null;
   cooldown: number; // 次の攻撃までのtick

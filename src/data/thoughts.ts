@@ -61,6 +61,8 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'dark', label: '暗い', mood: -0.05 },
   { key: 'freezing', label: 'こごえる', mood: -0.15 },
   { key: 'hot', label: 'あつい', mood: -0.07 },
+  { key: 'scorching', label: 'うだるように暑い', mood: -0.15 },
+  { key: 'fancyClothes', label: 'ハレの日の服を着ている', mood: 0.04 },
   { key: 'comfyRoom', label: 'ちょうどいい室温', mood: 0.04 },
   { key: 'hungry', label: 'おなかすいた', mood: -0.12 },
   { key: 'starving', label: 'おなかぺこぺこ', mood: -0.25 },

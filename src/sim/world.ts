@@ -29,6 +29,7 @@ import { guardShot } from './combat';
 import { addThought } from './colonist';
 import { healthDown, healthFromFrac, healthFromHp, injure, injureHealth, newHealth, PART_BY_KEY, partName, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
 import type { Role } from '../data/gear';
+import { dressStarter, emptyGear } from './apparel';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { tickVisitor, type Visitor } from './visitors';
 import { tickEvents, type PendingChoice, type Weather } from './events';
@@ -43,7 +44,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -1747,6 +1748,8 @@ export class World implements PathGrid {
         if (p && !romanceOk(c, p)) for (const x of [c, p]) x.traits = x.traits.filter((k) => TRAIT_BY_KEY[k]?.group !== 'sexuality');
       }
     }
+    // v28以前: 衣服の枠なし → 見た目のふだん着をはじめの服として着せる
+    if (d.version < 29) for (const c of w.colonists) dressStarter(c);
     // v26以前: 料理のレシピが変わった → 作りかけの料理は材料をその場に戻して選び直す
     if (d.version < 27) {
       for (const th of w.things.values()) {
@@ -1783,7 +1786,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
   for (const wt of WORK_TYPES) priorities[wt.key] = DEFAULT_PRIORITY;
   const bio = rollBio(w.rng, { skills });
   const id = w.nextId++;
-  return {
+  const c: Colonist = {
     ...bio,
     look: rollLook(w.seed, id, species, bio.gender),
     id, name, species, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
@@ -1791,15 +1794,17 @@ export function newColonist(w: World, name: string, species: string, x: number, 
     health: newHealth(),
     skills, priorities, schedule: defaultSchedule(), thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
-    gear: { weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 }, armor: null, accessory: null },
+    gear: { ...emptyGear(), weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 } },
     rel: {}, partner: 0,
     traits: rollTraits(w.seed, id),
   };
+  dressStarter(c);
+  return c;
 }
 
 function combatDefaults(): Pick<Colonist, 'gear' | 'drafted' | 'order' | 'cooldown' | 'downed' | 'tended' | 'carriedBy' | 'bedId'> {
   return {
-    gear: { weapon: { def: 'woodsword', q: 0 }, armor: null, accessory: null },
+    gear: { ...emptyGear(), weapon: { def: 'woodsword', q: 0 } },
     drafted: false, order: null, cooldown: 0, downed: false, tended: false, carriedBy: 0, bedId: 0,
   };
 }
@@ -1826,6 +1831,7 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
     rel: {}, partner: 0,
     ...raw,
   } as Colonist;
+  c.gear = { ...emptyGear(), ...c.gear }; // v28以前: 衣服の枠なし
   c.skills.art ??= { level: artLevelFromId(c.id), xp: 0 }; // v19以前: 芸術スキルなし
   for (const s of SKILLS) c.skills[s.key as SkillKey] ??= { level: 0, xp: 0 };
   if (c.carry) dropStaleQuality(c.carry);

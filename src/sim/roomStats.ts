@@ -197,7 +197,7 @@ function decideRole(w: World, things: Thing[]): RoomRole {
     if (d.table) add('dining', 12);
     if (d.joy) add('rec', 7);
     if (d.workbench === 'stove') add('kitchen', 28);
-    if (d.workbench === 'craft' || d.workbench === 'art') add('workshop', 27);
+    if (d.workbench === 'craft' || d.workbench === 'sew' || d.workbench === 'art') add('workshop', 27);
     if (d.researchBench) add('lab', 60);
   }
   let best: RoomRole = 'room', bs = 0.99;

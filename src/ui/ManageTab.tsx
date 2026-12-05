@@ -161,13 +161,14 @@ const BENCHES: { key: Bench; name: string; note: string }[] = [
   { key: 'mill', name: '石臼', note: '料理係が石臼で小麦を挽いて、小麦粉がこの数になるまで作ります（小麦5→小麦粉4）。小麦粉は傷みません。' },
   { key: 'butcher', name: '解体', note: '料理係が新鮮な死体（死んで2日まで）を運んできて、お肉がこの数になるまで解体します。' },
   { key: 'craft', name: '製作', note: '工作台で装備などを作ります。装備中の分は数えません。' },
+  { key: 'sew', name: '裁縫', note: '製作係が裁縫台で衣服を作ります。装備中の分は数えません。品質は製作スキルで決まります。' },
   { key: 'art', name: '彫刻', note: '芸術係が彫刻を作ります（梱包品として備蓄所へ）。しまってある数がこの数になるまで作り、設置した分は数えません。品質は芸術スキルで決まります。' },
 ];
 
 /** レシピの中の分類（見出し） */
 function recipeGroup(r: RecipeDef): string {
   const p = productOf(r);
-  if (r.bench === 'craft') {
+  if (r.bench === 'craft' || r.bench === 'sew') {
     const g = GEAR_BY_KEY[p];
     return g ? SLOT_NAME[g.slot] : '医療';
   }

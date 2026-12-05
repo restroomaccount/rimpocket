@@ -1,3 +1,4 @@
+import { APPAREL } from '../../data/apparel';
 import { MEALS, usesMeat } from '../../data/foods';
 /**
  * SVGで描くゲーム素材。すべてコードで生成する（外部画像なし）。
@@ -236,6 +237,11 @@ export function cropSvg(crop: string, stage: number): string {
         else for (const [dx, dy] of [[-2.5, -3], [2, -4], [0, -1.5], [3, -1]]) p += `<circle cx="${cx + dx}" cy="${cy + dy}" r="1.1" fill="${crop === 'manaberry' ? '#a070f0' : '#d8324f'}"/>`;
         if (crop === 'manaberry') p += `<circle cx="${cx}" cy="${cy - 3}" r="5" fill="#c8a0ff" opacity="0.2"/>`;
       }
+    } else if (crop === 'cotton') {
+      // 細い茎に葉、実ると白いふわふわの綿
+      for (const dx of [-2.5, 0, 2.5]) p += `<path d="M${cx + dx * 0.4} ${cy} L${f(cx + dx)} ${f(cy - 10 * s)}" stroke="#6a8a4a" stroke-width="0.8"/>`;
+      for (const [dx, dy] of [[-3, -5], [3, -6], [0, -8]]) p += `<ellipse cx="${f(cx + dx * s)}" cy="${f(cy + dy * s)}" rx="${f(1.6 * s + 0.4)}" ry="${f(0.9 * s + 0.3)}" fill="#5a9a4a"/>`;
+      if (stage >= 2) for (const [dx, dy] of [[-2.5, -10], [2.5, -10], [0, -12]]) p += `<circle cx="${f(cx + dx * s)}" cy="${f(cy + dy * s)}" r="${stage >= 3 ? 1.8 : 0.9}" fill="${stage >= 3 ? '#fbfaf6' : '#8ab06a'}" stroke="${stage >= 3 ? '#c8c4b8' : 'none'}" stroke-width="0.4"/>`;
     } else if (crop === 'potato') {
       for (const a of [-0.9, -0.3, 0.3, 0.9]) p += `<ellipse cx="${f(cx + Math.sin(a) * 4 * s)}" cy="${f(cy - 3 * s - Math.cos(a) * 2 * s)}" rx="${f(2.6 * s + 0.6)}" ry="${f(1.6 * s + 0.4)}" transform="rotate(${f(a * 50)} ${f(cx + Math.sin(a) * 4 * s)} ${f(cy - 3 * s)})" fill="#5e9a3a"/>`;
       if (stage >= 3) p += `<circle cx="${cx}" cy="${cy - 5}" r="1.4" fill="#f4f0e6"/><circle cx="${cx}" cy="${cy - 5}" r="0.6" fill="#f4d03f"/>`;
@@ -571,6 +577,18 @@ function butcherSvg(vertical: boolean): string {
 }
 BUILD.butcher = butcherSvg(false);
 BUILD.butcher_v = butcherSvg(true);
+/** 裁縫台（横2×縦1）: 布と糸巻き、はさみ、ミシン */
+function sewSvg(vertical: boolean): string {
+  const body = `<rect x="2" y="5" width="60" height="22" rx="2" fill="#b0845a" stroke="#6e4626" stroke-width="1"/><rect x="2" y="5" width="60" height="4" fill="#c89a6a"/>` +
+    `<path d="M6 11 h22 l-2 12 h-20 Z" fill="#f0c8d8" stroke="#b08898" stroke-width="0.7"/><path d="M8 15 h16 M8 19 h12" stroke="#d8a0b8" stroke-width="0.7" stroke-dasharray="1.5 1"/>` +
+    `<rect x="34" y="10" width="14" height="9" rx="2" fill="#3a3a48" stroke="#22222a" stroke-width="0.7"/><rect x="44" y="14" width="3" height="9" fill="#3a3a48"/><circle cx="37" cy="14" r="1.4" fill="#d8c060"/>` +
+    `<rect x="52" y="10" width="5" height="7" rx="1" fill="#5aa0d0" stroke="#2a6a9a" stroke-width="0.6"/><path d="M52 12 h5 M52 14 h5" stroke="#8ac8f0" stroke-width="0.6"/>` +
+    `<path d="M52 21 l5 4 M57 21 l-5 4" stroke="#8a8d96" stroke-width="0.9"/><circle cx="51.5" cy="20.5" r="1.1" fill="none" stroke="#c84a4a" stroke-width="0.6"/><circle cx="57.5" cy="20.5" r="1.1" fill="none" stroke="#c84a4a" stroke-width="0.6"/>` +
+    `<rect x="5" y="26" width="3" height="5" fill="${woodDark}"/><rect x="56" y="26" width="3" height="5" fill="${woodDark}"/>`;
+  return vertical ? svg(32, 64, `<g transform="translate(32 0) rotate(90)">${body}</g>`) : svg(64, 32, body);
+}
+BUILD.sewbench = sewSvg(false);
+BUILD.sewbench_v = sewSvg(true);
 BUILD.crematorium = svg(64, 64, '<rect x="3" y="8" width="58" height="52" rx="4" fill="#8a8a92" stroke="#4e4e56" stroke-width="1.2"/>' +
   [14, 26, 38, 50].map((y, i) => (i % 2 ? [3, 21, 39] : [12, 30, 48]).map((x) => `<rect x="${x}" y="${y}" width="16" height="10" rx="1.2" fill="#9a9aa2" stroke="#6a6a72" stroke-width="0.6"/>`).join('')).join('') +
   '<rect x="16" y="22" width="32" height="26" rx="13" fill="#2a2228" stroke="#4e4e56" stroke-width="1.5"/><path d="M24 46 q4 -14 8 -6 q3 -12 8 6 Z" fill="#f08a3a"/><path d="M28 46 q3 -8 5 -3 q2 -6 4 3 Z" fill="#ffd84a"/>' +
@@ -597,6 +615,45 @@ ITEM_ART.rice = svg(32, 32, sack('#d8c49a', '#fbf8ee') + [[13, 12.5], [16, 12], 
 ITEM_ART.flour = svg(32, 32, sack('#f4ecdc', '#ffffff') + '<circle cx="21" cy="10" r="1.6" fill="#fff" opacity="0.8"/><circle cx="23.5" cy="8" r="1" fill="#fff" opacity="0.6"/><path d="M13 19 l3 -2 l3 2 l-3 4 Z" fill="#e6cf6a" stroke="#b89a3a" stroke-width="0.5"/>');
 const pod = (x: number, y: number, r: number) => `<g transform="rotate(${r} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="4" ry="6.5" fill="#c06a2a" stroke="#6a3418" stroke-width="0.8"/>${[-2, 0, 2].map((dx) => `<path d="M${x + dx} ${y - 5.5} q${dx * 0.6} 5.5 0 11" stroke="#8a4418" stroke-width="0.6" fill="none"/>`).join('')}<ellipse cx="${x - 1.4}" cy="${y - 2}" rx="1" ry="2" fill="#e8945a" opacity="0.7"/></g>`;
 ITEM_ART.cacao = svg(32, 32, pod(12, 19, -25) + pod(20, 19, 20));
+ITEM_ART.cotton = svg(32, 32, [[11, 18], [21, 17], [16, 12], [16, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#fbfaf6" stroke="#c8c4b8" stroke-width="0.8"/><path d="M${x - 2} ${y + 3.5} l2 -1.5 l2 1.5" stroke="#7a5a3a" stroke-width="0.8" fill="none"/>`).join(''));
+
+/** 衣服のアイコン（形の種類 × 色） */
+const APPAREL_SHAPE: Record<string, string> = {
+  underM: 'trunks', trunks: 'trunks', underF: 'undies', bikini: 'undies', lingerie: 'undies',
+  strawhat: 'hat', knitcap: 'cap', beret: 'beret', flowercrown: 'crown', witchhat: 'witchhat', veil: 'veil', headdress: 'headdress',
+  dressshirt: 'shirt', tunic: 'shirt', blouse: 'shirt', vestshirt: 'shirt', hoodie: 'shirt', sweater: 'shirt', duffle: 'coat', longcoat: 'coat',
+  pants: 'pants', shorts: 'shorts', shortsknee: 'shorts', woolpants: 'pants', hakama: 'skirt', skirt: 'skirt', jumperskirt: 'skirt',
+  onepiece: 'dress', bigtee: 'dress', witchdress: 'dress', gothicdress: 'dress', maid: 'dress', wedding: 'gown', santa: 'dress',
+  butler: 'coat', tuxedo: 'coat', yukata: 'kimono', furisode: 'kimono', montsuki: 'kimono',
+  muffler: 'muffler', parasol: 'parasol',
+};
+function apparelIcon(shape: string, c: string): string {
+  const ln = mix(parseInt(c.slice(1), 16), 0x2a1830, 0.55);
+  const s = `fill="${c}" stroke="${ln}" stroke-width="1" stroke-linejoin="round"`;
+  switch (shape) {
+    case 'trunks': return svg(32, 32, `<path d="M8 11 H24 L25 22 L18 22 L16 17 L14 22 L7 22 Z" ${s}/>`);
+    case 'undies': return svg(32, 32, `<path d="M7 8 Q11 13 15 8 M17 8 Q21 13 25 8" ${s}/><path d="M10 18 H22 L19 25 H13 Z" ${s}/>`);
+    case 'hat': return svg(32, 32, `<ellipse cx="16" cy="20" rx="13" ry="4" ${s}/><path d="M10 20 Q10 10 16 10 Q22 10 22 20 Z" ${s}/><path d="M10 17 H22" stroke="#c84a4a" stroke-width="2"/>`);
+    case 'cap': return svg(32, 32, `<path d="M7 22 Q7 9 16 9 Q25 9 25 22 Z" ${s}/><rect x="6" y="20" width="20" height="4" rx="1" ${s}/><circle cx="16" cy="8" r="3" fill="#f4f0ea" stroke="${ln}"/>`);
+    case 'beret': return svg(32, 32, `<ellipse cx="16" cy="17" rx="12" ry="6" ${s}/><path d="M16 11 v-3" stroke="${c}" stroke-width="2"/>`);
+    case 'crown': return svg(32, 32, `<ellipse cx="16" cy="17" rx="11" ry="6" fill="none" stroke="#5aa05a" stroke-width="1.6"/>${[[5, 17], [10, 12], [16, 11], [22, 12], [27, 17], [21, 22], [11, 22]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${['#f6a0c0', '#ffffff', '#f8d860', '#c8a0f0'][i % 4]}" stroke="#a87890" stroke-width="0.5"/>`).join('')}`);
+    case 'witchhat': return svg(32, 32, `<ellipse cx="16" cy="25" rx="14" ry="3.5" ${s}/><path d="M9 25 L15 4 Q17 2 21 4 Q18 5 18 8 L23 25 Z" ${s}/><path d="M10 21 H22" stroke="#9a6cf0" stroke-width="2"/>`);
+    case 'veil': return svg(32, 32, `<path d="M10 6 Q3 18 6 28 H26 Q29 18 22 6 Z" fill="#ffffff" opacity="0.75" stroke="#c8c4d0"/><path d="M10 7 Q16 3 22 7" stroke="#c8c4d0" stroke-width="1.5" fill="none"/>`);
+    case 'headdress': return svg(32, 32, `<path d="M5 20 Q16 6 27 20 L25 22 Q16 10 7 22 Z" ${s}/>${[6, 10, 14, 18, 22, 26].map((x) => `<circle cx="${x}" cy="${f(20 - Math.sin(((x - 5) / 22) * Math.PI) * 8)}" r="1.6" fill="#fff" stroke="#c8c4d0" stroke-width="0.5"/>`).join('')}`);
+    case 'shirt': return svg(32, 32, `<path d="M10 6 L16 8 L22 6 L29 13 L25 16 L24 28 H8 L7 16 L3 13 Z" ${s}/><path d="M13 7 L16 11 L19 7" fill="none" stroke="${ln}"/>`);
+    case 'coat': return svg(32, 32, `<path d="M10 4 L16 6 L22 4 L29 11 L25 14 L25 30 H7 L7 14 L3 11 Z" ${s}/><path d="M16 6 V30" stroke="${ln}"/><circle cx="17.5" cy="13" r="1" fill="${ln}"/><circle cx="17.5" cy="19" r="1" fill="${ln}"/>`);
+    case 'pants': return svg(32, 32, `<path d="M9 4 H23 L25 29 H18 L16 13 L14 29 H7 Z" ${s}/>`);
+    case 'shorts': return svg(32, 32, `<path d="M8 9 H24 L26 22 H18 L16 15 L14 22 H6 Z" ${s}/>`);
+    case 'skirt': return svg(32, 32, `<path d="M11 7 H21 L27 26 Q16 29 5 26 Z" ${s}/><path d="M11 9 H21" stroke="${ln}"/>`);
+    case 'dress': return svg(32, 32, `<path d="M11 3 L16 5 L21 3 L25 9 L21 11 L20 15 L27 29 Q16 31 5 29 L12 15 L11 11 L7 9 Z" ${s}/><path d="M12 15 H20" stroke="${ln}"/>`);
+    case 'gown': return svg(32, 32, `<path d="M12 6 H20 L20 14 L29 30 Q16 32 3 30 L12 14 Z" ${s}/><path d="M12 14 H20" stroke="#d8c060" stroke-width="1.2"/>`);
+    case 'kimono': return svg(32, 32, `<path d="M11 3 L16 6 L21 3 L30 6 L30 16 L23 16 L23 30 H9 L9 16 L2 16 L2 6 Z" ${s}/><path d="M13 4 L18 14 M19 4 L16 9" stroke="#fff" stroke-width="1.2"/><rect x="9" y="13" width="14" height="4" fill="#f8d860" stroke="${ln}" stroke-width="0.6"/>`);
+    case 'muffler': return svg(32, 32, `<rect x="5" y="8" width="22" height="7" rx="3.5" ${s}/><path d="M18 14 L19 28 H24 L23 14 Z" ${s}/><path d="M19 20 H24 M19 24 H24" stroke="${ln}"/>`);
+    case 'parasol': return svg(32, 32, `<path d="M16 6 V28 q0 2 -2 2" stroke="#8a6a4a" stroke-width="1.4" fill="none"/><path d="M3 16 Q4 5 16 5 Q28 5 29 16 Q26 14 22.5 16 Q19 14 16 16 Q13 14 9.5 16 Q6 14 3 16 Z" ${s}/>`);
+    default: return svg(32, 32, `<rect x="8" y="8" width="16" height="16" rx="3" ${s}/>`);
+  }
+}
+for (const a of APPAREL) ITEM_ART[a.key] = apparelIcon(APPAREL_SHAPE[a.key] ?? 'shirt', hex(a.color));
 ITEM_ART.manaberry = svg(32, 32, '<circle cx="16" cy="19" r="10" fill="#b48cff" opacity="0.18"/>' + [[12, 18], [18, 17], [15, 22], [21, 22], [10, 23]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#8a5ae0" stroke="#5a2cb0" stroke-width="0.5"/><circle cx="${x - 1}" cy="${y - 1}" r="1" fill="#e0d0ff"/>`).join('') + '<path d="M15 14 q2 -4 6 -4" stroke="#4f8a3c" stroke-width="1.2" fill="none"/><path d="M24 9 l0.8 2 l2 0.8 l-2 0.8 l-0.8 2 l-0.8 -2 l-2 -0.8 l2 -0.8 Z" fill="#f4e8ff"/>');
 
 const riceBall = (x: number, y: number) => `<path d="M${x} ${y - 7} q1.5 0 5 6.5 q1 2.5 -1.5 2.5 h-7 q-2.5 0 -1.5 -2.5 q3.5 -6.5 5 -6.5 Z" fill="#fbf8ee" stroke="#c8c0a8" stroke-width="0.7"/><rect x="${x - 3}" y="${y - 1}" width="6" height="3" rx="0.5" fill="#2a3a2a"/>`;

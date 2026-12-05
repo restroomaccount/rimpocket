@@ -24,6 +24,11 @@ export const RESEARCH: ResearchDef[] = [
   { key: 'cacao', name: 'カカオ栽培', cost: 800, requires: [], desc: 'カカオを畑で育てられる。チョコレート・チョコケーキが作れる' },
   { key: 'manacrop', name: 'マナの栽培', cost: 1000, requires: ['manastone'], desc: 'マナベリーを畑で育てられる（魔法やお薬の材料）' },
   { key: 'forestry', name: '植林', cost: 700, requires: [], desc: '木を畑で育てられる（20日で育ち、伐採すると木材35）' },
+  { key: 'cotton', name: '綿花栽培', cost: 600, requires: [], desc: '綿花を畑で育てられる（15日で25個。服の材料）' },
+  { key: 'sewing', name: '縫製技術', cost: 700, requires: ['cotton'], desc: '裁縫台（2×1の作業台）が建てられる' },
+  { key: 'apparel1', name: '簡素な衣類', cost: 600, requires: ['sewing'], desc: 'ワイシャツ・ズボン・スカート・ワンピース・パーカー・下着などが作れる（裁縫台）' },
+  { key: 'apparel2', name: '複雑な衣類', cost: 1000, requires: ['apparel1'], desc: 'セーター・コート・ドレス・袴・水着・マフラー・日傘などが作れる' },
+  { key: 'apparel3', name: '特別な衣類', cost: 1400, requires: ['apparel2'], desc: '着物・ウェディングドレス・メイド服・執事服など、ハレの日の衣装が作れる' },
   { key: 'prosthetics', name: '魔導義肢', cost: 1200, requires: ['medicine', 'smithing'], desc: '失った腕・脚・目を補う魔導義肢が作れる（工作台）' },
 ];
 

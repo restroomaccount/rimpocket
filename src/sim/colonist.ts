@@ -20,8 +20,8 @@ import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type
 import type { Enemy } from './enemies';
 /** トドメを刺すのにかかる時間 */
 const FINISH_TICKS = 90;
-import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
-import { GEAR_BY_KEY } from '../data/gear';
+import { GEAR_BY_KEY, canWear } from '../data/gear';
+import { comfortRange, putOn, wearsFancy } from './apparel';
 import { attack, attackAnimal, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
@@ -82,6 +82,7 @@ export function activeThoughts(c: Colonist, w?: World): ActiveThought[] {
   if (c.needs.hp < 50 && !c.downed) add('injured');
   if (c.poisonUntil) add('foodPoison');
   if (c.partner) add('partner');
+  if (wearsFancy(c)) add('fancyClothes');
   const others = w?.colonists;
   const fr = friendsOf(c, others), rv = rivalsOf(c, others);
   if (fr) list.push({ key: 'friends', label: `友だちがいる（${fr}人）`, mood: THOUGHT_BY_KEY.friends.mood * Math.min(fr, 3) });
@@ -93,13 +94,18 @@ export function activeThoughts(c: Colonist, w?: World): ActiveThought[] {
   if (c.env) {
     const t = c.env.temp;
     if (c.env.dark && !c.asleep) add('dark');
-    if (t < FREEZING) add('freezing');
-    else if (t < COMFORT_MIN) add('cold');
-    else if (t > COMFORT_MAX) add('hot');
+    const [lo, hi] = comfortRange(c);
+    if (t < lo - FREEZE_MARGIN) add('freezing');
+    else if (t < lo) add('cold');
+    else if (t > hi + FREEZE_MARGIN) add('scorching');
+    else if (t > hi) add('hot');
     else if (c.env.indoor && t >= 18 && t <= 24) add('comfyRoom');
   }
   return applyTraitThoughts(c, list, w ? { hour: Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR), pop: w.colonists.length } : {});
 }
+
+/** 快適温度からこれだけ外れると「こごえる」「うだるように暑い」 */
+export const FREEZE_MARGIN = 10;
 
 export function moodTarget(c: Colonist, w?: World): number {
   let m = BASE_MOOD;
@@ -954,7 +960,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       }
       const r = RECIPE_BY_KEY[th.craft.recipe];
       const bench = THING_BY_KEY[th.def].workbench;
-      const skill: SkillKey = bench === 'craft' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
+      const skill: SkillKey = bench === 'craft' || bench === 'sew' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
       const need = craftWork(th) * WORK_UNIT;
       if (!work(c, w, job, need, skill, bench === 'art' ? null : skill)) {
         th.craft.progress = job.work / need;
@@ -1172,11 +1178,13 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (g === 'fail') return 'fail';
       if (!g) return 'continue';
       const got = w.takeItem(job.target, 1)!;
-      const slot = GEAR_BY_KEY[got.def].slot;
-      const old = c.gear[slot];
-      c.gear[slot] = { def: got.def, q: got.q ?? 0 };
-      if (old) w.dropItem(c.x, c.y, old.def, 1, old.q);
-      emote(c, w, '装備した！');
+      const d = GEAR_BY_KEY[got.def];
+      if (!canWear(d, c.gender)) {
+        w.dropItem(c.x, c.y, got.def, 1, got.q);
+        return 'fail';
+      }
+      for (const old of putOn(c, { def: got.def, q: got.q ?? 0 })) w.dropItem(c.x, c.y, old.def, 1, old.q);
+      emote(c, w, d.slot === 'weapon' || d.slot === 'armor' ? '装備した！' : '着替えた！');
       return 'done';
     }
 
@@ -1595,7 +1603,7 @@ export function activityLabel(c: Colonist, w?: World): string {
       const b = THING_BY_KEY[th.def].workbench;
       if (b === 'butcher') return th.craft?.corpse ? `${corpseName(th.craft.corpse.def, th.craft.corpse.keep?.corpse?.name)}を解体中` : '解体中';
       const what = r ? `${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を` : '';
-      return b === 'craft' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : b === 'mill' ? '小麦を挽いている' : `${what}料理中`;
+      return b === 'craft' || b === 'sew' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : b === 'mill' ? '小麦を挽いている' : `${what}料理中`;
     }
   }
   return base;

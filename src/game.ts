@@ -1,3 +1,4 @@
+import type { Slot } from './data/gear';
 import { Emitter } from './core/emitter';
 import { storage } from './core/storage';
 import { formatDate, minuteStamp, toCalendar, TICKS_PER_SECOND, type Speed } from './core/time';
@@ -72,7 +73,7 @@ export class Game {
   /** はじめての起動（開拓地選びが終わるまで） */
   firstRun = false;
   /** 装備モーダル: 対象の住人と枠 */
-  equipTarget: { colonistId: number; slot: 'weapon' | 'armor' | 'accessory' } | null = null;
+  equipTarget: { colonistId: number; slot: Slot } | null = null;
   /** 取引モーダルの相手 */
   tradeVisitorId = 0;
   /** 取引で時間を止める前の速さ（取引中でなければ null） */

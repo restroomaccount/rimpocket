@@ -3153,3 +3153,90 @@ describe('家畜の世話と調教', () => {
     void goWild;
   });
 });
+
+describe('衣服', () => {
+  it('はじめの住人は見た目のふだん着と下着を着ていて、快適温度は種族＋衣服で決まる', async () => {
+    const { comfortRange } = await import('../src/sim/apparel');
+    const { SPECIES_BY_KEY } = await import('../src/data/species');
+    const w = World.create(61);
+    for (const c of w.colonists) {
+      expect(c.gear.under).not.toBeNull();
+      expect(c.gear.top).not.toBeNull();
+      const [lo, hi] = comfortRange(c);
+      const bare = SPECIES_BY_KEY[c.species].comfort;
+      expect(lo).toBeLessThan(bare[0]);
+      // 全部脱ぐと素の範囲
+      for (const s of ['head', 'top', 'bottom', 'under', 'accessory'] as const) c.gear[s] = null;
+      expect(comfortRange(c)).toEqual(bare);
+      expect(hi).toBeGreaterThan(0);
+    }
+  });
+
+  it('ワンピースは上と下をふさぎ、上だけ着ると脱いで落とす。性別の合わない服は着ない', async () => {
+    const { putOn, coveredBy, emptyGear } = await import('../src/sim/apparel');
+    const { canWear, GEAR_BY_KEY } = await import('../src/data/gear');
+    const w = World.create(62);
+    const c = w.colonists[0];
+    c.gear = emptyGear();
+    putOn(c, { def: 'blouse', q: 0 });
+    putOn(c, { def: 'skirt', q: 0 });
+    const off = putOn(c, { def: 'onepiece', q: 0 });
+    expect(off.map((g) => g.def).sort()).toEqual(['blouse', 'skirt']);
+    expect(c.gear.top?.def).toBe('onepiece');
+    expect(c.gear.bottom).toBeNull();
+    expect(coveredBy(c, 'bottom')).toBe('top');
+    expect(putOn(c, { def: 'pants', q: 0 }).map((g) => g.def)).toEqual(['onepiece']);
+    expect(canWear(GEAR_BY_KEY.onepiece, 'male')).toBe(false);
+    expect(canWear(GEAR_BY_KEY.onepiece, 'female')).toBe(true);
+    expect(canWear(GEAR_BY_KEY.hoodie, 'male')).toBe(true);
+  });
+
+  it('寒いと「さむい」、厚着をすれば平気。暑すぎると「うだるように暑い」', async () => {
+    const { putOn, emptyGear } = await import('../src/sim/apparel');
+    const w = World.create(63);
+    const c = w.colonists[0];
+    c.species = 'inu'; // 素の快適温度 10〜31
+    c.gear = emptyGear();
+    c.env = { temp: 0, indoor: false, dark: false };
+    expect(activeThoughts(c, w).some((t) => t.key === 'cold')).toBe(true);
+    putOn(c, { def: 'duffle', q: 0 });
+    putOn(c, { def: 'woolpants', q: 0 });
+    expect(activeThoughts(c, w).some((t) => t.key === 'cold' || t.key === 'freezing')).toBe(false);
+    c.env = { temp: 45, indoor: false, dark: false };
+    expect(activeThoughts(c, w).some((t) => t.key === 'scorching')).toBe(true);
+  });
+
+  it('裁縫台で研究済みの服を作り、住人が着替える', async () => {
+    const { orderEquip } = await import('../src/sim/colonist');
+    const w = World.create(64);
+    w.research.done.push('cotton', 'sewing', 'apparel1');
+    const [hx, hy] = w.home();
+    const th = w.addThing('sewbench', hx + 2, hy - 2);
+    expect(th).toBeTruthy();
+    w.dropItem(hx, hy + 2, 'cotton', 200);
+    w.cookTargets.hoodie = 1;
+    for (const k of w.colonists) k.priorities.crafting = 1;
+    run(w, TICKS_PER_DAY);
+    const at = [...w.items.entries()].find(([, s]) => s.def === 'hoodie');
+    expect(at).toBeTruthy();
+    const c = w.colonists[0];
+    const old = c.gear.top!.def;
+    orderEquip(c, w, at![0]);
+    run(w, 3000);
+    expect(c.gear.top?.def).toBe('hoodie');
+    expect([...w.items.values()].some((s) => s.def === old)).toBe(true);
+  });
+
+  it('v28のセーブを読むと、住人ははじめの服を着ている', () => {
+    const a = World.create(65);
+    const d = JSON.parse(JSON.stringify(a.serialize()));
+    d.version = 28;
+    for (const c of d.colonists) c.gear = { weapon: c.gear.weapon, armor: null, accessory: null };
+    const b = World.deserialize(d);
+    for (const c of b.colonists) {
+      expect(c.gear.under).not.toBeNull();
+      expect(c.gear.top).not.toBeNull();
+      expect(c.gear.head).toBeNull();
+    }
+  });
+});

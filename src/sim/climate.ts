@@ -12,7 +12,4 @@ export function outdoorTemp(tick: number, biome = DEFAULT_BIOME): number {
   return seasonal + daily;
 }
 
-export const COMFORT_MIN = 5;
-export const COMFORT_MAX = 30;
-export const FREEZING = -5;
 export const CLIMATE_TARGET = 21;

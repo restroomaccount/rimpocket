@@ -47,7 +47,8 @@ export function statsOf(u: Unit): CombatStats {
     const role = wd.role ?? 'melee';
     const lv = u.skills[ROLE_SKILL[role]].level;
     const wp = quality(wq?.q).weapon;
-    const magic = role === 'magic' ? xd?.magicMult ?? 1 : 1;
+    const hd = u.gear.head ? GEAR_BY_KEY[u.gear.head.def] : null;
+    const magic = role === 'magic' ? (xd?.magicMult ?? 1) * (hd?.magicMult ?? 1) : 1;
     const h = u.health;
     // 特性: 魔力感受性・格闘家・慎重な射手・早撃ち・身軽・足の速さ
     const tMagic = role === 'magic' ? traitMagicMult(u) : 1;

@@ -16,7 +16,7 @@ export const STORE_CATEGORIES: { key: StoreCat; name: string }[] = [
   { key: 'meal', name: '料理' },
   { key: 'medical', name: '医療' },
   { key: 'weapon', name: '武器' },
-  { key: 'apparel', name: '防具・装飾品' },
+  { key: 'apparel', name: '衣服・防具・装飾品' },
   { key: 'furniture', name: '家具（梱包）' },
   { key: 'silver', name: '銀貨' },
   { key: 'corpse', name: '死体' },
@@ -65,7 +65,7 @@ const MONSTER_CORPSES = [
 ];
 
 /** 家具の材料の重さ（梱包した家具の重さの計算用。下の定義と同じ値） */
-const MATERIAL_MASS: Record<string, number> = { wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1 };
+const MATERIAL_MASS: Record<string, number> = { wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1, cotton: 0.03 };
 
 /** 住人が一度に運べる重さ（kg）。腕を痛めていると減る */
 export const CARRY_KG = 40;
@@ -75,6 +75,7 @@ export const ITEMS: ItemDef[] = [
   { key: 'stone', name: '石材', group: 'material', store: 'mineral', color: 0xa9a9b0, stackMax: 750, mass: 1 },
   { key: 'manastone', name: '魔石', group: 'material', store: 'mineral', color: 0x9b6cf0, stackMax: 500, mass: 0.5 },
   { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 750, mass: 0.05 },
+  { key: 'cotton', name: '綿花', group: 'material', color: 0xfaf8f2, stackMax: 750, mass: 0.03 },
   { key: 'iron', name: '鉄', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 750, mass: 1 },
   { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 50, mass: 2 },
   { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 250, mass: 0.1 },
@@ -105,7 +106,7 @@ export const ITEMS: ItemDef[] = [
   // 装備（1マス1個）
   ...GEAR.map((g): ItemDef => ({
     key: g.key, name: g.name, group: 'gear', store: g.slot === 'weapon' ? 'weapon' : 'apparel', color: g.color, stackMax: 1,
-    mass: g.slot === 'weapon' ? 2 : g.slot === 'armor' ? 6 : 0.3,
+    mass: g.slot === 'weapon' ? 2 : g.slot === 'armor' ? 6 : g.slot === 'top' ? 0.8 : 0.3,
   })),
   // 梱包した家具（撤去でアイテムになり、いつでも設置し直せる。1マス1個）
   ...THINGS.filter((t) => t.cost && !t.fixed && (t.category === 'furniture' || t.category === 'defense')).map((t): ItemDef => ({

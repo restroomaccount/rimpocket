@@ -1,6 +1,7 @@
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
+import { apparelSig, colonistApparel } from './art/dress';
 import { PAWN_FOOT, PAWN_H, PAWN_HEAD_TOP, PAWN_MID, PAWN_SCALE_KEY, PAWN_UNIT_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
 import { genderFromSeed, rollLook } from '../sim/looks';
 import type { PawnLook } from '../data/looks';
@@ -96,6 +97,8 @@ interface PawnPic {
   base: string;
   /** 元の look（住人の見た目が変わったら作り直す） */
   ref: PawnLook | null;
+  /** 着ている衣服のキー（住人。変わったら作り直す） */
+  sig?: string;
   lying: boolean;
 }
 
@@ -111,7 +114,7 @@ function newPawnPic(art: PawnArt, extra: PawnOpt = {}): PawnPic {
 }
 
 function artKey(a: PawnArt, o: PawnOpt): string {
-  return `${a.species}|${a.outfit}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}`;
+  return `${a.species}|${a.outfit}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}${a.apparel ? `|${a.apparel.map((p) => `${p.key}:${p.color}:${p.accent}`).join(',')}` : ''}`;
 }
 
 function setPawnPose(p: PawnPic, pose: PawnPose): void {
@@ -477,7 +480,8 @@ export class MapView {
       case 'spiketrap':
         return `b:spiketrap_${!th.bp && (th.cool ?? 0) > this.game.world.tick ? 'sprung' : 'ready'}`;
       case 'butcher':
-        return footprint(th.def, th.rot)[0] >= 2 ? 'b:butcher' : 'b:butcher_v';
+      case 'sewbench':
+        return footprint(th.def, th.rot)[0] >= 2 ? `b:${th.def}` : `b:${th.def}_v`;
       case 'grave':
         return th.buried ? 'b:grave_full' : 'b:grave_empty';
       case 'wall':
@@ -783,7 +787,8 @@ export class MapView {
   }
 
   private colonistArt(c: Colonist): PawnArt {
-    return { look: c.look, species: c.species, outfit: OUTFITS[outfitOf(c.id)] };
+    const outfit = OUTFITS[outfitOf(c.id)];
+    return { look: c.look, species: c.species, outfit, apparel: colonistApparel(c, outfit) };
   }
 
   /** 敵・行商人の見た目（IDから毎回同じ） */
@@ -1022,9 +1027,10 @@ export class MapView {
       // 温泉につかっているときは服を脱いだ姿
       const bath = !!seat && seat.def === 'hotspring' && c.job!.stage > 0 && c.moveProgress >= 1 && !c.asleep && !c.downed;
       if (bath) s.body.scale.x = 1;
-      if (s.pawn.ref !== c.look) {
+      const sig = apparelSig(c);
+      if (s.pawn.ref !== c.look || s.pawn.sig !== sig) {
         const art = this.colonistArt(c);
-        Object.assign(s.pawn, { art, ref: c.look, base: artKey(art, s.pawn.extra) });
+        Object.assign(s.pawn, { art, ref: c.look, sig, base: artKey(art, s.pawn.extra) });
       }
       setPawnPose(s.pawn, bath ? 'bath' : c.asleep || c.downed ? 'sleep' : s.dir);
       s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;

@@ -30,6 +30,7 @@ export const CROPS: CropDef[] = [
   { key: 'herb', name: '薬草', item: 'herb', yield: 1, growDays: 15, color: 0x4fae6a, fertSens: 1, research: 'medicine' },
   { key: 'cacao', name: 'カカオ', item: 'cacao', yield: 10, growDays: 15, color: 0x8a4a2a, fertSens: 1, research: 'cacao' },
   { key: 'manaberry', name: 'マナベリー', item: 'manaberry', yield: 20, growDays: 10, color: 0x8a5ae0, fertSens: 1, research: 'manacrop' },
+  { key: 'cotton', name: '綿花', item: 'cotton', yield: 25, growDays: 15, color: 0xe8e4d8, fertSens: 1, research: 'cotton' },
   { key: 'tree', name: '木', item: 'wood', yield: 35, growDays: 20, color: 0x2f6b2e, fertSens: 1, research: 'forestry', harvestWork: 280, wood: true },
 ];
 
