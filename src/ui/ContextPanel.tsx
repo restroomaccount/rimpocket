@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { SNOW_LEVEL_NAME, SNOW_SPEED, snowLevel } from '../data/weather';
 import { TRAIT_BY_KEY, TRAIT_GROUPS } from '../data/traits';
 import { WOUNDS, armMult, bleedRate, bodyOf, eyeMult, hpPct, legMult, partHp, partMax, partsOf, type Health } from '../sim/health';
 import type { Game } from '../game';
@@ -705,6 +706,8 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         const look = decorLine(th!);
         return s || look ? <p class="small">{thingName(th!)}：{[s, look].filter(Boolean).join(' ・ ')}</p> : null;
       })}
+      {w.fires.map.has(i) && <p class="small neg">🔥 燃えている（勢い{Math.round(w.fires.map.get(i)!.size * 100)}%）{w.inHome(i) ? '・住人が消火に向かう' : '・コロニーゾーンの外なので消火しない'}</p>}
+      {snowLevel(w.snow[i]) > 0 && <p class="small">❄ {SNOW_LEVEL_NAME[snowLevel(w.snow[i])]}（移動の速さ{Math.round((snowLevel(w.snow[i]) === 2 ? SNOW_SPEED.deep : SNOW_SPEED.thin) * 100)}%）</p>}
       {filth && <p class="small neg">汚れ：{FILTHS[filth.kind].name}（厚み{filth.n}）{w.inHome(i) ? '・掃除係が片づける' : '・コロニーゾーンの外なので掃除しない'}{w.roomAt(i) ? '' : '（屋外なので数日で消える）'}</p>}
       <RoomInfo game={game} i={i} />
       {item?.keep?.corpse && <CorpseInfoView game={game} i={i} s={item} />}

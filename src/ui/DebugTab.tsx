@@ -11,6 +11,9 @@ import { EVENTS, fireRandomEvent } from '../sim/events';
 import { FACTIONS } from '../data/factions';
 import { spawnTrader } from '../sim/visitors';
 import { recruitPrisoner } from '../sim/enemies';
+import { SKIES } from '../data/weather';
+import { setSky, strikeLightning } from '../sim/weather';
+import { ignite } from '../sim/fire';
 
 const EVENT_LABEL: Record<string, string> = {
   wanderer: '旅人', trader: '行商人', cargo: '荷車', meteor: '魔石の流星', blight: '枯れ病', weather: '寒波/熱波',
@@ -47,6 +50,29 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => game.openModal('looks')}>見た目カタログ・キャラの大きさ</button>
         <button class="tool" onClick={() => game.openModal('traits')}>特性の一覧</button>
         <button class="tool" onClick={() => game.openModal('apparel')}>衣服カタログ</button>
+      </div>
+      <h3>天気・火事</h3>
+      <div class="tools">
+        {SKIES.map((k) => (
+          <button class={`tool ${w.sky.kind === k.key ? 'on' : ''}`} onClick={act(() => setSky(w, k.key), `天気: ${k.name}`)}>{k.icon}{k.name}</button>
+        ))}
+        <button class="tool" onClick={act(() => {
+          const [x, y] = anchor();
+          strikeLightning(w, w.idx(Math.min(w.width - 1, x + 3), y));
+        }, '住人の近くに落雷')}>⚡落雷</button>
+        <button class="tool" onClick={act(() => {
+          const [x, y] = anchor();
+          let n = 0;
+          for (let dy = -6; dy <= 6 && !n; dy++) for (let dx = -6; dx <= 6 && !n; dx++) if (w.inBounds(x + dx, y + dy) && ignite(w, w.idx(x + dx, y + dy), 0.6)) n++;
+        }, '住人の近くに火をつけた')}>🔥着火</button>
+        <button class="tool" onClick={act(() => {
+          w.fires.map.clear();
+          w.fires.version++;
+        }, '火を全部消した')}>火を消す</button>
+        <button class="tool" onClick={act(() => {
+          for (let i = 0; i < w.snow.length; i++) w.setSnow(i, 0);
+          w.snowAny = false;
+        }, '雪を消した')}>雪を消す</button>
       </div>
       <h3>超高速</h3>
       <div class="tools">

@@ -17,7 +17,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
   feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
-  hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理',
+  hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理', extinguish: '消火',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -599,6 +599,17 @@ export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | nul
   mining: findMining,
   hauling: (c, w) => findBurial(c, w) ?? findHauling(c, w),
 };
+
+// ---------- 消火 ----------
+/** コロニーゾーンの中の火事を消しに行く（ほかの住人が向かっている火は後回し） */
+export function findExtinguish(c: Colonist, w: World): Job | null {
+  const cands: Candidate[] = [];
+  for (const i of w.fires.map.keys()) {
+    if (!w.inHome(i) || w.isReserved(`fire:${i}`, c.id)) continue;
+    cands.push({ i, adjacent: true, make: () => makeJob('extinguish', i, { reserve: [`fire:${i}`], count: 0 }) });
+  }
+  return pickReachable(c, w, cands, 4);
+}
 
 // ---------- 欲求 ----------
 export function findFood(c: Colonist, w: World): Job | null {

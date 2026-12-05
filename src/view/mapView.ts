@@ -25,6 +25,7 @@ import { hpOf, maxHpOf } from '../sim/combat';
 import { DIRS, THING_BY_KEY, footprint, maxHp } from '../data/things';
 import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
+import { WeatherFx } from './weatherFx';
 
 export const TILE = 32;
 /** 遠景の丸: この倍率から出始めて、ここで完全に丸になる。丸の半径（画面px） */
@@ -216,6 +217,8 @@ export class MapView {
   private paintFrom: [number, number] | null = null;
   private moveMark: { x: number; y: number; until: number } | null = null;
   private paintTiles: [number, number][] = [];
+  /** 天気・火事の描画 */
+  private weather = new WeatherFx(() => this.game.world);
 
   constructor(private game: Game, private el: HTMLElement) {}
 
@@ -238,12 +241,12 @@ export class MapView {
     });
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
-      this.terrain, this.decor, this.floors, this.filthLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.marks, this.labels,
-      this.units, this.night, this.fx, this.markers, this.ghost, this.overlay,
+      this.terrain, this.decor, this.floors, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.marks, this.labels,
+      this.units, this.night, this.weather.fireLayer, this.fx, this.weather.boltLayer, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
     this.ghost.visible = false;
-    this.app.stage.addChild(this.root, this.pointer);
+    this.app.stage.addChild(this.root, this.weather.skyLayer, this.pointer);
 
     this.resetWorld();
     this.game.worldReplaced.on(() => this.resetWorld());
@@ -277,6 +280,7 @@ export class MapView {
     this.app.ticker.add((t) => {
       this.game.update(t.deltaMS / 1000);
       this.render();
+      this.renderWeather(t.deltaMS / 1000);
     });
   }
 
@@ -307,7 +311,16 @@ export class MapView {
     }
   }
 
+  /** 天気・火事（見えている範囲のマスだけ炎を描く） */
+  private renderWeather(dt: number): void {
+    const cam = this.cam;
+    const [x0, y0] = cam.screenToWorld(0, 0), [x1, y1] = cam.screenToWorld(cam.viewW, cam.viewH);
+    const view = { x0: Math.floor(x0 / TILE) - 1, y0: Math.floor(y0 / TILE) - 1, x1: Math.ceil(x1 / TILE) + 1, y1: Math.ceil(y1 / TILE) + 2 };
+    this.weather.update(Math.min(dt, 0.1), this.game.speed > 0, view, this.app.screen.width, this.app.screen.height);
+  }
+
   private resetWorld(): void {
+    this.weather.reset();
     this.nightAt = 0;
     for (const s of this.sprites.values()) s.root.destroy({ children: true });
     this.sprites.clear();

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { SKY_BY_KEY } from '../data/weather';
 import type { Game } from '../game';
 import { formatClock, formatDate, SPEEDS, timeOfDay, toCalendar, type Speed } from '../core/time';
 import { ITEM_BY_KEY } from '../data/items';
@@ -172,7 +173,10 @@ export function Hud({ game }: { game: Game }) {
     <div class="hud">
       <div class="hud-left">
         <div class="hud-time">
-          <div class="hud-date">{formatDate(cal)}</div>
+          <div class="hud-date">
+            {formatDate(cal)}
+            <span class={`hud-sky sky-${game.world.sky.kind}`}>{SKY_BY_KEY[game.world.sky.kind].icon} {SKY_BY_KEY[game.world.sky.kind].name}</span>
+          </div>
           <div class="hud-clock">
             <span class={`tod tod-${timeOfDay(cal.hour)}`}>{timeOfDay(cal.hour)}</span> {formatClock(cal)}
             <span class="hud-temp">

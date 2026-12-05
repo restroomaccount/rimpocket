@@ -1,0 +1,225 @@
+import { THING_BY_KEY, maxHp } from '../data/things';
+import { ITEM_BY_KEY, storeCat } from '../data/items';
+import { TERRAINS } from '../data/terrain';
+import { SKY_BY_KEY } from '../data/weather';
+import { CORPSE_BONES_DAYS } from '../data/items';
+import { hurtAnimal } from './animals';
+import { emote } from './colonist';
+import type { Thing } from './types';
+import type { World } from './world';
+
+/**
+ * 火事。マスごとに火があり、勢い size（0..1）を持つ。
+ * - 燃える物（植物・作物・木や布の建物/家具/床・燃えるアイテム）があると勢いが増し、なければ弱まって消える。
+ * - 燃えている物の耐久度を削る（植物・床は燃え尽きるまでの量 burn をためる）。
+ * - 周囲8マスの燃える物へ飛び火する。
+ * - 雨（雨・霧雨・暴風雨・雷雨）のあいだは勢いが増さず、マップ全体で少しずつ弱まる。
+ * - 住人は消火（叩いて勢いを削る。勢いが強いと何度か叩く必要がある）。
+ */
+export interface Fire {
+  size: number;
+  /** 耐久度のない物（植物・作物・床）が燃え尽きるまでの蓄積 */
+  burn?: number;
+}
+
+/** 火の更新間隔（tick） */
+export const FIRE_STEP = 30;
+/** 燃える物があるときの勢いの増え方（1回ごと） */
+export const FIRE_GROW = 0.05;
+/** 燃える物がないときの弱まり方 */
+export const FIRE_FADE = 0.08;
+/** 勢い1のときの1回あたりのダメージ（耐久度） */
+export const FIRE_DAMAGE = 8;
+/** 勢い1のときの1回あたりの飛び火の確率 */
+export const FIRE_SPREAD = 0.08;
+/** 飛び火・着火したばかりの勢い */
+export const FIRE_START = 0.15;
+/** 消火: 1回叩くと減る勢い・叩く間隔（tick） */
+export const BEAT_POWER = 0.35;
+export const BEAT_TICKS = 45;
+/** 火の数の上限（重くならないように） */
+export const MAX_FIRES = 800;
+
+/** 燃える素材 */
+const FLAMMABLE_MATERIALS = new Set(['wood', 'wool', 'cotton']);
+
+/** 燃える設置物か（植物・作物、木や布でできた物） */
+export function thingFlammable(def: string): boolean {
+  const d = THING_BY_KEY[def];
+  if (!d) return false;
+  if (d.category === 'plant' || d.category === 'crop') return true;
+  const cost = Object.entries(d.cost ?? {});
+  const total = cost.reduce((a, [, n]) => a + n, 0);
+  if (!total) return false;
+  const fl = cost.reduce((a, [k, n]) => a + (FLAMMABLE_MATERIALS.has(k) ? n : 0), 0);
+  return fl / total >= 0.3;
+}
+
+/** 燃えるアイテムか（鉱石・金属・銀貨・武器・医療用の義肢は燃えない） */
+export function itemFlammable(def: string): boolean {
+  const it = ITEM_BY_KEY[def];
+  if (!it || def === 'prosthetic') return false;
+  const cat = storeCat(def);
+  return cat !== 'mineral' && cat !== 'silver' && cat !== 'weapon';
+}
+
+/** 耐久度のない物が燃え尽きるまでの量 */
+function burnHp(def: string): number {
+  const d = THING_BY_KEY[def];
+  if (d.category === 'plant') return def === 'tree' ? 100 : 40;
+  if (d.category === 'crop') return 25;
+  return 60; // 床
+}
+
+function liveThing(w: World, id: number): Thing | undefined {
+  const th = id ? w.things.get(id) : undefined;
+  return th && !th.bp ? th : undefined;
+}
+
+/** マスに燃える物があるか */
+export function hasFuel(w: World, i: number): boolean {
+  const m = liveThing(w, w.mainGrid[i]);
+  if (m && thingFlammable(m.def)) return true;
+  const f = liveThing(w, w.floorGrid[i]);
+  if (f && thingFlammable(f.def)) return true;
+  const s = w.items.get(i);
+  return !!s && itemFlammable(s.def);
+}
+
+/** 火をつける。force: 燃える物がなくてもつける（落雷）。ついたら true */
+export function ignite(w: World, i: number, size = FIRE_START, force = false): boolean {
+  if (i < 0 || i >= w.fires.capacity) return false;
+  const t = TERRAINS[w.map.tiles[i]];
+  if (t.key === 'water' || t.key === 'shallow') return false;
+  const f = w.fires.map.get(i);
+  if (f) {
+    f.size = Math.max(f.size, size);
+    return true;
+  }
+  if (!force && !hasFuel(w, i)) return false;
+  if (w.fires.map.size >= MAX_FIRES) return false;
+  w.fires.map.set(i, { size: Math.min(1, size) });
+  w.fires.version++;
+  if (w.snow[i]) w.setSnow(i, 0);
+  return true;
+}
+
+/** 消火（叩く）。消えたら true */
+export function beatFire(w: World, i: number, power = BEAT_POWER): boolean {
+  const f = w.fires.map.get(i);
+  if (!f) return true;
+  f.size -= power;
+  if (f.size > 0) return false;
+  w.fires.map.delete(i);
+  w.fires.version++;
+  return true;
+}
+
+/** 燃えている物を傷める（耐久度0で燃え落ちる。素材は残らない） */
+function burnThing(w: World, th: Thing, f: Fire, dmg: number): void {
+  const m = maxHp(th.def);
+  if (m) {
+    const before = w.thingHp(th);
+    th.hp = Math.max(0, before - dmg);
+    if (Math.ceil(th.hp / 5) !== Math.ceil(before / 5)) w.version++;
+    if (th.hp > 0) return;
+  } else {
+    f.burn = (f.burn ?? 0) + dmg;
+    if (f.burn < burnHp(th.def)) return;
+    f.burn = 0;
+  }
+  const d = THING_BY_KEY[th.def];
+  w.removeThing(th.id);
+  w.dropCraftContents(th);
+  if (th.buried) w.dropCorpse(th.x, th.y, th.buried.def, th.buried.name, CORPSE_BONES_DAYS);
+  if (d.category !== 'plant' && d.category !== 'crop') w.onLog(`🔥 ${d.name}が燃え落ちた`);
+}
+
+/** マスの上の住人・敵・動物がやけどする */
+function burnPawns(w: World, i: number, size: number): void {
+  const [x, y] = w.xy(i);
+  const roll = () => w.rng.next() < size * 0.4;
+  const dmg = () => 2 + w.rng.int(4);
+  for (const c of w.colonists) {
+    if (c.x !== x || c.y !== y || c.carriedBy || !roll()) continue;
+    w.hurtColonist(c, dmg(), 'burn');
+    if (!c.downed) emote(c, w, 'あちち！', 60);
+  }
+  for (const e of w.enemies) {
+    if (e.x !== x || e.y !== y || e.gone || e.carriedBy || !roll()) continue;
+    w.hurtEnemy(e, dmg(), 'burn');
+  }
+  for (const a of w.animals) {
+    if (a.x !== x || a.y !== y || a.gone || !roll()) continue;
+    hurtAnimal(w, a, dmg(), undefined, 'burn');
+  }
+}
+
+const NEIGHBORS: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+
+/** 火の更新（FIRE_STEP ごと） */
+export function tickFires(w: World): void {
+  const fires = w.fires.map;
+  if (!fires.size) {
+    w.fires.alerted = false;
+    return;
+  }
+  const sky = SKY_BY_KEY[w.sky.kind];
+  const rainy = sky.douse > 0;
+  const spread: number[] = [];
+  let inHome = false;
+  for (const [i, f] of fires) {
+    const fuel = hasFuel(w, i);
+    if (fuel && !rainy) f.size = Math.min(1, f.size + FIRE_GROW);
+    if (!fuel) f.size -= FIRE_FADE;
+    if (rainy) f.size -= sky.douse;
+    if (f.size <= 0) {
+      fires.delete(i);
+      w.fires.version++;
+      continue;
+    }
+    if (w.inHome(i)) inHome = true;
+    if (fuel) {
+      const dmg = FIRE_DAMAGE * f.size;
+      const m = liveThing(w, w.mainGrid[i]);
+      if (m && thingFlammable(m.def)) burnThing(w, m, f, dmg);
+      else {
+        const fl = liveThing(w, w.floorGrid[i]);
+        if (fl && thingFlammable(fl.def)) burnThing(w, fl, f, dmg);
+      }
+      const s = w.items.get(i);
+      if (s && itemFlammable(s.def)) {
+        const corpse = !!ITEM_BY_KEY[s.def].corpse;
+        if (w.rng.next() < f.size * (corpse ? 0.08 : s.count > 1 ? 0.6 : 0.25)) w.takeItem(i, Math.max(1, Math.round(s.count * 0.15)));
+      }
+    }
+    burnPawns(w, i, f.size);
+    // 飛び火（周囲8マスの燃える物）
+    if (w.rng.next() < f.size * FIRE_SPREAD * (rainy ? 0.4 : 1)) {
+      const [x, y] = w.xy(i);
+      const cand: number[] = [];
+      for (const [dx, dy] of NEIGHBORS) {
+        const nx = x + dx, ny = y + dy;
+        if (!w.inBounds(nx, ny)) continue;
+        const j = w.idx(nx, ny);
+        if (!fires.has(j) && hasFuel(w, j)) cand.push(j);
+      }
+      if (cand.length) spread.push(cand[w.rng.int(cand.length)]);
+    }
+  }
+  for (const j of spread) ignite(w, j);
+  if (inHome && !w.fires.alerted) {
+    w.fires.alerted = true;
+    w.notice('🔥 火事だ！ 住人が消火に向かう');
+  } else if (!inHome) w.fires.alerted = false;
+}
+
+/** マップの火の状態（World.fires） */
+export class FireState {
+  map = new Map<number, Fire>();
+  /** 描画用の変更カウンタ */
+  version = 0;
+  /** コロニーゾーンの火事をお知らせ済み */
+  alerted = false;
+  constructor(public capacity: number) {}
+}

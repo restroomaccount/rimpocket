@@ -14,7 +14,7 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
+import { WORK_FINDERS, findBed, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
 import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type Animal } from './animals';
 import type { Enemy } from './enemies';
@@ -24,6 +24,7 @@ import { GEAR_BY_KEY, canWear } from '../data/gear';
 import { comfortRange, putOn, wearsFancy } from './apparel';
 import { attack, attackAnimal, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
+import { BEAT_TICKS, beatFire } from './fire';
 import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
 import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, tendHealth, untended, type PartKey } from './health';
 
@@ -177,6 +178,9 @@ export function tickColonist(c: Colonist, w: World): void {
       c.job = r;
     }
   }
+
+  // コロニーゾーンの火事は消しに行く
+  if (!c.drafted && w.fires.map.size && w.tick % 60 === (c.id * 7) % 60) fireReaction(c, w);
 
   if (c.moveProgress < 1) {
     const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1);
@@ -1356,6 +1360,25 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return animalWork(c, w, job, a);
     }
 
+    case 'extinguish': {
+      // 火のそばで叩いて勢いを削る（勢いが強いと何度か）。消えたら近くの火へ続ける
+      if (!w.fires.map.has(job.target)) return nextFire(c, w, job) ? 'continue' : 'done';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+        job.work = 0;
+        job.fails = 0;
+      }
+      if (++job.work < BEAT_TICKS) return 'continue';
+      job.work = 0;
+      const [fx, fy] = w.xy(job.target);
+      w.effects.push({ x1: c.x, y1: c.y, x2: fx, y2: fy, kind: 'melee', until: w.tick + 12 });
+      if (!beatFire(w, job.target)) return 'continue';
+      return nextFire(c, w, job) ? 'continue' : 'done';
+    }
+
     case 'repair': {
       // 傷ついた物のそばで耐久度を戻す（材料はいらない）。コロニーゾーンの外になったらやめる
       const th = w.things.get(job.targetId!);
@@ -1555,6 +1578,42 @@ function trainResult(c: Colonist, w: World, a: Animal, k: TrainKey): Status {
   return 'done';
 }
 
+/** 消火の続き: 近くのコロニーゾーンの火へ（予約を付け替える） */
+function nextFire(c: Colonist, w: World, job: Job): boolean {
+  if (++job.count! > 40 || c.needs.hp < FLEE_HP) return false;
+  let best = -1, bd = Infinity;
+  for (const i of w.fires.map.keys()) {
+    if (!w.inHome(i) || w.isReserved(`fire:${i}`, c.id)) continue;
+    const [fx, fy] = w.xy(i);
+    const d = Math.max(Math.abs(fx - c.x), Math.abs(fy - c.y));
+    if (d <= 8 && d < bd) (bd = d), (best = i);
+  }
+  if (best < 0) return false;
+  for (const r of job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
+  job.reserve = [`fire:${best}`];
+  w.reservations.set(job.reserve[0], c.id);
+  job.target = best;
+  job.stage = 0;
+  return true;
+}
+
+/** 火事に気づいたら今の仕事をやめて消火に向かう（寝ている・戦っている・手当てなどのときは向かわない） */
+const NO_FIRE_BREAK = new Set(['extinguish', 'fight', 'flee', 'rescue', 'tend', 'capture', 'eat', 'prosthetic', 'trade', 'reinstall', 'bury', 'cremate', 'finish']);
+function fireReaction(c: Colonist, w: World): void {
+  if (c.asleep || (c.job && NO_FIRE_BREAK.has(c.job.kind)) || c.needs.hp < FLEE_HP || c.needs.food < 0.08) return;
+  const keep = c.path;
+  const j = findExtinguish(c, w);
+  if (!j) {
+    c.path = keep;
+    return;
+  }
+  const p = c.path;
+  if (c.job) releaseJob(c, w);
+  c.job = j;
+  c.path = p;
+  emote(c, w, '火事！');
+}
+
 /** 掃除の続き: 近くの同じ部屋の汚れへ（予約を付け替える） */
 function nextFilth(c: Colonist, w: World, job: Job): boolean {
   if (++job.count! > 12 || c.needs.food < 0.25 || c.needs.rest < 0.2) return false;
@@ -1604,7 +1663,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）',
-    hunt: '狩猟中', finish: 'トドメを刺しに行く', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
+    hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
     const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;

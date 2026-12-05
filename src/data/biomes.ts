@@ -20,6 +20,8 @@ export interface BiomeDef {
   bushes: number;
   /** 野生の動物の多さ（季節ごとの目安 WILD_POP_BY_SEASON に掛ける） */
   fauna: number;
+  /** 雨・雪の降りやすさ（省略時 1。砂漠は少ない） */
+  rain?: number;
   /** 厳しい土地での追加の初期物資 */
   extra?: Record<string, number>;
 }
@@ -47,7 +49,7 @@ export const BIOMES: BiomeDef[] = [
     key: 'desert', name: '砂の海', icon: '🏜', difficulty: 3,
     desc: '一年中暑い砂漠。水辺のまわりにだけ緑がある。食べ物と木材の確保がたいへん',
     tempMean: 26, tempAmp: 9, water: 0.24, rock: 0.74, mana: 0.64, forestMoist: 0.74, soilMoist: 0.2, ground: 'sand',
-    trees: 0.25, bushes: 0.4, fauna: 0.6, extra: { berry: 30, wood: 60 },
+    trees: 0.25, bushes: 0.4, fauna: 0.6, rain: 0.25, extra: { berry: 30, wood: 60 },
   },
   {
     key: 'tundra', name: '白銀の雪原', icon: '❄', difficulty: 3,

@@ -7,6 +7,7 @@ import type { World } from './world';
 import { gainXp } from './colonist';
 import { hurtAnimal, type Animal } from './animals';
 import { ANIMAL_BY_KEY } from '../data/animals';
+import { SKY_BY_KEY } from '../data/weather';
 import { hasTrait, traitMagicMult, traitMoveMult } from './traits';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
@@ -96,6 +97,14 @@ export function dist(a: { x: number; y: number }, b: { x: number; y: number }): 
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+/** 遠距離（射撃・魔法）の命中の天気による倍率。近接は変わらない */
+export function rangedSky(w: World, role: string): number {
+  return role === 'melee' ? 1 : skyAccuracy(w);
+}
+export function skyAccuracy(w: World): number {
+  return SKY_BY_KEY[w.sky.kind].accuracy;
+}
+
 /** 攻撃1回。命中判定 → ダメージ → HP0でダウン */
 export function attack(w: World, a: Unit, t: Unit): void {
   const sa = statsOf(a), st = statsOf(t);
@@ -106,7 +115,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
     gainXp(a, w, sk, 100); // 敵への攻撃1回
   }
   const nimble = sa.role === 'melee' && isColonist(t) && hasTrait(t, 'nimble') ? 0.15 : 0; // 身軽
-  if (w.rng.next() > sa.accuracy * (1 - st.evasion) * (1 - nimble)) {
+  if (w.rng.next() > sa.accuracy * rangedSky(w, sa.role) * (1 - st.evasion) * (1 - nimble)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }
@@ -130,7 +139,7 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
   w.effects.push({ x1: u.x, y1: u.y, x2: a.x, y2: a.y, kind: s.role, until: w.tick + 14 });
   if (isColonist(u)) gainXp(u, w, ROLE_SKILL[s.role], xp);
   const small = ANIMAL_BY_KEY[a.def].size < 0.25 ? 0.8 : 1;
-  if (w.rng.next() > s.accuracy * small) {
+  if (w.rng.next() > s.accuracy * rangedSky(w, s.role) * small) {
     a.emote = { text: 'ミス', until: w.tick + 40 };
     if (!a.tame && (a.angryUntil ?? 0) <= w.tick) a.fleeUntil = w.tick + 300;
     return;
@@ -142,7 +151,7 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
 export const GUARD_SHOT = { damage: 18, accuracy: 0.8 };
 export function guardShot(w: World, th: Thing, t: Enemy): void {
   w.effects.push({ x1: th.x, y1: th.y - 0.3, x2: t.x, y2: t.y, kind: 'guard', until: w.tick + 16 });
-  if (w.rng.next() > GUARD_SHOT.accuracy) {
+  if (w.rng.next() > GUARD_SHOT.accuracy * skyAccuracy(w)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }

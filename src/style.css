@@ -33,7 +33,9 @@ body { -webkit-user-select: none; user-select: none; color: var(--ink); }
 .hud-time {
   background: rgba(20, 28, 24, 0.72); color: #fff; border-radius: 10px; padding: 6px 10px; line-height: 1.25;
 }
-.hud-date { font-size: 12px; opacity: 0.85; }
+.hud-date { font-size: 12px; opacity: 0.85; white-space: nowrap; }
+.hud-sky { margin-left: 8px; font-weight: 600; }
+.hud-sky.sky-thunder, .hud-sky.sky-rainstorm { color: #ffd34d; }
 .hud-clock { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tod { font-size: 12px; padding: 1px 6px; border-radius: 6px; vertical-align: 2px; }
 .tod-朝 { background: #f4b860; color: #3a2a10; }

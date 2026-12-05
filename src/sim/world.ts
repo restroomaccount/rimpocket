@@ -39,13 +39,16 @@ import { rollTraits, romanceOk, traitDamageTakenMult } from './traits';
 import { TRAIT_BY_KEY } from '../data/traits';
 
 import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
+import { SKY_BY_KEY, SNOW_DEEP, SNOW_SPEED, SNOW_THIN, snowLevel } from '../data/weather';
+import { FIRE_STEP, FireState, tickFires } from './fire';
+import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 
 /** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
 export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -113,6 +116,10 @@ export interface SaveData {
   autoHome?: boolean;
   /** 傷ついた自然の壁の耐久度 [タイル, 耐久度]（v30〜） */
   rockHp?: [number, number][];
+  /** v31: 天気・積雪（0..100 を1マス1バイト、base64）・火事 [マス, 勢い, 燃え尽きの蓄積] */
+  sky?: Sky;
+  snow?: string;
+  fires?: [number, number, number][];
 }
 
 export interface FactionState {
@@ -202,7 +209,18 @@ export class World implements PathGrid {
   visitors: Visitor[] = [];
   pendingEvents: PendingChoice[] = [];
   nextEventAt = 2 * TICKS_PER_DAY;
+  /** 寒波・熱波（気温の一時的な変化） */
   weather: Weather | null = null;
+  /** 天気（晴れ・雨・霧雨・暴風雨・雷雨・雪）。src/sim/weather.ts */
+  sky: Sky = { kind: 'clear', until: 14 * TICKS_PER_HOUR };
+  /** 積雪 0..100（屋根のないマスに積もる）。snowVersion は薄雪/深雪の段階が変わると上がる */
+  snow: Float32Array;
+  snowVersion = 0;
+  snowAny = false;
+  /** 火事（マス → 火）。src/sim/fire.ts */
+  fires: FireState;
+  /** 落雷の跡（描画用。保存しない） */
+  strikes: { i: number; at: number }[] = [];
   /** 開拓地のバイオーム */
   biome = DEFAULT_BIOME;
   /** 目立つお知らせ（画面に一時表示＋ログ） */
@@ -233,6 +251,8 @@ export class World implements PathGrid {
     this.floorGrid = new Int32Array(n);
     this.zoneGrid = new Int32Array(n);
     this.homeArea = new Uint8Array(n);
+    this.snow = new Float32Array(n);
+    this.fires = new FireState(n);
   }
 
   // ---------- 生成 ----------
@@ -441,7 +461,17 @@ export class World implements PathGrid {
     }
     const f = this.floorGrid[i];
     if (f && !this.things.get(f)!.bp) c *= THING_BY_KEY[this.things.get(f)!.def].passCost;
+    // 積雪: 薄雪で移動の速さ75%・深雪で50%
+    const sn = this.snow[i];
+    if (sn >= SNOW_THIN) c /= sn >= SNOW_DEEP ? SNOW_SPEED.deep : SNOW_SPEED.thin;
     return c;
+  }
+  /** 積雪を変える（薄雪/深雪の段階が変わったら描画を更新） */
+  setSnow(i: number, v: number): void {
+    const before = this.snow[i];
+    this.snow[i] = v;
+    if (v) this.snowAny = true;
+    if (snowLevel(before) !== snowLevel(v)) this.snowVersion++;
   }
   walkable(i: number): boolean {
     return this.cost(i) > 0;
@@ -725,6 +755,9 @@ export class World implements PathGrid {
       this.version++;
     }
     if (this.tick % 60 === 30) tickEvents(this);
+    if (this.tick % SKY_STEP === 45) tickSky(this);
+    if (this.tick % SNOW_STEP === 125) tickSnow(this);
+    if (this.tick % FIRE_STEP === 7) tickFires(this);
     if (this.tick % TICKS_PER_DAY === 0) (decayOpinions(this), tickBirthdays(this));
     if (this.tick % TICKS_PER_HOUR === 0) this.decayGraves();
     if (this.enemies.some((e) => e.gone)) {
@@ -1728,6 +1761,9 @@ export class World implements PathGrid {
       homeArea: encodeTiles(this.homeArea),
       autoHome: this.autoHome,
       rockHp: [...this.rockHp.entries()],
+      sky: { ...this.sky },
+      snow: this.snowAny ? encodeTiles(Uint8Array.from(this.snow, (v) => Math.round(v))) : undefined,
+      fires: [...this.fires.map.entries()].map(([i, f]) => [i, Math.round(f.size * 1000) / 1000, Math.round(f.burn ?? 0)]),
     };
   }
 
@@ -1877,6 +1913,15 @@ export class World implements PathGrid {
     } else buildInitialHome(w);
     w.autoHome = d.autoHome ?? true;
     for (const [i, hp] of d.rockHp ?? []) if (TERRAINS[map.tiles[i]]?.hp) w.rockHp.set(i, hp);
+    // v30以前: 天気なし（晴れから。乱数は使わない）
+    if (d.sky && SKY_BY_KEY[d.sky.kind]) w.sky = { ...d.sky };
+    else w.sky = { kind: 'clear', until: w.tick + 6 * TICKS_PER_HOUR };
+    if (d.snow) {
+      const sn = decodeTiles(d.snow);
+      if (sn.length === w.snow.length) w.snow.set(sn);
+      w.snowAny = w.snow.some((v) => v > 0);
+    }
+    for (const [i, size, burn] of d.fires ?? []) if (i >= 0 && i < w.snow.length) w.fires.map.set(i, burn ? { size, burn } : { size });
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

@@ -371,7 +371,7 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
     expect(w.activeRaid()).toBe(2);
     const foes = [...w.enemies];
     run(w, TICKS_PER_DAY / 2);
-    const fought = foes.some((e) => e.hp < e.maxHp) || w.colonists.some((c) => c.needs.hp < 100);
+    const fought = foes.some((e) => hpPct(e.health) < 100) || w.colonists.some((c) => c.needs.hp < 100);
     expect(fought).toBe(true);
     run(w, TICKS_PER_DAY);
     expect(w.activeRaid()).toBe(0);
@@ -3382,5 +3382,217 @@ describe('コロニーゾーン・耐久度・壁破り', () => {
     expect(old.inHome(old.idx(hx + 3, hy))).toBe(true);
     expect(old.inHome(old.idx(hx - 3 - HOME_RADIUS, hy))).toBe(true);
     expect(old.autoHome).toBe(true);
+  });
+});
+
+import { SKIES, SKY_BY_KEY, SNOW_DEEP, SNOW_THIN } from '../src/data/weather';
+import { rollSky, setSky, strikeLightning, tickSnow } from '../src/sim/weather';
+import { FIRE_STEP, ignite, itemFlammable, thingFlammable, tickFires } from '../src/sim/fire';
+import { rangedSky } from '../src/sim/combat';
+
+describe('天気・雷・火事・雪', () => {
+  /** まわりを草地にして植物・アイテムを片づける */
+  const clearArea = (w: World, cx: number, cy: number, r: number) => {
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      const i = w.idx(x, y);
+      w.map.tiles[i] = TERRAIN_BY_KEY.grass.id;
+      const m = w.mainAt(i);
+      if (m) w.removeThing(m.id);
+      w.items.delete(i);
+    }
+    w.structureVersion++;
+  };
+
+  it('晴れ > 雨/霧雨 > 雷雨 > 暴風雨 の順に起きやすく、寒いと雨のかわりに雪', () => {
+    const w = World.create(70);
+    w.weather = { kind: 'heat', offset: 30, until: w.tick + TICKS_PER_DAY };
+    const count: Record<string, number> = {};
+    for (let k = 0; k < 4000; k++) {
+      const s = rollSky(w);
+      count[s] = (count[s] ?? 0) + 1;
+    }
+    w.weather = null;
+    expect(count.clear).toBeGreaterThan(count.rain);
+    expect(count.rain).toBeGreaterThan(count.thunder);
+    expect(count.thunder).toBeGreaterThan(count.rainstorm);
+    if (w.outdoor() > 5) expect(count.snow ?? 0).toBe(0);
+    // 寒波で5℃以下にすると雨・霧雨は降らず雪になる
+    w.weather = { kind: 'cold', offset: -60, until: w.tick + TICKS_PER_DAY };
+    const cold: Record<string, number> = {};
+    for (let k = 0; k < 2000; k++) {
+      const s = rollSky(w);
+      cold[s] = (cold[s] ?? 0) + 1;
+    }
+    expect(cold.snow).toBeGreaterThan(0);
+    expect(cold.rain ?? 0).toBe(0);
+    expect(cold.drizzle ?? 0).toBe(0);
+    // 雷雨・暴風雨は短い
+    expect(SKY_BY_KEY.thunder.hours[1]).toBeLessThan(SKY_BY_KEY.rain.hours[1]);
+    expect(SKY_BY_KEY.rainstorm.hours[1]).toBeLessThan(SKY_BY_KEY.rain.hours[1]);
+    expect(SKIES.every((s) => s.hours[0] >= 1)).toBe(true);
+  });
+
+  it('天気は数時間続いて移り変わる', () => {
+    const w = World.create(71);
+    const seen = new Set<string>([w.sky.kind]);
+    let changes = 0, last = w.sky.kind;
+    for (let k = 0; k < 6 * TICKS_PER_DAY; k += 60) {
+      run(w, 60);
+      if (w.sky.kind !== last) (changes++, (last = w.sky.kind), seen.add(last));
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    expect(changes).toBeGreaterThan(3);
+    expect(changes).toBeLessThan(6 * 24); // 1時間ごとには変わらない
+  });
+
+  it('遠距離の命中: 雨・雷雨・雪は80%、霧雨・暴風雨は50%。近接は変わらない', () => {
+    const w = World.create(72);
+    const acc = (k: keyof typeof SKY_BY_KEY) => ((w.sky = { kind: k, until: w.tick + 9999 }), rangedSky(w, 'ranged'));
+    expect(acc('clear')).toBe(1);
+    expect(acc('rain')).toBe(0.8);
+    expect(acc('thunder')).toBe(0.8);
+    expect(acc('snow')).toBe(0.8);
+    expect(acc('drizzle')).toBe(0.5);
+    expect(acc('rainstorm')).toBe(0.5);
+    expect(rangedSky(w, 'melee')).toBe(1);
+    expect(rangedSky(w, 'magic')).toBe(0.5);
+  });
+
+  it('燃える物: 木の家具・植物・木材は燃え、石の壁・石材は燃えない', () => {
+    expect(thingFlammable('wall')).toBe(true);
+    expect(thingFlammable('bed')).toBe(true);
+    expect(thingFlammable('tree')).toBe(true);
+    expect(thingFlammable('woodfloor')).toBe(true);
+    expect(thingFlammable('stonewall')).toBe(false);
+    expect(thingFlammable('stonefloor')).toBe(false);
+    expect(itemFlammable('wood')).toBe(true);
+    expect(itemFlammable('stone')).toBe(false);
+    expect(itemFlammable('silver')).toBe(false);
+  });
+
+  it('落雷は耐久度を削って火をつける。火は周囲8マスの燃える物へ飛び火し、燃え尽きる', () => {
+    const w = World.create(73);
+    for (const c of w.colonists) c.drafted = true; // 消火させない
+    const [hx, hy] = w.home();
+    const cx = hx + 12, cy = hy + 12;
+    clearArea(w, cx, cy, 4);
+    w.weather = { kind: 'heat', offset: 20, until: w.tick + 10 * TICKS_PER_DAY };
+    setSky(w, 'clear', 50);
+    const wall = w.addThing('wall', cx, cy);
+    strikeLightning(w, w.idx(cx, cy));
+    expect(w.thingHp(wall)).toBeLessThan(maxHp('wall'));
+    expect(w.fires.map.has(w.idx(cx, cy))).toBe(true);
+    // 斜め隣の木の壁へ飛び火する。石の壁には燃え移らない
+    const diag = w.addThing('wall', cx + 1, cy + 1);
+    const stone = w.addThing('stonewall', cx - 1, cy);
+    let spread = false;
+    for (let k = 0; k < 3000 && !spread; k++) {
+      w.step();
+      spread = w.fires.map.has(w.idx(cx + 1, cy + 1));
+    }
+    expect(spread).toBe(true);
+    expect(w.fires.map.has(w.idx(cx - 1, cy))).toBe(false);
+    run(w, 4000);
+    expect(w.things.has(wall.id)).toBe(false);
+    expect(w.things.has(diag.id)).toBe(false);
+    expect(w.things.has(stone.id)).toBe(true);
+    // 燃える物がなくなると火は消える
+    run(w, 600);
+    expect(w.fires.map.has(w.idx(cx, cy))).toBe(false);
+  });
+
+  it('雨のあいだはマップ全体の火が少しずつ消えていく', () => {
+    const w = World.create(74);
+    for (const c of w.colonists) c.drafted = true;
+    const [hx, hy] = w.home();
+    const cx = hx + 12, cy = hy - 12;
+    clearArea(w, cx, cy, 3);
+    const wall = w.addThing('wall', cx, cy);
+    w.weather = { kind: 'heat', offset: 20, until: w.tick + 10 * TICKS_PER_DAY };
+    ignite(w, w.idx(cx, cy), 1);
+    setSky(w, 'drizzle', 20);
+    let ticks = 0;
+    while (w.fires.map.size && ticks < 20000) {
+      for (let k = 0; k < FIRE_STEP; k++) w.step();
+      delete wall.hp; // 燃え尽きないように
+      ticks += FIRE_STEP;
+    }
+    expect(w.fires.map.size).toBe(0);
+    expect(ticks).toBeGreaterThan(1500); // 一瞬では消えない
+    // 晴れなら燃え続ける
+    ignite(w, w.idx(cx, cy), 0.5);
+    setSky(w, 'clear', 20);
+    for (let k = 0; k < 20; k++) (tickFires(w), delete wall.hp);
+    expect(w.fires.map.get(w.idx(cx, cy))?.size).toBe(1);
+  });
+
+  it('コロニーゾーンの火事は住人が何度か叩いて消す', () => {
+    const w = World.create(75);
+    noTraits(w);
+    const c = w.colonists[0];
+    for (const o of w.colonists) if (o !== c) o.drafted = true;
+    const cx = c.x + 3, cy = c.y;
+    clearArea(w, cx, cy, 1);
+    const wall = w.addThing('wall', cx, cy);
+    w.setHome([w.idx(cx, cy)], true);
+    setSky(w, 'clear', 20);
+    ignite(w, w.idx(cx, cy), 1);
+    let beats = 0, out = false;
+    for (let k = 0; k < 2000 && !out; k++) {
+      w.step();
+      if (c.job?.kind === 'extinguish' && w.effects.some((f) => f.until === w.tick + 12)) beats++;
+      out = !w.fires.map.size;
+    }
+    expect(out).toBe(true);
+    expect(beats).toBeGreaterThanOrEqual(3);
+    expect(w.things.has(wall.id)).toBe(true);
+  });
+
+  it('雪は5℃以下で屋根のないマスに積もり、薄雪75%・深雪50%の速さになる。暖かいと解ける', () => {
+    const w = World.create(76);
+    const c = w.colonists[0];
+    buildRoom(w, c.x, c.y, 3);
+    w.weather = { kind: 'cold', offset: -60, until: w.tick + 10 * TICKS_PER_DAY };
+    setSky(w, 'snow', 12);
+    const out = w.idx(c.x + 8, c.y + 8), inside = w.idx(c.x, c.y);
+    w.map.tiles[out] = TERRAIN_BY_KEY.grass.id;
+    const m = w.mainAt(out);
+    if (m) w.removeThing(m.id);
+    const base = w.cost(out);
+    for (let k = 0; k < SNOW_THIN; k++) tickSnow(w);
+    expect(w.snow[out]).toBeGreaterThanOrEqual(SNOW_THIN);
+    expect(w.snow[inside]).toBe(0);
+    expect(w.cost(out)).toBeCloseTo(base / 0.75);
+    for (let k = 0; k < SNOW_DEEP; k++) tickSnow(w);
+    expect(w.cost(out)).toBeCloseTo(base / 0.5);
+    // セーブ→ロードで残る
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.snow[out]).toBe(w.snow[out]);
+    expect(b.sky).toEqual(w.sky);
+    // 暖かくなると解ける
+    w.weather = { kind: 'heat', offset: 40, until: w.tick + 10 * TICKS_PER_DAY };
+    setSky(w, 'clear', 50);
+    for (let k = 0; k < 60; k++) tickSnow(w);
+    expect(w.snow[out]).toBe(0);
+    expect(w.cost(out)).toBeCloseTo(base);
+  });
+
+  it('火事はセーブ→ロードで残り、古いセーブは晴れから始まる', () => {
+    const w = World.create(77);
+    const [hx, hy] = w.home();
+    clearArea(w, hx + 10, hy, 1);
+    w.addThing('wall', hx + 10, hy);
+    ignite(w, w.idx(hx + 10, hy), 0.5);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.fires.map.get(w.idx(hx + 10, hy))?.size).toBe(0.5);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 30;
+    delete d.sky;
+    delete d.snow;
+    delete d.fires;
+    const old = World.deserialize(d);
+    expect(old.sky.kind).toBe('clear');
+    expect(old.sky.until).toBeGreaterThan(old.tick);
+    expect(old.fires.map.size).toBe(0);
   });
 });
