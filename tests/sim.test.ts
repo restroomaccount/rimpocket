@@ -1,3 +1,4 @@
+import { TARGET_UNLIMITED } from '../src/data/recipes';
 import { describe, expect, it } from 'vitest';
 import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core/time';
 import { generateMap } from '../src/sim/map';
@@ -163,6 +164,22 @@ describe('M3a 農業・料理', () => {
     const eaten = w.colonists.some((col) => col.thoughts.some((t) => t.key === 'meal'));
     expect(soups.reduce((n, s) => n + s.count, 0) + (eaten ? 1 : 0)).toBeGreaterThanOrEqual(5);
     expect(w.countItem('soup')).toBeLessThanOrEqual(6);
+  });
+
+  it('目標数∞（-1）は材料がある限り作り続け、数のある目標が優先される', () => {
+    const w = World.create(33);
+    const c = w.colonists[0];
+    const [sx, sy] = fertileNear(w, 1)[0];
+    w.addThing('stove', sx, sy);
+    w.dropItem(c.x, c.y, 'potato', 60);
+    w.dropItem(c.x + 1, c.y, 'wheat', 8);
+    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
+    w.cookTargets.soup = TARGET_UNLIMITED;
+    w.cookTargets.bread = 1;
+    for (const col of w.colonists) col.skills.cooking.level = 15;
+    run(w, TICKS_PER_DAY / 2);
+    expect(w.countItem('bread')).toBeGreaterThanOrEqual(1);
+    expect(w.countItem('soup')).toBeGreaterThan(8); // 数の上限なく作る
   });
 
   it('料理は生の食材より優先して食べられ、気分が上がる', () => {

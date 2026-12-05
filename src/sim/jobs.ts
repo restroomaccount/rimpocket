@@ -3,7 +3,7 @@ import { ITEM_BY_KEY, humanVariant } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { CROP_BY_KEY, cropThingKey } from '../data/crops';
-import { RECIPES, productOf } from '../data/recipes';
+import { RECIPES, TARGET_UNLIMITED, productOf, type RecipeDef } from '../data/recipes';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_FEED, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { Animal } from './animals';
@@ -251,21 +251,29 @@ function findGrowing(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
-/** 今作るべきレシピ（目標数に足りず、材料がそろっているもの） */
+/** 今作るべきレシピ（目標数に足りず、材料がそろっているもの）。無制限のものは、目標数に足りないものがないときに作る */
 function pickRecipe(w: World, bench: Bench): string | null {
+  const unlimited: RecipeDef[] = [];
   for (const r of RECIPES) {
     if ((r.bench ?? 'stove') !== bench) continue;
     const target = w.cookTargets[r.key] ?? 0;
-    if (target <= 0 || !w.isResearched(r.research)) continue;
+    if (target === 0 || !w.isResearched(r.research)) continue;
+    if (target === TARGET_UNLIMITED) {
+      unlimited.push(r);
+      continue;
+    }
     // 人肉入りの料理も同じ料理として数える。作業台で作りかけの分も数える
     const have = productCount(w, productOf(r));
     let pending = 0;
     for (const th of w.things.values()) if (th.craft?.recipe === r.key) pending++;
     if (have + pending >= target) continue;
-    if (Object.entries(r.ingredients).every(([k, n]) => w.countIngredient(k) >= n)) return r.key;
+    if (hasIngredients(w, r)) return r.key;
   }
-  return null;
+  // 無制限: 在庫の少ないものから
+  unlimited.sort((a, b) => productCount(w, productOf(a)) - productCount(w, productOf(b)));
+  return unlimited.find((r) => hasIngredients(w, r))?.key ?? null;
 }
+const hasIngredients = (w: World, r: RecipeDef) => Object.entries(r.ingredients).every(([k, n]) => w.countIngredient(k) >= n);
 /** 目標数として数える数（人肉入りの同じ料理も含む） */
 export function productCount(w: World, product: string): number {
   const h = humanVariant(product);

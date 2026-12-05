@@ -1,8 +1,9 @@
 import type { Game } from '../game';
-import { RECIPES, productOf, recipeLabel, type RecipeDef } from '../data/recipes';
+import { RECIPES, TARGET_UNLIMITED, productOf, recipeLabel, type RecipeDef } from '../data/recipes';
 import { GEAR_BY_KEY, SLOT_NAME } from '../data/gear';
 import { SCULPT_SIZES, SCULPTURES, type Bench } from '../data/things';
 import { itemIcon } from '../view/art/icons';
+import { productCount } from '../sim/jobs';
 import { ITEMS, ITEM_BY_KEY, MEAL_TIER_NAME, STORE_CATEGORIES, packKey, storeCat } from '../data/items';
 import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
 import { DiplomacyTab } from './DiplomacyTab';
@@ -93,7 +94,7 @@ function ResearchSummary({ game }: { game: Game }) {
 }
 
 const BENCHES: { key: Bench; name: string; note: string }[] = [
-  { key: 'stove', name: '料理', note: '調理台で「常にこの数だけ用意」します。0で作りません。' },
+  { key: 'stove', name: '料理', note: '調理台で「常にこの数だけ用意」します。0で作りません。∞は材料がある限り作り続けます（数のあるものが優先）。' },
   { key: 'butcher', name: '解体', note: '料理係が新鮮な死体（死んで2日まで）を運んできて、お肉がこの数になるまで解体します。' },
   { key: 'craft', name: '製作', note: '工作台で装備などを作ります。装備中の分は数えません。' },
   { key: 'art', name: '彫刻', note: '芸術係が彫刻を作ります（梱包品として備蓄所へ）。しまってある数がこの数になるまで作り、設置した分は数えません。品質は芸術スキルで決まります。' },
@@ -156,16 +157,25 @@ function TargetsView({ game }: { game: Game }) {
   );
 }
 
+/** ∞を外したときに戻す数（この起動中だけ覚える） */
+const lastTarget = new Map<string, number>();
+
 function Targets({ game, bench, list }: { game: Game; bench: Bench; list: RecipeDef[] }) {
   const w = game.world;
   return (
     <ul class="recipes">
       {list.map((r) => {
         const t = w.cookTargets[r.key] ?? 0;
+        const inf = t === TARGET_UNLIMITED;
         const step = bench === 'butcher' ? 25 : bench === 'stove' ? 2 : 1; // 装備・彫刻は1つずつ、料理は2つずつ、お肉は25ずつ
         const set = (v: number) => {
-          w.cookTargets[r.key] = Math.max(0, Math.min(bench === 'butcher' ? 999 : 99, v));
+          w.cookTargets[r.key] = v === TARGET_UNLIMITED ? v : Math.max(0, Math.min(bench === 'butcher' ? 999 : 99, v));
           game.changed.emit();
+        };
+        const toggleInf = () => {
+          if (inf) return set(lastTarget.get(r.key) ?? 0);
+          lastTarget.set(r.key, t);
+          set(TARGET_UNLIMITED);
         };
         const prod = ITEM_BY_KEY[productOf(r)];
         return (
@@ -173,11 +183,14 @@ function Targets({ game, bench, list }: { game: Game; bench: Bench; list: Recipe
             <img class="ricon" src={itemIcon(productOf(r))} alt="" />
             <div class="grow">
               <b>{recipeLabel(r)}</b>
-              {prod?.mealTier && <div class="muted small">{MEAL_TIER_NAME[prod.mealTier]}</div>}
+              <div class="muted small">
+                {prod?.mealTier && `${MEAL_TIER_NAME[prod.mealTier]}・`}在庫{productCount(w, productOf(r))}
+              </div>
             </div>
-            <button class="step" onClick={() => set(t - step)} aria-label="減らす">−</button>
-            <span class="target">{t}</span>
-            <button class="step" onClick={() => set(t + step)} aria-label="増やす">＋</button>
+            <button class={`step inf ${inf ? 'on' : ''}`} onClick={toggleInf} aria-label="無制限" aria-pressed={inf}>∞</button>
+            <button class="step" disabled={inf} onClick={() => set(t - step)} aria-label="減らす">−</button>
+            <span class="target">{inf ? '∞' : t}</span>
+            <button class="step" disabled={inf} onClick={() => set(t + step)} aria-label="増やす">＋</button>
           </li>
         );
       })}

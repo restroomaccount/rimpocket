@@ -16,6 +16,9 @@ export interface RecipeDef {
   name?: string;
 }
 
+/** 目標数の「無制限」（材料がある限り作り続ける） */
+export const TARGET_UNLIMITED = -1;
+
 /** 材料の特別なキー: 新鮮な動物の死体・人の死体 */
 export const CORPSE_ANIMAL = '@corpse_animal';
 export const CORPSE_HUMAN = '@corpse_human';
