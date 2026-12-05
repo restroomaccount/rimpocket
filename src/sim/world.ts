@@ -34,6 +34,7 @@ import { dressStarter, emptyGear } from './apparel';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { tickVisitor, type Visitor } from './visitors';
 import { tickStoryteller } from './storyteller';
+import { ADAPT_ON_DEATH, ADAPT_ON_WIPE, addAdaptation } from './wealth';
 import { type PendingChoice, type Weather } from './events';
 import { decayOpinions, onColonistDied } from './social';
 import { rollTraits, romanceOk, traitDamageTakenMult } from './traits';
@@ -49,7 +50,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 32;
+export const SAVE_VERSION = 33;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -99,6 +100,8 @@ export interface SaveData {
   nextRaidAt?: number;
   /** 語り部: 次の脅威の番（v32〜） */
   nextThreatAt?: number;
+  /** 適応（v33〜） */
+  adaptation?: number;
   factions?: Record<string, FactionState>;
   visitors?: Visitor[];
   pendingEvents?: PendingChoice[];
@@ -206,6 +209,8 @@ export class World implements PathGrid {
   raidGroups: Record<number, RaidGroup> = {};
   /** 語り部: 次の脅威の番（src/sim/storyteller.ts） */
   nextThreatAt = 4.5 * TICKS_PER_DAY;
+  /** 適応: 大きな被害のあと脅威ポイントを下げる割合（src/sim/wealth.ts） */
+  adaptation = 0;
   effects: Effect[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
@@ -780,6 +785,7 @@ export class World implements PathGrid {
       // 住人も家畜も全員倒れた: 人型の襲撃者は物資を奪い、魔物は去っていく
       if (fighting.length && !g.stole && allDefendersDown(this)) {
         g.stole = true;
+        addAdaptation(this, ADAPT_ON_WIPE);
         for (const e of fighting) {
           e.path = [];
           if (ENEMY_BY_KEY[e.def].humanoid) {
@@ -903,6 +909,7 @@ export class World implements PathGrid {
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
     for (const a of this.animals) if (a.master === c.id) a.master = undefined;
     onColonistDied(c, this);
+    addAdaptation(this, ADAPT_ON_DEATH);
     this.onLog(`${c.name}は${cause}力尽きてしまった…`);
     this.version++;
   }
@@ -1766,6 +1773,7 @@ export class World implements PathGrid {
       enemies: structuredClone(this.enemies),
       raidGroups: structuredClone(this.raidGroups),
       nextThreatAt: this.nextThreatAt,
+      adaptation: this.adaptation,
       factions: structuredClone(this.factions),
       visitors: structuredClone(this.visitors),
       pendingEvents: structuredClone(this.pendingEvents),
@@ -1897,6 +1905,7 @@ export class World implements PathGrid {
     w.weather = d.weather ?? null;
     w.raidGroups = d.raidGroups ?? {};
     const nextThreat = d.nextThreatAt ?? d.nextRaidAt; // v31以前は nextRaidAt
+    w.adaptation = d.adaptation ?? 0;
     if (nextThreat !== undefined) w.nextThreatAt = nextThreat;
     else w.nextThreatAt = Math.max(w.nextThreatAt, w.tick + 2 * TICKS_PER_DAY); // 古いセーブはすぐ襲われないように
     for (const [i, t] of d.roomTemps ?? []) {

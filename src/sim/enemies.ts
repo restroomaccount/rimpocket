@@ -15,6 +15,7 @@ import { addOpinion } from './social';
 import { FACTION_BY_KEY, itemValue } from '../data/factions';
 import { ITEM_BY_KEY } from '../data/items';
 import { corpseKey } from '../data/items';
+import { enemyPoints, threatPoints } from './wealth';
 import { easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
 
 /** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
@@ -88,23 +89,28 @@ export interface RaidGroup {
 
 const TICKS_PER_TILE = 20;
 
-/** 襲撃の規模: 日数と住人数で少しずつ増える（小競り合い程度） */
-export function raidSize(w: World): number {
-  const day = w.tick / TICKS_PER_DAY;
-  return Math.max(1, Math.min(6, 1 + Math.floor(day / 6) + Math.floor((w.colonists.length - 1) / 2)));
-}
+/** 1回の襲撃の敵の数の上限（重さのため） */
+export const MAX_RAIDERS = 24;
 
-export function spawnRaid(w: World, typeKey?: string, size?: number): number {
+/**
+ * 襲撃を起こす。points（脅威ポイント）を予算に、種類の顔ぶれを順に、武器・防具込みのコストで使い切るまで加える
+ * （予算の1割までははみ出してよい。最低1体）。省略時はいまの脅威ポイント。
+ * size を指定すると、ポイントではなく「体分」（強い敵は weight ぶん）で数える（デバッグ・テスト用）
+ */
+export function spawnRaid(w: World, typeKey?: string, size?: number, points?: number): number {
   const type = typeKey ? RAID_TYPES.find((r) => r.key === typeKey)! : w.rng.pick(RAID_TYPES);
-  const n = size ?? raidSize(w);
+  const budget = size ?? points ?? threatPoints(w).total;
   const side = w.rng.int(4);
   const group = w.nextId++;
   let spawned = 0;
   const used = new Set(w.enemies.map((e) => e.name));
-  // 規模 n を「体分」として、強い敵は weight ぶん枠を使う
-  for (let k = 0, budget = 0; budget < n; k++) {
+  for (let k = 0, spent = 0; spent < budget && k < MAX_RAIDERS * 2 && spawned < MAX_RAIDERS; k++) {
     const def = ENEMY_BY_KEY[type.members[k % type.members.length]];
-    budget += def.weight ?? 1;
+    const weapon = def.weapons ? w.rng.pick(def.weapons) : null;
+    const armor = def.armorChance && w.rng.next() < def.armorChance ? (def.armors ? w.rng.pick(def.armors) : 'woolcoat') : null;
+    const cost = size !== undefined ? def.weight ?? 1 : enemyPoints(def.key, weapon, armor);
+    if (size === undefined && spawned > 0 && spent + cost > budget * 1.1) break;
+    spent += cost;
     const entry = w.edgeTile(side);
     if (entry === null) continue;
     const [x, y] = w.xy(entry);
@@ -114,8 +120,7 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
     w.enemies.push({
       id: w.nextId++, def: def.key, name, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
       health: newHealth(def.body, def.bodySize),
-      weapon: def.weapons ? w.rng.pick(def.weapons) : null,
-      armor: def.armorChance && w.rng.next() < def.armorChance ? (def.armors ? w.rng.pick(def.armors) : 'woolcoat') : null,
+      weapon, armor,
       state: 'raid', group, targetId: 0, cooldown: 60, bleedAt: 0, recoverAt: 0, tended: false,
       captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: w.tick + TICKS_PER_DAY, emote: null,
       ...(faction ? { faction, species: w.rng.pick(FACTION_BY_KEY[faction].species) } : {}),

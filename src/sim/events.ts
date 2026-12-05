@@ -10,7 +10,8 @@ import { addThought } from './colonist';
 import { spawnTrader, traderPresent } from './visitors';
 import type { World } from './world';
 import { newColonist } from './world';
-import { raidSize, spawnRaid } from './enemies';
+import { spawnRaid } from './enemies';
+import { threatPoints } from './wealth';
 import { raidCandidates } from '../data/enemies';
 
 /** プレイヤーの判断を待つ出来事 */
@@ -55,9 +56,11 @@ export type EventDef = { key: string; cat: EventCat; weight: (w: World) => numbe
 export const EVENTS: EventDef[] = [
   // ---- 脅威 ----
   { key: 'raid', cat: 'threat', weight: () => 1, fire: (w) => {
-    // 盗賊団は黒爪団と敵対しているときだけ来る。日が経つと強い襲撃も混ざる
-    const types = raidCandidates(w.tick / TICKS_PER_DAY, w.goodwill('kurozume') < 0);
-    return types.length > 0 && spawnRaid(w, w.rng.pick(types).key, raidSize(w)) > 0;
+    // 規模は脅威ポイント（資産・住人数・適応）を ±15% ゆらしたもの。強い種類はポイントが大きいと来る。
+    // 盗賊団は黒爪団と敵対しているときだけ来る
+    const points = threatPoints(w).total * (0.85 + w.rng.next() * 0.3);
+    const types = raidCandidates(points, w.goodwill('kurozume') < 0);
+    return types.length > 0 && spawnRaid(w, w.rng.pick(types).key, undefined, points) > 0;
   } },
   // ---- その他 ----
   { key: 'wanderer', cat: 'misc', weight: (w) => (w.colonists.length < 8 ? 2 : 0.3), fire: wanderer },

@@ -4,6 +4,7 @@ import { THING_BY_KEY } from '../data/things';
 import { SKILLS, MAX_SKILL } from '../data/work';
 import { RESEARCH } from '../data/research';
 import { downAnimal, spawnHerd } from '../sim/animals';
+import { threatPoints } from '../sim/wealth';
 import { ANIMALS } from '../data/animals';
 import { spawnRaid } from '../sim/enemies';
 import { RAID_TYPES } from '../data/enemies';
@@ -117,6 +118,14 @@ export function DebugTab({ game }: { game: Game }) {
         ))}
       </div>
       <h3>戦闘</h3>
+      {(() => {
+        const t = threatPoints(w);
+        return (
+          <p class="muted small">
+            脅威ポイント {Math.round(t.total)}（資産{Math.round(t.wealth)}銀→{Math.round(t.fromWealth)}・住人{Math.round(t.fromColonists)}・適応−{Math.round(t.adapt * 100)}%）・次の脅威まで{((w.nextThreatAt - w.tick) / TICKS_PER_DAY).toFixed(1)}日
+          </p>
+        );
+      })()}
       <div class="tools">
         {RAID_TYPES.map((r) => (
           <button class="tool" onClick={() => (spawnRaid(w, r.key), w.version++)}>{r.name}を呼ぶ</button>

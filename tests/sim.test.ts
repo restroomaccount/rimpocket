@@ -614,10 +614,10 @@ describe('M6 中盤の備え', () => {
     expect(w.countItem('iron')).toBeGreaterThanOrEqual(4);
   });
 
-  it('日が経つと強い襲撃が混ざり、黒爪団の襲撃は敵対中だけ', () => {
-    expect(raidCandidates(3, true).map((r) => r.key)).toEqual(['monsters']);
-    expect(raidCandidates(25, false).map((r) => r.key)).toEqual(['monsters', 'ogres']);
-    expect(raidCandidates(25, true).map((r) => r.key)).toContain('elite');
+  it('脅威ポイントが大きいと強い襲撃が混ざり、黒爪団の襲撃は敵対中だけ', () => {
+    expect(raidCandidates(60, true).map((r) => r.key)).toEqual(['monsters']);
+    expect(raidCandidates(300, false).map((r) => r.key)).toEqual(['monsters', 'ogres']);
+    expect(raidCandidates(300, true).map((r) => r.key)).toContain('elite');
   });
 
   it('大鬼は1体で何体分もの枠を使う', () => {
@@ -3802,5 +3802,85 @@ describe('射線', () => {
     for (let dy = -3; dy <= 3; dy++) w.removeThing(w.mainGrid[w.idx(c.x + 3, c.y + dy)]);
     for (let k = 0; k < 5; k++) w.step();
     expect(c.cooldown).toBeGreaterThan(0);
+  });
+});
+
+import { MAX_RAIDERS } from '../src/sim/enemies';
+import { ADAPT_MAX, addAdaptation, colonyWealth, enemyPoints, threatPoints, wealthPoints } from '../src/sim/wealth';
+
+describe('資産価値と脅威ポイント', () => {
+  const quietAll = (w: World) => {
+    w.resetJobs();
+    w.nextWildAt = w.nextThreatAt = w.nextEventAt = Infinity;
+  };
+
+  it('資産価値は品物・建物・装備・家畜の合計で、物が増えると上がる', () => {
+    const w = World.create(911);
+    const a = colonyWealth(w);
+    expect(a.total).toBeCloseTo(a.items + a.buildings + a.gear + a.animals);
+    expect(a.gear).toBeGreaterThan(0);
+    const [hx, hy] = w.home();
+    w.dropItem(hx, hy, 'silver', 500);
+    w.addThing('wall', hx + 8, hy + 8);
+    const b = colonyWealth(w);
+    expect(b.items - a.items).toBeCloseTo(500);
+    expect(b.buildings).toBeGreaterThan(a.buildings);
+    // 死体は数えない
+    w.dropCorpse(hx - 3, hy - 3, 'corpse_human', 'だれか');
+    expect(colonyWealth(w).items).toBeCloseTo(b.items);
+  });
+
+  it('脅威ポイントは資産と住人数で増え、資産の伸びは鈍っていく', () => {
+    expect(wealthPoints(0)).toBe(0);
+    expect(wealthPoints(5000)).toBeCloseTo(120);
+    expect(wealthPoints(10000) - wealthPoints(5000)).toBeLessThan(wealthPoints(5000) - wealthPoints(0));
+    const w = World.create(912);
+    const p0 = threatPoints(w);
+    expect(p0.total).toBeCloseTo(p0.fromWealth + p0.fromColonists);
+    w.dropItem(...w.home(), 'silver', 5000);
+    expect(threatPoints(w).total).toBeGreaterThan(p0.total);
+    // 日数は関係しない
+    const st = threatPoints(w).total;
+    w.tick += 30 * TICKS_PER_DAY;
+    expect(threatPoints(w).total).toBeCloseTo(st);
+  });
+
+  it('適応: 住人が亡くなると脅威ポイントが下がり、日ごとに戻る（セーブにも残る）', () => {
+    const w = World.create(913);
+    quietAll(w);
+    const before = threatPoints(w).total;
+    w.killColonist(w.colonists[0], 'テストで');
+    expect(w.adaptation).toBeGreaterThan(0);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.adaptation).toBeCloseTo(w.adaptation);
+    expect(threatPoints(w).total).toBeLessThan(before);
+    addAdaptation(w, 5);
+    expect(w.adaptation).toBe(ADAPT_MAX);
+    const a0 = w.adaptation;
+    for (let k = 0; k < 60 * 10; k++) w.step(); // 600 tick
+    expect(w.adaptation).toBeLessThan(a0);
+  });
+
+  it('襲撃の編成は敵のコストで予算を使い切る（強い武器ほど高い）', () => {
+    expect(enemyPoints('bandit', 'ironsword', 'ironarmor')).toBeGreaterThan(enemyPoints('bandit', 'club', null));
+    const w = World.create(914);
+    quietAll(w);
+    const cost = () => w.enemies.reduce((s, e) => s + enemyPoints(e.def, e.weapon, e.armor), 0);
+    spawnRaid(w, 'bandits', undefined, 100);
+    const small = w.enemies.length, c1 = cost();
+    expect(small).toBeGreaterThanOrEqual(1);
+    expect(c1).toBeLessThanOrEqual(110 + 1e-6);
+    w.enemies = [];
+    spawnRaid(w, 'bandits', undefined, 600);
+    expect(w.enemies.length).toBeGreaterThan(small);
+    expect(cost()).toBeGreaterThan(600 * 0.7);
+    expect(cost()).toBeLessThanOrEqual(660 + 1e-6);
+    // どんなに大きくても上限まで
+    w.enemies = [];
+    spawnRaid(w, 'monsters', undefined, 100000);
+    expect(w.enemies.length).toBe(MAX_RAIDERS);
+    // 予算が小さくても1体は来る
+    w.enemies = [];
+    expect(spawnRaid(w, 'ogres', undefined, 10)).toBe(1);
   });
 });

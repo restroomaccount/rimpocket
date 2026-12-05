@@ -15,20 +15,22 @@ export interface EnemyDef {
   armors?: string[]; // 着ている防具の候補（省略時はふわ毛の服）
   /** 倒したときに落とす魔石の数（魔物） */
   manastone?: number;
-  /** 襲撃の規模を何体分として数えるか（強い敵ほど大きい。省略時 1） */
+  /** 襲撃の規模を何体分として数えるか（強い敵ほど大きい。省略時 1。デバッグ・テストの体数指定用） */
   weight?: number;
+  /** 脅威ポイントのコスト（素の強さ。武器・防具のぶんは enemyPoints で足す） */
+  points: number;
 }
 
 export const ENEMIES: EnemyDef[] = [
-  { key: 'slime', name: 'スライム', humanoid: false, body: 'slime', bodySize: 0.5, speed: 0.6, color: 0x7ad86a, manastone: 1, attack: { damage: 5, range: 1.5, cooldown: 80, accuracy: 0.7 } },
-  { key: 'wolf', name: '牙狼', humanoid: false, body: 'quadruped', bodySize: 0.9, speed: 1.4, color: 0x7a7480, manastone: 1, attack: { damage: 8, range: 1.5, cooldown: 70, accuracy: 0.75 } },
-  { key: 'bandit', name: '盗賊', humanoid: true, body: 'humanlike', bodySize: 1, speed: 1.0, color: 0xc0543c, weapons: ['club', 'knife', 'spear', 'smallbow', 'club', 'woodsword', 'stonehammer', 'shortbow'], armorChance: 0.3 },
-  { key: 'ogre', name: '大鬼', humanoid: false, body: 'humanlike', bodySize: 2.4, speed: 0.7, color: 0x9a5a4a, weight: 3, manastone: 5, attack: { damage: 18, range: 1.5, cooldown: 130, accuracy: 0.7 } },
+  { key: 'slime', points: 20, name: 'スライム', humanoid: false, body: 'slime', bodySize: 0.5, speed: 0.6, color: 0x7ad86a, manastone: 1, attack: { damage: 5, range: 1.5, cooldown: 80, accuracy: 0.7 } },
+  { key: 'wolf', points: 35, name: '牙狼', humanoid: false, body: 'quadruped', bodySize: 0.9, speed: 1.4, color: 0x7a7480, manastone: 1, attack: { damage: 8, range: 1.5, cooldown: 70, accuracy: 0.75 } },
+  { key: 'bandit', points: 30, name: '盗賊', humanoid: true, body: 'humanlike', bodySize: 1, speed: 1.0, color: 0xc0543c, weapons: ['club', 'knife', 'spear', 'smallbow', 'club', 'woodsword', 'stonehammer', 'shortbow'], armorChance: 0.3 },
+  { key: 'ogre', points: 120, name: '大鬼', humanoid: false, body: 'humanlike', bodySize: 2.4, speed: 0.7, color: 0x9a5a4a, weight: 3, manastone: 5, attack: { damage: 18, range: 1.5, cooldown: 130, accuracy: 0.7 } },
   {
-    key: 'raider', name: '黒爪の精鋭', humanoid: true, body: 'humanlike', bodySize: 1.15, speed: 1.0, color: 0x3a3440, weight: 1.5,
+    key: 'raider', points: 50, name: '黒爪の精鋭', humanoid: true, body: 'humanlike', bodySize: 1.15, speed: 1.0, color: 0x3a3440, weight: 1.5,
     weapons: ['ironsword', 'crossbow', 'longbow'], armorChance: 0.7, armors: ['woodarmor', 'ironarmor'],
   },
-  { key: 'rogueMage', name: 'はぐれ魔術師', humanoid: true, body: 'humanlike', bodySize: 0.9, speed: 0.95, color: 0x7a4ab0, weapons: ['twigstaff', 'twigstaff', 'staff'], armorChance: 0.1 },
+  { key: 'rogueMage', points: 30, name: 'はぐれ魔術師', humanoid: true, body: 'humanlike', bodySize: 0.9, speed: 0.95, color: 0x7a4ab0, weapons: ['twigstaff', 'twigstaff', 'staff'], armorChance: 0.1 },
 ];
 
 export const ENEMY_BY_KEY = Object.fromEntries(ENEMIES.map((e) => [e.key, e])) as Record<string, EnemyDef>;
@@ -39,20 +41,23 @@ export interface RaidType {
   members: string[];
   /** 黒爪団の襲撃（敵対しているときだけ来る） */
   bandits?: boolean;
-  /** この日数から来るようになる */
-  minDay: number;
+  /** 脅威ポイントがこれ以上のときから来る */
+  minPoints: number;
 }
 
 export const RAID_TYPES: RaidType[] = [
-  { key: 'monsters', name: '魔物の群れ', members: ['slime', 'slime', 'wolf'], minDay: 0 },
-  { key: 'bandits', name: '盗賊団', members: ['bandit', 'bandit', 'rogueMage'], bandits: true, minDay: 8 },
-  { key: 'ogres', name: '大鬼の群れ', members: ['ogre', 'wolf', 'wolf'], minDay: 18 },
-  { key: 'elite', name: '黒爪の精鋭部隊', members: ['raider', 'bandit', 'raider', 'rogueMage'], bandits: true, minDay: 22 },
+  { key: 'monsters', name: '魔物の群れ', members: ['slime', 'slime', 'wolf'], minPoints: 0 },
+  { key: 'bandits', name: '盗賊団', members: ['bandit', 'bandit', 'rogueMage'], bandits: true, minPoints: 100 },
+  { key: 'ogres', name: '大鬼の群れ', members: ['ogre', 'wolf', 'wolf'], minPoints: 220 },
+  { key: 'elite', name: '黒爪の精鋭部隊', members: ['raider', 'bandit', 'raider', 'rogueMage'], bandits: true, minPoints: 260 },
 ];
 
-/** その日に来うる襲撃の種類 */
-export function raidCandidates(day: number, banditsHostile: boolean): RaidType[] {
-  return RAID_TYPES.filter((r) => day >= r.minDay && (!r.bandits || banditsHostile));
+/** その脅威ポイントで来うる襲撃の種類 */
+export function raidCandidates(points: number, banditsHostile: boolean): RaidType[] {
+  return RAID_TYPES.filter((r) => points >= r.minPoints && (!r.bandits || banditsHostile));
 }
+
+/** 武器・防具ぶんの脅威ポイント（値打ちの2割） */
+export const GEAR_POINTS_PER_VALUE = 0.2;
 
 export const BANDIT_NAMES = ['ガルド', 'ジン', 'ロウ', 'ベック', 'ザザ', 'キール', 'ドラン', 'ミスト', 'ヴァン', 'セラ'];

@@ -13,14 +13,16 @@ import { ANIMALS, ANIMAL_BY_KEY, tameChance } from '../data/animals';
 import { canHunt } from '../sim/jobs';
 import type { Animal } from '../sim/animals';
 import { animalStatus } from './animalStatus';
+import { colonyWealth } from '../sim/wealth';
 
-/** 管理タブ: 目標数 / 在庫 / 研究 / 野生動物 / 勢力・取引 / 出来事 */
+/** 管理タブ: 目標数 / 在庫 / 資産 / 研究 / 野生動物 / 勢力・取引 / 出来事 */
 export function ManageTab({ game }: { game: Game }) {
   const w = game.world;
   const [cat, pick] = useCat(game, 'manage', 'targets');
   const cats = [
     { key: 'targets', name: '目標数' },
     { key: 'stock', name: '在庫' },
+    { key: 'wealth', name: '資産' },
     { key: 'research', name: '研究' },
     { key: 'wild', name: '野生動物' },
     { key: 'factions', name: '勢力・取引' },
@@ -30,6 +32,7 @@ export function ManageTab({ game }: { game: Game }) {
     <CatLayout cats={cats} active={cat} onPick={pick}>
       {cat === 'targets' && <TargetsView game={game} />}
       {cat === 'stock' && <Stock game={game} />}
+      {cat === 'wealth' && <WealthView game={game} />}
       {cat === 'research' && <ResearchSummary game={game} />}
       {cat === 'wild' && <WildView game={game} />}
       {cat === 'factions' && <DiplomacyTab game={game} />}
@@ -261,5 +264,27 @@ function Targets({ game, bench, list }: { game: Game; bench: Bench; list: Recipe
         );
       })}
     </ul>
+  );
+}
+
+/** コロニーの資産価値（内訳）。襲撃の強さはここから決まる（数値は見せない） */
+function WealthView({ game }: { game: Game }) {
+  const v = colonyWealth(game.world);
+  const row = (label: string, n: number) => (
+    <div class="row-between">
+      <span>{label}</span>
+      <span>{Math.round(n).toLocaleString()} 銀</span>
+    </div>
+  );
+  return (
+    <>
+      <h3>コロニーの資産価値</h3>
+      <p style={{ fontSize: '22px', fontWeight: 700, margin: '4px 0 8px' }}>{Math.round(v.total).toLocaleString()} 銀</p>
+      {row('品物（マップ上・運搬中）', v.items)}
+      {row('建物・床・家具', v.buildings)}
+      {row('住人の装備・衣服', v.gear)}
+      {row('家畜', v.animals)}
+      <p class="muted small">資産が増えるほど、住人が増えるほど、より大きな襲撃がやってきます。住人が亡くなったり全員倒れて物資を奪われたりした後は、しばらく襲撃が弱まります。</p>
+    </>
   );
 }

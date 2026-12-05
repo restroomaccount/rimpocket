@@ -4,9 +4,11 @@
  * - 脅威の番: 初回4.5日目、以後5〜8日おき。コロニーが立て直せていない（襲撃中・半数以上ダウン）なら数時間ずつ先送り
  * - その他の番: 初回2日目、以後1.5〜3.5日おき。襲撃の最中は先送り
  * 全員ダウンしたときの救済はしない（立て直せていなければ脅威が来ないだけ）。
+ * 規模（脅威ポイント）と適応は wealth.ts。適応はここで時間とともに戻す。
  */
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { fireRandomEvent, tickEventState } from './events';
+import { recoverAdaptation } from './wealth';
 import type { World } from './world';
 
 /** 次の脅威までの日数（最小・幅） */
@@ -27,6 +29,7 @@ export function threatBlocked(w: World): string | null {
 /** 語り部の1回分（60tickごと） */
 export function tickStoryteller(w: World): void {
   tickEventState(w);
+  recoverAdaptation(w, 60);
   if (w.tick >= w.nextThreatAt) {
     if (threatBlocked(w)) w.nextThreatAt = w.tick + POSTPONE;
     else {
