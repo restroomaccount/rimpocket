@@ -211,7 +211,8 @@ type TabKey = (typeof TABS)[number]['key'];
 
 export function Panel({ game }: { game: Game }) {
   useGameTick(game);
-  const [tab, setTab] = useState<TabKey>('residents');
+  const tab: TabKey = game.tab;
+  const setTab = (t: TabKey) => ((game.tab = t), game.changed.emit());
   const sel = game.selection;
 
   // パネルの高さ: 0 小 / 1 ふつう / 2 大（マップに対する割合）

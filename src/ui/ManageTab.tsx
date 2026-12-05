@@ -1,12 +1,12 @@
-import { workLabel } from '../data/work';
 import type { Game } from '../game';
-import { RECIPES, ingredientName, productOf, recipeLabel } from '../data/recipes';
-import { productCount } from '../sim/jobs';
-import { ITEMS, ITEM_BY_KEY, MEAL_TIER_NAME, STORE_CATEGORIES, storeCat } from '../data/items';
+import { RECIPES, productOf, recipeLabel, type RecipeDef } from '../data/recipes';
+import { GEAR_BY_KEY, SLOT_NAME } from '../data/gear';
+import { SCULPT_SIZES, SCULPTURES, type Bench } from '../data/things';
+import { itemIcon } from '../view/art/icons';
+import { ITEMS, ITEM_BY_KEY, MEAL_TIER_NAME, STORE_CATEGORIES, packKey, storeCat } from '../data/items';
 import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
 import { DiplomacyTab } from './DiplomacyTab';
 import { CatLayout, useCat } from './CatLayout';
-import type { Bench } from '../data/things';
 
 /** 管理タブ: 目標数 / 在庫 / 研究 / 勢力・取引 / 出来事 */
 export function ManageTab({ game }: { game: Game }) {
@@ -21,33 +21,7 @@ export function ManageTab({ game }: { game: Game }) {
   ];
   return (
     <CatLayout cats={cats} active={cat} onPick={pick}>
-      {cat === 'targets' && (
-        <>
-          <h3>料理</h3>
-          <p class="muted small">調理台で「常にこの数だけ用意」します。0で作りません。</p>
-          <Targets game={game} bench="stove" />
-          <label class="small check">
-            <input
-              type="checkbox"
-              checked={w.humanMeatCooking}
-              onChange={(e) => {
-                w.humanMeatCooking = (e.target as HTMLInputElement).checked;
-                game.changed.emit();
-              }}
-            />{' '}
-            料理（肉団子・ステーキ）に人肉も使う（食べた住人に「人肉を食べた」の大きな悪い思い）
-          </label>
-          <h3>解体（解体場）</h3>
-          <p class="muted small">料理係が新鮮な死体（死んで2日まで）を運んできてお肉にします。お肉がこの数になるまで解体します。</p>
-          <Targets game={game} bench="butcher" />
-          <h3>製作（工作台）</h3>
-          <p class="muted small">装備を作ります。装備中の分は数えません。</p>
-          <Targets game={game} bench="craft" />
-          <h3>彫刻（彫刻台）</h3>
-          <p class="muted small">芸術係が彫刻を作ります（梱包品として備蓄所へ）。しまってある数がこの数になるまで作り、設置した分は数えません。品質は芸術スキルで決まります。</p>
-          <Targets game={game} bench="art" />
-        </>
-      )}
+      {cat === 'targets' && <TargetsView game={game} />}
       {cat === 'stock' && <Stock game={game} />}
       {cat === 'research' && <ResearchSummary game={game} />}
       {cat === 'factions' && <DiplomacyTab game={game} />}
@@ -118,34 +92,95 @@ function ResearchSummary({ game }: { game: Game }) {
   );
 }
 
-function Targets({ game, bench }: { game: Game; bench: Bench }) {
+const BENCHES: { key: Bench; name: string; note: string }[] = [
+  { key: 'stove', name: '料理', note: '調理台で「常にこの数だけ用意」します。0で作りません。' },
+  { key: 'butcher', name: '解体', note: '料理係が新鮮な死体（死んで2日まで）を運んできて、お肉がこの数になるまで解体します。' },
+  { key: 'craft', name: '製作', note: '工作台で装備などを作ります。装備中の分は数えません。' },
+  { key: 'art', name: '彫刻', note: '芸術係が彫刻を作ります（梱包品として備蓄所へ）。しまってある数がこの数になるまで作り、設置した分は数えません。品質は芸術スキルで決まります。' },
+];
+
+/** レシピの中の分類（見出し） */
+function recipeGroup(r: RecipeDef): string {
+  const p = productOf(r);
+  if (r.bench === 'craft') {
+    const g = GEAR_BY_KEY[p];
+    return g ? SLOT_NAME[g.slot] : '医療';
+  }
+  if (r.bench === 'art') {
+    const sc = SCULPTURES.find((x) => packKey(x.key) === p);
+    return SCULPT_SIZES.find((z) => z.key === sc?.sizeKey)?.name ?? '';
+  }
+  return '';
+}
+
+/** 目標数: 作業台ごとに切り替え、中は種類ごとの見出しで分ける */
+function TargetsView({ game }: { game: Game }) {
+  const w = game.world;
+  const [bench, pick] = useCat(game, 'targets', 'stove');
+  const b = BENCHES.find((x) => x.key === bench) ?? BENCHES[0];
+  const tierOrder = (r: RecipeDef) => ['simple', 'fine', 'lavish'].indexOf(ITEM_BY_KEY[productOf(r)]?.mealTier ?? '');
+  const list = RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === b.key).sort((a, c) => tierOrder(a) - tierOrder(c)); // 料理は格の順
+  const groups = new Map<string, RecipeDef[]>();
+  for (const r of list) {
+    const g = recipeGroup(r);
+    groups.set(g, [...(groups.get(g) ?? []), r]);
+  }
+  return (
+    <>
+      <div class="seg">
+        {BENCHES.map((x) => (
+          <button class={x.key === b.key ? 'on' : ''} onClick={() => pick(x.key)}>{x.name}</button>
+        ))}
+      </div>
+      <p class="muted small">{b.note}</p>
+      {[...groups].map(([g, rs]) => (
+        <>
+          {g && <h3>{g}</h3>}
+          <Targets game={game} bench={b.key} list={rs} />
+        </>
+      ))}
+      {b.key === 'stove' && (
+        <label class="small check">
+          <input
+            type="checkbox"
+            checked={w.humanMeatCooking}
+            onChange={(e) => {
+              w.humanMeatCooking = (e.target as HTMLInputElement).checked;
+              game.changed.emit();
+            }}
+          />{' '}
+          料理（肉団子・ステーキ）に人肉も使う（食べた住人に「人肉を食べた」の大きな悪い思い）
+        </label>
+      )}
+    </>
+  );
+}
+
+function Targets({ game, bench, list }: { game: Game; bench: Bench; list: RecipeDef[] }) {
   const w = game.world;
   return (
-      <ul class="recipes">
-        {RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === bench).map((r) => {
-          const t = w.cookTargets[r.key] ?? 0;
-          const step = bench === 'butcher' ? 25 : bench === 'stove' ? 2 : 1; // 装備・彫刻は1つずつ、料理は2つずつ、お肉は25ずつ
-          const set = (v: number) => {
-            w.cookTargets[r.key] = Math.max(0, Math.min(bench === 'butcher' ? 999 : 99, v));
-            game.changed.emit();
-          };
-          return (
-            <li>
-              <div class="grow">
-                <b>{recipeLabel(r)}</b>
-                {ITEM_BY_KEY[productOf(r)]?.mealTier && <span class="muted small">（{MEAL_TIER_NAME[ITEM_BY_KEY[productOf(r)].mealTier!]}）</span>}
-                <div class="muted small">
-                  {r.butcher
-                    ? `${ingredientName(Object.keys(r.ingredients)[0])} → ${ITEM_BY_KEY[productOf(r)].name} ・ ${ITEM_BY_KEY[productOf(r)].name}の在庫 ${w.countItem(productOf(r))}`
-                    : `${Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)}${n}`).join(' + ')} ・ ${workLabel(r.work)} ・ 在庫 ${productCount(w, productOf(r))}`}
-                </div>
-              </div>
-              <button class="step" onClick={() => set(t - step)} aria-label="減らす">−</button>
-              <span class="target">{t}</span>
-              <button class="step" onClick={() => set(t + step)} aria-label="増やす">＋</button>
-            </li>
-          );
-        })}
-      </ul>
+    <ul class="recipes">
+      {list.map((r) => {
+        const t = w.cookTargets[r.key] ?? 0;
+        const step = bench === 'butcher' ? 25 : bench === 'stove' ? 2 : 1; // 装備・彫刻は1つずつ、料理は2つずつ、お肉は25ずつ
+        const set = (v: number) => {
+          w.cookTargets[r.key] = Math.max(0, Math.min(bench === 'butcher' ? 999 : 99, v));
+          game.changed.emit();
+        };
+        const prod = ITEM_BY_KEY[productOf(r)];
+        return (
+          <li>
+            <img class="ricon" src={itemIcon(productOf(r))} alt="" />
+            <div class="grow">
+              <b>{recipeLabel(r)}</b>
+              {prod?.mealTier && <div class="muted small">{MEAL_TIER_NAME[prod.mealTier]}</div>}
+            </div>
+            <button class="step" onClick={() => set(t - step)} aria-label="減らす">−</button>
+            <span class="target">{t}</span>
+            <button class="step" onClick={() => set(t + step)} aria-label="増やす">＋</button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

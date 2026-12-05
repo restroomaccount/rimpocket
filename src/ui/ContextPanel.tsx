@@ -14,7 +14,7 @@ import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
 import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
-import type { World } from '../sim/world';
+import { DARK_LIGHT, type World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
 import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
 import { animalStatus } from './animalStatus';
@@ -428,8 +428,8 @@ function freshness(w: World, i: number, s: ItemStack): string {
 
 function thingStatus(w: World, th: Thing): string {
   const d = THING_BY_KEY[th.def];
-  if (th.bp?.from) return th.bp.held ? `再設置の行き先（運んでいる途中）${th.bp.progress > 0 ? ` 据え付け${Math.round(th.bp.progress * 100)}%` : ''}` : '再設置の行き先（取り外し待ち）';
-  if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? `設置中（梱包品は運び込み済み）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}` : '設置待ち（しまってある家具を運び込む）';
+  if (th.bp?.from) return th.bp.held ? '再設置の行き先（運んでいる途中）' : '再設置の行き先（取り外し待ち）';
+  if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? '設置中（梱包品は運び込み済み）' : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
     const mats = Object.entries(d.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
     return `設計図（${mats}・${workLabel(d.work ?? 1)}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
@@ -451,10 +451,10 @@ function thingStatus(w: World, th: Thing): string {
   if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（野菜は小麦・じゃがいも・ベリー。お肉は肉食の家畜がいるときだけ飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;
-    return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（管理タブ→研究）';
+    return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（下の「研究ツリー」から選ぶ）';
   }
   if (d.workbench) {
-    if (!th.craft) return d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（管理タブの「目標数」に足りないものを作る）';
+    if (!th.craft) return d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（「目標数」に足りないものを作る）';
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const verb = d.workbench === 'craft' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : '調理';
     if (r.butcher) {
@@ -485,6 +485,12 @@ function thingStatus(w: World, th: Thing): string {
     return o ? `${o.name}のベッド` : '持ち主なし';
   }
   return '';
+}
+
+/** 明るさ（数値と判定。暗いと作業が遅く、気分も下がる） */
+function lightLabel(l: number): string {
+  const tier = l < DARK_LIGHT ? '暗い' : '明るい';
+  return `明るさ${Math.round(l * 100)}%（${tier}）`;
 }
 
 /** 品質つきの名前（標準は付けない） */
@@ -555,7 +561,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
     <>
       <h2>{title}</h2>
       <p class="muted small">
-        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃
+        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃ ・ {lightLabel(w.lightAt(i))}
       </p>
       {[main, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);
@@ -618,6 +624,12 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           >
             {main.prisoner ? '住人用に戻す' : '捕虜用にする'}
           </button>
+        )}
+        {main && !main.bp && THING_BY_KEY[main.def].workbench && (
+          <button class="btn" onClick={() => game.openTargets(THING_BY_KEY[main.def].workbench!)}>📋 目標数を設定</button>
+        )}
+        {main && !main.bp && THING_BY_KEY[main.def].researchBench && (
+          <button class="btn" onClick={() => game.openModal('research')}>🔬 研究ツリー</button>
         )}
         {c && <button class="btn" onClick={() => game.select({ kind: 'colonist', id: c.id })}>{c.name} を選択</button>}
       </div>

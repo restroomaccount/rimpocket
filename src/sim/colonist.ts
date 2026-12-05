@@ -877,10 +877,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.stage = 3;
         job.work = 0;
       }
-      if (!work(c, w, job, half, 'construction')) {
-        bp.bp.progress = job.work / half;
-        return 'continue';
-      }
+      // 据え付けは手間なし（運んできたらすぐ置ける）
       w.finishReinstall(bp);
       return 'done';
     }
@@ -888,7 +885,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     case 'build': {
       const th = w.things.get(job.targetId!);
       if (!th?.bp) return 'fail';
-      const need = buildTicks(th.def, th.bp.pack ? 0.4 : 1); // 梱包品の据え付けは建設の4割の手間
+      const need = th.bp.pack ? 0 : buildTicks(th.def); // 梱包品の据え付けは手間なし
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';

@@ -62,6 +62,8 @@ export class Game {
   tool: Tool | null = null;
   /** タブごとに開いているカテゴリ */
   tabCategory: Record<string, string> = {};
+  /** 下のパネルで開いているタブ */
+  tab: 'residents' | 'build' | 'manage' | 'system' = 'residents';
   modal: 'priorities' | 'schedule' | 'research' | 'researchDone' | 'equip' | 'trade' | 'tradeStart' | 'events' | 'newgame' | 'looks' | null = null;
   /** 直近に完了した研究（お知らせ用） */
   researchDone: string | null = null;
@@ -161,6 +163,17 @@ export class Game {
     for (let i = 0; i < ticks; i++) this.world.step();
     this.changed.emit();
     return performance.now() - t0;
+  }
+
+  /** 管理タブの目標数（作業台ごとの分類）を開く */
+  openTargets(bench: string): void {
+    this.selection = null;
+    this.tool = null;
+    this.pending = null;
+    this.tab = 'manage';
+    this.tabCategory.manage = 'targets';
+    this.tabCategory.targets = bench;
+    this.changed.emit();
   }
 
   select(sel: Selection): void {
