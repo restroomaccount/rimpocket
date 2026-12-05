@@ -1,4 +1,8 @@
 import { genderFromSeed, rollLook } from './looks';
+import { Rng, hashString } from '../core/rng';
+import { SKILLS } from '../data/work';
+import { rollBio } from './bio';
+import { rollTraitsWith } from './traits';
 import { dressStarter } from './apparel';
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
 import { THING_BY_KEY, maxHp } from '../data/things';
@@ -163,11 +167,28 @@ function tickPrisoner(e: Enemy, w: World): void {
   }
 }
 
+/** 人型の敵の素性（年齢・性別・誕生日・スキルと情熱・特性）。捕縛の判断に見せ、仲間になったらそのまま使う。
+ * ワールドの乱数は使わず、シードと ID から毎回同じものを作る（保存しない） */
+export interface Profile {
+  gender: Colonist['gender'];
+  age: number;
+  birthday: number;
+  skills: Colonist['skills'];
+  traits: string[];
+}
+export function enemyProfile(w: World, e: Enemy): Profile {
+  const rng = new Rng(hashString(`raider:${w.seed}:${e.id}`));
+  const skills = {} as Colonist['skills'];
+  for (const s of SKILLS) skills[s.key] = { level: rng.int(9), xp: 0 };
+  const bio = rollBio(rng, { skills });
+  return { ...bio, gender: genderFromSeed(w.seed, e.id), skills, traits: rollTraitsWith(rng) };
+}
+
 /** 捕虜が仲間になる */
 export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   const c = newColonist(w, e.name, e.species ?? 'inu', e.x, e.y);
-  // 見た目と性別は捕虜のときのまま
-  c.gender = genderFromSeed(w.seed, e.id);
+  // 見た目・素性（性別・年齢・スキル・特性）は捕虜のときのまま
+  Object.assign(c, enemyProfile(w, e));
   c.look = rollLook(w.seed, e.id, c.species, c.gender);
   c.gear.weapon = null;
   dressStarter(c, w.seed);

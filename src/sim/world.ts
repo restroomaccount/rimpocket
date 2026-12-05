@@ -836,6 +836,7 @@ export class World implements PathGrid {
     if (c.downed) return;
     releaseJob(c, this);
     c.downed = true;
+    c.drafted = false; // 倒れたら命令モードは解除
     c.tended = !untended(c.health);
     c.path = [];
     c.order = null;

@@ -1599,6 +1599,17 @@ describe('温泉（2×2）', () => {
   });
 });
 
+describe('命令モードとダウン', () => {
+  it('ダウンした住人は命令モードが解除される', () => {
+    const w = World.create(5);
+    const c = w.colonists[0];
+    setDrafted(c, w, true);
+    expect(c.drafted).toBe(true);
+    w.downColonist(c);
+    expect(c.drafted).toBe(false);
+  });
+});
+
 describe('ベッド（1×2）', () => {
   const openSpot = (w: World): [number, number] => {
     const [hx, hy] = w.home();
@@ -2801,6 +2812,22 @@ describe('見た目（髪型・顔・耳・体つき）', () => {
     const g = genderFromSeed(31, (e as { id: number }).id);
     expect(c.gender).toBe(g);
     expect(c.look).toEqual(rollLook(31, (e as { id: number }).id, 'kitsune', g));
+  });
+
+  it('捕虜の素性（年齢・スキル・特性）は捕虜のときに見えるもののまま仲間になる。素性を見ても乱数は進まない', async () => {
+    const { recruitPrisoner, enemyProfile } = await import('../src/sim/enemies');
+    const w = World.create(32);
+    const [x, y] = w.home();
+    const e = { id: w.nextId++, def: 'bandit', name: 'テスト', x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [], health: { injuries: [], blood: 1, lost: {} }, weapon: null, armor: null, state: 'prisoner', group: 0, targetId: 0, cooldown: 0, bleedAt: 0, recoverAt: 0, tended: true, captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: 0, emote: null, species: 'inu', faction: 'kurozume' } as never;
+    w.enemies.push(e);
+    const before = w.rng.state;
+    const p = enemyProfile(w, e);
+    expect(enemyProfile(w, e)).toEqual(p);
+    expect(w.rng.state).toBe(before);
+    expect(p.age).toBeGreaterThanOrEqual(16);
+    const c = recruitPrisoner(w, e);
+    expect([c.gender, c.age, c.birthday, c.traits]).toEqual([p.gender, p.age, p.birthday, p.traits]);
+    expect(c.skills).toEqual(p.skills);
   });
 });
 

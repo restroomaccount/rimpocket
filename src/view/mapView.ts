@@ -22,7 +22,7 @@ import { isHostileAnimal, type Animal } from '../sim/animals';
 import type { Enemy } from '../sim/enemies';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
-import { hpOf, maxHpOf } from '../sim/combat';
+import { hpOf, maxHpOf, statsOf } from '../sim/combat';
 import { DIRS, THING_BY_KEY, bedHead, footprint, maxHp } from '../data/things';
 import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
@@ -1158,6 +1158,11 @@ export class MapView {
       s.carry.clear();
       if (c.carry && !bath) s.carry.roundRect(TILE * 0.1, -TILE * 0.32, 9, 9, 2).fill(ITEM_BY_KEY[c.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
     }
+    // 亡くなった住人の絵を消す
+    if (this.sprites.size > world.colonists.length) {
+      const liveC = new Set(world.colonists.map((c) => c.id));
+      for (const [id, s] of this.sprites) if (!liveC.has(id)) (s.root.destroy({ children: true }), this.sprites.delete(id));
+    }
 
     const liveE = new Set<number>();
     for (const e of world.enemies) {
@@ -1262,6 +1267,10 @@ export class MapView {
       if (c) {
         const [px, py] = this.colonistPos(c);
         og.circle(px, py, Math.max(TILE * 0.55, far * MARKER_PX * 1.35 / cam.scale)).stroke({ width: lw * 1.5, color: 0xffe066 });
+        // 命令モードの住人: 武器の射程を白い円で
+        if (sel.kind === 'colonist' && (c as Colonist).drafted) {
+          og.circle(px, py, statsOf(c as Colonist).range * TILE).fill({ color: 0xffffff, alpha: 0.06 }).stroke({ width: lw * 1.2, color: 0xffffff, alpha: 0.85 });
+        }
       }
     }
     // 命令モード: 移動先と攻撃対象を表示

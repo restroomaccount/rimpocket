@@ -28,6 +28,7 @@ import { comfortRange, coveredBy } from '../sim/apparel';
 import { setDrafted, unequip } from '../sim/colonist';
 import { statsOf } from '../sim/combat';
 import type { Enemy, PrisonerMode } from '../sim/enemies';
+import { enemyProfile } from '../sim/enemies';
 import { opinion, relationLabel } from '../sim/social';
 import { FACTION_BY_KEY, goodwillLabel, thingValue } from '../data/factions';
 import { quality } from '../data/quality';
@@ -116,11 +117,19 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
   const w = game.world;
   const st = statsOf(e);
   const hasPrisonBed = !!w.freeBed(true, e.id);
+  // 人型の敵は素性（年齢・性別・特性・スキル）を見せる（捕縛するかの判断に）
+  const prof = d.humanoid && e.species ? enemyProfile(w, e) : null;
   return (
     <>
       <h2>
         {e.name} <span class="muted small">{e.species ? SPECIES_BY_KEY[e.species]?.name : d.humanoid ? d.name : '魔物'}・{ENEMY_STATE[e.state]}</span>
       </h2>
+      {prof && (
+        <>
+          <p class="small muted">{GENDER_MARK[prof.gender]} {GENDER_NAME[prof.gender]} ・ {prof.age}歳</p>
+          <TraitTags c={prof} />
+        </>
+      )}
       <div class="bars">
         <Bar label="体力" value={hpPct(e.health) / 100} color="#d0644a" />
       </div>
@@ -153,6 +162,19 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
       {e.captureWanted && hasPrisonBed && <p class="small muted">看守の仕事をする住人が運びます</p>}
       {e.state === 'prisoner' && <PrisonerInfo game={game} e={e} />}
       <HealthView h={e.health} kind={e.def} />
+      {prof && (
+        <>
+          <h3>スキル <span class="muted small">（仲間になってもこのまま）</span></h3>
+          <div class="skill-grid small">
+            {SKILLS.map((sk) => (
+              <span>
+                {sk.name} <b>Lv{prof.skills[sk.key].level}</b>
+                {!!prof.skills[sk.key].passion && <span title={PASSION_NAME[prof.skills[sk.key].passion!]}>{PASSION_MARK[prof.skills[sk.key].passion!]}</span>}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -398,7 +420,7 @@ export function ContextPanel({ game }: { game: Game }) {
 }
 
 /** 特性のタグ（タップで効果の説明） */
-export function TraitTags({ c }: { c: Colonist }) {
+export function TraitTags({ c }: { c: { traits?: string[] } }) {
   const [open, setOpen] = useState<string | null>(null);
   const defs = (c.traits ?? []).map((k) => TRAIT_BY_KEY[k]).filter(Boolean);
   if (!defs.length) return null;
@@ -523,19 +545,13 @@ function HealthView({ h, kind }: { h: Health; kind?: string }) {
           const lost = h.lost[p.key];
           const hp = partHp(h, p.key), r = hp / partMax(h, p.key);
           const inj = h.injuries.filter((i) => i.part === p.key);
+          // 残りの耐久を名前の色で: 正常=緑・軽い損傷=黄・重い損傷=赤・失った=灰
+          const st = lost === 'lost' ? 'gone' : lost === 'prosthetic' || r >= 0.999 ? 'ok' : r > 0.5 ? 'hurt' : 'bad';
           return (
-            <div class={`part ${lost ? lost : ''}`}>
+            <div class={`part ${st}`}>
               <span class="pname">{p.name}</span>
-              {lost === 'lost' ? (
-                <span class="neg small">失った</span>
-              ) : lost === 'prosthetic' ? (
-                <span class="small pos">魔導義肢</span>
-              ) : (
-                <span class="bar-track">
-                  <span class="bar-fill" style={{ width: `${r * 100}%`, background: r > 0.7 ? '#5bb86a' : r > 0.35 ? '#d8a040' : '#d0644a' }} />
-                </span>
-              )}
               <span class="small muted pinj">
+                {lost === 'lost' ? '失った' : lost === 'prosthetic' ? '魔導義肢 ' : ''}
                 {inj.map((i) => `${WOUNDS[i.kind].name}${i.tq === undefined ? '' : '✚'}`).join(' ')}
               </span>
             </div>
