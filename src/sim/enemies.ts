@@ -1,7 +1,7 @@
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
-import { attack, dist, statsOf } from './combat';
+import { attack, attackAnimal, dist, statsOf } from './combat';
 import type { World } from './world';
 import { newColonist } from './world';
 import type { Colonist } from './types';
@@ -248,6 +248,23 @@ export function tickEnemy(e: Enemy, w: World): void {
     return;
   }
   const s = statsOf(e);
+  // 襲いかかってくる動物（戦う家畜・怒った野生の動物）がそばにいれば先に相手をする
+  let beast = null, bd = 3;
+  for (const a of w.animals) {
+    if (a.downed || a.gone || (a.fightId !== e.id && a.angryAt !== e.id)) continue;
+    const d = dist(a, e);
+    if (d < bd) (bd = d), (beast = a);
+  }
+  if (beast) {
+    if (dist(beast, e) <= s.range && e.moveProgress >= 1) {
+      e.path = [];
+      if (e.cooldown <= 0) attackAnimal(w, e, beast);
+      return;
+    }
+    if (step(e, w)) return;
+    const p = w.path(w.idx(e.x, e.y), w.idx(beast.x, beast.y), true);
+    if (p) return void (e.path = p.slice(0, 2));
+  }
   let target = w.colonists.find((c) => c.id === e.targetId && !c.downed);
   if (!target || w.tick % 30 === e.id % 30) {
     let best = null, bestD = Infinity;

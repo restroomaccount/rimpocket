@@ -5,6 +5,7 @@ import { GIVEN_NAMES, SPECIES, SPECIES_BY_KEY } from '../data/species';
 import { CROP_BY_KEY } from '../data/crops';
 import { THING_BY_KEY } from '../data/things';
 import { spawnStray } from './animals';
+import { ANIMAL_BY_KEY } from '../data/animals';
 import { addThought } from './colonist';
 import { spawnTrader, traderPresent } from './visitors';
 import type { World } from './world';
@@ -55,11 +56,10 @@ export const EVENTS: EventDef[] = [
   { key: 'weather', weight: (w) => (w.weather ? 0 : 1), fire: weatherEvent },
   { key: 'request', weight: (w) => (w.tick > 5 * TICKS_PER_DAY ? 1 : 0), fire: request },
   { key: 'allyGift', weight: (w) => (FACTIONS.some((f) => w.goodwill(f.key) >= 60 && !f.raids) ? 1 : 0), fire: allyGift },
-  { key: 'herd', weight: (w) => (w.animals.filter((a) => !a.tame).length < 3 ? 0.8 : 0), fire: (w) => {
-    spawnStray(w);
-    spawnStray(w);
-    w.notice('🐾 野生の動物たちが近くにやってきた');
-    return true;
+  { key: 'stray', weight: (w) => (w.animals.filter((a) => !a.tame && !!ANIMAL_BY_KEY[a.def].produce).length < 2 ? 0.6 : 0), fire: (w) => {
+    const a = spawnStray(w);
+    if (a) w.notice(`🐾 はぐれた${ANIMAL_BY_KEY[a.def].name}が拠点に近づいてきた`);
+    return !!a;
   } },
 ];
 

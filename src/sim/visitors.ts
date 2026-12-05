@@ -56,7 +56,8 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
   for (const [def, max] of f.stock ?? []) {
     if (w.rng.next() < (ITEM_BY_KEY[def].group === 'gear' ? 0.45 : 0.8)) {
       const n = max === 1 ? 1 : Math.ceil(max * (0.4 + w.rng.next() * 0.6));
-      stock.push(ITEM_BY_KEY[def].group === 'gear' ? { def, count: n, q: rollQuality(w.rng, 6) } : { def, count: n });
+      const q = ITEM_BY_KEY[def].group === 'gear' ? rollQuality(w.rng, 6) : 0;
+      stock.push(q ? { def, count: n, q } : { def, count: n }); // 標準品質は q を持たない（ロード後と同じ形に）
     }
   }
   const v: Visitor = {

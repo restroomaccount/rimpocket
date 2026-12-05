@@ -85,7 +85,7 @@ function Animals({ game }: { game: Game }) {
   return (
     <>
       <h3>家畜 {w.animals.filter((a) => a.tame).length}頭{w.animals.some((a) => !a.tame) && `（野生 ${w.animals.filter((a) => !a.tame).length}）`}</h3>
-      {w.animals.length === 0 && <p class="muted small">まだいません。野良の家畜が迷い込んできたら、研究「牧畜」のあと手なずけられます。</p>}
+      {w.animals.length === 0 && <p class="muted small">まだいません。野生の動物をタップすると手なずけ指定できます。</p>}
       <ul class="people">
         {[...w.animals].sort((a, b) => Number(b.tame) - Number(a.tame)).map((a) => {
           const d = ANIMAL_BY_KEY[a.def];

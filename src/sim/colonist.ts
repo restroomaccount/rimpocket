@@ -15,12 +15,13 @@ import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TROUGH_CAPACITY, tameChance } from '../data/animals';
-import { hurtAnimal, killAnimal, tameAnimal, type Animal } from './animals';
+import { isHostileAnimal, killAnimal, tameAnimal, type Animal } from './animals';
+import type { Enemy } from './enemies';
 /** トドメを刺すのにかかる時間 */
 const FINISH_TICKS = 90;
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
 import { GEAR_BY_KEY } from '../data/gear';
-import { attack, dist, statsOf, type Unit } from './combat';
+import { attack, attackAnimal, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
 import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, tendHealth, untended, type PartKey } from './health';
@@ -216,14 +217,26 @@ export function tickColonist(c: Colonist, w: World): void {
 }
 
 // ---------- 戦闘・ダウン ----------
-function nearestRaider(c: Colonist, w: World, range: number) {
-  let best = null, bestD = range;
+type Foe = Enemy | Animal;
+const isEnemy = (f: Foe): f is Enemy => 'state' in f;
+/** 近くの敵（襲撃中の敵・怒って反撃してくる動物） */
+function nearestRaider(c: Colonist, w: World, range: number): Foe | null {
+  let best: Foe | null = null, bestD = range;
   for (const e of w.enemies) {
     if (e.state !== 'raid') continue;
     const d = dist(c, e);
     if (d <= bestD) (bestD = d), (best = e);
   }
+  for (const a of w.animals) {
+    if (!isHostileAnimal(w, a)) continue;
+    const d = dist(c, a);
+    if (d <= bestD) (bestD = d), (best = a);
+  }
   return best;
+}
+function strike(c: Colonist, w: World, f: Foe): void {
+  if (isEnemy(f)) attack(w, c, f);
+  else attackAnimal(w, c, f, isHostileAnimal(w, f) ? 100 : 30);
 }
 
 function combatReaction(c: Colonist, w: World): Job | null {
@@ -242,15 +255,16 @@ function combatReaction(c: Colonist, w: World): Job | null {
   return makeJob('fight', w.idx(e.x, e.y), { targetId: e.id });
 }
 
-/** 敵へ近づき、射程に入ったら攻撃。倒したら近くの次の敵へ */
-function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean): number | null {
-  let e = w.enemies.find((x) => x.id === targetId && x.state === 'raid');
+/** 敵へ近づき、射程に入ったら攻撃。倒したら近くの次の敵へ。命令なら、怒っていない動物も攻撃できる */
+function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean, ordered = false): number | null {
+  let e: Foe | undefined = w.enemies.find((x) => x.id === targetId && x.state === 'raid');
+  if (!e) e = w.animals.find((a) => a.id === targetId && !a.gone && !a.downed && (ordered || isHostileAnimal(w, a)));
   if (!e && retarget) e = nearestRaider(c, w, ENGAGE_RANGE) ?? undefined;
   if (!e) return null;
   const s = statsOf(c);
   if (dist(c, e) <= s.range) {
     c.path = [];
-    if (c.cooldown <= 0) attack(w, c, e);
+    if (c.cooldown <= 0) strike(c, w, e);
     return e.id;
   }
   const p = w.path(w.idx(c.x, c.y), w.idx(e.x, e.y), true);
@@ -262,13 +276,13 @@ function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean): 
 function tickDrafted(c: Colonist, w: World): void {
   const o = c.order;
   if (o?.kind === 'attack') {
-    const id = fightStep(c, w, o.id, false);
+    const id = fightStep(c, w, o.id, false, true);
     if (id === null) c.order = null;
     return;
   }
   // 待機中は射程内の敵を自動で攻撃
   const e = nearestRaider(c, w, statsOf(c).range);
-  if (e && c.cooldown <= 0) attack(w, c, e);
+  if (e && c.cooldown <= 0) strike(c, w, e);
 }
 
 function tickDowned(c: Colonist, w: World): void {
@@ -1327,10 +1341,9 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!a || a.gone) return 'done';
       if (a.tame || !a.huntWanted) return 'fail';
       const st = statsOf(c);
-      if (st.range < 2) return 'fail';
       const d = Math.hypot(a.x - c.x, a.y - c.y);
-      // 射程に入ったら立ち止まって撃つ（逃げられたら追いかける）
-      if (d <= st.range * 0.9) {
+      // 射程に入ったら立ち止まって撃つ・殴る（逃げられたら追いかける）。近接武器や素手でも狩れる
+      if (d <= (st.range >= 2 ? st.range * 0.9 : st.range)) {
         c.path = [];
         if (c.cooldown <= 0) shootAnimal(c, w, a);
         return 'continue';
@@ -1420,19 +1433,9 @@ export function craftWork(th: Thing): number {
   return (th.craft!.corpse ? ITEM_BY_KEY[th.craft!.corpse.def].corpse?.work : undefined) ?? 20;
 }
 
-/** 狩猟の一撃（小さい獲物は少し当たりにくい） */
+/** 狩猟の一撃 */
 function shootAnimal(c: Colonist, w: World, a: Animal): void {
-  const st = statsOf(c);
-  c.cooldown = st.cooldown;
-  w.effects.push({ x1: c.x, y1: c.y, x2: a.x, y2: a.y, kind: st.role, until: w.tick + 14 });
-  gainXp(c, w, st.role === 'magic' ? 'magic' : 'shooting', 30);
-  const small = ANIMAL_BY_KEY[a.def].size < 0.25 ? 0.8 : 1;
-  if (w.rng.next() > st.accuracy * small) {
-    a.emote = { text: 'ミス', until: w.tick + 40 };
-    a.fleeUntil = w.tick + 300;
-    return;
-  }
-  hurtAnimal(w, a, Math.max(1, Math.round(st.damage * (0.8 + w.rng.next() * 0.4))), c);
+  attackAnimal(w, c, a);
   if (a.gone) emote(c, w, '仕留めた！', 200);
 }
 

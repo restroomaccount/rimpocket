@@ -27,6 +27,7 @@ export const RECIPES: RecipeDef[] = [
   { key: 'pie', ingredients: { wheat: 2, berry: 4 }, work: 10, defaultTarget: 4 },
   { key: 'omelette', ingredients: { egg: 2, herb: 1 }, work: 5, defaultTarget: 4 },
   { key: 'porridge', ingredients: { milk: 1, wheat: 2 }, work: 5, defaultTarget: 4 },
+  { key: 'honeycake', ingredients: { honey: 2, wheat: 2 }, work: 8, defaultTarget: 4 },
   // 工作台（装備）
   { key: 'woodsword', ingredients: { wood: 15 }, work: 40, defaultTarget: 0, bench: 'craft' },
   { key: 'stonehammer', ingredients: { stone: 20, wood: 5 }, work: 60, defaultTarget: 0, bench: 'craft' },

@@ -174,7 +174,15 @@ function GearRow({ game, c, slot }: { game: Game; c: Colonist; slot: Slot }) {
   );
 }
 import { GENDER_MARK, GENDER_NAME, PASSION_MARK, PASSION_NAME, birthdayLabel } from '../sim/bio';
-import type { Animal } from '../sim/animals';
+import { fights, type Animal } from '../sim/animals';
+
+/** 攻撃されたときの反撃のしやすさ */
+function temperLabel(r: number): string {
+  if (r <= 0) return '気性：おとなしい（逃げるだけ）';
+  if (r < 0.3) return `気性：ややおとなしい（反撃${Math.round(r * 100)}%）`;
+  if (r < 0.7) return `気性：気が強い（反撃${Math.round(r * 100)}%）`;
+  return `気性：獰猛（反撃${Math.round(r * 100)}%）`;
+}
 
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   const d = ANIMAL_BY_KEY[a.def];
@@ -188,9 +196,17 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   return (
     <>
       <h2>
-        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜` : '野生'}・{DIET_NAME[d.diet]}</span>
+        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜` : '野生'}・{DIET_NAME[d.diet]}{d.fantasy ? '・幻獣' : ''}</span>
       </h2>
       <p class="small activity">{animalStatus(w, a)}</p>
+      <div class="btn-row">
+        <button
+          class={`btn small-btn ${game.followId === a.id ? 'on' : 'ghost'}`}
+          onClick={() => ((game.followId = game.followId === a.id ? 0 : a.id), game.changed.emit())}
+        >
+          {game.followId === a.id ? '📍追従中' : '📍追従'}
+        </button>
+      </div>
       <div class="bars">
         <Bar label="満腹" value={a.food} color="#e0954a" />
         <Bar label="体力" value={hpPct(a.health) / 100} color="#d0644a" />
@@ -201,6 +217,9 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
           ? `産物：${ITEM_BY_KEY[d.produce.item].name}×${d.produce.count}（${d.produce.days}日ごと・${d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）`
           : '産物なし'}
         ・解体するとお肉 約{d.meat}個
+        <br />
+        格闘：{d.attack.name} {d.attack.damage}・{temperLabel(d.revenge)}{d.predator ? '・捕食者（おなかがすくと小さい動物を襲う）' : ''}
+        {a.tame && (fights(d) ? '・敵が来たら戦う' : '・敵が来たら逃げる')}
       </p>
       {!a.tame && (
         <p class="small">
@@ -221,7 +240,8 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
         </div>
       )}
       {a.finishWanted && <p class="small muted">狩猟の仕事をする住人がトドメを刺します（弓がなくてもできる）</p>}
-      {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（弓・杖など射程のある武器を持ち、仕事「狩猟」が有効な住人が必要）</p>}
+      {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（仕事「狩猟」が有効な住人が必要）</p>}
+      {a.huntWanted && d.revenge >= 0.5 && <p class="small neg">⚠ 反撃してくることが多い動物です。弓・杖で離れて狩るか、強い武器で</p>}
       {!a.tame && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
       {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。{d.diet === 'carnivore' ? '餌箱にお肉を用意しよう' : '放牧地や餌箱を用意しよう'}</p>}
       {a.tame && (

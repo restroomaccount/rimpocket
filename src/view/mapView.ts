@@ -13,7 +13,7 @@ import { Camera } from './camera';
 import { attachInput } from './input';
 import { drawDesignation, drawField, drawPasture } from './art';
 import { ANIMAL_BY_KEY } from '../data/animals';
-import type { Animal } from '../sim/animals';
+import { isHostileAnimal, type Animal } from '../sim/animals';
 import type { Enemy } from '../sim/enemies';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
@@ -796,12 +796,22 @@ export class MapView {
       const d = Math.hypot(ex - wx, ey - wy);
       if (d < hitR && d < bestED) (bestE = e), (bestED = d);
     }
-    // 命令モードの住人を選んでいるとき: 敵タップ=攻撃、地面タップ=移動
+    // 命令モードの住人を選んでいるとき: 敵・動物タップ=攻撃、地面タップ=移動
     const sel = game.selection;
     const drafted = sel?.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id && c.drafted) : undefined;
     if (drafted) {
-      if (bestE && bestE.state === 'raid') {
-        drafted.order = { kind: 'attack', id: bestE.id };
+      let prey: Animal | undefined, pd = hitR;
+      if (!bestE) {
+        for (const a of world.animals) {
+          if (a.tame || a.downed) continue;
+          const [ax, ay] = this.colonistPos(a);
+          const d = Math.hypot(ax - wx, ay - wy);
+          if (d < pd) (prey = a), (pd = d);
+        }
+      }
+      const target = bestE && bestE.state === 'raid' ? bestE : prey;
+      if (target) {
+        drafted.order = { kind: 'attack', id: target.id };
         drafted.path = [];
         game.changed.emit();
         return;
@@ -851,7 +861,8 @@ export class MapView {
     const world = this.game.world;
     // 追従中の住人へカメラを寄せる（なめらかに）
     if (this.game.followId) {
-      const f = world.colonists.find((c) => c.id === this.game.followId);
+      const id = this.game.followId;
+      const f = world.colonists.find((c) => c.id === id) ?? world.animals.find((a) => a.id === id && !a.gone);
       if (f) {
         const [fx, fy] = this.colonistPos(f);
         cam.x += (fx - cam.x) * 0.15;
@@ -1114,7 +1125,7 @@ export class MapView {
       g.circle(x, y, rr).fill({ color, alpha: t * (down ? 0.55 : 0.95) }).stroke({ width: 2 / sc, color: 0xffffff, alpha: t });
       if (down) g.moveTo(x - rr * 0.5, y - rr * 0.5).lineTo(x + rr * 0.5, y + rr * 0.5).stroke({ width: 2 / sc, color: 0xffffff, alpha: t });
     };
-    for (const a of w.animals) dot(a, 0x4fbf5a, !!a.downed, true);
+    for (const a of w.animals) dot(a, isHostileAnimal(w, a) ? 0xe0443a : 0x4fbf5a, !!a.downed, true);
     for (const v of w.visitors) dot(v, 0x4fbf5a, false);
     for (const e of w.enemies) {
       if (e.state === 'prisoner') dot(e, 0x4fbf5a, false);

@@ -3,7 +3,7 @@ import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core
 import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
-import { spawnGame } from '../src/sim/animals';
+import { spawnHerd } from '../src/sim/animals';
 import { activeThoughts, observeCorpses } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
 import { findJoy } from '../src/sim/jobs';
@@ -2035,7 +2035,7 @@ describe('狩猟・死体・解体・弔い', () => {
   /** 仕事を1種類だけにする。野生動物・襲撃は来ないように */
   const only = (w: World, work: string) => {
     w.resetJobs();
-    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextRaidAt = Infinity;
     for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
   };
   const corpses = (w: World, def?: string) => [...w.items.values()].filter((s) => s.keep?.corpse && (!def || s.def === def));
@@ -2045,7 +2045,7 @@ describe('狩猟・死体・解体・弔い', () => {
     only(w, 'hunting');
     for (const c of w.colonists) c.gear.weapon = { def: 'shortbow', q: 0 };
     const [x, y] = near(w);
-    const a = spawnGame(w, 'hare')[0];
+    const a = spawnHerd(w, 'hare')[0];
     a.x = a.fromX = x;
     a.y = a.fromY = y;
     a.path = [];
@@ -2055,16 +2055,15 @@ describe('狩猟・死体・解体・弔い', () => {
     expect(corpses(w, 'corpse_hare').length).toBe(1);
   });
 
-  it('射程のない武器では狩猟しない', () => {
+  it('近接武器や素手でも、近づいて殴って狩猟できる', () => {
     const w = World.create(502);
     only(w, 'hunting');
     for (const c of w.colonists) c.gear.weapon = { def: 'woodsword', q: 0 };
     const [x, y] = near(w);
-    const a = spawnGame(w, 'deer')[0];
+    const a = spawnHerd(w, 'hare')[0];
     Object.assign(a, { x, y, fromX: x, fromY: y, path: [], huntWanted: true });
-    run(w, 2000);
-    expect(a.gone).toBeFalsy();
-    expect(w.colonists.some((c) => c.job?.kind === 'hunt')).toBe(false);
+    run(w, 8000);
+    expect(a.gone).toBe(true);
   });
 
   it('死体は2日で腐り、15日で白骨になる（凍っていると進まない）', () => {
@@ -2072,7 +2071,7 @@ describe('狩猟・死体・解体・弔い', () => {
     expect(corpseStage(2.1)).toBe('rotten');
     expect(corpseStage(15)).toBe('bones');
     const w = World.create(503);
-    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextRaidAt = Infinity;
     const [x, y] = near(w);
     w.dropCorpse(x, y, 'corpse_deer');
     const s = w.items.get(w.idx(x, y))!;
@@ -2080,7 +2079,7 @@ describe('狩猟・死体・解体・弔い', () => {
     run(w, 3 * TICKS_PER_DAY);
     expect(corpseStage(s.keep!.corpse!.rot)).toBe('rotten');
     const f = World.create(504);
-    f.nextGameAt = f.nextStrayAt = f.nextRaidAt = Infinity;
+    f.nextWildAt = f.nextRaidAt = Infinity;
     f.weather = { kind: 'cold', until: Infinity, offset: -60 };
     const [fx, fy] = near(f);
     f.dropCorpse(fx, fy, 'corpse_deer');
@@ -2090,7 +2089,7 @@ describe('狩猟・死体・解体・弔い', () => {
 
   it('5℃以下の冷蔵では死体の傷みが半分の速さになる', () => {
     const w = World.create(508);
-    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextRaidAt = Infinity;
     const [x, y] = near(w);
     w.dropCorpse(x, y, 'corpse_deer');
     w.tempAt = () => 3;
@@ -2288,7 +2287,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
   };
   const quiet = (w: World, work?: string) => {
     w.resetJobs();
-    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    w.nextWildAt = w.nextRaidAt = Infinity;
     if (work) for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
   };
   const place = (u: { x: number; y: number; fromX: number; fromY: number; path: number[] }, x: number, y: number) => Object.assign(u, { x, y, fromX: x, fromY: y, path: [] });
@@ -2296,7 +2295,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
   it('動物・魔物は種類ごとに違う体（部位）を持つ', () => {
     const w = World.create(601);
     quiet(w);
-    const piyo = spawnStray(w, 'piyo')!, deer = spawnGame(w, 'deer')[0];
+    const piyo = spawnStray(w, 'piyo')!, deer = spawnHerd(w, 'deer')[0];
     expect(partsOf(piyo.health).map((p) => p.key)).toContain('lwing');
     expect(partsOf(deer.health).map((p) => p.key)).toContain('hlleg');
     spawnRaid(w, 'monsters', 3);
@@ -2323,7 +2322,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
     expect(b.gone).toBeFalsy();
     expect(b.state).toBe('downed');
     // 動物: 脚を撃たれ続けるとダウン、胴を壊されると死ぬ
-    const deer = spawnGame(w, 'deer')[0];
+    const deer = spawnHerd(w, 'deer')[0];
     hurtAnimal(w, deer, 23, undefined, 'bruise');
     expect(deer.downed).toBeFalsy();
     for (const p of ['flleg', 'frleg', 'hlleg', 'hrleg', 'tail']) deer.health.injuries.push({ part: p, kind: 'bruise', dmg: 20 });
@@ -2353,7 +2352,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
     const w = World.create(604);
     quiet(w, 'hunting');
     for (const c of w.colonists) c.gear.weapon = null;
-    const a = spawnGame(w, 'deer')[0];
+    const a = spawnHerd(w, 'deer')[0];
     const [x, y] = open(w);
     place(a, x, y);
     a.huntWanted = false;
@@ -2384,7 +2383,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
   it('手なずけは食性に合った餌を使う（失敗しても使う）。動物スキルが足りないと試さない', () => {
     const w = World.create(605);
     quiet(w, 'animals');
-    const a = spawnGame(w, 'deer')[0]; // 草食・必要Lv5
+    const a = spawnHerd(w, 'deer')[0]; // 草食・必要Lv5
     const [x, y] = open(w);
     place(a, x, y);
     a.leaveAt = Infinity;
@@ -2397,7 +2396,10 @@ describe('生き物の体・トドメ・手なずけ', () => {
     // ちょうど必要レベル（25%）: 何度か試し、試すたびにベリーを2個ずつ使う
     for (const c of w.colonists) c.skills.animals.level = 5;
     w.dropItem(x + 2, y, 'meat', 30); // 草食なのでお肉は使わない
-    run(w, TICKS_PER_DAY / 2);
+    for (let k = 0; k < 30; k++) {
+      for (const c of w.colonists) c.needs.food = 1; // おなかがすいてお肉を食べないように
+      run(w, TICKS_PER_DAY / 60);
+    }
     const used = berries - w.countItem('berry');
     expect(used).toBeGreaterThan(0);
     expect(used % 2).toBe(0);
@@ -2407,7 +2409,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
   it('手なずけに失敗したら、その動物には2時間たつまで次を試さない', () => {
     const w = World.create(608);
     quiet(w, 'animals');
-    const a = spawnGame(w, 'boar')[0]; // 雑食・必要Lv6
+    const a = spawnHerd(w, 'boar')[0]; // 雑食・必要Lv6
     const [x, y] = open(w);
     place(a, x, y);
     a.leaveAt = Infinity;
@@ -2434,7 +2436,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
   it('肉食の動物はお肉でしか手なずけられず、草は食べない', () => {
     const w = World.create(606);
     quiet(w, 'animals');
-    const fox = spawnGame(w, 'fox')[0];
+    const fox = spawnHerd(w, 'fox')[0];
     expect(ANIMAL_BY_KEY.fox.diet).toBe('carnivore');
     const [x, y] = open(w);
     place(fox, x, y);
@@ -2463,7 +2465,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
     const w = World.create(607);
     quiet(w);
     spawnRaid(w, 'bandits', 1);
-    const a = spawnGame(w, 'deer')[0];
+    const a = spawnHerd(w, 'deer')[0];
     const data = JSON.parse(JSON.stringify(w.serialize()));
     data.version = 21;
     for (const e of data.enemies) (delete e.health, (e.hp = 50), (e.maxHp = 100));
@@ -2476,5 +2478,135 @@ describe('生き物の体・トドメ・手なずけ', () => {
     expect(d.health.body).toBe('quadruped');
     expect(hpPct(d.health)).toBeLessThan(100);
     expect((e as unknown as { hp?: number }).hp).toBeUndefined();
+  });
+});
+
+import { ANIMALS, WILD_POP_BY_SEASON, habitatWeight } from '../src/data/animals';
+import { isHostileAnimal, tickWildlife } from '../src/sim/animals';
+
+describe('野生の動物の出入り・動物の格闘', () => {
+  const calm = (w: World) => {
+    w.nextRaidAt = w.nextEventAt = Infinity;
+    w.enemies = [];
+  };
+  const spot = (w: World, dx: number): [number, number] => {
+    const c = w.colonists[0];
+    for (let r = 0; r < 20; r++) for (const s of [1, -1]) {
+      const x = c.x + s * (dx + r), y = c.y;
+      if (w.inBounds(x, y) && w.walkable(w.idx(x, y))) return [x, y];
+    }
+    throw new Error('no space');
+  };
+  const put = (u: { x: number; y: number; fromX: number; fromY: number; path: number[] }, [x, y]: [number, number]) => Object.assign(u, { x, y, fromX: x, fromY: y, path: [] });
+
+  it('どのバイオーム・季節にも出てくる動物がいて、すべての動物はどこかに住んでいる', () => {
+    for (const b of BIOMES) for (let s = 0; s < 4; s++) expect(ANIMALS.some((d) => habitatWeight(d, b.key, s) > 0)).toBe(true);
+    for (const d of ANIMALS) expect(BIOMES.some((b) => (d.habitat[b.key] ?? 0) > 0)).toBe(true);
+    expect(ANIMALS.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('開拓をはじめたときから野生の動物がいて、日ごとに入れ替わりながら季節の目安くらいの数になる', () => {
+    const w = World.create(901);
+    calm(w);
+    expect(w.animals.filter((a) => !a.tame).length).toBeGreaterThan(3);
+    const first = new Set(w.animals.map((a) => a.id));
+    let max = 0;
+    for (let d = 0; d < 6; d++) {
+      run(w, TICKS_PER_DAY);
+      max = Math.max(max, w.animals.length);
+    }
+    // 春の目安（16前後）を大きく超えない・最初の動物は数日で去っている
+    expect(max).toBeLessThanOrEqual(Math.round(WILD_POP_BY_SEASON[0] * 1.25) + 4);
+    expect(w.animals.length).toBeGreaterThan(5);
+    expect(w.animals.filter((a) => first.has(a.id)).length).toBeLessThan(first.size / 3);
+  });
+
+  it('冬は野生の動物が少ない', () => {
+    const w = World.create(902);
+    calm(w);
+    w.animals = [];
+    w.tick = 45 * TICKS_PER_DAY; // 冬
+    for (let k = 0; k < 200; k++) tickWildlife(w);
+    expect(w.animals.length).toBeLessThanOrEqual(Math.round(WILD_POP_BY_SEASON[3] * 1.25) + 4);
+  });
+
+  it('気性の荒い動物は攻撃されると怒って反撃してくる', () => {
+    const w = World.create(903);
+    calm(w);
+    w.nextWildAt = Infinity;
+    w.animals = [];
+    const c = w.colonists[0];
+    const a = spawnHerd(w, 'tiger')[0];
+    w.animals = [a];
+    put(a, spot(w, 3));
+    hurtAnimal(w, a, 3, c);
+    expect(isHostileAnimal(w, a)).toBe(true);
+    const hp = c.needs.hp;
+    run(w, 1500);
+    expect(c.needs.hp < hp || a.gone || a.downed || c.downed).toBe(true);
+  });
+
+  it('おとなしい動物は攻撃されると逃げる', () => {
+    const w = World.create(904);
+    calm(w);
+    w.nextWildAt = Infinity;
+    const a = spawnHerd(w, 'hare')[0];
+    put(a, spot(w, 3));
+    hurtAnimal(w, a, 1, w.colonists[0]);
+    expect(isHostileAnimal(w, a)).toBe(false);
+    expect(a.fleeUntil).toBeGreaterThan(w.tick);
+  });
+
+  it('おなかのすいた捕食者は小さい野生の動物を狩って食べる', () => {
+    const w = World.create(905);
+    calm(w);
+    w.nextWildAt = Infinity;
+    w.animals = [];
+    const wolf = spawnHerd(w, 'graywolf')[0];
+    const hare = spawnHerd(w, 'hare')[0];
+    w.animals = [wolf, hare];
+    put(wolf, spot(w, 12));
+    put(hare, spot(w, 15));
+    hare.leaveAt = wolf.leaveAt = Infinity;
+    wolf.food = 0.1;
+    run(w, 3000);
+    expect(hare.gone).toBe(true);
+    expect(wolf.food).toBeGreaterThan(0.8);
+  });
+
+  it('戦える家畜は襲撃してきた敵と戦う', () => {
+    const w = World.create(906);
+    calm(w);
+    w.nextWildAt = Infinity;
+    w.animals = [];
+    const boar = spawnHerd(w, 'boar')[0];
+    w.animals = [boar];
+    boar.tame = true;
+    boar.name = 'ぶー';
+    put(boar, spot(w, 2));
+    spawnRaid(w, undefined, 1);
+    const e = w.enemies[0];
+    put(e, spot(w, 5));
+    e.leaveAt = Infinity;
+    for (const k of w.colonists) k.downed = true;
+    run(w, 600);
+    expect(boar.fightId === e.id || e.state !== 'raid' || hpPct(e.health) < 100).toBe(true);
+  });
+
+  it('命令モードの住人は動物を攻撃できる', () => {
+    const w = World.create(907);
+    calm(w);
+    w.nextWildAt = Infinity;
+    w.animals = [];
+    const c = w.colonists[0];
+    setDrafted(c, w, true);
+    c.gear.weapon = { def: 'woodsword', q: 0 };
+    const a = spawnHerd(w, 'deer')[0];
+    w.animals = [a];
+    put(a, spot(w, 3));
+    a.leaveAt = Infinity;
+    c.order = { kind: 'attack', id: a.id };
+    run(w, 600);
+    expect(hpPct(a.health) < 100 || a.gone).toBe(true);
   });
 });

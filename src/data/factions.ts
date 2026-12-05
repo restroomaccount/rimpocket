@@ -44,8 +44,8 @@ export function goodwillLabel(g: number): { label: string; color: string } {
 /** アイテムの基本価値（銀貨）。品質で ×0.5〜×5（quality.ts） */
 export const ITEM_VALUE: Record<string, number> = {
   silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4, iron: 4, salve: 18,
-  berry: 1.5, potato: 1.2, wheat: 1, herb: 2, egg: 3, milk: 3,
-  soup: 8, bread: 7, herbstew: 12, pie: 14, omelette: 11, porridge: 9, feast: 26,
+  berry: 1.5, potato: 1.2, wheat: 1, herb: 2, egg: 3, milk: 3, honey: 4,
+  soup: 8, bread: 7, herbstew: 12, pie: 14, omelette: 11, porridge: 9, honeycake: 14, feast: 26,
   meat: 1.5, humanmeat: 0.5, meatball: 8, steak: 13, meatball_h: 2, steak_h: 3,
   woodsword: 45, stonehammer: 70, shortbow: 60, longbow: 110, staff: 120,
   woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, charm: 80, feather: 100, ring: 130,

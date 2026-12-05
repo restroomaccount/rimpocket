@@ -17,6 +17,7 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'roomDining', label: '食堂', mood: 0, days: 1 },
   { key: 'roomRec', label: '娯楽室', mood: 0, days: 1 },
   { key: 'ateBerry', label: 'ベリーおいしい', mood: 0.03, days: 0.5 },
+  { key: 'ateHoney', label: 'はちみつ甘い', mood: 0.04, days: 0.5 },
   { key: 'ateStanding', label: '地べたで食事をした', mood: -0.03, days: 1 },
   { key: 'ateRaw', label: '生のまま食べた', mood: -0.04, days: 0.5 },
   { key: 'ateRawMeat', label: '生肉を食べた', mood: -0.07, days: 1 },

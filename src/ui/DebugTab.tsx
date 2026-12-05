@@ -3,7 +3,7 @@ import { DEBUG_SPEEDS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { THING_BY_KEY } from '../data/things';
 import { SKILLS, MAX_SKILL } from '../data/work';
 import { RESEARCH } from '../data/research';
-import { spawnStray } from '../sim/animals';
+import { spawnHerd } from '../sim/animals';
 import { ANIMALS } from '../data/animals';
 import { spawnRaid } from '../sim/enemies';
 import { RAID_TYPES } from '../data/enemies';
@@ -79,7 +79,7 @@ export function DebugTab({ game }: { game: Game }) {
           研究を全部完了
         </button>
         {ANIMALS.map((a) => (
-          <button class="tool" onClick={() => (spawnStray(w, a.key), w.version++)}>
+          <button class="tool" onClick={() => (spawnHerd(w, a.key), w.version++)}>
             {a.name}を呼ぶ
           </button>
         ))}

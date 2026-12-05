@@ -4,7 +4,6 @@ import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { CROP_BY_KEY, cropThingKey } from '../data/crops';
 import { RECIPES, productOf } from '../data/recipes';
-import { statsOf } from './combat';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_FEED, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { Animal } from './animals';
@@ -475,11 +474,11 @@ function findWarden(c: Colonist, w: World): Job | null {
 }
 
 /** 狩猟: 狩猟指定された野生の動物を、射程のある武器（弓・杖など）で仕留める */
+/** 狩猟できるか（弓・杖なら離れて撃ち、近接武器や素手なら近づいて殴る） */
 export function canHunt(c: Colonist): boolean {
-  return statsOf(c).range >= 2;
+  return !c.downed;
 }
 function findHunting(c: Colonist, w: World): Job | null {
-  // ダウンした獲物へのトドメは弓がなくてもできる
   const fin = findFinish(c, w, 'animal');
   if (fin || !canHunt(c)) return fin;
   const cands: Candidate[] = [];

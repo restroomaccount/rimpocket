@@ -1,11 +1,11 @@
-/** ファンタジー家畜。データ追加で増やせる */
+/** 動物（家畜にできる生き物・野生の獣・ファンタジー生物）。データ追加で増やせる */
 export interface AnimalDef {
   key: string;
   name: string;
   color: number;
   size: number; // 描画サイズ（タイル比）
   moveSpeed: number;
-  /** 産物: auto=勝手に落とす（卵）, gather=飼育係が採る（ミルク・毛）。野生専用の動物にはない */
+  /** 産物: auto=勝手に落とす（卵・はちみつ）, gather=飼育係が採る（ミルク・毛・魔晶）。手なずけた後だけ */
   produce?: { item: string; count: number; days: number; mode: 'auto' | 'gather'; verb: string };
   /** 体（部位の組み合わせ）と大きさ（部位の耐久の倍率） */
   body: string;
@@ -18,28 +18,101 @@ export interface AnimalDef {
   meat: number;
   /** 死体の重さ（kg） */
   mass: number;
-  /** 野生の獲物（狩猟の獲物としてときどき群れで現れる。産物はない） */
-  wild?: boolean;
+  /** 格闘の攻撃（きば・つの・けりなど）。cooldown は tick */
+  attack: { name: string; damage: number; cooldown: number; wound: 'cut' | 'bruise' | 'burn' };
+  /** 気性: 攻撃されたときに逃げずに反撃してくる確率 */
+  revenge: number;
+  /** 捕食者: おなかがすくと自分より小さい野生の動物を襲って食べる */
+  predator?: boolean;
+  /** すみか: バイオームごとの出やすさ（書いていないバイオームには出ない） */
+  habitat: Partial<Record<string, number>>;
+  /** 季節ごとの出やすさの倍率（春・夏・秋・冬）。省略時 [1, 1, 1, 0.6] */
+  seasons?: number[];
+  /** 1回に現れる群れの頭数 [最小, 最大] */
+  herd: [number, number];
+  /** ファンタジー生物（図鑑の印用） */
+  fantasy?: boolean;
 }
 
 export type Diet = 'herbivore' | 'carnivore' | 'omnivore';
 export const DIET_NAME: Record<Diet, string> = { herbivore: '草食', carnivore: '肉食', omnivore: '雑食' };
 
+const peck = (damage: number) => ({ name: 'くちばし', damage, cooldown: 90, wound: 'cut' as const });
+const bite = (damage: number, cooldown = 80) => ({ name: 'きば', damage, cooldown, wound: 'cut' as const });
+const claw = (damage: number, cooldown = 100) => ({ name: 'つめ', damage, cooldown, wound: 'cut' as const });
+const butt = (damage: number, cooldown = 110) => ({ name: '頭突き', damage, cooldown, wound: 'bruise' as const });
+const kick = (damage: number, cooldown = 100) => ({ name: 'けり', damage, cooldown, wound: 'bruise' as const });
+
 export const ANIMALS: AnimalDef[] = [
+  // ---- 家畜向き ----
   { key: 'piyo', name: 'ぴよ鳥', color: 0xffd84a, size: 0.22, moveSpeed: 0.9, body: 'bird', bodySize: 0.4, diet: 'herbivore', tameLevel: 0, meat: 10, mass: 3,
+    attack: peck(2), revenge: 0, habitat: { temperate: 3, meadow: 4, desert: 1 }, herd: [2, 4],
     produce: { item: 'egg', count: 1, days: 1, mode: 'auto', verb: '卵を産んだ' } },
   { key: 'moongoat', name: '月光ヤギ', color: 0xd8dce8, size: 0.3, moveSpeed: 1.0, body: 'quadruped', bodySize: 0.8, diet: 'herbivore', tameLevel: 3, meat: 35, mass: 30,
+    attack: butt(5), revenge: 0.2, habitat: { temperate: 2, meadow: 1, highland: 4, desert: 2, tundra: 1 }, herd: [1, 3], fantasy: true,
     produce: { item: 'milk', count: 4, days: 2, mode: 'gather', verb: '乳しぼり' } },
   { key: 'cloudsheep', name: 'わたぐも羊', color: 0xfafafa, size: 0.34, moveSpeed: 0.8, body: 'quadruped', bodySize: 0.85, diet: 'herbivore', tameLevel: 2, meat: 40, mass: 35,
+    attack: butt(4), revenge: 0.1, habitat: { temperate: 2, meadow: 4, highland: 2, tundra: 2 }, herd: [2, 4], fantasy: true,
     produce: { item: 'wool', count: 12, days: 4, mode: 'gather', verb: '毛刈り' } },
-  // 野生の獲物（手なずけることもできる）
-  { key: 'hare', name: '野うさぎ', color: 0xc8a882, size: 0.2, moveSpeed: 1.3, body: 'quadruped', bodySize: 0.3, diet: 'herbivore', tameLevel: 1, meat: 12, mass: 3, wild: true },
-  { key: 'deer', name: '角鹿', color: 0xb0784a, size: 0.36, moveSpeed: 1.2, body: 'quadruped', bodySize: 1, diet: 'herbivore', tameLevel: 5, meat: 50, mass: 55, wild: true },
-  { key: 'fox', name: '野ぎつね', color: 0xd8803a, size: 0.26, moveSpeed: 1.25, body: 'quadruped', bodySize: 0.45, diet: 'carnivore', tameLevel: 4, meat: 15, mass: 8, wild: true },
-  { key: 'boar', name: '森いのしし', color: 0x6a5040, size: 0.34, moveSpeed: 1.0, body: 'quadruped', bodySize: 0.95, diet: 'omnivore', tameLevel: 6, meat: 45, mass: 60, wild: true },
+  { key: 'cow', name: 'まだら牛', color: 0xf4f0e8, size: 0.44, moveSpeed: 0.8, body: 'quadruped', bodySize: 1.4, diet: 'herbivore', tameLevel: 3, meat: 90, mass: 200,
+    attack: butt(8), revenge: 0.25, habitat: { temperate: 1.2, meadow: 2.5 }, herd: [1, 3],
+    produce: { item: 'milk', count: 8, days: 1, mode: 'gather', verb: '乳しぼり' } },
+  { key: 'alpaca', name: 'もふアルパカ', color: 0xf0e0c4, size: 0.36, moveSpeed: 0.95, body: 'quadruped', bodySize: 0.8, diet: 'herbivore', tameLevel: 3, meat: 35, mass: 50,
+    attack: kick(4), revenge: 0.15, habitat: { highland: 3, meadow: 1, tundra: 1 }, herd: [2, 4],
+    produce: { item: 'wool', count: 20, days: 5, mode: 'gather', verb: '毛刈り' } },
+  { key: 'camel', name: 'ひとこぶラクダ', color: 0xd0a868, size: 0.46, moveSpeed: 1.0, body: 'quadruped', bodySize: 1.3, diet: 'herbivore', tameLevel: 4, meat: 80, mass: 150,
+    attack: kick(8), revenge: 0.2, habitat: { desert: 3, meadow: 0.3 }, seasons: [1, 1, 1, 0.8], herd: [1, 3],
+    produce: { item: 'milk', count: 6, days: 2, mode: 'gather', verb: '乳しぼり' } },
+  { key: 'ostrich', name: 'だちょう', color: 0x4a4048, size: 0.42, moveSpeed: 1.5, body: 'bird', bodySize: 1, diet: 'herbivore', tameLevel: 4, meat: 50, mass: 60,
+    attack: kick(9), revenge: 0.3, habitat: { desert: 2.5, meadow: 1 }, seasons: [1, 1, 1, 0.8], herd: [1, 3],
+    produce: { item: 'egg', count: 3, days: 2, mode: 'auto', verb: '大きな卵を産んだ' } },
+  { key: 'dog', name: '野良いぬ', color: 0xc89058, size: 0.28, moveSpeed: 1.2, body: 'quadruped', bodySize: 0.6, diet: 'omnivore', tameLevel: 1, meat: 20, mass: 20,
+    attack: bite(6), revenge: 0.5, habitat: { temperate: 1.5, meadow: 1.5, desert: 0.5, highland: 0.5 }, herd: [1, 3] },
+  { key: 'cat', name: '野良ねこ', color: 0xe8a050, size: 0.22, moveSpeed: 1.25, body: 'quadruped', bodySize: 0.35, diet: 'carnivore', tameLevel: 1, meat: 8, mass: 4,
+    attack: claw(3, 70), revenge: 0.3, predator: true, habitat: { temperate: 1.5, meadow: 1.5, desert: 0.8 }, herd: [1, 1] },
+  // ---- 野の獣 ----
+  { key: 'hare', name: '野うさぎ', color: 0xc8a882, size: 0.2, moveSpeed: 1.3, body: 'quadruped', bodySize: 0.3, diet: 'herbivore', tameLevel: 1, meat: 12, mass: 3,
+    attack: bite(2), revenge: 0, habitat: { temperate: 4, meadow: 4, highland: 2, desert: 1, tundra: 2 }, herd: [1, 3] },
+  { key: 'deer', name: '角鹿', color: 0xb0784a, size: 0.36, moveSpeed: 1.2, body: 'quadruped', bodySize: 1, diet: 'herbivore', tameLevel: 5, meat: 50, mass: 55,
+    attack: butt(7), revenge: 0.15, habitat: { temperate: 3, meadow: 2, highland: 2, tundra: 1 }, herd: [1, 3] },
+  { key: 'fox', name: '野ぎつね', color: 0xd8803a, size: 0.26, moveSpeed: 1.25, body: 'quadruped', bodySize: 0.45, diet: 'carnivore', tameLevel: 4, meat: 15, mass: 8,
+    attack: bite(5), revenge: 0.4, predator: true, habitat: { temperate: 2, meadow: 1, highland: 2, desert: 1, tundra: 2 }, herd: [1, 1] },
+  { key: 'boar', name: '森いのしし', color: 0x6a5040, size: 0.34, moveSpeed: 1.0, body: 'quadruped', bodySize: 0.95, diet: 'omnivore', tameLevel: 6, meat: 45, mass: 60,
+    attack: { name: 'きば', damage: 9, cooldown: 100, wound: 'cut' }, revenge: 0.6, habitat: { temperate: 3, meadow: 1, highland: 1 }, herd: [1, 3] },
+  { key: 'graywolf', name: '灰色おおかみ', color: 0x8a8a90, size: 0.32, moveSpeed: 1.3, body: 'quadruped', bodySize: 0.85, diet: 'carnivore', tameLevel: 6, meat: 30, mass: 35,
+    attack: bite(9), revenge: 0.9, predator: true, habitat: { temperate: 1, highland: 2, tundra: 3 }, seasons: [0.8, 0.6, 1, 1.6], herd: [2, 4] },
+  { key: 'bear', name: 'ひぐま', color: 0x6a4a32, size: 0.48, moveSpeed: 0.95, body: 'quadruped', bodySize: 1.6, diet: 'omnivore', tameLevel: 8, meat: 90, mass: 180,
+    attack: claw(15, 110), revenge: 0.9, predator: true, habitat: { temperate: 1, highland: 1.5, tundra: 1.5 }, seasons: [1, 1.2, 1.4, 0.1], herd: [1, 1] },
+  { key: 'tiger', name: 'とら', color: 0xe08a30, size: 0.46, moveSpeed: 1.3, body: 'quadruped', bodySize: 1.3, diet: 'carnivore', tameLevel: 9, meat: 70, mass: 140,
+    attack: claw(16), revenge: 1, predator: true, habitat: { temperate: 0.6, meadow: 0.6, desert: 0.4 }, seasons: [1, 1.2, 1, 0.5], herd: [1, 1] },
+  { key: 'elephant', name: 'ぞう', color: 0x9a9aa4, size: 0.66, moveSpeed: 0.85, body: 'quadruped', bodySize: 2.5, diet: 'herbivore', tameLevel: 9, meat: 200, mass: 500,
+    attack: { name: 'きば', damage: 20, cooldown: 140, wound: 'bruise' }, revenge: 0.6, habitat: { meadow: 1, desert: 1.2 }, seasons: [1, 1.2, 1, 0.3], herd: [1, 3] },
+  { key: 'penguin', name: 'ペンギン', color: 0x2a2a34, size: 0.26, moveSpeed: 0.7, body: 'bird', bodySize: 0.5, diet: 'omnivore', tameLevel: 2, meat: 15, mass: 20,
+    attack: peck(3), revenge: 0.1, habitat: { tundra: 3 }, seasons: [1, 0.6, 1, 1.5], herd: [2, 5] },
+  // ---- ファンタジー生物 ----
+  { key: 'mofubee', name: 'もふ蜂', color: 0xf8c838, size: 0.2, moveSpeed: 1.1, body: 'bird', bodySize: 0.3, diet: 'herbivore', tameLevel: 2, meat: 3, mass: 2,
+    attack: { name: '針', damage: 4, cooldown: 70, wound: 'cut' }, revenge: 0.7, habitat: { temperate: 1.5, meadow: 2 }, seasons: [1.6, 1.4, 0.8, 0], herd: [2, 4], fantasy: true,
+    produce: { item: 'honey', count: 2, days: 2, mode: 'auto', verb: 'はちみつを作った' } },
+  { key: 'unicorn', name: 'ユニコーン', color: 0xf4f0ff, size: 0.46, moveSpeed: 1.4, body: 'quadruped', bodySize: 1.3, diet: 'herbivore', tameLevel: 12, meat: 70, mass: 140,
+    attack: { name: 'つの', damage: 14, cooldown: 100, wound: 'cut' }, revenge: 0.5, habitat: { temperate: 0.4, meadow: 0.4, highland: 0.6 }, seasons: [1.5, 1, 1, 0.5], herd: [1, 1], fantasy: true,
+    produce: { item: 'manastone', count: 3, days: 5, mode: 'gather', verb: 'つのの魔晶を集める' } },
+  { key: 'griffin', name: 'グリフォン', color: 0xc89a50, size: 0.54, moveSpeed: 1.5, body: 'quadruped', bodySize: 1.6, diet: 'carnivore', tameLevel: 13, meat: 80, mass: 160,
+    attack: claw(17), revenge: 1, predator: true, habitat: { highland: 1, desert: 0.3, tundra: 0.3 }, seasons: [1, 1.2, 1, 0.6], herd: [1, 1], fantasy: true },
+  { key: 'salamander', name: '火トカゲ', color: 0xe0502a, size: 0.3, moveSpeed: 0.9, body: 'quadruped', bodySize: 0.7, diet: 'carnivore', tameLevel: 7, meat: 20, mass: 25,
+    attack: { name: '火のきば', damage: 8, cooldown: 90, wound: 'burn' }, revenge: 0.7, predator: true, habitat: { desert: 2.5, highland: 0.5 }, seasons: [1, 1.4, 1, 0.6], herd: [1, 2], fantasy: true },
+  { key: 'mammoth', name: 'もこマンモス', color: 0x8a6a4a, size: 0.68, moveSpeed: 0.8, body: 'quadruped', bodySize: 3, diet: 'herbivore', tameLevel: 10, meat: 250, mass: 600,
+    attack: { name: 'きば', damage: 22, cooldown: 150, wound: 'bruise' }, revenge: 0.7, habitat: { tundra: 2, highland: 0.5 }, seasons: [1, 0.5, 1, 1.8], herd: [1, 3], fantasy: true,
+    produce: { item: 'wool', count: 40, days: 6, mode: 'gather', verb: '毛刈り' } },
 ];
-/** 狩猟の獲物として群れで現れる野生の動物 */
-export const GAME_ANIMALS = ANIMALS.filter((a) => a.wild).map((a) => a.key);
+
+/** 季節ごとの野生の動物の数の目安（春・夏・秋・冬）。バイオームの fauna を掛ける */
+export const WILD_POP_BY_SEASON = [16, 20, 13, 5];
+/** 野生の動物がマップにいる日数（この間でランダム） */
+export const WILD_STAY_DAYS: [number, number] = [2, 5];
+/** その季節・バイオームでの出やすさ */
+export function habitatWeight(d: AnimalDef, biome: string, season: number): number {
+  return (d.habitat[biome] ?? 0) * (d.seasons ?? [1, 1, 1, 0.6])[season];
+}
 
 export const ANIMAL_BY_KEY = Object.fromEntries(ANIMALS.map((a) => [a.key, a])) as Record<string, AnimalDef>;
 

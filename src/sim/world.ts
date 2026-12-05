@@ -19,7 +19,7 @@ import { buildBeautyGrid, computeRoomStats, FILTH_MAX, FILTHS, OUTDOOR_FILTH_DAY
 import { rollQuality } from '../data/quality';
 import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
-import { spawnGame, spawnStray, tickAnimal, type Animal } from './animals';
+import { populateWild, tickAnimal, tickWildlife, type Animal } from './animals';
 import { enemyCorpse, spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
 import { ENEMY_BY_KEY, raidCandidates } from '../data/enemies';
 import { ANIMAL_BY_KEY } from '../data/animals';
@@ -39,7 +39,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -94,8 +94,12 @@ export interface SaveData {
   biome?: string;
   /** 汚れ [タイル, 汚れ]（v20〜） */
   filth?: [number, Filth][];
-  /** 次に獲物の群れが現れる tick（v21〜） */
+  /** 次に獲物の群れが現れる tick（v21〜22。v23で nextWildAt に） */
   nextGameAt?: number;
+  /** 野生の動物: 次に出入りを見る tick・今日の数の目安・その日（v23〜） */
+  nextWildAt?: number;
+  wildTarget?: number;
+  wildDay?: number;
   /** 料理に人肉を使うか（v21〜） */
   humanMeatCooking?: boolean;
 }
@@ -153,9 +157,11 @@ export class World implements PathGrid {
   reservations = new Map<string, number>();
   animals: Animal[] = [];
   research: ResearchState = { done: [], current: null, progress: {} };
-  nextStrayAt = 1.5 * TICKS_PER_DAY;
-  /** 次に獲物（野うさぎ・角鹿）の群れが現れる tick */
-  nextGameAt = 1 * TICKS_PER_DAY;
+  /** 野生の動物: 次に出入りを見る tick（1時間ごと。Infinity で止まる） */
+  nextWildAt = TICKS_PER_HOUR;
+  /** 今日の野生の動物の数の目安と、その日 */
+  wildTarget = 0;
+  wildDay = -1;
   /** 料理（肉団子など）の材料に人肉を使ってよいか（はじめは使わない） */
   humanMeatCooking = false;
   /** 部屋（壁などの変化で再計算） */
@@ -231,6 +237,7 @@ export class World implements PathGrid {
     w.dropItem(cx + 4, cy + 2, 'silver', 150);
     let k = 0;
     for (const [def, n] of Object.entries(BIOME_BY_KEY[biome]?.extra ?? {})) w.dropItem(cx - 4, cy - 2 + 2 * k++, def, n);
+    populateWild(w);
     return w;
   }
 
@@ -624,13 +631,9 @@ export class World implements PathGrid {
     }
     if (this.tick % TICKS_PER_HOUR === 0) this.fadeFilth();
     if (this.tick % TICKS_PER_HOUR === 0) this.sproutPlants();
-    if (this.tick >= this.nextStrayAt) {
-      this.nextStrayAt = this.tick + (2 + this.rng.next() * 2) * TICKS_PER_DAY;
-      if (this.animals.filter((a) => !a.tame && !ANIMAL_BY_KEY[a.def].wild).length < 3) spawnStray(this);
-    }
-    if (this.tick >= this.nextGameAt) {
-      this.nextGameAt = this.tick + (1.5 + this.rng.next() * 1.5) * TICKS_PER_DAY;
-      if (this.animals.filter((a) => ANIMAL_BY_KEY[a.def].wild).length < 6) spawnGame(this);
+    if (this.tick >= this.nextWildAt) {
+      this.nextWildAt = this.tick + TICKS_PER_HOUR;
+      tickWildlife(this);
     }
     for (const c of this.colonists) tickColonist(c, this);
     for (const a of this.animals) tickAnimal(a, this);
@@ -1511,7 +1514,6 @@ export class World implements PathGrid {
       cookTargets: { ...this.cookTargets },
       animals: structuredClone(this.animals),
       research: structuredClone(this.research),
-      nextStrayAt: this.nextStrayAt,
       roomTemps: this.roomTempSamples(),
       enemies: structuredClone(this.enemies),
       raidGroups: structuredClone(this.raidGroups),
@@ -1523,7 +1525,9 @@ export class World implements PathGrid {
       weather: this.weather ? { ...this.weather } : null,
       biome: this.biome,
       filth: [...this.filth.entries()].map(([i, f]) => [i, { ...f }]),
-      nextGameAt: this.nextGameAt,
+      nextWildAt: this.nextWildAt,
+      wildTarget: this.wildTarget,
+      wildDay: this.wildDay,
       humanMeatCooking: this.humanMeatCooking,
     };
   }
@@ -1614,8 +1618,10 @@ export class World implements PathGrid {
     if (d.research) w.research = d.research;
     // v11以前: 研究ポイントの単位を1/10に（研究コストを1/10にしたため）
     if (d.version < 12) for (const k of Object.keys(w.research.progress)) w.research.progress[k] /= 10;
-    if (d.nextStrayAt !== undefined) w.nextStrayAt = d.nextStrayAt;
-    w.nextGameAt = d.nextGameAt ?? w.tick + 0.5 * TICKS_PER_DAY; // v20以前: 獲物の群れはロードから半日後に
+    // v22以前: 迷い込み・獲物の群れ → 野生の動物の出入り（1時間ごと）
+    w.nextWildAt = d.nextWildAt ?? w.tick + TICKS_PER_HOUR;
+    w.wildTarget = d.wildTarget ?? 0;
+    w.wildDay = d.wildDay ?? -1;
     w.humanMeatCooking = !!d.humanMeatCooking;
     w.enemies = d.enemies ?? [];
     for (const e of w.enemies) {

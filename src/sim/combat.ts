@@ -5,6 +5,8 @@ import type { Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
 import { gainXp } from './colonist';
+import { hurtAnimal, type Animal } from './animals';
+import { ANIMAL_BY_KEY } from '../data/animals';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
@@ -109,6 +111,21 @@ export function attack(w: World, a: Unit, t: Unit): void {
     const r = w.hurtEnemy(t, dmg, sa.wound);
     if (r.lost && !r.fatal) t.emote = { text: `-${dmg} ${partName(t.health, r.part)}`, until: w.tick + 120 };
   }
+}
+
+/** 住人・敵が動物を攻撃する（狩猟・反撃してきた動物との戦い）。小さい動物は少し当たりにくい */
+export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
+  const s = statsOf(u);
+  u.cooldown = s.cooldown;
+  w.effects.push({ x1: u.x, y1: u.y, x2: a.x, y2: a.y, kind: s.role, until: w.tick + 14 });
+  if (isColonist(u)) gainXp(u, w, ROLE_SKILL[s.role], xp);
+  const small = ANIMAL_BY_KEY[a.def].size < 0.25 ? 0.8 : 1;
+  if (w.rng.next() > s.accuracy * small) {
+    a.emote = { text: 'ミス', until: w.tick + 40 };
+    if (!a.tame && (a.angryUntil ?? 0) <= w.tick) a.fleeUntil = w.tick + 300;
+    return;
+  }
+  hurtAnimal(w, a, Math.max(1, Math.round(s.damage * (0.8 + w.rng.next() * 0.4))), u, s.wound);
 }
 
 /** 守りの魔晶の一撃（魔法なので防具は半分だけ効く） */
