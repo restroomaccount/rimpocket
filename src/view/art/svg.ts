@@ -245,7 +245,7 @@ export const BUILD: Record<string, string> = {
     `<rect x="0" y="${y}" width="32" height="8" fill="${i % 2 ? '#9e6a38' : wood}"/><path d="M0 ${y + 7.5} H32" stroke="${woodDark}" stroke-width="1"/><circle cx="${i % 2 ? 6 : 26}" cy="${y + 4}" r="0.9" fill="${woodDark}"/>`).join('')}<rect x="0" y="0" width="32" height="2" fill="${woodLight}"/><rect x="0.5" y="0.5" width="31" height="31" fill="none" stroke="${woodDark}"/>`),
   stonewall: svg(32, 32, `<rect width="32" height="32" fill="#9a9aa2"/>${[0, 8, 16, 24].map((y, i) =>
     (i % 2 ? [-8, 8, 24] : [0, 16]).map((x) => `<rect x="${x + 0.6}" y="${y + 0.6}" width="14.8" height="6.8" rx="1.2" fill="${['#a6a6ae', '#9a9aa4', '#b0b0b8'][(x + y) % 3 === 0 ? 0 : (x + y) % 3]}" stroke="#6e6e76" stroke-width="0.8"/>`).join('')).join('')}`),
-  door: svg(32, 32, `<rect x="2" y="2" width="28" height="28" rx="2" fill="${woodDark}"/><rect x="4" y="4" width="24" height="24" rx="1.5" fill="${woodLight}"/>${[9, 16, 23].map((x) => `<path d="M${x} 4 V28" stroke="#a8723e" stroke-width="1"/>`).join('')}<circle cx="24" cy="17" r="1.6" fill="#f4d03f" stroke="#8a6a20" stroke-width="0.5"/>`),
+  door: svg(32, 32, `<rect width="32" height="32" fill="${woodDark}"/><rect x="2" y="2" width="28" height="28" rx="1" fill="${woodLight}"/>${[9, 16, 23].map((x) => `<path d="M${x} 2 V30" stroke="#a8723e" stroke-width="1"/>`).join('')}<circle cx="25" cy="16" r="1.7" fill="#f4d03f" stroke="#8a6a20" stroke-width="0.5"/>`),
   woodfloor: svg(32, 32, `<rect width="32" height="32" fill="#b98b56"/>${[0, 8, 16, 24].map((y, i) =>
     `<path d="M0 ${y} H32" stroke="#9a7044" stroke-width="0.9"/><path d="M${i % 2 ? 10 : 22} ${y} V${y + 8}" stroke="#9a7044" stroke-width="0.8"/><rect x="${i * 5 + 2}" y="${y + 3}" width="4" height="0.8" fill="#a67a4a"/>`).join('')}`),
   stonefloor: svg(32, 32, `<rect width="32" height="32" fill="#8f8b82"/>${[[1, 1, 14, 14], [17, 1, 14, 9], [17, 12, 14, 19], [1, 17, 14, 14]].map(([x, y, w, h], i) =>
@@ -298,15 +298,8 @@ export function wallSvg(mat: 'wall' | 'stonewall', mask: number): string {
 }
 for (const mat of ['wall', 'stonewall'] as const) for (let m = 0; m < 16; m++) BUILD[`${mat}_${m}`] = wallSvg(mat, m);
 // ---- 扉: 縦の壁用（_v）と、通過中の開いた絵 ----
-const doorOpen = `<rect x="2" y="9" width="28" height="14" fill="#000" opacity="0.12"/><rect x="0" y="8" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="27" y="8" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="4.5" y="22" width="4" height="9" rx="0.8" fill="#000" opacity="0.15"/><rect x="3.5" y="1" width="4" height="22" rx="1" fill="${woodLight}" stroke="${woodDark}" stroke-width="1"/><path d="M5.5 3 V21" stroke="#a8723e" stroke-width="0.6"/>`;
+const doorOpen = `<rect x="4" y="0" width="24" height="32" fill="#000" opacity="0.12"/><rect x="0" y="0" width="4" height="32" fill="${woodDark}"/><rect x="28" y="0" width="4" height="32" fill="${woodDark}"/><rect x="5" y="28" width="4" height="4" fill="#000" opacity="0.15"/><rect x="4" y="2" width="4" height="27" rx="1" fill="${woodLight}" stroke="${woodDark}" stroke-width="1"/><path d="M6 4 V27" stroke="#a8723e" stroke-width="0.6"/>`;
 BUILD.door_open = svg(32, 32, doorOpen);
-// 横の壁の扉: 上に横木（壁と同じ色の上面＋側面＋下への影）を渡す
-const lintel = `<rect x="0" y="0" width="32" height="5" fill="${WALL_STYLE.wall.top}"/><rect x="0" y="0" width="32" height="1.2" fill="${WALL_STYLE.wall.edge}"/><rect x="0" y="5" width="32" height="5" fill="${WALL_STYLE.wall.face}"/><rect x="0" y="5" width="32" height="1" fill="${WALL_STYLE.wall.edge}"/><rect x="0" y="9" width="32" height="1" fill="${WALL_STYLE.wall.faceLine}"/><circle cx="5" cy="7.5" r="0.8" fill="${WALL_STYLE.wall.faceLine}"/><circle cx="27" cy="7.5" r="0.8" fill="${WALL_STYLE.wall.faceLine}"/>`;
-const lintelShadow = `<defs><linearGradient id="ls" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.3"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs><rect x="0" y="10" width="32" height="5" fill="url(#ls)"/>`;
-const doorClosedH = `<rect x="2" y="8" width="28" height="23" rx="2" fill="${woodDark}"/><rect x="4" y="10" width="24" height="19" rx="1.5" fill="${woodLight}"/>${[9, 16, 23].map((x) => `<path d="M${x} 10 V29" stroke="#a8723e" stroke-width="1"/>`).join('')}<circle cx="24" cy="20" r="1.6" fill="#f4d03f" stroke="#8a6a20" stroke-width="0.5"/>`;
-const doorOpenH = `<rect x="2" y="10" width="28" height="14" fill="#000" opacity="0.12"/><rect x="0" y="9" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="27" y="9" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="4.5" y="27" width="4" height="5" rx="0.8" fill="#000" opacity="0.15"/><rect x="3.5" y="8" width="4" height="20" rx="1" fill="${woodLight}" stroke="${woodDark}" stroke-width="1"/><path d="M5.5 11 V26" stroke="#a8723e" stroke-width="0.6"/>`;
-BUILD.door_h = svg(32, 32, doorClosedH + lintelShadow + lintel);
-BUILD.door_open_h = svg(32, 32, doorOpenH + lintelShadow + lintel);
 BUILD.door_v = svg(32, 32, `<g transform="rotate(90 16 16)">${BUILD.door.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`);
 BUILD.door_open_v = svg(32, 32, `<g transform="rotate(90 16 16)">${doorOpen}</g>`);
 
