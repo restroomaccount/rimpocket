@@ -26,7 +26,7 @@ import { initTame, populateWild, tickAnimal, tickWildlife, type Animal } from '.
 import { allDefendersDown, dropStolen, enemyCorpse, isRaider, tickEnemy, type Enemy, type RaidGroup } from './enemies';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { ANIMAL_BY_KEY } from '../data/animals';
-import { guardShot } from './combat';
+import { guardShot, hasLOS } from './combat';
 import { addThought } from './colonist';
 import { healthDown, healthFromFrac, healthFromHp, injure, injureHealth, newHealth, PART_BY_KEY, partName, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
 import type { Role } from '../data/gear';
@@ -814,7 +814,7 @@ export class World implements PathGrid {
       for (const e of this.enemies) {
         if (!isRaider(e)) continue;
         const d = Math.hypot(e.x - th.x, e.y - th.y);
-        if (d <= r && d < bestD) (best = e), (bestD = d);
+        if (d <= r && d < bestD && hasLOS(this, th, e)) (best = e), (bestD = d);
       }
       if (!best) continue;
       th.cool = this.tick + GUARD_COOLDOWN;

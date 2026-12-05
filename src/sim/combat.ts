@@ -8,6 +8,8 @@ import { gainXp } from './colonist';
 import { hurtAnimal, type Animal } from './animals';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { SKY_BY_KEY } from '../data/weather';
+import { TERRAINS } from '../data/terrain';
+import { THING_BY_KEY } from '../data/things';
 import { hasTrait, traitMagicMult, traitMoveMult } from './traits';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
@@ -95,6 +97,41 @@ export function isDown(u: Unit): boolean {
 }
 export function dist(a: { x: number; y: number }, b: { x: number; y: number }): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** 射線をさえぎるマスか（壁・扉・自然の岩壁。家具・木・水はさえぎらない） */
+export function blocksSight(w: World, i: number): boolean {
+  if (TERRAINS[w.map.tiles[i]].hp) return true;
+  const m = w.mainGrid[i];
+  if (!m) return false;
+  const th = w.things.get(m);
+  if (!th || th.bp) return false;
+  const d = THING_BY_KEY[th.def];
+  return d.category === 'structure' && (d.blocks || th.def === 'door');
+}
+
+/**
+ * 射線が通っているか: マスの中心どうしを結ぶ直線（Bresenham）の途中のマスに、さえぎる物がないか。
+ * となり（射程1.5以内）は常に通る。撃つ側・撃たれる側のマスは見ない
+ */
+export function hasLOS(w: World, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  let x = a.x, y = a.y;
+  const dx = Math.abs(b.x - x), dy = -Math.abs(b.y - y);
+  if (dx <= 1 && -dy <= 1) return true;
+  const sx = x < b.x ? 1 : -1, sy = y < b.y ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    const e2 = 2 * err;
+    if (e2 >= dy) (err += dy), (x += sx);
+    if (e2 <= dx) (err += dx), (y += sy);
+    if (x === b.x && y === b.y) return true;
+    if (blocksSight(w, w.idx(x, y))) return false;
+  }
+}
+
+/** 射程内で、射線も通っているか */
+export function inReach(w: World, a: { x: number; y: number }, b: { x: number; y: number }, range: number): boolean {
+  return dist(a, b) <= range && hasLOS(w, a, b);
 }
 
 /** 遠距離（射撃・魔法）の命中の天気による倍率。近接は変わらない */

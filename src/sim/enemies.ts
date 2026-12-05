@@ -5,7 +5,7 @@ import { THING_BY_KEY, maxHp } from '../data/things';
 import { findPath, type PathGrid } from './pathfind';
 import type { ItemStack, Thing } from './types';
 import { TICKS_PER_DAY } from '../core/time';
-import { attack, attackAnimal, dist, statsOf } from './combat';
+import { attack, attackAnimal, dist, inReach, statsOf } from './combat';
 import type { World } from './world';
 import { newColonist } from './world';
 import type { Colonist } from './types';
@@ -373,7 +373,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     if (d < bd) (bd = d), (beast = a);
   }
   if (beast) {
-    if (dist(beast, e) <= s.range && e.moveProgress >= 1) {
+    if (inReach(w, e, beast, s.range) && e.moveProgress >= 1) {
       e.path = [];
       if (e.cooldown <= 0) attackAnimal(w, e, beast);
       return;
@@ -399,7 +399,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     target = best ?? undefined;
     e.targetId = target?.id ?? 0;
   }
-  if (target && dist(target, e) <= s.range && e.moveProgress >= 1) {
+  if (target && inReach(w, e, target, s.range) && e.moveProgress >= 1) {
     e.path = [];
     e.breachId = undefined;
     if (e.cooldown <= 0) {

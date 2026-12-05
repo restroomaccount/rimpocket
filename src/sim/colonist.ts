@@ -22,7 +22,7 @@ import type { Enemy } from './enemies';
 const FINISH_TICKS = 90;
 import { GEAR_BY_KEY, canWear } from '../data/gear';
 import { comfortRange, putOn, wearsFancy } from './apparel';
-import { attack, attackAnimal, dist, statsOf, type Unit } from './combat';
+import { attack, attackAnimal, dist, hasLOS, inReach, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import { BEAT_TICKS, beatFire } from './fire';
 import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
@@ -233,17 +233,17 @@ export function tickColonist(c: Colonist, w: World): void {
 type Foe = Enemy | Animal;
 const isEnemy = (f: Foe): f is Enemy => 'state' in f;
 /** 近くの敵（襲撃中の敵・怒って反撃してくる動物） */
-function nearestRaider(c: Colonist, w: World, range: number): Foe | null {
+function nearestRaider(c: Colonist, w: World, range: number, sight = false): Foe | null {
   let best: Foe | null = null, bestD = range;
   for (const e of w.enemies) {
     if (!isRaider(e)) continue;
     const d = dist(c, e);
-    if (d <= bestD) (bestD = d), (best = e);
+    if (d <= bestD && (!sight || hasLOS(w, c, e))) (bestD = d), (best = e);
   }
   for (const a of w.animals) {
     if (!isHostileAnimal(w, a)) continue;
     const d = dist(c, a);
-    if (d <= bestD) (bestD = d), (best = a);
+    if (d <= bestD && (!sight || hasLOS(w, c, a))) (bestD = d), (best = a);
   }
   return best;
 }
@@ -275,7 +275,7 @@ function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean, o
   if (!e && retarget) e = nearestRaider(c, w, ENGAGE_RANGE) ?? undefined;
   if (!e) return null;
   const s = statsOf(c);
-  if (dist(c, e) <= s.range) {
+  if (inReach(w, c, e, s.range)) {
     c.path = [];
     if (c.cooldown <= 0) strike(c, w, e);
     return e.id;
@@ -294,7 +294,7 @@ function tickDrafted(c: Colonist, w: World): void {
     return;
   }
   // 待機中は射程内の敵を自動で攻撃
-  const e = nearestRaider(c, w, statsOf(c).range);
+  const e = nearestRaider(c, w, statsOf(c).range, true); // 射線の通る相手だけ
   if (e) {
     if (c.cooldown <= 0) strike(c, w, e);
     return;
@@ -1435,7 +1435,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const st = statsOf(c);
       const d = Math.hypot(a.x - c.x, a.y - c.y);
       // 射程に入ったら立ち止まって撃つ・殴る（逃げられたら追いかける）。近接武器や素手でも狩れる
-      if (d <= (st.range >= 2 ? st.range * 0.9 : st.range)) {
+      if (d <= (st.range >= 2 ? st.range * 0.9 : st.range) && hasLOS(w, c, a)) {
         c.path = [];
         if (c.cooldown <= 0) shootAnimal(c, w, a);
         return 'continue';

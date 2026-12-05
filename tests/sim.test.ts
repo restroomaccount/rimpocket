@@ -3357,7 +3357,7 @@ describe('コロニーゾーン・耐久度・壁破り', () => {
     spawnRaid(w, 'bandits', 1);
     const e = w.enemies[0];
     e.leaveAt = w.tick + 10 * TICKS_PER_DAY;
-    e.weapon = 'club'; // 弓だと壁越しに射ってしまう（射線の判定はまだない）
+    e.weapon = 'smallbow'; // 弓でも壁越しには撃てない（射線）ので、壊しに来る
     let broke = false;
     for (let k = 0; k < 20000 && !broke; k++) {
       w.step();
@@ -3745,5 +3745,62 @@ describe('襲撃の改修（語り部・弱い武器・家畜・略奪）', () =
     run(w, TICKS_PER_DAY / 2);
     expect(w.enemies.filter((e) => e.state === 'raid' || e.state === 'flee').length).toBe(0);
     expect(w.countItem('silver')).toBeLessThan(silver0);
+  });
+});
+
+import { hasLOS } from '../src/sim/combat';
+
+describe('射線', () => {
+  it('壁・扉・岩壁は射線をさえぎり、家具や木はさえぎらない', () => {
+    const w = World.create(905);
+    const [hx, hy] = w.home();
+    // 開けた横一列を探す
+    let y0 = -1, x0 = -1;
+    for (let y = hy - 15; y < hy + 15 && y0 < 0; y++) for (let x = hx - 15; x < hx + 10 && y0 < 0; x++) {
+      let ok = true;
+      for (let k = 0; k <= 6 && ok; k++) ok = w.canPlace('wall', x + k, y) && !w.items.has(w.idx(x + k, y));
+      if (ok) (x0 = x), (y0 = y);
+    }
+    expect(y0).toBeGreaterThanOrEqual(0);
+    const a = { x: x0, y: y0 }, b = { x: x0 + 6, y: y0 };
+    expect(hasLOS(w, a, b)).toBe(true);
+    const tbl = w.addThing('table', x0 + 3, y0);
+    expect(hasLOS(w, a, b)).toBe(true); // 家具は通る
+    w.removeThing(tbl.id);
+    const wall = w.addThing('wall', x0 + 3, y0);
+    expect(hasLOS(w, a, b)).toBe(false);
+    expect(hasLOS(w, a, { x: x0 + 1, y: y0 + 1 })).toBe(true); // となりは常に通る
+    w.removeThing(wall.id);
+    w.addThing('door', x0 + 3, y0);
+    expect(hasLOS(w, a, b)).toBe(false);
+  });
+
+  it('壁の向こうの敵は、命令モードの住人が射程内でも撃たない', () => {
+    const w = World.create(906);
+    w.resetJobs();
+    w.nextWildAt = w.nextThreatAt = w.nextEventAt = Infinity;
+    const c = w.colonists[0];
+    c.gear.weapon = { def: 'longbow', q: 0 };
+    setDrafted(c, w, true);
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    e.leaveAt = Infinity;
+    // 住人と敵のあいだに縦の壁（3マス先）
+    const ex = c.x + 5;
+    Object.assign(e, { x: ex, y: c.y, fromX: ex, fromY: c.y, path: [], weapon: 'smallbow' });
+    for (let dy = -3; dy <= 3; dy++) {
+      const i = w.idx(c.x + 3, c.y + dy);
+      const m = w.mainGrid[i];
+      if (m) w.removeThing(m);
+      w.addThing('wall', c.x + 3, c.y + dy);
+    }
+    expect(hasLOS(w, c, e)).toBe(false);
+    c.cooldown = 0;
+    for (let k = 0; k < 30; k++) w.step();
+    expect(c.cooldown).toBe(0); // 撃っていない（撃てば外れてもクールダウンが入る）
+    // 壁をどければ撃つ
+    for (let dy = -3; dy <= 3; dy++) w.removeThing(w.mainGrid[w.idx(c.x + 3, c.y + dy)]);
+    for (let k = 0; k < 5; k++) w.step();
+    expect(c.cooldown).toBeGreaterThan(0);
   });
 });
