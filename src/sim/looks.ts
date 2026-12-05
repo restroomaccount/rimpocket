@@ -2,7 +2,7 @@
  * 一人ひとりの見た目を決める。ワールドの乱数は使わず、シードとIDのハッシュで決める
  * （ロード時の補完や敵・行商人の見た目で乱数を消費しないため）。
  */
-import { BANGS, EYE_COLORS, EYE_STYLES, HAIR_STYLES, SKIN_TONES, ACCENTS, type PartDef, type PawnLook } from '../data/looks';
+import { BANGS, EYE_COLORS, EYE_STYLES, HAIR_STYLES, MOUTHS, OUTFIT_STYLES, SKIN_TONES, ACCENTS, type PartDef, type PawnLook } from '../data/looks';
 import { SPECIES, SPECIES_BY_KEY } from '../data/species';
 import type { Gender } from './types';
 
@@ -55,6 +55,9 @@ export function rollLook(worldSeed: number, id: number, species: string, gender:
     height: weighted(r, [[-1, 1], [0, 2], [1, 1]]),
     build: weighted(r, [[-1, 1], [0, 2], [1, 1]]),
     accent: pick(ACCENTS),
+    // ここから下は v25 で追加（前の項目の決まり方を変えないよう、後ろに足す）
+    mouth: pickPart(r, MOUTHS, fem),
+    outfit: pickPart(r, OUTFIT_STYLES, fem),
   };
 }
 
@@ -63,9 +66,19 @@ export function genderFromSeed(worldSeed: number, id: number): Gender {
   return seedOf(worldSeed, id, 99) % 2 ? 'male' : 'female';
 }
 
+/** v24 の肌色（同じ順で SKIN_TONES に対応） */
+const OLD_SKINS = [0xfde6d4, 0xf8d8c0, 0xf2c8a8, 0xe6b48e, 0xcf9a74];
+
 /** 古いセーブや壊れた見た目を直す（足りない項目はハッシュで補う） */
 export function fixLook(l: Partial<PawnLook> | undefined, worldSeed: number, id: number, species: string, gender: Gender): PawnLook {
   const base = rollLook(worldSeed, id, species, gender);
   if (!l || typeof l !== 'object') return base;
-  return { ...base, ...l };
+  const out = { ...base, ...l };
+  // v24 の肌色・差し色は新しいパレットに置き換える
+  const oldSkin = OLD_SKINS.indexOf(out.skin);
+  if (oldSkin >= 0) out.skin = SKIN_TONES[oldSkin];
+  if (!ACCENTS.includes(out.accent)) out.accent = base.accent;
+  // 性別の候補にない服（性別が変わったときなど）は決め直す
+  if (!OUTFIT_STYLES.some((o) => o.key === out.outfit && o.w[out.fem ? 0 : 1] > 0)) out.outfit = rollLook(worldSeed, id, species, out.fem ? 'female' : 'male').outfit;
+  return out;
 }

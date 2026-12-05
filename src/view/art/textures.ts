@@ -7,8 +7,8 @@ import {
   ANIMAL_ART, BUILD, DECOR, FILTH_ART, ITEM_ART, MONSTER, TERRAIN_VARIANTS, bushSvg, cropSvg, packSvg, terrainSvg, treeSvg,
 } from './svg';
 
-/** 住人の服の色 */
-export const OUTFITS = ['#d9822b', '#5a8ad8', '#6aa84f', '#c0507a', '#8a6ad0', '#3aa8a0'];
+/** 住人の服の色（彩度をおさえたダークトーン） */
+export const OUTFITS = ['#2e2a38', '#2a3352', '#45305e', '#5a2a3c', '#2c4038', '#4a3530'];
 export const TREE_STYLES = ['round', 'pine', 'palm'];
 
 const tex = new Map<string, Texture>();

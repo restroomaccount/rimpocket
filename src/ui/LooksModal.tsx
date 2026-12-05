@@ -9,7 +9,7 @@ import { PAWN_SCALE_KEY, type PawnOpt } from '../view/art/pawn';
 /** ポーンの表示の大きさ（マスに対する横幅。マップは再読み込みで反映） */
 export const PAWN_SCALES = [1.15, 1.3, 1.5];
 
-const POSES: [string, PawnOpt][] = [['正面', {}], ['後ろ', { dir: 'back' }], ['横', { dir: 'side' }], ['寝る', { sleep: true }], ['温泉', { bath: true }]];
+const POSES: [string, PawnOpt][] = [['素体', { nude: true }], ['正面', {}], ['後ろ', { dir: 'back' }], ['横', { dir: 'side' }], ['寝る', { sleep: true }], ['温泉', { bath: true }]];
 
 /** 見た目カタログ（確認用）: 住人の見た目と、種族ごとの見本 */
 export function LooksModal({ game }: { game: Game }) {
@@ -38,7 +38,7 @@ export function LooksModal({ game }: { game: Game }) {
         <h3>住人</h3>
         {w.colonists.map((c) => (
           <div class="look-row">
-            {POSES.map(([, o]) => <PawnImg art={colonistArt(c)} opt={o} scale={2} />)}
+            {POSES.map(([, o]) => <PawnImg art={colonistArt(c)} opt={o} scale={1.6} />)}
             <div class="small"><b>{c.name}</b><br />{lookLabel(c.look)}</div>
           </div>
         ))}
@@ -54,7 +54,7 @@ export function LooksModal({ game }: { game: Game }) {
                 const look = rollLook(w.seed + salt * 7919, i, sp.key, i % 2 ? 'male' : 'female');
                 return (
                   <div class="look-cell" title={lookLabel(look)}>
-                    <PawnImg art={{ look, species: sp.key, outfit: OUTFITS[(i + salt) % OUTFITS.length] }} scale={2} />
+                    <PawnImg art={{ look, species: sp.key, outfit: OUTFITS[(i + salt) % OUTFITS.length] }} scale={1.6} />
                   </div>
                 );
               })}

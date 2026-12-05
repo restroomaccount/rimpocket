@@ -1,7 +1,7 @@
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
-import { PAWN_FOOT, PAWN_H, PAWN_SCALE_KEY, PAWN_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
+import { PAWN_FOOT, PAWN_H, PAWN_HEAD_TOP, PAWN_MID, PAWN_SCALE_KEY, PAWN_UNIT_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
 import { genderFromSeed, rollLook } from '../sim/looks';
 import type { PawnLook } from '../data/looks';
 import type { Thing } from '../sim/types';
@@ -68,17 +68,17 @@ function sprite(tex: Texture, size = TILE): Sprite {
 /** 住人の服の色（IDから決まる） */
 const outfitOf = (id: number) => (Math.imul(id, 2654435761) >>> 0) % OUTFITS.length;
 
-/** 人型キャラの表示幅（絵の横幅 32 がこの幅になる）。デバッグの見た目カタログで切り替えられる */
+/** 人型キャラの表示幅（体の座標の 32 がこの幅になる）。デバッグの見た目カタログで切り替えられる */
 const PAWN_SIZE = TILE * (Number(globalThis.localStorage?.getItem(PAWN_SCALE_KEY)) || 1.3);
-const PAWN_UNIT = PAWN_SIZE / PAWN_W;
+const PAWN_UNIT = PAWN_SIZE / PAWN_UNIT_W;
 /** 足元はマスの中心からこれだけ下 */
 const FOOT_DY = TILE * 0.36;
 const PAWN_AY = (PAWN_FOOT - FOOT_DY / PAWN_UNIT) / PAWN_H;
 /** 横になっているときは体の真ん中で回す */
-const LYING_AY = 31 / PAWN_H;
+const LYING_AY = PAWN_MID / PAWN_H;
 const LYING_SCALE = 0.8;
 /** 頭のてっぺん（マスの中心からの y） */
-const PAWN_TOP = FOOT_DY - (PAWN_FOOT - 8) * PAWN_UNIT;
+const PAWN_TOP = FOOT_DY - (PAWN_FOOT - PAWN_HEAD_TOP) * PAWN_UNIT;
 /** 人型の敵の頭巾・覆面・服の色 */
 const FOE_STYLE: Record<string, [hood: string, mask: string, outfit: string]> = {
   bandit: ['#5a3a30', '#2a2228', '#7a4a3a'],

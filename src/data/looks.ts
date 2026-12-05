@@ -24,8 +24,12 @@ export interface PawnLook {
   height: number;
   /** 体つき -1 ほっそり / 0 ふつう / 1 しっかり */
   build: number;
-  /** 髪飾り（リボン・ヘアゴム）の色 */
+  /** 髪飾り・リボン・レースの差し色（パステル） */
   accent: number;
+  /** 口の形 */
+  mouth: string;
+  /** ふだん着のデザイン（装備の衣服を描くまでの仮の服） */
+  outfit: string;
 }
 
 export interface PartDef {
@@ -84,9 +88,26 @@ export const EAR_SHAPES: Record<string, { name: string; /** 横に垂れる耳�
   dogSemi: { name: '半垂れ耳' },
 };
 
-export const SKIN_TONES = [0xfde6d4, 0xf8d8c0, 0xf2c8a8, 0xe6b48e, 0xcf9a74];
+export const MOUTHS: PartDef[] = [
+  { key: 'smile', name: '微笑み', w: [4, 4] },
+  { key: 'flat', name: '無表情', w: [3, 3] },
+  { key: 'cat', name: '猫口', w: [3, 1] },
+  { key: 'o', name: 'ぽかん', w: [1, 1] },
+];
+
+/** ふだん着（女性: ゴシック・ロリィタ・魔女風 / 男性: ベスト・コート） */
+export const OUTFIT_STYLES: PartDef[] = [
+  { key: 'gothic', name: 'ゴシックドレス', w: [4, 0] },
+  { key: 'lolita', name: 'ロリィタ', w: [3, 0] },
+  { key: 'witch', name: '魔女風ケープ', w: [3, 0] },
+  { key: 'vest', name: 'ベスト', w: [0, 4] },
+  { key: 'coat', name: 'コート', w: [0, 3] },
+];
+
+export const SKIN_TONES = [0xfdeee4, 0xfbe4d6, 0xf6d6c2, 0xeec4a8, 0xd8a888];
 export const EYE_COLORS = [0x6a4428, 0xc8862a, 0x3a8a5a, 0x3a6ac8, 0xc8384a, 0x8a4ac8, 0xd8b030, 0x6a7484];
-export const ACCENTS = [0xe8485a, 0x4a7ad8, 0xf0c040, 0x7ac86a, 0xf2f2f2, 0x9a5ad0, 0x2a2a34];
+/** 差し色（淡いパステル） */
+export const ACCENTS = [0xf4c4d4, 0xc4d4f4, 0xe0d0f4, 0xf6ecd0, 0xc8ecdc, 0xf4d4c0, 0xf0f0f6];
 
 export const BUILD_NAME = ['ほっそり', 'ふつう', 'しっかり'];
 export const HEIGHT_NAME = ['低め', 'ふつう', '高め'];
@@ -94,3 +115,5 @@ export const HEIGHT_NAME = ['低め', 'ふつう', '高め'];
 export const HAIR_BY_KEY = Object.fromEntries(HAIR_STYLES.map((p) => [p.key, p])) as Record<string, PartDef>;
 export const BANGS_BY_KEY = Object.fromEntries(BANGS.map((p) => [p.key, p])) as Record<string, PartDef>;
 export const EYES_BY_KEY = Object.fromEntries(EYE_STYLES.map((p) => [p.key, p])) as Record<string, PartDef>;
+export const MOUTH_BY_KEY = Object.fromEntries(MOUTHS.map((p) => [p.key, p])) as Record<string, PartDef>;
+export const OUTFIT_BY_KEY = Object.fromEntries(OUTFIT_STYLES.map((p) => [p.key, p])) as Record<string, PartDef>;
