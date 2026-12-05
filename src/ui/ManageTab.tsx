@@ -9,8 +9,12 @@ import { ITEMS, ITEM_BY_KEY, MEAL_TIER_NAME, STORE_CATEGORIES, packKey, storeCat
 import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
 import { DiplomacyTab } from './DiplomacyTab';
 import { CatLayout, useCat } from './CatLayout';
+import { ANIMALS, ANIMAL_BY_KEY, tameChance } from '../data/animals';
+import { canHunt } from '../sim/jobs';
+import type { Animal } from '../sim/animals';
+import { animalStatus } from './animalStatus';
 
-/** 管理タブ: 目標数 / 在庫 / 研究 / 勢力・取引 / 出来事 */
+/** 管理タブ: 目標数 / 在庫 / 研究 / 野生動物 / 勢力・取引 / 出来事 */
 export function ManageTab({ game }: { game: Game }) {
   const w = game.world;
   const [cat, pick] = useCat(game, 'manage', 'targets');
@@ -18,6 +22,7 @@ export function ManageTab({ game }: { game: Game }) {
     { key: 'targets', name: '目標数' },
     { key: 'stock', name: '在庫' },
     { key: 'research', name: '研究' },
+    { key: 'wild', name: '野生動物' },
     { key: 'factions', name: '勢力・取引' },
     { key: 'events', name: '出来事', badge: w.pendingEvents.length },
   ];
@@ -26,6 +31,7 @@ export function ManageTab({ game }: { game: Game }) {
       {cat === 'targets' && <TargetsView game={game} />}
       {cat === 'stock' && <Stock game={game} />}
       {cat === 'research' && <ResearchSummary game={game} />}
+      {cat === 'wild' && <WildView game={game} />}
       {cat === 'factions' && <DiplomacyTab game={game} />}
       {cat === 'events' && (
         <>
@@ -38,6 +44,62 @@ export function ManageTab({ game }: { game: Game }) {
         </>
       )}
     </CatLayout>
+  );
+}
+
+/** 野生動物: いまマップにいる野生動物を種類ごとに並べ、1頭ずつ狩猟・手なずけを切り替える */
+function WildView({ game }: { game: Game }) {
+  const w = game.world;
+  const wild = w.animals.filter((a) => !a.tame && !a.gone);
+  const hunters = w.colonists.filter((c) => canHunt(c) && c.priorities.hunting > 0).length;
+  const bestSkill = w.colonists.reduce((m, c) => Math.max(m, c.skills.animals.level), -1);
+  const set = (f: () => void) => (e: Event) => (e.stopPropagation(), f(), game.changed.emit());
+  const groups = ANIMALS.map((d) => ({ d, list: wild.filter((a) => a.def === d.key).sort((a, b) => a.id - b.id) })).filter((g) => g.list.length);
+  const marked = (f: (a: Animal) => boolean) => wild.filter(f).length;
+  return (
+    <>
+      <p class="muted small">
+        いまマップにいる野生動物 {wild.length}頭（狩猟指定 {marked((a) => !!a.huntWanted)}・手なずけ指定 {marked((a) => a.tameWanted)}）。名前をタップするとその場所へ移動します。指定中の動物は去らずに留まります。
+      </p>
+      {wild.length === 0 && <p class="muted small">いまは野生動物がいません。</p>}
+      {wild.some((a) => a.huntWanted) && !hunters && <p class="small neg">狩猟できる住人がいません（仕事「狩猟」が有効な住人が必要）</p>}
+      {groups.map(({ d, list }) => {
+        const chance = bestSkill >= 0 ? tameChance(bestSkill, d.tameLevel) : 0;
+        return (
+          <div>
+            <h3>
+              {d.name} {list.length}頭
+              <span class="muted">　手なずけ Lv{d.tameLevel}{chance > 0 ? `（成功率 最大${Math.round(chance * 100)}%）` : ''}{d.revenge >= 0.5 ? '・⚠反撃しやすい' : ''}{d.predator ? '・捕食者' : ''}</span>
+              {chance <= 0 && <span class="neg">（手なずけられる住人がいない）</span>}
+            </h3>
+            <ul class="people">
+              {list.map((a) => (
+                <li
+                  onClick={() => {
+                    game.focus.emit({ x: a.x, y: a.y });
+                    game.select({ kind: 'animal', id: a.id });
+                  }}
+                >
+                  <span class="wild-name">
+                    <b>{ANIMAL_BY_KEY[a.def].name}</b>
+                    <span class="muted small">{animalStatus(w, a)}</span>
+                  </span>
+                  <span class="grow" />
+                  {a.downed ? (
+                    <button class={`btn small-btn ${a.finishWanted ? 'on' : 'ghost'}`} onClick={set(() => (a.finishWanted = !a.finishWanted))}>🗡 トドメ</button>
+                  ) : (
+                    <>
+                      <button class={`btn small-btn ${a.huntWanted ? 'on' : 'ghost'}`} onClick={set(() => ((a.huntWanted = !a.huntWanted), a.huntWanted && (a.tameWanted = false)))}>🎯 狩猟</button>
+                      <button class={`btn small-btn ${a.tameWanted ? 'on' : 'ghost'}`} onClick={set(() => ((a.tameWanted = !a.tameWanted), a.tameWanted && (a.huntWanted = false)))}>🤝 手なずけ</button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </>
   );
 }
 
