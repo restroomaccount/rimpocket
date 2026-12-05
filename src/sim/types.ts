@@ -48,6 +48,7 @@ export interface Thing {
   craft?: { recipe: string; delivered: Record<string, number>; progress: number; /** 解体する死体（運び込んだもの） */ corpse?: ItemStack };
   fuel?: number; // 魔法設備の魔石残量
   feed?: number; // 餌箱の中身（満腹何回分か）
+  meatFeed?: number; // 餌箱の肉の餌（肉食・雑食が食べる）
   prisoner?: boolean; // 捕虜用ベッド
   cool?: number; // 罠・守りの魔晶が次に動ける tick
   acc?: number; // 魔力の泉にたまった魔石（1以上で地面に出す）
@@ -65,7 +66,7 @@ export type JobKind =
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
   | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall'
-  | 'hunt' | 'bury' | 'cremate';
+  | 'hunt' | 'bury' | 'cremate' | 'finish';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {

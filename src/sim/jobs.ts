@@ -5,8 +5,9 @@ import type { WorkType } from '../data/work';
 import { CROP_BY_KEY, cropThingKey } from '../data/crops';
 import { RECIPES, productOf } from '../data/recipes';
 import { statsOf } from './combat';
-import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_FEED, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
+import type { Animal } from './animals';
 import type { World } from './world';
 
 export const JOB_LABEL: Record<JobKind, string> = {
@@ -16,7 +17,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
   feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
-  hunt: '狩猟', bury: '埋葬', cremate: '火葬',
+  hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -320,34 +321,63 @@ function findResearch(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
-/** 飼育: 手なずけ指定・乳しぼり/毛刈り */
+/** 手なずけ1回に使う餌の個数 */
+export function tameFeedCount(item: string): number {
+  return Math.ceil(TAME_FEED / FEED_VALUE[item] - 1e-9);
+}
+/** その動物の手なずけに使える餌の山（近い順ではない） */
+function tameFeeds(c: Colonist, w: World, a: Animal): [number, ItemStack][] {
+  const diet = ANIMAL_BY_KEY[a.def].diet;
+  return [...w.items.entries()].filter(([i, s]) => eatsFeed(diet, s.def) && s.count >= tameFeedCount(s.def) && !w.isReserved(`item:${i}`, c.id));
+}
+/** 手なずけを試せる住人か（動物スキルが必要レベル以上） */
+export function canTame(c: Colonist, a: Animal): boolean {
+  return tameChance(c.skills.animals.level, ANIMAL_BY_KEY[a.def].tameLevel) > 0;
+}
+
+/** 飼育: 手なずけ指定・乳しぼり/毛刈り・餌箱の補充 */
 function findAnimals(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
-  // 餌箱が半分を切ったら補充（小麦・じゃがいも・ベリー）
+  // 餌箱が半分を切ったら補充（野菜: 小麦・じゃがいも・ベリー。肉: 肉食の家畜がいるときだけ）
+  const carnivore = w.animals.some((a) => a.tame && !a.gone && ANIMAL_BY_KEY[a.def].diet === 'carnivore');
   const feeds = [...w.items.entries()].filter(([i, s]) => FEED_VALUE[s.def] && !w.isReserved(`item:${i}`, c.id));
   for (const th of w.things.values()) {
-    if (th.bp || !THING_BY_KEY[th.def].trough || (th.feed ?? 0) > TROUGH_CAPACITY / 2 || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    if (th.bp || !THING_BY_KEY[th.def].trough || w.isReserved(`thing:${th.id}`, c.id)) continue;
     const ti = w.idx(th.x, th.y);
-    let best = -1, bestD = Infinity;
-    for (const [si] of feeds) {
-      const d = octile(w, si, ti);
-      if (d < bestD) (bestD = d), (best = si);
+    for (const meat of [false, true]) {
+      const have = (meat ? th.meatFeed : th.feed) ?? 0;
+      if (have > TROUGH_CAPACITY / 2 || (meat && !carnivore)) continue;
+      let best = -1, bestD = Infinity;
+      for (const [si, s] of feeds) {
+        if (MEAT_FEED.has(s.def) !== meat || (ITEM_BY_KEY[s.def].human && !meat)) continue;
+        const d = octile(w, si, ti);
+        if (d < bestD) (bestD = d), (best = si);
+      }
+      if (best < 0) continue;
+      const si = best, def = w.items.get(si)!.def;
+      const count = Math.ceil((TROUGH_CAPACITY - have) / FEED_VALUE[def]);
+      cands.push({
+        i: si, adjacent: false,
+        make: () => makeJob('fillTrough', si, { targetId: th.id, def, count, reserve: [`item:${si}`, `thing:${th.id}`] }),
+      });
     }
-    if (best < 0) continue;
-    const si = best, def = w.items.get(si)!.def;
-    const count = Math.ceil((TROUGH_CAPACITY - (th.feed ?? 0)) / FEED_VALUE[def]);
-    cands.push({
-      i: si, adjacent: false,
-      make: () => makeJob('fillTrough', si, { targetId: th.id, def, count, reserve: [`item:${si}`, `thing:${th.id}`] }),
-    });
   }
   for (const a of w.animals) {
     if (a.gone || w.isReserved(`animal:${a.id}`, c.id)) continue;
     const i = w.idx(a.x, a.y);
     const d = ANIMAL_BY_KEY[a.def];
-    if (!a.tame && a.tameWanted && w.isResearched('husbandry')) {
-      cands.push({ i, adjacent: true, make: () => makeJob('tame', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
-    } else if (a.tame && d.produce?.mode === 'gather' && a.produce >= 1) {
+    if (!a.tame && a.tameWanted) {
+      // 手なずけ: 動物スキルが足りれば、食性に合った餌を持って試しにいく（失敗しても餌は使う）
+      if (!canTame(c, a)) continue;
+      let best = -1, bestD = Infinity;
+      for (const [si] of tameFeeds(c, w, a)) {
+        const dd = octile(w, si, i);
+        if (dd < bestD) (bestD = dd), (best = si);
+      }
+      if (best < 0) continue;
+      const si = best, def = w.items.get(si)!.def;
+      cands.push({ i: si, adjacent: false, make: () => makeJob('tame', si, { targetId: a.id, def, count: tameFeedCount(def), reserve: [`animal:${a.id}`, `item:${si}`] }) });
+    } else if (a.tame && !a.downed && d.produce?.mode === 'gather' && a.produce >= 1) {
       cands.push({ i, adjacent: true, make: () => makeJob('gather', i, { targetId: a.id, reserve: [`animal:${a.id}`] }) });
     }
   }
@@ -356,7 +386,7 @@ function findAnimals(c: Colonist, w: World): Job | null {
 
 /** ひまなときに近くの家畜をなでる */
 export function findPet(c: Colonist, w: World): Job | null {
-  const near = w.animals.filter((a) => a.tame && !a.gone && Math.hypot(a.x - c.x, a.y - c.y) < 10 && !w.isReserved(`animal:${a.id}`, c.id));
+  const near = w.animals.filter((a) => a.tame && !a.gone && !a.downed && Math.hypot(a.x - c.x, a.y - c.y) < 10 && !w.isReserved(`animal:${a.id}`, c.id));
   if (!near.length) return null;
   const a = w.rng.pick(near);
   const i = w.idx(a.x, a.y);
@@ -386,8 +416,29 @@ function findDoctor(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
-/** 看守: 捕縛指定された敵を捕虜用ベッドへ */
+/** トドメ: ダウンした敵・野生動物でトドメの指定があるもの */
+function findFinish(c: Colonist, w: World, kind: 'enemy' | 'animal'): Job | null {
+  const cands: Candidate[] = [];
+  if (kind === 'enemy') {
+    for (const e of w.enemies) {
+      if (e.gone || e.state !== 'downed' || !e.finishWanted || e.carriedBy || w.isReserved(`pawn:${e.id}`, c.id)) continue;
+      const i = w.idx(e.x, e.y);
+      cands.push({ i, adjacent: true, bonus: 10, make: () => makeJob('finish', i, { targetId: e.id, def: 'enemy', reserve: [`pawn:${e.id}`] }) });
+    }
+  } else {
+    for (const a of w.animals) {
+      if (a.gone || a.tame || !a.downed || !a.finishWanted || w.isReserved(`animal:${a.id}`, c.id)) continue;
+      const i = w.idx(a.x, a.y);
+      cands.push({ i, adjacent: true, bonus: 10, make: () => makeJob('finish', i, { targetId: a.id, def: 'animal', reserve: [`animal:${a.id}`] }) });
+    }
+  }
+  return pickReachable(c, w, cands);
+}
+
+/** 看守: トドメの指定・捕縛指定された敵を捕虜用ベッドへ */
 function findWarden(c: Colonist, w: World): Job | null {
+  const fin = findFinish(c, w, 'enemy');
+  if (fin) return fin;
   const cands: Candidate[] = [];
   for (const e of w.enemies) {
     if (e.state !== 'downed' || !e.captureWanted || e.carriedBy || w.isReserved(`pawn:${e.id}`, c.id)) continue;
@@ -427,7 +478,9 @@ export function canHunt(c: Colonist): boolean {
   return statsOf(c).range >= 2;
 }
 function findHunting(c: Colonist, w: World): Job | null {
-  if (!canHunt(c)) return null;
+  // ダウンした獲物へのトドメは弓がなくてもできる
+  const fin = findFinish(c, w, 'animal');
+  if (fin || !canHunt(c)) return fin;
   const cands: Candidate[] = [];
   for (const a of w.animals) {
     if (a.gone || a.tame || !a.huntWanted || w.isReserved(`animal:${a.id}`, c.id)) continue;

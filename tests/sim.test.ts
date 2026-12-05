@@ -7,7 +7,7 @@ import { spawnGame } from '../src/sim/animals';
 import { activeThoughts, observeCorpses } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
 import { findJoy } from '../src/sim/jobs';
-import { armMult, bleedRate, eyeMult, legMult, pain } from '../src/sim/health';
+import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
 
 const run = (w: World, ticks: number) => {
@@ -610,9 +610,9 @@ describe('M6 中盤の備え', () => {
     e.x = e.fromX = x; e.y = e.fromY = y; e.moveProgress = 1;
     const trap = w.addThing('spiketrap', x + 1, y);
     e.path = [w.idx(x + 1, y)];
-    const hp = e.hp;
+    const hp = hpPct(e.health);
     tickEnemy(e, w);
-    expect(e.hp).toBeLessThan(hp);
+    expect(hpPct(e.health)).toBeLessThan(hp);
     expect(trap.cool).toBeGreaterThan(w.tick);
     // 住人は罠にかからない
     const c = w.colonists[0];
@@ -631,9 +631,9 @@ describe('M6 中盤の備え', () => {
     e.leaveAt = w.tick + TICKS_PER_DAY;
     const g = w.addThing('guard', x + 1, y);
     g.fuel = 12;
-    const hp = e.hp;
+    const hp = hpPct(e.health);
     run(w, 1200);
-    expect(e.hp < hp || e.state !== 'raid').toBe(true);
+    expect(hpPct(e.health) < hp || e.state !== 'raid').toBe(true);
     expect(g.fuel!).toBeLessThan(12);
   });
 
@@ -2232,5 +2232,188 @@ describe('狩猟・死体・解体・弔い', () => {
     const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
     const s = b.items.get(b.idx(x, y))!;
     expect(s.keep?.corpse).toMatchObject({ name: 'ガルド', rot: 1.5 });
+  });
+});
+
+import { BODY_BY_KEY } from '../src/data/bodies';
+import { ANIMAL_BY_KEY, tameChance } from '../src/data/animals';
+import { downAnimal, hurtAnimal } from '../src/sim/animals';
+import { partsOf } from '../src/sim/health';
+
+describe('生き物の体・トドメ・手なずけ', () => {
+  /** 住人のそばの開けた場所 */
+  const open = (w: World): [number, number] => {
+    const c = w.colonists[0];
+    for (let r = 3; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = c.x + dx, y = c.y + dy;
+      let ok = true;
+      for (let yy = -1; yy <= 1 && ok; yy++) for (let xx = -1; xx <= 1 && ok; xx++) ok = w.canPlace('table', x + xx, y + yy) && !w.items.has(w.idx(x + xx, y + yy));
+      if (ok && w.path(w.idx(c.x, c.y), w.idx(x, y), false)) return [x, y];
+    }
+    throw new Error('no space');
+  };
+  const quiet = (w: World, work?: string) => {
+    w.resetJobs();
+    w.nextGameAt = w.nextStrayAt = w.nextRaidAt = Infinity;
+    if (work) for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
+  };
+  const place = (u: { x: number; y: number; fromX: number; fromY: number; path: number[] }, x: number, y: number) => Object.assign(u, { x, y, fromX: x, fromY: y, path: [] });
+
+  it('動物・魔物は種類ごとに違う体（部位）を持つ', () => {
+    const w = World.create(601);
+    quiet(w);
+    const piyo = spawnStray(w, 'piyo')!, deer = spawnGame(w, 'deer')[0];
+    expect(partsOf(piyo.health).map((p) => p.key)).toContain('lwing');
+    expect(partsOf(deer.health).map((p) => p.key)).toContain('hlleg');
+    spawnRaid(w, 'monsters', 3);
+    const slime = w.enemies.find((e) => e.def === 'slime')!, wolf = w.enemies.find((e) => e.def === 'wolf')!;
+    expect(partsOf(slime.health).map((p) => p.key)).toEqual(['body', 'core']);
+    expect(partsOf(wolf.health)).toBe(BODY_BY_KEY.quadruped.parts);
+    spawnRaid(w, 'bandits', 1);
+    expect(partsOf(w.enemies.find((e) => e.def === 'bandit')!.health)).toBe(BODY_BY_KEY.humanlike.parts);
+  });
+
+  it('急所（頭など）を壊されると即死し、痛みがひどいとダウンする', () => {
+    const w = World.create(602);
+    quiet(w);
+    spawnRaid(w, 'bandits', 2);
+    const [a, b] = w.enemies;
+    w.hurtEnemy(a, 50, 'cut', 'head');
+    expect(a.gone).toBe(true);
+    expect([...w.items.values()].some((s) => s.def === 'corpse_human' && s.keep?.corpse?.name === a.name)).toBe(true);
+    w.hurtEnemy(b, 30, 'bruise', 'lleg');
+    w.hurtEnemy(b, 30, 'bruise', 'rleg');
+    w.hurtEnemy(b, 30, 'bruise', 'larm');
+    expect(b.state).toBe('raid'); // 痛み72（ダウンは75から）
+    w.hurtEnemy(b, 10, 'bruise', 'rarm');
+    expect(b.gone).toBeFalsy();
+    expect(b.state).toBe('downed');
+    // 動物: 脚を撃たれ続けるとダウン、胴を壊されると死ぬ
+    const deer = spawnGame(w, 'deer')[0];
+    hurtAnimal(w, deer, 23, undefined, 'bruise');
+    expect(deer.downed).toBeFalsy();
+    for (const p of ['flleg', 'frleg', 'hlleg', 'hrleg', 'tail']) deer.health.injuries.push({ part: p, kind: 'bruise', dmg: 20 });
+    hurtAnimal(w, deer, 1, undefined, 'bruise');
+    expect(deer.downed).toBe(true);
+    // 脚などに当たればちぎれるだけ。急所に当たれば死ぬ
+    for (let k = 0; k < 10 && !deer.gone; k++) hurtAnimal(w, deer, 999, undefined, 'cut');
+    expect(deer.gone).toBe(true);
+  });
+
+  it('ダウンした敵にトドメを指定すると、看守がトドメを刺して死体になる', () => {
+    const w = World.create(603);
+    quiet(w, 'warden');
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    const [x, y] = open(w);
+    place(e, x, y);
+    w.downEnemy(e);
+    e.bleedAt = e.recoverAt = Infinity;
+    e.finishWanted = true;
+    run(w, 3000);
+    expect(e.gone).toBe(true);
+    expect([...w.items.values()].some((s) => s.def === 'corpse_human')).toBe(true);
+  });
+
+  it('ダウンした野生動物は弓がなくてもトドメを刺せる（家畜には指定できない）', () => {
+    const w = World.create(604);
+    quiet(w, 'hunting');
+    for (const c of w.colonists) c.gear.weapon = null;
+    const a = spawnGame(w, 'deer')[0];
+    const [x, y] = open(w);
+    place(a, x, y);
+    a.huntWanted = false;
+    downAnimal(w, a);
+    a.finishWanted = true;
+    run(w, 3000);
+    expect(a.gone).toBe(true);
+    expect([...w.items.values()].some((s) => s.def === 'corpse_deer')).toBe(true);
+    // 家畜は対象外
+    const pet = spawnStray(w, 'piyo')!;
+    pet.tame = true;
+    place(pet, x, y);
+    downAnimal(w, pet);
+    pet.finishWanted = true;
+    run(w, 2000);
+    expect(pet.gone).toBeFalsy();
+  });
+
+  it('手なずけの成功率: 必要レベルちょうど25%、+1ごとに15%、+5で100%、足りなければ0', () => {
+    expect(tameChance(3, 3)).toBeCloseTo(0.25);
+    expect(tameChance(4, 3)).toBeCloseTo(0.4);
+    expect(tameChance(7, 3)).toBeCloseTo(0.85);
+    expect(tameChance(8, 3)).toBe(1);
+    expect(tameChance(15, 3)).toBe(1);
+    expect(tameChance(2, 3)).toBe(0);
+  });
+
+  it('手なずけは食性に合った餌を使う（失敗しても使う）。動物スキルが足りないと試さない', () => {
+    const w = World.create(605);
+    quiet(w, 'animals');
+    const a = spawnGame(w, 'deer')[0]; // 草食・必要Lv5
+    const [x, y] = open(w);
+    place(a, x, y);
+    a.leaveAt = Infinity;
+    a.tameWanted = true;
+    for (const c of w.colonists) c.skills.animals.level = 4;
+    run(w, 2000);
+    expect(w.colonists.some((c) => c.job?.kind === 'tame')).toBe(false);
+    const berries = w.countItem('berry');
+    expect(berries).toBeGreaterThan(0);
+    // ちょうど必要レベル（25%）: 何度か試し、試すたびにベリーを2個ずつ使う
+    for (const c of w.colonists) c.skills.animals.level = 5;
+    w.dropItem(x + 2, y, 'meat', 30); // 草食なのでお肉は使わない
+    run(w, TICKS_PER_DAY / 2);
+    const used = berries - w.countItem('berry');
+    expect(used).toBeGreaterThan(0);
+    expect(used % 2).toBe(0);
+    expect(w.countItem('meat')).toBe(30);
+  });
+
+  it('肉食の動物はお肉でしか手なずけられず、草は食べない', () => {
+    const w = World.create(606);
+    quiet(w, 'animals');
+    const fox = spawnGame(w, 'fox')[0];
+    expect(ANIMAL_BY_KEY.fox.diet).toBe('carnivore');
+    const [x, y] = open(w);
+    place(fox, x, y);
+    fox.leaveAt = Infinity;
+    fox.tameWanted = true;
+    for (const c of w.colonists) c.skills.animals.level = 9; // +5 で必ず成功
+    const berries = w.countItem('berry');
+    run(w, 2000);
+    expect(fox.tame).toBe(false);
+    expect(w.countItem('berry')).toBe(berries);
+    w.dropItem(x + 2, y, 'meat', 10);
+    run(w, 3000);
+    expect(fox.tame).toBe(true);
+    expect(w.countItem('meat')).toBe(7);
+    // 草は食べない
+    fox.food = 0.2;
+    const [hx, hy] = w.home();
+    const pt: number[] = [];
+    for (let yy = -6; yy <= 6; yy++) for (let xx = -6; xx <= 6; xx++) if (w.inBounds(hx + xx, hy + yy)) pt.push(w.idx(hx + xx, hy + yy));
+    w.paintZone('pasture', pt);
+    run(w, 3000);
+    expect(fox.food).toBeLessThan(0.2);
+  });
+
+  it('古いセーブ（体力だけの敵・動物）を読み込むと体に変換される', () => {
+    const w = World.create(607);
+    quiet(w);
+    spawnRaid(w, 'bandits', 1);
+    const a = spawnGame(w, 'deer')[0];
+    const data = JSON.parse(JSON.stringify(w.serialize()));
+    data.version = 21;
+    for (const e of data.enemies) (delete e.health, (e.hp = 50), (e.maxHp = 100));
+    for (const an of data.animals) (delete an.health, (an.hp = 40));
+    const b = World.deserialize(data);
+    const e = b.enemies[0], d = b.animals.find((x) => x.id === a.id)!;
+    expect(e.health.injuries.length).toBe(1);
+    expect(hpPct(e.health)).toBeLessThan(100);
+    expect(e.health.body).toBeUndefined(); // 人型
+    expect(d.health.body).toBe('quadruped');
+    expect(hpPct(d.health)).toBeLessThan(100);
+    expect((e as unknown as { hp?: number }).hp).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import { PARTS, WOUNDS, armMult, bleedRate, eyeMult, legMult, partHp } from '../sim/health';
+import { WOUNDS, armMult, bleedRate, bodyOf, eyeMult, hpPct, legMult, partHp, partMax, partsOf, type Health } from '../sim/health';
 import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
@@ -7,7 +7,7 @@ import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryL
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
-import { canHunt, freeGraves } from '../sim/jobs';
+import { canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, SKILLS, skillSpeed, workLabel } from '../data/work';
@@ -15,7 +15,7 @@ import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import type { World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
-import { ANIMAL_BY_KEY, HUNGRY, TROUGH_CAPACITY } from '../data/animals';
+import { ANIMAL_BY_KEY, DIET_NAME, FEED_VALUE, HUNGRY, TROUGH_CAPACITY, eatsFeed, tameChance } from '../data/animals';
 import { animalStatus } from './animalStatus';
 import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
@@ -117,28 +117,35 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
         {e.name} <span class="muted small">{e.species ? SPECIES_BY_KEY[e.species]?.name : d.humanoid ? d.name : '魔物'}・{ENEMY_STATE[e.state]}</span>
       </h2>
       <div class="bars">
-        <Bar label="体力" value={e.hp / e.maxHp} color="#d0644a" />
+        <Bar label="体力" value={hpPct(e.health) / 100} color="#d0644a" />
       </div>
-      <p class="muted small" style={{ display: e.state === 'prisoner' ? 'none' : undefined }}>
+      <p class="muted small" style={{ display: e.state === 'prisoner' || e.state === 'downed' ? 'none' : undefined }}>
         {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${GEAR_BY_KEY[e.armor].name}`}
       </p>
       {e.state === 'downed' && (
         <p class="small neg">{e.tended ? '' : 'このまま放っておくと力尽きるか、起き上がって逃げていきます'}</p>
       )}
-      {e.state === 'downed' && d.humanoid && (
+      {e.state === 'downed' && (
         <div class="btn-row">
-          {!e.captureWanted ? (
+          {d.humanoid && !e.finishWanted && (!e.captureWanted ? (
             <button class="btn" onClick={() => ((e.captureWanted = true), game.changed.emit())}>捕縛する</button>
           ) : (
             <button class="btn danger" onClick={() => ((e.captureWanted = false), game.changed.emit())}>捕縛指定を取消</button>
-          )}
+          ))}
+          {!e.captureWanted && (!e.finishWanted ? (
+            <button class="btn" onClick={() => ((e.finishWanted = true), game.changed.emit())}>🗡 トドメを刺す</button>
+          ) : (
+            <button class="btn danger" onClick={() => ((e.finishWanted = false), game.changed.emit())}>トドメの指定を取消</button>
+          ))}
         </div>
       )}
+      {e.finishWanted && <p class="small muted">看守の仕事をする住人がトドメを刺します（すぐに死体になります）</p>}
       {e.state === 'downed' && d.humanoid && !hasPrisonBed && (
         <p class="small muted">捕縛には空いている「捕虜用ベッド」が必要です（ベッドをタップして切り替え）</p>
       )}
       {e.captureWanted && hasPrisonBed && <p class="small muted">看守の仕事をする住人が運びます</p>}
       {e.state === 'prisoner' && <PrisonerInfo game={game} e={e} />}
+      <HealthView h={e.health} kind={e.def} />
     </>
   );
 }
@@ -172,47 +179,57 @@ import type { Animal } from '../sim/animals';
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   const d = ANIMAL_BY_KEY[a.def];
   const w = game.world;
-  const canTame = w.isResearched('husbandry') && !d.wild;
   const hunters = w.colonists.filter((c) => canHunt(c) && c.priorities.hunting > 0).length;
+  // 手なずけ: いちばん動物スキルの高い住人での成功率
+  const best = w.colonists.reduce<Colonist | null>((b, c) => (!b || c.skills.animals.level > b.skills.animals.level ? c : b), null);
+  const chance = best ? tameChance(best.skills.animals.level, d.tameLevel) : 0;
+  const foods = Object.keys(FEED_VALUE).filter((k) => eatsFeed(d.diet, k) && !ITEM_BY_KEY[k].human);
+  const set = (f: () => void) => () => (f(), game.changed.emit());
   return (
     <>
       <h2>
-        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜` : '野生'}</span>
+        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜` : '野生'}・{DIET_NAME[d.diet]}</span>
       </h2>
       <p class="small activity">{animalStatus(w, a)}</p>
       <div class="bars">
         <Bar label="満腹" value={a.food} color="#e0954a" />
-        {a.hp !== undefined && <Bar label="体力" value={a.hp / d.hp} color="#d0644a" />}
+        <Bar label="体力" value={hpPct(a.health) / 100} color="#d0644a" />
         {a.tame && d.produce && <Bar label="産物" value={a.produce} color="#c9a0f0" />}
       </div>
-      {d.produce ? (
-        <p class="muted small">
-          産物：{ITEM_BY_KEY[d.produce.item].name}×{d.produce.count}（{d.produce.days}日ごと・{d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）
+      <p class="muted small">
+        {d.produce
+          ? `産物：${ITEM_BY_KEY[d.produce.item].name}×${d.produce.count}（${d.produce.days}日ごと・${d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）`
+          : '産物なし'}
+        ・解体するとお肉 約{d.meat}個
+      </p>
+      {!a.tame && (
+        <p class="small">
+          手なずけ：必要な動物スキル Lv{d.tameLevel}
+          {best && (chance > 0 ? `（${best.name} Lv${best.skills.animals.level}なら成功率${Math.round(chance * 100)}%）` : <span class="neg">（足りる住人がいない）</span>)}
+          <br />
+          <span class="muted">1回ごとに餌（{foods.map((k) => `${ITEM_BY_KEY[k].name}${tameFeedCount(k)}個`).join('・')}のどれか）を使う。失敗しても餌はなくなる</span>
         </p>
-      ) : (
-        <p class="muted small">野生の獲物（手なずけられない）・解体するとお肉 約{d.meat}個</p>
       )}
       {!a.tame && (
         <div class="btn-row">
-          {!canTame && !d.wild && <p class="small muted">研究「牧畜」で手なずけられます</p>}
-          {canTame && !a.tameWanted && !a.huntWanted && (
-            <button class="btn" onClick={() => ((a.tameWanted = true), game.changed.emit())}>手なずける</button>
-          )}
-          {a.tameWanted && (
-            <button class="btn danger" onClick={() => ((a.tameWanted = false), game.changed.emit())}>手なずけ指定を取消</button>
-          )}
-          {!a.huntWanted && !a.tameWanted && (
-            <button class="btn" onClick={() => ((a.huntWanted = true), game.changed.emit())}>🎯 狩猟する</button>
-          )}
-          {a.huntWanted && (
-            <button class="btn danger" onClick={() => ((a.huntWanted = false), game.changed.emit())}>狩猟指定を取消</button>
-          )}
+          {a.downed && !a.finishWanted && <button class="btn" onClick={set(() => (a.finishWanted = true))}>🗡 トドメを刺す</button>}
+          {a.finishWanted && <button class="btn danger" onClick={set(() => (a.finishWanted = false))}>トドメの指定を取消</button>}
+          {!a.tameWanted && !a.huntWanted && !a.finishWanted && <button class="btn" onClick={set(() => (a.tameWanted = true))}>手なずける</button>}
+          {a.tameWanted && <button class="btn danger" onClick={set(() => (a.tameWanted = false))}>手なずけ指定を取消</button>}
+          {!a.huntWanted && !a.tameWanted && !a.finishWanted && <button class="btn" onClick={set(() => (a.huntWanted = true))}>🎯 狩猟する</button>}
+          {a.huntWanted && <button class="btn danger" onClick={set(() => (a.huntWanted = false))}>狩猟指定を取消</button>}
         </div>
       )}
+      {a.finishWanted && <p class="small muted">狩猟の仕事をする住人がトドメを刺します（弓がなくてもできる）</p>}
       {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（弓・杖など射程のある武器を持ち、仕事「狩猟」が有効な住人が必要）</p>}
       {!a.tame && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
-      {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。放牧地や餌箱を用意しよう</p>}
-      {a.tame && <p class="small muted">放牧地の草（春夏は多め・冬はほぼなし）と、餌箱の中身を食べます</p>}
+      {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。{d.diet === 'carnivore' ? '餌箱にお肉を用意しよう' : '放牧地や餌箱を用意しよう'}</p>}
+      {a.tame && (
+        <p class="small muted">
+          {d.diet === 'carnivore' ? '餌箱のお肉を食べます（草は食べない）' : d.diet === 'omnivore' ? '放牧地の草と、餌箱の野菜・お肉を食べます' : '放牧地の草（春夏は多め・冬はほぼなし）と、餌箱の野菜を食べます'}
+        </p>
+      )}
+      <HealthView h={a.health} kind={a.def} />
     </>
   );
 }
@@ -292,7 +309,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         <Bar label="美観" value={n.beauty ?? 0.5} color="#e07aa0" />
         <Bar label="広さ" value={n.space ?? 0.5} color="#5ab0a0" />
       </div>
-      <HealthView c={c} />
+      <HealthView h={c.health} />
       <div class="cols">
         <div>
           <h3>スキル</h3>
@@ -326,8 +343,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
 }
 
 /** からだ: 部位ごとの耐久と怪我、血の量、能力への影響 */
-function HealthView({ c }: { c: Colonist }) {
-  const h = c.health;
+function HealthView({ h, kind }: { h: Health; kind?: string }) {
   const bleed = bleedRate(h);
   const caps = [
     ['作業', armMult(h)],
@@ -337,13 +353,13 @@ function HealthView({ c }: { c: Colonist }) {
   return (
     <div class="health">
       <h3>
-        からだ
+        からだ{kind && <span class="small muted">（{bodyOf(h).name}{(h.size ?? 1) !== 1 ? `・大きさ${h.size}` : ''}）</span>}
         {h.blood < 1 && <span class={`small ${bleed > 0 ? 'neg' : 'muted'}`}> 🩸血 {Math.round(h.blood * 100)}%{bleed > 0 && `（出血中 −${Math.round(bleed * 100)}%/日）`}</span>}
       </h3>
       <div class="parts">
-        {PARTS.map((p) => {
+        {partsOf(h).map((p) => {
           const lost = h.lost[p.key];
-          const hp = partHp(h, p.key), r = hp / p.max;
+          const hp = partHp(h, p.key), r = hp / partMax(h, p.key);
           const inj = h.injuries.filter((i) => i.part === p.key);
           return (
             <div class={`part ${lost ? lost : ''}`}>
@@ -404,7 +420,7 @@ function thingStatus(w: World, th: Thing): string {
   if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
   if (d.spring) return `1日に魔石 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
-  if (d.trough) return `餌 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（小麦・じゃがいも・ベリーを飼育係が補充）`;
+  if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（野菜は小麦・じゃがいも・ベリー。お肉は肉食の家畜がいるときだけ飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;
     return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（管理タブ→研究）';

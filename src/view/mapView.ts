@@ -742,7 +742,7 @@ export class MapView {
 
   private animalSprite(a: Animal) {
     let s = this.animalSprites.get(a.id);
-    if (!s || s.tame !== a.tame || s.hunt !== !!a.huntWanted) {
+    if (!s || s.tame !== a.tame || s.hunt !== !!(a.huntWanted || a.finishWanted)) {
       s?.root.destroy({ children: true });
       const d = ANIMAL_BY_KEY[a.def];
       const root = new Container();
@@ -751,8 +751,8 @@ export class MapView {
       pic.anchor.set(0.5, 0.62);
       body.addChild(pic);
       if (a.tame) body.addChild(new Text({ text: '♥', style: { fontSize: 9, fill: 0xff6a9a, stroke: { color: 0xffffff, width: 2 } }, resolution: 3, x: -TILE * 0.35, y: -TILE * 0.5 }));
-      // 狩猟指定の印（赤い照準）
-      if (a.huntWanted) {
+      // 狩猟・トドメ指定の印（赤い照準）
+      if (a.huntWanted || a.finishWanted) {
         const mk = new Graphics().circle(0, 0, 5).stroke({ width: 1.6, color: 0xe0402a }).moveTo(-7, 0).lineTo(7, 0).moveTo(0, -7).lineTo(0, 7).stroke({ width: 1.2, color: 0xe0402a });
         mk.position.set(TILE * 0.3, -TILE * 0.45);
         root.addChild(mk);
@@ -767,7 +767,7 @@ export class MapView {
       label.alpha = 0.9;
       root.addChild(body, label);
       this.units.addChildAt(root, 0);
-      s = { root, body, label, tame: a.tame, hunt: !!a.huntWanted };
+      s = { root, body, label, tame: a.tame, hunt: !!(a.huntWanted || a.finishWanted) };
       this.animalSprites.set(a.id, s);
     }
     return s;
@@ -916,7 +916,7 @@ export class MapView {
       if (s.key !== ek) (s.pic.texture = T(ek)), (s.key = ek);
       s.body.rotation = down ? Math.PI / 2 : 0;
       s.body.alpha = down ? 0.6 : 1;
-      const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : '');
+      const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : e.finishWanted ? 'トドメ指定' : '');
       if (s.emote.text !== em) s.emote.text = em;
       this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a);
     }
@@ -955,6 +955,9 @@ export class MapView {
       const [px, py] = this.colonistPos(a);
       s.root.position.set(px, py);
       s.body.scale.x = a.x < a.fromX ? -1 : a.x > a.fromX ? 1 : s.body.scale.x;
+      // 倒れている動物は横倒し・半透明
+      s.body.rotation = a.downed ? Math.PI / 2 : 0;
+      s.body.alpha = a.downed ? 0.65 : 1;
     }
     for (const [id, s] of this.animalSprites) if (!alive.has(id)) (s.root.destroy({ children: true }), this.animalSprites.delete(id));
 
@@ -1111,7 +1114,7 @@ export class MapView {
       g.circle(x, y, rr).fill({ color, alpha: t * (down ? 0.55 : 0.95) }).stroke({ width: 2 / sc, color: 0xffffff, alpha: t });
       if (down) g.moveTo(x - rr * 0.5, y - rr * 0.5).lineTo(x + rr * 0.5, y + rr * 0.5).stroke({ width: 2 / sc, color: 0xffffff, alpha: t });
     };
-    for (const a of w.animals) dot(a, 0x4fbf5a, false, true);
+    for (const a of w.animals) dot(a, 0x4fbf5a, !!a.downed, true);
     for (const v of w.visitors) dot(v, 0x4fbf5a, false);
     for (const e of w.enemies) {
       if (e.state === 'prisoner') dot(e, 0x4fbf5a, false);

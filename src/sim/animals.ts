@@ -1,5 +1,6 @@
 import { BIOME_BY_KEY } from '../data/biomes';
-import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES, GAME_ANIMALS, GRAZE_PER_DAY, HUNGRY } from '../data/animals';
+import { ANIMALS, ANIMAL_BY_KEY, ANIMAL_NAMES, GAME_ANIMALS, GRAZE_PER_DAY, HUNGRY, grazes, type AnimalDef } from '../data/animals';
+import { healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
 import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
@@ -28,8 +29,12 @@ export interface Animal {
   trough?: number; // 食べに向かっている餌箱のID
   gone?: boolean;
   emote?: { text: string; until: number } | null;
-  /** 体力（省略 = 満タン） */
-  hp?: number;
+  /** 体（部位ごとの怪我・出血） */
+  health: Health;
+  /** ダウンしている（動けない） */
+  downed?: boolean;
+  /** トドメを刺す指定（ダウン中の野生動物） */
+  finishWanted?: boolean;
   /** 狩猟指定 */
   huntWanted?: boolean;
   /** 撃たれて逃げている（この tick まで） */
@@ -38,6 +43,7 @@ export interface Animal {
 
 /** 草を食べられる場所か（家畜は放牧地の中だけ。野生はどこでも） */
 export function canGraze(w: World, a: Animal): boolean {
+  if (!grazes(ANIMAL_BY_KEY[a.def].diet)) return false;
   const i = w.idx(a.x, a.y);
   if ((TERRAINS[w.map.tiles[i]].fertility ?? 0) <= 0) return false;
   return !a.tame || w.isPasture(i);
@@ -47,10 +53,17 @@ export function grazeRate(w: World): number {
   return GRAZE_PER_DAY[toCalendar(w.tick).season] / TICKS_PER_DAY;
 }
 
+/** 餌箱にその動物が食べられる餌がどれだけあるか（草食=野菜、肉食=肉、雑食=どちらも） */
+export function troughFood(d: AnimalDef, th: { feed?: number; meatFeed?: number }): number {
+  const veg = d.diet === 'carnivore' ? 0 : th.feed ?? 0;
+  const meat = d.diet === 'herbivore' ? 0 : th.meatFeed ?? 0;
+  return veg + meat;
+}
 function nearestTrough(w: World, a: Animal) {
   let best = null, bestD = Infinity;
+  const def = ANIMAL_BY_KEY[a.def];
   for (const th of w.things.values()) {
-    if (th.bp || !THING_BY_KEY[th.def].trough || (th.feed ?? 0) <= 0.05) continue;
+    if (th.bp || !THING_BY_KEY[th.def].trough || troughFood(def, th) <= 0.05) continue;
     const d = Math.hypot(th.x - a.x, th.y - a.y);
     if (d < bestD) (bestD = d), (best = th);
   }
@@ -58,6 +71,7 @@ function nearestTrough(w: World, a: Animal) {
 }
 
 const TICKS_PER_TILE = 22;
+const HEALTH_INTERVAL = 60;
 const STAY_DAYS = 1.5;
 
 function edgeTile(w: World, side: number): number | null {
@@ -81,13 +95,14 @@ export function spawnStray(w: World, defKey?: string): Animal | null {
   const a: Animal = {
     id: w.nextId++, def: def.key, name: '', x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
     tame: false, food: 0.8, produce: 0, idle: 0, leaveAt: w.tick + STAY_DAYS * TICKS_PER_DAY, exit, heldBy: 0, tameWanted: false,
+    health: newHealth(def.body, def.bodySize),
   };
   // 拠点のほうへ寄ってくる
   const home = w.home();
   const p = w.path(entry, w.idx(home[0], home[1]), true);
   if (p) a.path = p.slice(0, Math.max(1, p.length - 6));
   w.animals.push(a);
-  w.onLog(`野良の${def.name}が迷い込んできた！${w.isResearched('husbandry') ? '（タップして手なずけ指定できます）' : '（「牧畜」の研究で手なずけられます）'}`);
+  w.onLog(`野良の${def.name}が迷い込んできた！（タップして手なずけ指定できます。必要な動物スキル Lv${def.tameLevel}）`);
   return a;
 }
 
@@ -96,7 +111,7 @@ const GAME_STAY_DAYS = 4;
 export function spawnGame(w: World, defKey?: string): Animal[] {
   const side = w.rng.int(4);
   const def = ANIMAL_BY_KEY[defKey ?? w.rng.pick(GAME_ANIMALS)];
-  const n = def.key === 'deer' ? 1 + w.rng.int(2) : 1 + w.rng.int(3);
+  const n = def.bodySize >= 0.9 ? 1 + w.rng.int(2) : 1 + w.rng.int(3);
   const out: Animal[] = [];
   for (let k = 0; k < n; k++) {
     const entry = edgeTile(w, side);
@@ -106,6 +121,7 @@ export function spawnGame(w: World, defKey?: string): Animal[] {
     const a: Animal = {
       id: w.nextId++, def: def.key, name: '', x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
       tame: false, food: 0.8, produce: 0, idle: w.rng.int(200), leaveAt: w.tick + GAME_STAY_DAYS * TICKS_PER_DAY, exit, heldBy: 0, tameWanted: false,
+      health: newHealth(def.body, def.bodySize),
     };
     // マップの内側へ少し入ってくる
     const [cx, cy] = [w.width >> 1, w.height >> 1];
@@ -121,15 +137,26 @@ export function spawnGame(w: World, defKey?: string): Animal[] {
   return out;
 }
 
-/** 狩猟などで傷を負う。0になったら死んで死体が残る。生きていれば逃げ出す */
-export function hurtAnimal(w: World, a: Animal, dmg: number, from?: { x: number; y: number }): void {
+/** 狩猟などで傷を負う。急所が壊れたり血が尽きたら死んで死体が残る。痛みがひどいとダウン、動ければ逃げ出す */
+export function hurtAnimal(w: World, a: Animal, dmg: number, from?: { x: number; y: number }, kind: WoundKind = 'cut'): void {
   const def = ANIMAL_BY_KEY[a.def];
-  a.hp = Math.max(0, (a.hp ?? def.hp) - dmg);
-  a.emote = { text: `-${dmg}`, until: w.tick + 40 };
-  if (a.hp <= 0) return killAnimal(w, a);
+  const r = injureHealth(a.health, pickPart(a.health, w.rng.next()), kind, dmg);
+  a.emote = { text: r.lost ? `-${dmg} ${partName(a.health, r.part)}` : `-${dmg}`, until: w.tick + (r.lost ? 100 : 40) };
+  if (r.fatal) return killAnimal(w, a, `${a.tame ? a.name : def.name}は${partName(a.health, r.part)}に致命傷を負った`);
+  if (healthDown(a.health)) return downAnimal(w, a);
   a.heldBy = 0;
   a.fleeUntil = w.tick + 600;
   if (from) fleeFrom(w, a, from);
+}
+export function downAnimal(w: World, a: Animal): void {
+  if (a.downed) return;
+  a.downed = true;
+  a.path = [];
+  a.heldBy = 0;
+  a.trough = undefined;
+  const def = ANIMAL_BY_KEY[a.def];
+  w.onLog(`${a.tame ? a.name : def.name}が倒れて動けなくなった${a.tame ? '' : '（タップでトドメを指定できます）'}`);
+  w.version++;
 }
 function fleeFrom(w: World, a: Animal, from: { x: number; y: number }): void {
   const dx = a.x - from.x, dy = a.y - from.y;
@@ -141,12 +168,13 @@ function fleeFrom(w: World, a: Animal, from: { x: number; y: number }): void {
     if (p) return void (a.path = p.slice(0, 10));
   }
 }
-export function killAnimal(w: World, a: Animal): void {
+export function killAnimal(w: World, a: Animal, msg?: string): void {
+  if (a.gone) return;
   const def = ANIMAL_BY_KEY[a.def];
   a.gone = true;
-  a.hp = 0;
-  w.dropCorpse(a.x, a.y, corpseKey(a.def));
-  w.onLog(`${a.tame ? a.name : def.name}が仕留められた`);
+  w.dropCorpse(a.x, a.y, corpseKey(a.def), a.tame ? a.name : undefined);
+  w.onLog(msg ?? `${a.tame ? a.name : def.name}が仕留められた`);
+  w.version++;
 }
 
 export function tameAnimal(w: World, a: Animal): void {
@@ -160,11 +188,17 @@ export function tickAnimal(a: Animal, w: World): void {
   const def = ANIMAL_BY_KEY[a.def];
   if (a.emote && a.emote.until <= w.tick) a.emote = null;
   a.food = Math.max(0, a.food - 1 / TICKS_PER_DAY);
-  // 撃たれた傷は少しずつ治る
-  if (a.hp !== undefined && w.tick % 600 === a.id % 600) {
-    a.hp = Math.min(def.hp, a.hp + def.hp * 0.02);
-    if (a.hp >= def.hp) delete a.hp;
+  // 出血・傷の治り。血が尽きたら死ぬ。ダウンから回復したら起き上がる
+  if (w.tick % HEALTH_INTERVAL === a.id % HEALTH_INTERVAL && (a.health.injuries.length || a.health.blood < 1)) {
+    if (tickHealth(a.health, HEALTH_INTERVAL, 1) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
+    if (!a.downed && healthDown(a.health)) downAnimal(w, a);
+    else if (a.downed && healthCanGetUp(a.health)) {
+      a.downed = false;
+      a.finishWanted = false;
+      w.version++;
+    }
   }
+  if (a.downed) return;
   // おなかがすいていると産物は育たない（死にはしない）
   if (a.tame && a.food >= HUNGRY && def.produce) {
     a.produce = Math.min(1, a.produce + 1 / (def.produce.days * TICKS_PER_DAY));
@@ -203,10 +237,16 @@ export function tickAnimal(a: Animal, w: World): void {
   if (a.trough !== undefined) {
     const th = w.things.get(a.trough);
     a.trough = undefined;
-    if (th && Math.max(Math.abs(th.x - a.x), Math.abs(th.y - a.y)) <= 1 && (th.feed ?? 0) > 0) {
-      const eat = Math.min(1 - a.food, th.feed!);
-      th.feed! -= eat;
-      a.food += eat;
+    if (th && Math.max(Math.abs(th.x - a.x), Math.abs(th.y - a.y)) <= 1 && troughFood(def, th) > 0) {
+      // 野菜を先に（肉食は肉だけ）
+      let want = 1 - a.food;
+      for (const k of def.diet === 'carnivore' ? (['meatFeed'] as const) : def.diet === 'herbivore' ? (['feed'] as const) : (['feed', 'meatFeed'] as const)) {
+        const eat = Math.min(want, th[k] ?? 0);
+        if (eat <= 0) continue;
+        th[k] = (th[k] ?? 0) - eat;
+        a.food += eat;
+        want -= eat;
+      }
       w.version++;
       a.idle = 60;
       return;

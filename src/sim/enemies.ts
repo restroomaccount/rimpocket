@@ -9,6 +9,7 @@ import { addThought } from './colonist';
 import { addOpinion } from './social';
 import { FACTION_BY_KEY } from '../data/factions';
 import { corpseKey } from '../data/items';
+import { easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
 
 /** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
 export function enemyCorpse(w: World, e: Enemy): void {
@@ -29,8 +30,10 @@ export interface Enemy {
   moveProgress: number;
   stepTicks: number;
   path: number[];
-  hp: number;
-  maxHp: number;
+  /** 体（部位ごとの怪我・出血） */
+  health: Health;
+  /** 捕虜が飢えている日数（3日で力尽きる） */
+  starve?: number;
   weapon: string | null;
   armor: string | null;
   state: EnemyState;
@@ -41,6 +44,8 @@ export interface Enemy {
   recoverAt: number;
   tended: boolean;
   captureWanted: boolean;
+  /** トドメを刺す指定（ダウン中） */
+  finishWanted?: boolean;
   carriedBy: number;
   bedId: number;
   leaveAt: number;
@@ -91,7 +96,7 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
     used.add(name);
     w.enemies.push({
       id: w.nextId++, def: def.key, name, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
-      hp: def.hp, maxHp: def.hp,
+      health: newHealth(def.body, def.bodySize),
       weapon: def.weapons ? w.rng.pick(def.weapons) : null,
       armor: def.armorChance && w.rng.next() < def.armorChance ? (def.armors ? w.rng.pick(def.armors) : 'woolcoat') : null,
       state: 'raid', group, targetId: 0, cooldown: 60, bleedAt: 0, recoverAt: 0, tended: false,
@@ -111,21 +116,22 @@ export function spawnRaid(w: World, typeKey?: string, size?: number): number {
 
 const PRISONER_FOOD = 1 / (0.9 * TICKS_PER_DAY);
 
+const STARVE_DAYS = 3;
 function tickPrisoner(e: Enemy, w: World): void {
-  if (e.tended) e.hp = Math.min(e.maxHp, e.hp + 60 / TICKS_PER_DAY);
   e.pfood = Math.max(0, (e.pfood ?? 0.5) - PRISONER_FOOD);
   if (e.pfood <= 0) {
-    e.hp -= 30 / TICKS_PER_DAY; // 空腹で弱っていく
-    if (e.hp <= 0) {
-      e.gone = true;
-      enemyCorpse(w, e);
-      w.onLog(`捕虜の${e.name}は飢えで力尽きた…`);
+    e.starve = (e.starve ?? 0) + 1 / TICKS_PER_DAY; // 空腹で弱っていく
+    if (e.starve >= STARVE_DAYS) {
+      w.killEnemy(e, `捕虜の${e.name}は飢えで力尽きた…`);
       if (e.faction) w.addGoodwill(e.faction, -10, '捕虜が亡くなった');
       return;
     }
+  } else if (e.starve) {
+    e.starve = Math.max(0, e.starve - 1 / TICKS_PER_DAY);
+    if (!e.starve) delete e.starve;
   }
   // 解放: 歩けるくらい回復したら自分で帰っていく
-  if (e.pmode === 'release' && e.hp >= e.maxHp * 0.3) {
+  if (e.pmode === 'release' && hpPct(e.health) >= 30) {
     e.state = 'flee';
     e.bedId = 0;
     e.pmode = undefined;
@@ -139,7 +145,11 @@ function tickPrisoner(e: Enemy, w: World): void {
 export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   const c = newColonist(w, e.name, e.species ?? 'inu', e.x, e.y);
   c.gear.weapon = null;
-  c.needs.hp = Math.max(1, Math.round((e.hp / e.maxHp) * 100));
+  // 怪我はそのまま引き継ぐ（住人の体の大きさは1）
+  const size = e.health.size ?? 1;
+  c.health = { injuries: e.health.injuries.map((i) => ({ ...i, dmg: i.dmg / size })), blood: e.health.blood, lost: { ...e.health.lost } };
+  c.tended = !e.health.injuries.some((i) => i.tq === undefined);
+  c.needs.hp = Math.max(1, Math.round(hpPct(c.health)));
   c.needs.food = Math.max(0.3, e.pfood ?? 0.5);
   w.colonists.push(c);
   e.gone = true;
@@ -186,29 +196,33 @@ function springTrap(e: Enemy, w: World, i: number): void {
   th.cool = w.tick + trap.rearm;
   const armor = e.armor ? statsOf(e).armor * 0.5 : 0;
   const dmg = Math.max(1, Math.round(trap.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
-  e.hp = Math.max(0, e.hp - dmg);
   e.emote = { text: `罠 -${dmg}`, until: w.tick + 50 };
   w.effects.push({ x1: e.x, y1: e.y, x2: e.x, y2: e.y, kind: 'trap', until: w.tick + 20 });
   w.version++;
-  if (e.hp <= 0) w.downEnemy(e);
+  w.hurtEnemy(e, dmg, 'cut');
 }
 
+const HEALTH_INTERVAL = 60;
 export function tickEnemy(e: Enemy, w: World): void {
   if (e.emote && e.emote.until <= w.tick) e.emote = null;
+  // 出血・傷の治り（手当てされた捕虜はよく治る）
+  if (w.tick % HEALTH_INTERVAL === e.id % HEALTH_INTERVAL && (e.health.injuries.length || e.health.blood < 1)) {
+    const rate = e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5;
+    if (tickHealth(e.health, HEALTH_INTERVAL, rate) === 'bled') return w.killEnemy(e, `${e.name}は血を流しすぎて力尽きた…`);
+    if (e.state === 'raid' || e.state === 'flee') {
+      if (healthDown(e.health)) return w.downEnemy(e);
+    }
+  }
   if (e.carriedBy) return;
   if (e.state === 'prisoner' || e.state === 'downed') {
-    if (!e.tended && w.tick >= e.bleedAt) {
-      e.gone = true;
-      enemyCorpse(w, e);
-      w.onLog(`${e.name}は力尽きた…`);
-      return;
-    }
+    if (!e.tended && w.tick >= e.bleedAt) return w.killEnemy(e, `${e.name}は力尽きた…`);
     if (e.state === 'prisoner') return tickPrisoner(e, w);
     // 捕縛されずに放置された敵は、そのうち起き上がって逃げる
     if (w.tick >= e.recoverAt) {
       e.state = 'flee';
-      e.hp = Math.max(e.hp, Math.round(e.maxHp * 0.25));
+      easeHealth(e.health, 0.6);
       e.captureWanted = false;
+      e.finishWanted = false;
       w.onLog(`${e.name}が起き上がって逃げ出した`);
     }
     return;

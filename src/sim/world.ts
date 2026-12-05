@@ -20,12 +20,12 @@ import { rollQuality } from '../data/quality';
 import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
 import { CLIMATE_TARGET, outdoorTemp } from './climate';
 import { spawnGame, spawnStray, tickAnimal, type Animal } from './animals';
-import { spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
+import { enemyCorpse, spawnRaid, tickEnemy, type Enemy, type RaidGroup } from './enemies';
 import { ENEMY_BY_KEY, raidCandidates } from '../data/enemies';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { guardShot } from './combat';
 import { addThought } from './colonist';
-import { healthFromHp, injure, newHealth, PART_BY_KEY, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
+import { healthDown, healthFromFrac, healthFromHp, injure, injureHealth, newHealth, PART_BY_KEY, partName, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
 import type { Role } from '../data/gear';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { tickVisitor, type Visitor } from './visitors';
@@ -39,7 +39,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -728,13 +728,26 @@ export class World implements PathGrid {
     if (!c.downed && shouldDown(c)) this.downColonist(c);
     return r;
   }
-  downEnemy(e: Enemy): void {
-    if (e.state === 'downed' || e.state === 'prisoner') return;
-    e.state = 'downed';
-    e.path = [];
-    e.tended = false;
-    e.bleedAt = this.tick + (0.5 + this.rng.next() * 0.5) * TICKS_PER_DAY;
-    e.recoverAt = this.tick + (0.25 + this.rng.next() * 0.35) * TICKS_PER_DAY;
+  /** 敵に怪我を負わせる。急所が壊れたら死に、痛み・出血がひどければダウン */
+  hurtEnemy(e: Enemy, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
+    const r = injureHealth(e.health, part ?? pickPart(e.health, this.rng.next()), kind, dmg);
+    if (r.fatal) this.killEnemy(e, `${e.name}は${partName(e.health, r.part)}に致命傷を負って倒れた`);
+    else {
+      if (r.lost) this.onLog(`${e.name}の${partName(e.health, r.part)}が失われた`);
+      if (healthDown(e.health)) this.downEnemy(e);
+    }
+    return r;
+  }
+  /** 敵が死ぬ（武器・魔石・死体を落とす） */
+  killEnemy(e: Enemy, msg?: string): void {
+    if (e.gone) return;
+    e.gone = true;
+    this.dropEnemyLoot(e);
+    enemyCorpse(this, e);
+    if (msg) this.onLog(msg);
+    this.version++;
+  }
+  private dropEnemyLoot(e: Enemy): void {
     if (e.weapon) {
       this.dropItem(e.x, e.y, e.weapon, 1);
       e.weapon = null;
@@ -745,7 +758,16 @@ export class World implements PathGrid {
       e.looted = true;
       this.dropItem(e.x, e.y, 'manastone', ms);
     }
-    this.onLog(`${e.name}をダウンさせた${ENEMY_BY_KEY[e.def].humanoid ? '（タップで捕縛指定できます）' : ''}`);
+  }
+  downEnemy(e: Enemy): void {
+    if (e.gone || e.state === 'downed' || e.state === 'prisoner') return;
+    e.state = 'downed';
+    e.path = [];
+    e.tended = false;
+    e.bleedAt = this.tick + (0.5 + this.rng.next() * 0.5) * TICKS_PER_DAY;
+    e.recoverAt = this.tick + (0.25 + this.rng.next() * 0.35) * TICKS_PER_DAY;
+    this.dropEnemyLoot(e);
+    this.onLog(`${e.name}をダウンさせた（タップで${ENEMY_BY_KEY[e.def].humanoid ? '捕縛・' : ''}トドメを指定できます）`);
   }
   killColonist(c: Colonist, cause = ''): void {
     releaseJob(c, this);
@@ -1582,6 +1604,13 @@ export class World implements PathGrid {
     }
     Object.assign(w.cookTargets, d.cookTargets ?? {});
     w.animals = d.animals ?? [];
+    for (const a of w.animals) {
+      // v21以前: 体力だけ → 部位ごとの体
+      const old = a as Animal & { hp?: number };
+      const def = ANIMAL_BY_KEY[a.def];
+      if (!a.health && def) a.health = healthFromFrac(def.body, def.bodySize, old.hp !== undefined ? old.hp / ({ piyo: 25, moongoat: 60, cloudsheep: 65, hare: 20, deer: 80 }[a.def] ?? 50) : 1);
+      delete old.hp;
+    }
     if (d.research) w.research = d.research;
     // v11以前: 研究ポイントの単位を1/10に（研究コストを1/10にしたため）
     if (d.version < 12) for (const k of Object.keys(w.research.progress)) w.research.progress[k] /= 10;
@@ -1589,6 +1618,14 @@ export class World implements PathGrid {
     w.nextGameAt = d.nextGameAt ?? w.tick + 0.5 * TICKS_PER_DAY; // v20以前: 獲物の群れはロードから半日後に
     w.humanMeatCooking = !!d.humanMeatCooking;
     w.enemies = d.enemies ?? [];
+    for (const e of w.enemies) {
+      // v21以前: 体力だけ → 部位ごとの体
+      const old = e as Enemy & { hp?: number; maxHp?: number };
+      const def = ENEMY_BY_KEY[e.def];
+      if (!e.health && def) e.health = healthFromFrac(def.body, def.bodySize, old.maxHp ? (old.hp ?? 0) / old.maxHp : 1);
+      delete old.hp;
+      delete old.maxHp;
+    }
     for (const f of Object.keys(w.factions)) if (d.factions?.[f]) w.factions[f] = d.factions[f];
     w.visitors = d.visitors ?? [];
     for (const v of w.visitors) for (const s of v.stock ?? []) dropStaleQuality(s);

@@ -5,7 +5,7 @@ import type { Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
 import { PASSION_MULT } from './bio';
-import { PART_BY_KEY, armMult, eyeMult, legMult, type WoundKind } from './health';
+import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
 export const isColonist = (u: Unit): u is Colonist => 'needs' in u;
@@ -74,10 +74,10 @@ export function statsOf(u: Unit): CombatStats {
 }
 
 export function hpOf(u: Unit): number {
-  return isColonist(u) ? u.needs.hp : u.hp;
+  return isColonist(u) ? u.needs.hp : hpPct(u.health);
 }
-export function maxHpOf(u: Unit): number {
-  return isColonist(u) ? 100 : u.maxHp;
+export function maxHpOf(_u: Unit): number {
+  return 100;
 }
 export function isDown(u: Unit): boolean {
   return isColonist(u) ? u.downed : u.state === 'downed' || u.state === 'prisoner';
@@ -108,8 +108,8 @@ export function attack(w: World, a: Unit, t: Unit): void {
     const r = w.hurtColonist(t, dmg, sa.wound);
     if (r.lost) t.emote = { text: `-${dmg} ${PART_BY_KEY[r.part].name}を失った`, until: w.tick + 120 };
   } else {
-    t.hp = Math.max(0, t.hp - dmg);
-    if (t.hp <= 0) w.downEnemy(t);
+    const r = w.hurtEnemy(t, dmg, sa.wound);
+    if (r.lost && !r.fatal) t.emote = { text: `-${dmg} ${partName(t.health, r.part)}`, until: w.tick + 120 };
   }
 }
 
@@ -124,6 +124,5 @@ export function guardShot(w: World, th: Thing, t: Enemy): void {
   const armor = statsOf(t).armor * 0.5;
   const dmg = Math.max(1, Math.round(GUARD_SHOT.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
-  t.hp = Math.max(0, t.hp - dmg);
-  if (t.hp <= 0) w.downEnemy(t);
+  w.hurtEnemy(t, dmg, 'burn');
 }

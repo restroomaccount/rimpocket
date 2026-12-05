@@ -8,31 +8,16 @@
  */
 import type { Colonist } from './types';
 import { TICKS_PER_DAY } from '../core/time';
+import { BODY_BY_KEY, type BodyDef, type PartDef, type PartRole } from '../data/bodies';
 
-export type PartKey = 'head' | 'torso' | 'larm' | 'rarm' | 'lleg' | 'rleg' | 'eyes';
+export type { PartDef } from '../data/bodies';
+/** 部位のキー（体によって違う。人型: head/torso/larm/rarm/lleg/rleg/eyes） */
+export type PartKey = string;
 export type WoundKind = 'cut' | 'bruise' | 'burn';
 
-export interface PartDef {
-  key: PartKey;
-  name: string;
-  max: number;
-  /** 攻撃が当たる確率の重み */
-  weight: number;
-  /** 0になると死ぬ部位 */
-  vital?: boolean;
-}
-
-export const PARTS: PartDef[] = [
-  { key: 'head', name: '頭', max: 35, weight: 10, vital: true },
-  { key: 'torso', name: '胴', max: 60, weight: 34, vital: true },
-  { key: 'larm', name: '左腕', max: 32, weight: 13 },
-  { key: 'rarm', name: '右腕', max: 32, weight: 13 },
-  { key: 'lleg', name: '左脚', max: 36, weight: 13 },
-  { key: 'rleg', name: '右脚', max: 36, weight: 13 },
-  { key: 'eyes', name: '目', max: 12, weight: 4 },
-];
+/** 人型の部位（住人） */
+export const PARTS: PartDef[] = BODY_BY_KEY.humanlike.parts;
 export const PART_BY_KEY = Object.fromEntries(PARTS.map((p) => [p.key, p])) as Record<PartKey, PartDef>;
-const TOTAL_WEIGHT = PARTS.reduce((s, p) => s + p.weight, 0);
 
 export const WOUNDS: Record<WoundKind, { name: string; pain: number; bleed: number }> = {
   cut: { name: '切り傷', pain: 1, bleed: 1 },
@@ -53,6 +38,10 @@ export interface Health {
   blood: number; // 1 = 満タン、0 で死亡
   /** 失った部位（'lost'）と義肢（'prosthetic'） */
   lost: Partial<Record<PartKey, 'lost' | 'prosthetic'>>;
+  /** 体の種類（省略 = 人型） */
+  body?: string;
+  /** 体の大きさ（部位の耐久・痛みの感じ方の倍率。省略 = 1） */
+  size?: number;
 }
 
 /** 痛みでダウンする閾値（needs.hp ≤ 25 と同じ） */
@@ -66,8 +55,28 @@ const BLOOD_REGEN = 0.6;
 /** 義肢の性能 */
 export const PROSTHETIC_EFF = 0.85;
 
-export function newHealth(): Health {
-  return { injuries: [], blood: 1, lost: {} };
+export function newHealth(body = 'humanlike', size = 1): Health {
+  const h: Health = { injuries: [], blood: 1, lost: {} };
+  if (body !== 'humanlike') h.body = body;
+  if (size !== 1) h.size = size;
+  return h;
+}
+
+export function bodyOf(h: Health): BodyDef {
+  return BODY_BY_KEY[h.body ?? 'humanlike'] ?? BODY_BY_KEY.humanlike;
+}
+export function partsOf(h: Health): PartDef[] {
+  return bodyOf(h).parts;
+}
+export function partDef(h: Health, p: PartKey): PartDef {
+  return partsOf(h).find((d) => d.key === p) ?? partsOf(h)[0];
+}
+export function partName(h: Health, p: PartKey): string {
+  return partDef(h, p).name;
+}
+/** 部位の耐久の上限（体の大きさを掛けたもの） */
+export function partMax(h: Health, p: PartKey): number {
+  return partDef(h, p).max * (h.size ?? 1);
 }
 
 export function partDamage(h: Health, p: PartKey): number {
@@ -77,18 +86,23 @@ export function partDamage(h: Health, p: PartKey): number {
 }
 export function partHp(h: Health, p: PartKey): number {
   if (h.lost[p] === 'lost') return 0;
-  return Math.max(0, PART_BY_KEY[p].max - partDamage(h, p));
+  return Math.max(0, partMax(h, p) - partDamage(h, p));
 }
+/** 痛み（大きい体ほど同じ傷でも痛みは小さい。住人の大きさは1） */
 export function pain(h: Health): number {
   let s = 0;
   for (const i of h.injuries) s += i.dmg * WOUNDS[i.kind].pain;
-  return s;
+  return s / (h.size ?? 1);
 }
-/** 1日あたりの出血量 */
+/** 体力の要約 0..100（100 - 痛み） */
+export function hpPct(h: Health): number {
+  return Math.max(0, Math.min(100, 100 - pain(h)));
+}
+/** 1日あたりの出血量（大きい体ほど血が多いので減りが遅い） */
 export function bleedRate(h: Health): number {
   let s = 0;
   for (const i of h.injuries) if (i.tq === undefined) s += i.dmg * WOUNDS[i.kind].bleed * BLEED_PER_DMG;
-  return s;
+  return s / (h.size ?? 1);
 }
 export function untended(h: Health): boolean {
   return h.injuries.some((i) => i.tq === undefined);
@@ -99,40 +113,53 @@ export function partEff(h: Health, p: PartKey): number {
   const l = h.lost[p];
   if (l === 'lost') return 0;
   if (l === 'prosthetic') return PROSTHETIC_EFF;
-  return 0.5 + 0.5 * (partHp(h, p) / PART_BY_KEY[p].max);
+  return 0.5 + 0.5 * (partHp(h, p) / partMax(h, p));
+}
+/** その働きの部位の平均（その働きの部位がない体は 1） */
+function roleEff(h: Health, role: PartRole): number {
+  const ps = partsOf(h).filter((p) => p.role === role);
+  if (!ps.length) return 1;
+  return ps.reduce((s, p) => s + partEff(h, p.key), 0) / ps.length;
 }
 /** 作業・攻撃の倍率（腕） */
 export function armMult(h: Health): number {
-  return 0.3 + 0.7 * ((partEff(h, 'larm') + partEff(h, 'rarm')) / 2);
+  return 0.3 + 0.7 * roleEff(h, 'manip');
 }
 /** 移動の倍率（脚） */
 export function legMult(h: Health): number {
-  return 0.3 + 0.7 * ((partEff(h, 'lleg') + partEff(h, 'rleg')) / 2);
+  return 0.3 + 0.7 * roleEff(h, 'move');
 }
 /** 命中の倍率（目） */
 export function eyeMult(h: Health): number {
-  return 0.4 + 0.6 * partEff(h, 'eyes');
+  return 0.4 + 0.6 * roleEff(h, 'sight');
 }
 
 /** 当たる部位を選ぶ（失った部位には当たらない）。r は 0..1 の乱数 */
 export function pickPart(h: Health, r: number): PartKey {
-  const alive = PARTS.filter((p) => h.lost[p.key] !== 'lost');
-  const total = alive.reduce((s, p) => s + p.weight, 0) || TOTAL_WEIGHT;
+  const parts = partsOf(h);
+  const alive = parts.filter((p) => h.lost[p.key] !== 'lost');
+  const total = alive.reduce((s, p) => s + p.weight, 0);
   let x = r * total;
   for (const p of alive) if ((x -= p.weight) < 0) return p.key;
-  return 'torso';
+  return parts.find((p) => p.vital)!.key;
 }
 
 export type HitResult = { part: PartKey; lost?: boolean; fatal?: boolean };
 
-/** 怪我を負わせる。部位が壊れたら lost/fatal を返す（ログや死亡処理は呼び出し側） */
+/** 怪我を負わせる（住人）。部位が壊れたら lost/fatal を返す（ログや死亡処理は呼び出し側） */
 export function injure(c: Colonist, part: PartKey, kind: WoundKind, dmg: number): HitResult {
-  const h = c.health;
+  const res = injureHealth(c.health, part, kind, dmg);
+  c.tended = false;
+  syncHp(c);
+  return res;
+}
+
+/** 怪我を負わせる（どの生き物でも） */
+export function injureHealth(h: Health, part: PartKey, kind: WoundKind, dmg: number): HitResult {
   if (h.lost[part] === 'prosthetic') {
     // 義肢は痛まないが壊れる
     if (dmg >= 12) {
       h.lost[part] = 'lost';
-      syncHp(c);
       return { part, lost: true };
     }
     return { part };
@@ -140,31 +167,32 @@ export function injure(c: Colonist, part: PartKey, kind: WoundKind, dmg: number)
   const same = h.injuries.find((i) => i.part === part && i.kind === kind && i.tq === undefined);
   if (same) same.dmg += dmg;
   else h.injuries.push({ part, kind, dmg });
-  c.tended = false;
   const res: HitResult = { part };
   if (partHp(h, part) <= 0) {
-    if (PART_BY_KEY[part].vital) res.fatal = true;
+    if (partDef(h, part).vital) res.fatal = true;
     else if (kind === 'bruise') {
       // 打撲では部位はちぎれない（ぼろぼろになるだけ）
       const t = h.injuries.find((i) => i.part === part && i.kind === kind && i.tq === undefined)!;
-      t.dmg = Math.max(0.1, t.dmg - (partDamage(h, part) - (PART_BY_KEY[part].max - 1))); // 残り耐久を1にする
+      t.dmg = Math.max(0.1, t.dmg - (partDamage(h, part) - (partMax(h, part) - 1))); // 残り耐久を1にする
     }
     else {
       // 部位を失う。その部位の怪我は傷口ひとつにまとめる（出血は続く）
       h.injuries = h.injuries.filter((i) => i.part !== part);
-      h.injuries.push({ part, kind: 'cut', dmg: 12 });
+      h.injuries.push({ part, kind: 'cut', dmg: Math.min(12, partMax(h, part) * 0.5) });
       h.lost[part] = 'lost';
       res.lost = true;
     }
   }
-  syncHp(c);
   return res;
 }
 
 /** 全部の怪我を手当てする（質 tq） */
 export function tendAll(c: Colonist, tq: number): void {
-  for (const i of c.health.injuries) if (i.tq === undefined) i.tq = tq;
+  tendHealth(c.health, tq);
   c.tended = true;
+}
+export function tendHealth(h: Health, tq: number): void {
+  for (const i of h.injuries) if (i.tq === undefined) i.tq = tq;
 }
 
 /**
@@ -172,7 +200,14 @@ export function tendAll(c: Colonist, tq: number): void {
  * rate は治りやすさ（ベッド・癒しの魔晶で上がる）。死んだら 'bled' を返す
  */
 export function healthTick(c: Colonist, dt: number, rate: number): 'bled' | null {
-  const h = c.health;
+  const before = c.health.injuries.length;
+  if (tickHealth(c.health, dt, rate) === 'bled') return 'bled';
+  if (c.health.injuries.length !== before && !untended(c.health)) c.tended = true;
+  syncHp(c);
+  return null;
+}
+/** 時間経過（どの生き物でも）。大きい体ほど傷の治りも（量としては）早い */
+export function tickHealth(h: Health, dt: number, rate: number): 'bled' | null {
   const day = dt / TICKS_PER_DAY;
   const bleed = bleedRate(h);
   if (bleed > 0) h.blood -= bleed * day;
@@ -181,15 +216,13 @@ export function healthTick(c: Colonist, dt: number, rate: number): 'bled' | null
     h.blood = 0;
     return 'bled';
   }
+  const size = h.size ?? 1;
   for (const i of h.injuries) {
     // 手当てした傷は早く治る（質が高いほど）。手当てしていない傷もゆっくり治る
     const heal = i.tq === undefined ? 2 : 6 + 10 * i.tq;
-    i.dmg -= heal * rate * day;
+    i.dmg -= heal * rate * day * size;
   }
-  const before = h.injuries.length;
   h.injuries = h.injuries.filter((i) => i.dmg > 0.05);
-  if (h.injuries.length !== before && !untended(h)) c.tended = true;
-  syncHp(c);
   return null;
 }
 
@@ -200,15 +233,39 @@ export function syncHp(c: Colonist): void {
 
 /** ダウンするべき状態か */
 export function shouldDown(c: Colonist): boolean {
-  return pain(c.health) >= DOWN_PAIN || c.health.blood < DOWN_BLOOD;
+  return healthDown(c.health);
 }
 /** 起き上がれる状態か（ダウンより少し余裕を持たせる） */
 export function canGetUp(c: Colonist): boolean {
-  return pain(c.health) <= DOWN_PAIN - 5 && c.health.blood >= DOWN_BLOOD + 0.1;
+  return healthCanGetUp(c.health);
+}
+export function healthDown(h: Health): boolean {
+  return pain(h) >= DOWN_PAIN || h.blood < DOWN_BLOOD;
+}
+export function healthCanGetUp(h: Health): boolean {
+  return pain(h) <= DOWN_PAIN - 5 && h.blood >= DOWN_BLOOD + 0.1;
+}
+/** 痛みが ratio×ダウンの閾値 以下になるまで傷を軽くし、血も戻す（ダウンから自力で起き上がるとき） */
+export function easeHealth(h: Health, ratio: number): void {
+  const p = pain(h), lim = DOWN_PAIN * ratio;
+  if (p > lim) for (const i of h.injuries) i.dmg *= lim / p;
+  h.blood = Math.max(h.blood, DOWN_BLOOD + 0.2);
 }
 
 export function missingParts(h: Health): PartKey[] {
-  return PARTS.filter((p) => h.lost[p.key] === 'lost').map((p) => p.key);
+  return partsOf(h).filter((p) => h.lost[p.key] === 'lost').map((p) => p.key);
+}
+
+/** 古いセーブ（体力だけの敵・動物）の変換: 減っていた割合を胴の打撲にする */
+export function healthFromFrac(body: string, size: number, frac: number): Health {
+  const h = newHealth(body, size);
+  const miss = Math.max(0, Math.min(0.7, 1 - frac));
+  if (miss > 0.01) {
+    const torso = partsOf(h).find((p) => p.vital && p.weight > 20) ?? partsOf(h)[0];
+    const d = Math.min(partMax(h, torso.key) - 1, miss * DOWN_PAIN * size);
+    h.injuries.push({ part: torso.key, kind: 'bruise', dmg: d / WOUNDS.bruise.pain, tq: 0.5 });
+  }
+  return h;
 }
 
 /** 古いセーブ（体力だけ）の変換: 減っていた分を打撲として胴・脚・腕に振り分ける */

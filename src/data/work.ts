@@ -30,7 +30,7 @@ export const SKILLS = [
   { key: 'plants', name: '植物' },
   { key: 'mining', name: '採掘' },
   { key: 'cooking', name: '料理' },
-  { key: 'animals', name: '飼育' },
+  { key: 'animals', name: '動物' },
   { key: 'intellect', name: '知識' },
   { key: 'crafting', name: '製作' },
   { key: 'art', name: '芸術' },

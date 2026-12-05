@@ -14,14 +14,16 @@ import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, findBed, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
-import { ANIMAL_BY_KEY, FEED_VALUE, TROUGH_CAPACITY } from '../data/animals';
-import { hurtAnimal, tameAnimal, type Animal } from './animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TROUGH_CAPACITY, tameChance } from '../data/animals';
+import { hurtAnimal, killAnimal, tameAnimal, type Animal } from './animals';
+/** トドメを刺すのにかかる時間 */
+const FINISH_TICKS = 90;
 import { COMFORT_MAX, COMFORT_MIN, FREEZING } from './climate';
 import { GEAR_BY_KEY } from '../data/gear';
 import { attack, dist, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
-import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, untended, type PartKey } from './health';
+import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, tendHealth, untended, type PartKey } from './health';
 
 const TICKS_PER_TILE = 18;
 const FOOD_PER_TICK = 1 / (0.9 * TICKS_PER_DAY);
@@ -1013,7 +1015,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           addOpinion(u, c.id, 10);
         }
       } else {
-        u.hp = Math.min(u.maxHp, u.hp + 5 + c.skills.medicine.level);
+        tendHealth(u.health, Math.min(1, 0.3 + c.skills.medicine.level * 0.035));
       }
       if (!c.emote || c.emote.until <= w.tick) emote(c, w, '手当てした');
       return 'done';
@@ -1214,8 +1216,9 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!g) return 'continue';
       if (c.carry) {
         const v = FEED_VALUE[c.carry.def] ?? 0;
-        const n = Math.min(c.carry.count, Math.floor((TROUGH_CAPACITY - (th.feed ?? 0)) / v + 1e-9));
-        th.feed = (th.feed ?? 0) + n * v;
+        const k = MEAT_FEED.has(c.carry.def) ? 'meatFeed' : 'feed';
+        const n = Math.min(c.carry.count, Math.floor((TROUGH_CAPACITY - (th[k] ?? 0)) / v + 1e-9));
+        th[k] = (th[k] ?? 0) + n * v;
         c.carry.count -= n;
         if (c.carry.count <= 0) c.carry = null;
         w.version++;
@@ -1224,12 +1227,61 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
-    case 'tame':
+    case 'tame': {
+      // 0: 餌を取りに行く 1: 動物を追いかける 2: 手なずけを試す（失敗しても餌は使う）
+      const a = w.animals.find((x) => x.id === job.targetId);
+      if (!a || a.gone || a.tame || !a.tameWanted) return 'fail';
+      if (job.stage === 0) {
+        const s = w.items.get(job.target);
+        if (!s || s.def !== job.def || s.count < job.count!) return 'fail';
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        c.carry = w.takeItem(job.target, job.count!);
+        w.reservations.delete(`item:${job.target}`);
+        job.stage = 1;
+        job.fails = 0;
+      }
+      if (!c.carry || c.carry.def !== job.def || c.carry.count < job.count!) return 'fail';
+      if (job.stage === 1) {
+        if (Math.max(Math.abs(a.x - c.x), Math.abs(a.y - c.y)) > 1) {
+          const p = w.path(w.idx(c.x, c.y), w.idx(a.x, a.y), true);
+          if (!p) return 'fail';
+          c.path = p.slice(0, 4);
+          job.fails++;
+          return 'continue';
+        }
+        a.heldBy = c.id;
+        a.path = [];
+        job.stage = 2;
+      }
+      return animalWork(c, w, job, a);
+    }
+
+    case 'finish': {
+      // ダウンした敵・野生動物にトドメを刺す（すぐに死体になる）
+      const e = job.def === 'enemy' ? w.enemies.find((x) => x.id === job.targetId) : undefined;
+      const a = job.def === 'animal' ? w.animals.find((x) => x.id === job.targetId) : undefined;
+      const u = e ?? a;
+      if (!u || u.gone) return 'done';
+      if (e ? e.state !== 'downed' || !e.finishWanted || e.carriedBy : !a!.downed || !a!.finishWanted || a!.tame) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, w.idx(u.x, u.y), true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      if (++job.work < FINISH_TICKS) return 'continue';
+      w.effects.push({ x1: c.x, y1: c.y, x2: u.x, y2: u.y, kind: 'melee', until: w.tick + 14 });
+      if (e) w.killEnemy(e, `${c.name}が${e.name}にトドメを刺した`);
+      else killAnimal(w, a!, `${c.name}が${ANIMAL_BY_KEY[a!.def].name}にトドメを刺した`);
+      return 'done';
+    }
+
     case 'gather':
     case 'pet': {
       const a = w.animals.find((x) => x.id === job.targetId);
-      if (!a || a.gone) return 'fail';
-      if (job.kind === 'tame' && (a.tame || !a.tameWanted)) return 'fail';
+      if (!a || a.gone || a.downed) return 'fail';
       if (job.kind === 'gather' && a.produce < 1) return 'fail';
       if (job.stage === 0) {
         // 動く相手なので、着くたびに今の位置へ経路を引き直す
@@ -1404,7 +1456,12 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
     emote(c, w, '♪');
     return 'done';
   }
-  const chance = Math.min(0.95, Math.max(0.1, 0.35 + c.skills.animals.level * 0.05 - d.tameDifficulty));
+  // 餌は成功しても失敗しても使う
+  if (c.carry) {
+    c.carry.count -= job.count ?? 0;
+    if (c.carry.count <= 0) c.carry = null;
+  }
+  const chance = tameChance(c.skills.animals.level, d.tameLevel);
   if (w.rng.next() < chance) {
     tameAnimal(w, a);
     w.onLog(`${c.name}が${d.name}を手なずけた！ 名前は「${a.name}」`);
@@ -1463,7 +1520,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）',
-    hunt: '狩猟中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる' }[c.job.kind];
+    hunt: '狩猟中', finish: 'トドメを刺しに行く', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
     const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;

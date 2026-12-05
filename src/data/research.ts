@@ -9,7 +9,7 @@ export interface ResearchDef {
 
 export const RESEARCH: ResearchDef[] = [
   { key: 'manastone', name: '魔石学', cost: 600, requires: [], desc: '魔石の扱い方。魔法灯が作れる' },
-  { key: 'husbandry', name: '牧畜', cost: 700, requires: [], desc: '野良家畜を手なずけ、放牧地を作れる' },
+  { key: 'husbandry', name: '牧畜', cost: 700, requires: [], desc: '放牧地と餌箱を作れる' },
   { key: 'masonry', name: '石工', cost: 700, requires: [], desc: '石の壁・石畳が作れる' },
   { key: 'climate', name: '温調の魔晶', cost: 1000, requires: ['manastone'], desc: '部屋の温度を快適に保つ' },
   { key: 'growth', name: '豊穣の魔晶', cost: 1200, requires: ['manastone'], desc: '周りの作物の成長が1.5倍' },
