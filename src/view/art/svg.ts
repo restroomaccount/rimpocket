@@ -300,6 +300,13 @@ for (const mat of ['wall', 'stonewall'] as const) for (let m = 0; m < 16; m++) B
 // ---- 扉: 縦の壁用（_v）と、通過中の開いた絵 ----
 const doorOpen = `<rect x="2" y="9" width="28" height="14" fill="#000" opacity="0.12"/><rect x="0" y="8" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="27" y="8" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="4.5" y="22" width="4" height="9" rx="0.8" fill="#000" opacity="0.15"/><rect x="3.5" y="1" width="4" height="22" rx="1" fill="${woodLight}" stroke="${woodDark}" stroke-width="1"/><path d="M5.5 3 V21" stroke="#a8723e" stroke-width="0.6"/>`;
 BUILD.door_open = svg(32, 32, doorOpen);
+// 横の壁の扉: 上に横木（壁と同じ色の上面＋側面＋下への影）を渡す
+const lintel = `<rect x="0" y="0" width="32" height="5" fill="${WALL_STYLE.wall.top}"/><rect x="0" y="0" width="32" height="1.2" fill="${WALL_STYLE.wall.edge}"/><rect x="0" y="5" width="32" height="5" fill="${WALL_STYLE.wall.face}"/><rect x="0" y="5" width="32" height="1" fill="${WALL_STYLE.wall.edge}"/><rect x="0" y="9" width="32" height="1" fill="${WALL_STYLE.wall.faceLine}"/><circle cx="5" cy="7.5" r="0.8" fill="${WALL_STYLE.wall.faceLine}"/><circle cx="27" cy="7.5" r="0.8" fill="${WALL_STYLE.wall.faceLine}"/>`;
+const lintelShadow = `<defs><linearGradient id="ls" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.3"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs><rect x="0" y="10" width="32" height="5" fill="url(#ls)"/>`;
+const doorClosedH = `<rect x="2" y="8" width="28" height="23" rx="2" fill="${woodDark}"/><rect x="4" y="10" width="24" height="19" rx="1.5" fill="${woodLight}"/>${[9, 16, 23].map((x) => `<path d="M${x} 10 V29" stroke="#a8723e" stroke-width="1"/>`).join('')}<circle cx="24" cy="20" r="1.6" fill="#f4d03f" stroke="#8a6a20" stroke-width="0.5"/>`;
+const doorOpenH = `<rect x="2" y="10" width="28" height="14" fill="#000" opacity="0.12"/><rect x="0" y="9" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="27" y="9" width="5" height="16" rx="1" fill="${woodDark}"/><rect x="4.5" y="27" width="4" height="5" rx="0.8" fill="#000" opacity="0.15"/><rect x="3.5" y="8" width="4" height="20" rx="1" fill="${woodLight}" stroke="${woodDark}" stroke-width="1"/><path d="M5.5 11 V26" stroke="#a8723e" stroke-width="0.6"/>`;
+BUILD.door_h = svg(32, 32, doorClosedH + lintelShadow + lintel);
+BUILD.door_open_h = svg(32, 32, doorOpenH + lintelShadow + lintel);
 BUILD.door_v = svg(32, 32, `<g transform="rotate(90 16 16)">${BUILD.door.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`);
 BUILD.door_open_v = svg(32, 32, `<g transform="rotate(90 16 16)">${doorOpen}</g>`);
 

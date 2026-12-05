@@ -485,7 +485,9 @@ export class MapView {
         return `b:${th.def}_${m}`;
       }
       case 'door':
-        return this.isWall(th.x - 1, th.y) || this.isWall(th.x + 1, th.y) || !(this.isWall(th.x, th.y - 1) || this.isWall(th.x, th.y + 1)) ? 'b:door' : 'b:door_v';
+        // 横の壁の中は横木つき、縦の壁の中は縦向き、ぽつんと置いた扉はそのまま
+        if (this.isWall(th.x - 1, th.y) || this.isWall(th.x + 1, th.y)) return 'b:door_h';
+        return this.isWall(th.x, th.y - 1) || this.isWall(th.x, th.y + 1) ? 'b:door_v' : 'b:door';
       default:
         return `b:${th.def}`;
     }
