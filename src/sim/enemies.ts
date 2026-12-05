@@ -1,7 +1,9 @@
 import { genderFromSeed, rollLook } from './looks';
 import { dressStarter } from './apparel';
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
-import { THING_BY_KEY } from '../data/things';
+import { THING_BY_KEY, maxHp } from '../data/things';
+import { findPath, type PathGrid } from './pathfind';
+import type { Thing } from './types';
 import { TICKS_PER_DAY } from '../core/time';
 import { attack, attackAnimal, dist, statsOf } from './combat';
 import type { World } from './world';
@@ -34,6 +36,9 @@ export interface Enemy {
   path: number[];
   /** 体（部位ごとの怪我・出血） */
   health: Health;
+  /** 壁破り: 壊しに行く物（扉・壁・家具）と、そのマス */
+  breachId?: number;
+  breachTile?: number;
   /** 捕虜が飢えている日数（3日で力尽きる） */
   starve?: number;
   weapon: string | null;
@@ -284,17 +289,89 @@ export function tickEnemy(e: Enemy, w: World): void {
   }
   if (target && dist(target, e) <= s.range && e.moveProgress >= 1) {
     e.path = [];
+    e.breachId = undefined;
     if (e.cooldown <= 0) attack(w, e, target);
     return;
   }
   if (step(e, w)) return;
-  if (target) {
-    const p = w.path(w.idx(e.x, e.y), w.idx(target.x, target.y), true, false);
-    if (p) e.path = p.slice(0, 3);
-    else e.state = 'flee';
-  } else {
-    const [hx, hy] = w.home();
-    const p = w.path(w.idx(e.x, e.y), w.idx(hx, hy), true, false);
-    if (p) e.path = p.slice(0, 6);
+  const from = w.idx(e.x, e.y);
+  const goal = target ? w.idx(target.x, target.y) : w.idx(...w.home());
+  // 壁破りの途中: ときどきだけ、ふつうに歩いて行けるようになったか確かめる（経路探索は重いので）
+  const breaching = !!e.breachId && w.things.has(e.breachId);
+  if (!breaching || w.tick % 120 === e.id % 120) {
+    const p = w.path(from, goal, true, false);
+    if (p) {
+      e.breachId = undefined;
+      e.path = p.slice(0, target ? 3 : 6);
+      return;
+    }
   }
+  // 行けない（扉や壁の向こう）: じゃまな扉・壁を壊して入ってくる
+  if (breach(e, w, goal)) return;
+  if (target) e.state = 'flee';
+}
+
+/** 壁破りの経路で、扉・壁・家具のマスにかかるコスト（固いほど避ける。扉が通りやすい） */
+const BREACH_BASE = 8;
+function breachGrid(w: World): PathGrid {
+  return {
+    width: w.width,
+    height: w.height,
+    cost: (i: number) => {
+      const c = w.cost(i);
+      if (c > 0 && !w.isDoor(i)) return c;
+      const th = w.mainAt(i);
+      if (!th || th.bp || !maxHp(th.def)) return 0; // 自然の壁・水は通れない
+      return BREACH_BASE + w.thingHp(th) / 25;
+    },
+  };
+}
+
+/** 経路の上でいちばん手前の、壊さないと通れない物 */
+function pickBreach(e: Enemy, w: World, goal: number): { th: Thing; i: number } | null {
+  const p = findPath(breachGrid(w), w.idx(e.x, e.y), goal, true);
+  if (!p) return null;
+  for (const i of p) {
+    if (w.canStep(i, false)) continue;
+    const th = w.mainAt(i);
+    return th ? { th, i } : null;
+  }
+  return null;
+}
+
+/** 壁破り: 決めた物のそばまで行って殴る。続けられないなら false */
+function breach(e: Enemy, w: World, goal: number): boolean {
+  let th = e.breachId ? w.things.get(e.breachId) : undefined;
+  if (!th || th.bp || e.breachTile === undefined || w.mainGrid[e.breachTile] !== th.id) {
+    const b = pickBreach(e, w, goal);
+    if (!b) {
+      e.breachId = undefined;
+      return false;
+    }
+    th = b.th;
+    e.breachId = th.id;
+    e.breachTile = b.i;
+  }
+  const [tx, ty] = w.xy(e.breachTile!);
+  if (Math.max(Math.abs(tx - e.x), Math.abs(ty - e.y)) <= 1) {
+    e.path = [];
+    if (e.cooldown <= 0) hitThing(w, e, th, tx, ty);
+    return true;
+  }
+  const p = w.path(w.idx(e.x, e.y), e.breachTile!, true, false);
+  if (!p) {
+    e.breachId = undefined;
+    return false;
+  }
+  e.path = p.slice(0, 6);
+  return true;
+}
+
+/** 扉・壁を殴る（武器の威力そのまま。外れない） */
+function hitThing(w: World, e: Enemy, th: Thing, tx: number, ty: number): void {
+  const s = statsOf(e);
+  e.cooldown = s.cooldown;
+  const dmg = Math.max(1, Math.round(s.damage * (0.8 + w.rng.next() * 0.4)));
+  w.effects.push({ x1: e.x, y1: e.y, x2: tx, y2: ty, kind: 'melee', until: w.tick + 12 });
+  if (w.damageThing(th, dmg, e.name)) e.breachId = undefined;
 }

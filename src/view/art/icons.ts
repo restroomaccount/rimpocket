@@ -39,6 +39,7 @@ export function buildIcon(def: string): string {
 }
 
 const cross = svg(32, 32, '<path d="M9 9 L23 23 M23 9 L9 23" stroke="#b84a3a" stroke-width="4" stroke-linecap="round"/>');
+const homeIcon = (clear: boolean) => svg(32, 32, `<rect x="3" y="3" width="26" height="26" rx="3" fill="#3f7fe0" fill-opacity="0.35" stroke="#3f7fe0" stroke-width="2"/><path d="M8 16 L16 9 L24 16 V24 H8 Z" fill="#f4efe4" stroke="#5a4a3a" stroke-width="1.5" stroke-linejoin="round"/><rect x="14" y="18" width="4" height="6" fill="#a0703c"/>${clear ? '<path d="M7 7 L25 25" stroke="#b84a3a" stroke-width="3.5" stroke-linecap="round"/>' : ''}`);
 const crate = svg(32, 32, '<rect x="3" y="3" width="26" height="26" rx="3" fill="#ffe9a8" stroke="#c9a040" stroke-width="2" stroke-dasharray="4 3"/><rect x="9" y="11" width="14" height="12" rx="1.5" fill="#b98b56" stroke="#7a5530"/><path d="M9 15 H23" stroke="#7a5530"/>');
 
 /** 建築タブの指定・ゾーンなどのアイコン */
@@ -54,6 +55,8 @@ export function miscIcon(key: string): string {
       case 'stockpile': return crate;
       case 'farm': return cropSvg('wheat', 3);
       case 'pasture': return ANIMAL_ART.cloudsheep;
+      case 'home': return homeIcon(false);
+      case 'homeClear': return homeIcon(true);
       default: return BUILD[key];
     }
   });

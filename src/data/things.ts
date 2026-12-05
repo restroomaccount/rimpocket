@@ -67,6 +67,8 @@ export interface ThingDef {
   grave?: boolean;
   /** 火葬場: 指示した死体を燃やして消す */
   crematorium?: boolean;
+  /** 最大耐久度（省略時は工数から決める。植物・作物・床は耐久度なし） */
+  hp?: number;
 }
 
 /** 埋葬した死体が土に還るまでの日数（1年） */
@@ -100,8 +102,8 @@ export const THINGS: ThingDef[] = [
     key: 'bush', name: 'ベリーの茂み', layer: 'main', category: 'plant', blocks: false, passCost: 1.3,
     cutTicks: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
   },
-  { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, paint: 'path' },
-  { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true },
+  { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, paint: 'path', hp: 200 },
+  { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true, hp: 150 },
   { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 50, paint: 'path', rotatable: true, beauty: 1, quality: true },
   {
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
@@ -215,7 +217,7 @@ export const THINGS: ThingDef[] = [
   },
   {
     key: 'stonewall', name: '石の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1,
-    cost: { stone: 5 }, paint: 'path', research: 'masonry',
+    cost: { stone: 5 }, paint: 'path', research: 'masonry', hp: 450,
   },
   { key: 'stonefloor', name: '石畳', layer: 'floor', category: 'floor', blocks: false, passCost: 0.75, cost: { stone: 2 }, paint: 'rect', research: 'masonry', beauty: 0, cleanliness: 0 },
   { key: 'woodfloor', name: '木の床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { wood: 2 }, paint: 'rect', beauty: 0, cleanliness: 0 },
@@ -298,6 +300,14 @@ export function buildCat(d: ThingDef): BuildCat {
   if (d.crafted) return 'joy';
   if (d.category === 'structure' || d.category === 'floor' || d.category === 'defense') return d.category;
   return 'furniture';
+}
+
+/** 最大耐久度（0 = 耐久度なし: 植物・作物・床）。壁・扉は定義の値、ほかは工数から 60〜400 */
+export function maxHp(def: string): number {
+  const d = THING_BY_KEY[def];
+  if (!d || d.layer === 'floor' || d.category === 'plant' || d.category === 'crop') return 0;
+  if (d.hp) return d.hp;
+  return Math.round(Math.max(60, Math.min(400, 50 + (d.work ?? 10) * 1.2)));
 }
 
 /** 椅子でくつろぐ（テーブルの隣の椅子） */

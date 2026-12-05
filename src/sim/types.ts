@@ -56,6 +56,8 @@ export interface Thing {
   acc?: number; // 魔力の泉にたまった魔石（1以上で地面に出す）
   q?: number; // 品質 -2..4（家具・彫刻。省略 = 標準。src/data/quality.ts）
   rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
+  /** 耐久度（省略 = 満タン。src/data/things.ts の maxHp） */
+  hp?: number;
   /** お墓に埋葬した死体（at: 埋葬した tick。1年で土に還る） */
   buried?: { name: string; def: string; at: number };
 }
@@ -68,7 +70,7 @@ export type JobKind =
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
   | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall'
-  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train';
+  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {

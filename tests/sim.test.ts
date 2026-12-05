@@ -2051,6 +2051,7 @@ describe('部屋の評価', () => {
     for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) w.addThing('woodfloor', x + i, y + j);
     w.addFilth(at, 'dirt', 3);
     w.addFilth(w.idx(x + 2, y + 2), 'blood');
+    w.setHome([...w.filth.keys()], true); // 掃除するのはコロニーゾーンの中だけ
     for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === 'cleaning' ? 1 : 0;
     run(w, TICKS_PER_HOUR * 3);
     expect(w.filth.has(at)).toBe(false);
@@ -3260,5 +3261,126 @@ describe('衣服', () => {
       const { weapon: _w, ...clothes } = a.colonists[i].gear;
       expect(c.gear).toMatchObject(clothes);
     });
+  });
+});
+
+import { maxHp } from '../src/data/things';
+import { HOME_RADIUS } from '../src/sim/home';
+
+describe('コロニーゾーン・耐久度・壁破り', () => {
+  it('建築・ゾーンを置くとコロニーゾーンが自動で広がる（自動拡張オフなら広がらない）', () => {
+    const w = World.create(60);
+    const [hx, hy] = w.home();
+    expect(w.homeArea.some((v) => v)).toBe(false);
+    expect(w.placeBlueprint('wall', hx + 3, hy)).toBe(true);
+    expect(w.inHome(w.idx(hx + 3 + HOME_RADIUS, hy))).toBe(true);
+    expect(w.inHome(w.idx(hx + 3 + HOME_RADIUS + 1, hy))).toBe(false);
+    const far = [hx - 20, hy - 20] as const;
+    w.map.tiles[w.idx(far[0], far[1])] = 3;
+    w.paintZone('stockpile', [w.idx(far[0], far[1])]);
+    expect(w.inHome(w.idx(far[0], far[1]))).toBe(true);
+    w.autoHome = false;
+    w.placeBlueprint('wall', hx - 15, hy + 15);
+    expect(w.inHome(w.idx(hx - 15, hy + 15))).toBe(false);
+    // 手で消す・塗る
+    expect(w.setHome([w.idx(hx + 3, hy)], false)).toBe(1);
+    expect(w.inHome(w.idx(hx + 3, hy))).toBe(false);
+  });
+
+  it('掃除はコロニーゾーンの中の汚れだけ', () => {
+    const w = World.create(61);
+    for (const c of w.colonists) for (const k of Object.keys(c.priorities)) c.priorities[k as keyof typeof c.priorities] = 0;
+    w.colonists[0].priorities.cleaning = 1;
+    const [hx, hy] = w.home();
+    const a = w.idx(hx + 2, hy), b = w.idx(hx - 2, hy);
+    w.map.tiles[a] = w.map.tiles[b] = 3;
+    w.addFilth(a, 'dirt', 2);
+    w.addFilth(b, 'dirt', 2);
+    w.setHome([a], true);
+    run(w, 2500);
+    expect(w.filth.has(a)).toBe(false);
+    expect(w.filth.has(b)).toBe(true);
+  });
+
+  it('耐久度0で壊れて素材の1割を落とす。コロニーゾーンの中なら建設係が修理する', () => {
+    const w = World.create(62);
+    const [hx, hy] = w.home();
+    const x = hx + 3, y = hy + 3;
+    w.map.tiles[w.idx(x, y)] = 3;
+    const bed = w.addThing('bed', x, y);
+    expect(maxHp('bed')).toBeGreaterThan(0);
+    expect(maxHp('woodfloor')).toBe(0);
+    expect(w.damageThing(bed, 10)).toBe(false);
+    expect(w.isDamaged(bed)).toBe(true);
+    // ゾーンの外なので修理しない
+    run(w, 1500);
+    expect(w.isDamaged(bed)).toBe(true);
+    w.setHome([w.idx(x, y)], true);
+    run(w, 4000);
+    expect(w.isDamaged(bed)).toBe(false);
+    expect(bed.hp).toBeUndefined();
+    // 壊す
+    const before = w.countItem('wood');
+    expect(w.damageThing(bed, 9999)).toBe(true);
+    expect(w.things.has(bed.id)).toBe(false);
+    const got = w.countItem('wood') - before;
+    expect(got).toBeGreaterThanOrEqual(2);
+    expect(got).toBeLessThanOrEqual(3); // ベッド（木材25）の1割
+  });
+
+  it('自然の壁にも耐久度があり、0で岩の地面になる', () => {
+    const w = World.create(63);
+    const i = w.map.tiles.findIndex((t) => t === TERRAIN_BY_KEY.rock.id);
+    expect(w.rockHpAt(i)).toBe(600);
+    expect(w.damageRock(i, 100)).toBe(false);
+    expect(w.rockHpAt(i)).toBe(500);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.rockHpAt(i)).toBe(500);
+    expect(w.damageRock(i, 500)).toBe(true);
+    expect(w.map.tiles[i]).toBe(TERRAIN_BY_KEY.rockfloor.id);
+  });
+
+  it('住人が壁の中にいると、襲撃者は扉か壁を壊して入ってくる', () => {
+    const w = World.create(64);
+    const c = w.colonists[0];
+    const [cx, cy] = [c.x, c.y];
+    buildRoom(w, cx, cy, 3);
+    // 扉を1つ
+    const dw = w.mainAt(w.idx(cx + 2, cy))!;
+    w.removeThing(dw.id);
+    const door = w.addThing('door', cx + 2, cy);
+    // ほかの住人も部屋の中へ（部屋の外の住人を狙わないように）
+    for (const o of w.colonists) {
+      o.x = o.fromX = cx; o.y = o.fromY = cy; o.path = []; o.job = null; o.drafted = true;
+    }
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    e.leaveAt = w.tick + 10 * TICKS_PER_DAY;
+    let broke = false;
+    for (let k = 0; k < 20000 && !broke; k++) {
+      w.step();
+      broke = !w.things.has(door.id) || [...w.things.values()].filter((t) => t.def === 'wall').length < 15;
+      if (e.state !== 'raid') break;
+    }
+    expect(broke).toBe(true);
+  });
+
+  it('コロニーゾーンと耐久度はセーブ→ロードで残る。古いセーブは建物からコロニーゾーンを作る', () => {
+    const w = World.create(65);
+    const [hx, hy] = w.home();
+    w.placeBlueprint('wall', hx + 3, hy);
+    const t = w.addThing('table', hx - 3, hy);
+    t.hp = 30;
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(Array.from(b.homeArea)).toEqual(Array.from(w.homeArea));
+    expect(b.things.get(t.id)!.hp).toBe(30);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 29;
+    delete d.homeArea;
+    delete d.autoHome;
+    const old = World.deserialize(d);
+    expect(old.inHome(old.idx(hx + 3, hy))).toBe(true);
+    expect(old.inHome(old.idx(hx - 3 - HOME_RADIUS, hy))).toBe(true);
+    expect(old.autoHome).toBe(true);
   });
 });

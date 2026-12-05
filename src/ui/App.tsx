@@ -191,6 +191,7 @@ export function Hud({ game }: { game: Game }) {
           ))}
         </div>
       </div>
+      <div class="hud-right">
       <div class="speed">
         {isDebugSpeed(game.speed) && <span class="debug-speed">×{game.speed}</span>}
         {SPEEDS.map((s) => (
@@ -198,6 +199,10 @@ export function Hud({ game }: { game: Game }) {
             {SPEED_LABEL[s]}
           </button>
         ))}
+      </div>
+      <button class={`home-toggle ${game.showHome ? 'on' : ''}`} onClick={() => game.toggleHome()} aria-label="コロニーゾーンの表示">
+        🏠 コロニーゾーン
+      </button>
       </div>
     </div>
   );

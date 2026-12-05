@@ -5,7 +5,7 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { PawnImg, colonistArt, lookLabel } from './PawnImg';
-import { THING_BY_KEY, DIR_NAME, footprint, fuelOf } from '../data/things';
+import { THING_BY_KEY, DIR_NAME, footprint, fuelOf, maxHp } from '../data/things';
 import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
@@ -638,6 +638,8 @@ function decorLine(th: Thing): string {
   const d = THING_BY_KEY[th.def];
   if (th.bp || !d.cost) return '';
   const parts: string[] = [];
+  const m = maxHp(th.def);
+  if (m) parts.push(`耐久度${Math.ceil(th.hp ?? m)}/${m}`);
   if (d.quality) parts.push(`品質：${quality(th.q).name}`);
   if (d.beauty) parts.push(`美しさ${fmtNum(thingBeauty(th))}`);
   parts.push(`値打ち${Math.round(thingValue(th.def, th.q))}`);
@@ -696,14 +698,14 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
     <>
       <h2>{title}</h2>
       <p class="muted small">
-        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃ ・ {lightLabel(w.lightAt(i))}
+        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''}{t.hp ? `（耐久度${Math.ceil(w.rockHpAt(i))}/${t.hp}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''}{w.inHome(i) ? ' ・ コロニーゾーン' : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃ ・ {lightLabel(w.lightAt(i))}
       </p>
       {[main, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);
         const look = decorLine(th!);
         return s || look ? <p class="small">{thingName(th!)}：{[s, look].filter(Boolean).join(' ・ ')}</p> : null;
       })}
-      {filth && <p class="small neg">汚れ：{FILTHS[filth.kind].name}（厚み{filth.n}）{w.roomAt(i) ? '・掃除係が片づける' : '・屋外なので数日で消える'}</p>}
+      {filth && <p class="small neg">汚れ：{FILTHS[filth.kind].name}（厚み{filth.n}）{w.inHome(i) ? '・掃除係が片づける' : '・コロニーゾーンの外なので掃除しない'}{w.roomAt(i) ? '' : '（屋外なので数日で消える）'}</p>}
       <RoomInfo game={game} i={i} />
       {item?.keep?.corpse && <CorpseInfoView game={game} i={i} s={item} />}
       {item && !item.keep?.corpse && (

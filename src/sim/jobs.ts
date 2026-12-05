@@ -17,7 +17,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
   feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
-  hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ',
+  hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -107,6 +107,13 @@ function findConstruct(c: Colonist, w: World): Job | null {
     }
     const d = deliveryCandidate(c, w, th, stacks);
     if (d) cands.push(d);
+  }
+  // コロニーゾーンの中の傷ついた物を修理する（襲撃中の敵がそばにいる物は後回し）
+  for (const th of w.things.values()) {
+    if (!w.isDamaged(th) || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    const ti = w.idx(th.x, th.y);
+    if (!w.inHome(ti) || w.enemies.some((e) => e.state === 'raid' && Math.abs(e.x - th.x) <= 6 && Math.abs(e.y - th.y) <= 6)) continue;
+    cands.push({ i: ti, adjacent: true, make: () => makeJob('repair', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
   }
   for (const [i, t] of w.designations) {
     if ((t !== 'deconstruct' && t !== 'uninstall') || w.isReserved(`tile:${i}`, c.id)) continue;
@@ -308,11 +315,11 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   return pickReachable(c, w, cands);
 }
 
-/** 掃除: 部屋の中（屋内）の汚れ。近くの汚れは続けて片づける（colonist.ts） */
+/** 掃除: コロニーゾーンの中の汚れ。近くの汚れは続けて片づける（colonist.ts） */
 function findCleaning(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const i of w.filth.keys()) {
-    if (!w.roomAt(i) || w.isReserved(`filth:${i}`, c.id) || !w.walkable(i)) continue;
+    if (!w.inHome(i) || w.isReserved(`filth:${i}`, c.id) || !w.walkable(i)) continue;
     cands.push({ i, adjacent: false, make: () => makeJob('clean', i, { count: 0, reserve: [`filth:${i}`] }) });
   }
   return pickReachable(c, w, cands);

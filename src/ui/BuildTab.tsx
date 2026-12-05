@@ -25,6 +25,7 @@ function toolName(t: Tool): string {
     case 'cancel': return '指定の取り消し';
     case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : `${ZONE_KIND_NAME[t.zone]}${t.extend ? 'の拡張' : ''}`;
     case 'template': return TEMPLATES.find((x) => x.key === t.key)?.name ?? '';
+    case 'home': return t.on ? 'コロニーゾーンの拡張' : 'コロニーゾーンの縮小';
   }
 }
 
@@ -75,6 +76,8 @@ const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] =
       { t: { kind: 'zone', zone: 'farm' }, label: '農業ゾーン', icon: miscIcon('farm'), sub: '作物を育てる' },
       { t: { kind: 'zone', zone: 'pasture' }, label: '放牧地', icon: miscIcon('pasture'), sub: '家畜が過ごす', lock: 'husbandry' },
       { t: { kind: 'zone', zone: 'clear' }, label: 'ゾーン削除', icon: miscIcon('clear') },
+      { t: { kind: 'home', on: true }, label: 'コロニーゾーン', icon: miscIcon('home'), sub: '掃除・修理の範囲' },
+      { t: { kind: 'home', on: false }, label: 'コロニーゾーン縮小', icon: miscIcon('homeClear'), sub: '範囲から外す' },
     ],
   },
   {
@@ -131,6 +134,8 @@ export function ToolBanner({ game }: { game: Game }) {
                 ? (game.pendingProblem() ? `⚠ ${game.pendingProblem()}` : 'もう一度タップか「置く」で確定（別の所をタップで移動）')
                 : tool.kind === 'template'
                   ? 'マップをタップで配置'
+                : tool.kind === 'home'
+                  ? `なぞって${tool.on ? '広げる' : '外す'}（中は掃除・修理する。建築やゾーンを置くと自動で広がる）`
                   : tool.kind === 'build' && tool.pack
                     ? 'タップで置く場所を確認（住人がしまってある家具を運んで据え付けます）'
                   : tool.kind === 'build' && tool.moveId
@@ -145,6 +150,14 @@ export function ToolBanner({ game }: { game: Game }) {
           {tool.kind === 'build' && THING_BY_KEY[tool.def].rotatable && (
             <button class="btn small-btn ghost" onClick={() => game.setTool({ ...tool, rot: ((tool.rot ?? 0) + 1) % 4 })}>
               ↻ {rotLabel(tool.def, tool.rot ?? 0)}
+            </button>
+          )}
+          {tool.kind === 'home' && (
+            <button
+              class={`btn small-btn ${game.world.autoHome ? 'ok' : 'ghost'}`}
+              onClick={() => ((game.world.autoHome = !game.world.autoHome), game.changed.emit())}
+            >
+              自動拡張 {game.world.autoHome ? 'ON' : 'OFF'}
             </button>
           )}
           {tool.kind === 'build' && game.pending && (

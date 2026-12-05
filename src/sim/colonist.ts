@@ -666,6 +666,9 @@ function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey |
   return job.work >= amount;
 }
 
+/** 修理の速さ（作業速度100%で1tickあたりの耐久度。木の壁200 ≒ 13分） */
+export const REPAIR_PER_TICK = 0.5;
+
 function runJob(c: Colonist, w: World, job: Job): Status {
   switch (job.kind) {
     case 'wander':
@@ -1353,6 +1356,21 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return animalWork(c, w, job, a);
     }
 
+    case 'repair': {
+      // 傷ついた物のそばで耐久度を戻す（材料はいらない）。コロニーゾーンの外になったらやめる
+      const th = w.things.get(job.targetId!);
+      if (!th || !w.isDamaged(th)) return 'done';
+      if (!w.inHome(job.target)) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      gainXp(c, w, 'construction', WORK_XP.construction ?? 0.1);
+      return w.repairThing(th, REPAIR_PER_TICK * workSpeed(c, 'construction')) ? 'done' : 'continue';
+    }
+
     case 'deconstruct':
     case 'uninstall': {
       const th = w.things.get(job.targetId!);
@@ -1544,7 +1562,8 @@ function nextFilth(c: Colonist, w: World, job: Job): boolean {
   const [x, y] = w.xy(job.target);
   let best = -1, bd = Infinity;
   for (const i of w.filth.keys()) {
-    if (w.roomAt(i) !== room || !room || w.isReserved(`filth:${i}`, c.id)) continue;
+    // 同じ部屋（屋外なら屋外）で、コロニーゾーンの中の汚れ
+    if (w.roomAt(i) !== room || !w.inHome(i) || !w.walkable(i) || w.isReserved(`filth:${i}`, c.id)) continue;
     const [fx, fy] = w.xy(i);
     const d = Math.max(Math.abs(fx - x), Math.abs(fy - y));
     if (d <= 6 && d < bd) (bd = d), (best = i);
@@ -1585,7 +1604,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）',
-    hunt: '狩猟中', finish: 'トドメを刺しに行く', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる' }[c.job.kind];
+    hunt: '狩猟中', finish: 'トドメを刺しに行く', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
     const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;

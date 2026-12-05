@@ -3,7 +3,8 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { DIRS, GRAVE_DAYS, THING_BY_KEY, footprint, type ThingDef } from '../data/things';
+import { DIRS, GRAVE_DAYS, THING_BY_KEY, footprint, maxHp, type ThingDef } from '../data/things';
+import { buildInitialHome, expandHomeForThing, setHomeTiles } from './home';
 import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
@@ -44,7 +45,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -107,6 +108,11 @@ export interface SaveData {
   wildDay?: number;
   /** 料理に人肉を使うか（v21〜） */
   humanMeatCooking?: boolean;
+  /** コロニーゾーン（1マス1バイトの base64）・自動拡張（v30〜） */
+  homeArea?: string;
+  autoHome?: boolean;
+  /** 傷ついた自然の壁の耐久度 [タイル, 耐久度]（v30〜） */
+  rockHp?: [number, number][];
 }
 
 export interface FactionState {
@@ -156,6 +162,13 @@ export class World implements PathGrid {
   zones = new Map<number, Zone>();
   zoneGrid: Int32Array;
   nextZoneId = 1;
+  /** コロニーゾーン（1 = 含む）。掃除・自動修理の範囲。src/sim/home.ts */
+  homeArea: Uint8Array;
+  homeVersion = 0;
+  /** 建築・ゾーンを置いたときにコロニーゾーンを自動で広げる */
+  autoHome = true;
+  /** 傷ついた自然の壁（岩山・鉱脈）の耐久度。満タンのマスは持たない */
+  rockHp = new Map<number, number>();
   /** 料理の目標数（常にこの数だけ用意する） */
   cookTargets: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, r.defaultTarget]));
   /** 予約: キー → 住人ID（ジョブから再構築できるので保存しない） */
@@ -219,6 +232,7 @@ export class World implements PathGrid {
     this.mainGrid = new Int32Array(n);
     this.floorGrid = new Int32Array(n);
     this.zoneGrid = new Int32Array(n);
+    this.homeArea = new Uint8Array(n);
   }
 
   // ---------- 生成 ----------
@@ -1326,6 +1340,7 @@ export class World implements PathGrid {
     }
     this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, ...(wall ? { onWall: wall.id } : {}) }, ...(d.rotatable && rot ? { rot } : {}) });
     if (wall) this.mainGrid[i] = wall.id;
+    this.autoExpandHome(def, x, y, rot);
     return true;
   }
   designate(type: Designation, x: number, y: number): boolean {
@@ -1388,6 +1403,7 @@ export class World implements PathGrid {
     const old = this.reinstallOf(id);
     if (old) this.cancelBlueprint(old);
     this.addThing(th.def, x, y, { bp: { delivered: {}, progress: 0, from: id }, ...(THING_BY_KEY[th.def].rotatable && rot ? { rot } : {}) });
+    this.autoExpandHome(th.def, x, y, rot);
     return true;
   }
   /** 元の家具を取り外して、行き先の設計図に預ける */
@@ -1458,7 +1474,97 @@ export class World implements PathGrid {
     return false;
   }
   paintZone(kind: ZoneKind, tiles: number[], prefer?: number): number {
-    return paintZone(this, kind, tiles, prefer);
+    const n = paintZone(this, kind, tiles, prefer);
+    // ゾーンにしたマスはコロニーゾーンにも入れる
+    if (n && this.autoHome) setHomeTiles(this, tiles.filter((i) => this.zoneGrid[i]), true);
+    return n;
+  }
+
+  // ---------- コロニーゾーン ----------
+  inHome(i: number): boolean {
+    return this.homeArea[i] === 1;
+  }
+  /** コロニーゾーンを塗る / 消す（変わったマスの数） */
+  setHome(tiles: number[], on: boolean): number {
+    return setHomeTiles(this, tiles, on);
+  }
+  private autoExpandHome(def: string, x: number, y: number, rot: number): void {
+    if (this.autoHome) expandHomeForThing(this, def, x, y, rot);
+  }
+
+  // ---------- 耐久度 ----------
+  /** 今の耐久度（耐久度のない物は 0） */
+  thingHp(th: Thing): number {
+    const m = maxHp(th.def);
+    return th.hp === undefined ? m : Math.min(m, th.hp);
+  }
+  /** 傷ついているか（設計図は数えない） */
+  isDamaged(th: Thing): boolean {
+    return !th.bp && th.hp !== undefined && th.hp < maxHp(th.def);
+  }
+  /** 物を傷つける。0になったら壊れる（素材の1割を落とす）。壊れたら true */
+  damageThing(th: Thing, dmg: number, by?: string): boolean {
+    const m = maxHp(th.def);
+    if (!m || th.bp || !this.things.has(th.id)) return false;
+    const before = this.thingHp(th);
+    th.hp = Math.max(0, before - dmg);
+    if (Math.ceil(th.hp / 5) !== Math.ceil(before / 5)) this.version++;
+    if (th.hp > 0) return false;
+    this.destroyThing(th, by);
+    return true;
+  }
+  /** 耐久度0で壊れる: 中身を落とし、素材（建築コスト）の1割を落とす */
+  destroyThing(th: Thing, by?: string): void {
+    const d = THING_BY_KEY[th.def];
+    this.removeThing(th.id);
+    this.dropCraftContents(th);
+    if (th.buried) this.dropCorpse(th.x, th.y, th.buried.def, th.buried.name, CORPSE_BONES_DAYS);
+    for (const [k, n] of Object.entries(d.cost ?? {})) {
+      const back = Math.floor(n * 0.1 + this.rng.next()); // 1割（端数は確率で）
+      if (back > 0) this.dropItem(th.x, th.y, k, back);
+    }
+    this.onLog(`🧱 ${d.name}が${by ? `${by}に` : ''}壊された`);
+  }
+  /** 修理（耐久度を足す。満タンになったら true） */
+  repairThing(th: Thing, amount: number): boolean {
+    const m = maxHp(th.def);
+    const before = this.thingHp(th);
+    const hp = Math.min(m, before + amount);
+    if (Math.ceil(hp / 10) !== Math.ceil(before / 10)) this.version++;
+    if (hp >= m) {
+      delete th.hp;
+      this.version++;
+      return true;
+    }
+    th.hp = hp;
+    return false;
+  }
+  /** 自然の壁の耐久度（自然の壁でなければ 0） */
+  rockHpAt(i: number): number {
+    const m = TERRAINS[this.map.tiles[i]].hp ?? 0;
+    return m ? Math.min(m, this.rockHp.get(i) ?? m) : 0;
+  }
+  /** 自然の壁を傷つける。0になったら岩の地面になって素材の1割を落とす。壊れたら true */
+  damageRock(i: number, dmg: number): boolean {
+    const t = TERRAINS[this.map.tiles[i]];
+    if (!t.hp) return false;
+    const hp = this.rockHpAt(i) - dmg;
+    this.version++;
+    if (hp > 0) {
+      this.rockHp.set(i, hp);
+      return false;
+    }
+    this.rockHp.delete(i);
+    const [x, y] = this.xy(i);
+    this.map.tiles[i] = TERRAIN_BY_KEY.rockfloor.id;
+    this.designations.delete(i);
+    this.structureVersion++;
+    this.terrainVersion++;
+    for (const [k, n] of Object.entries(t.minable ?? {})) {
+      const back = Math.floor(n * 0.1 + this.rng.next());
+      if (back > 0) this.dropItem(x, y, k, back);
+    }
+    return true;
   }
   clearZones(tiles: number[]): number {
     return clearZoneTiles(this, tiles);
@@ -1559,6 +1665,7 @@ export class World implements PathGrid {
   placeInstall(def: string, x: number, y: number, rot = 0): boolean {
     if (this.packsAvailable(def) <= 0 || this.placeProblem(def, x, y, rot, -1)) return false;
     this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, pack: true }, ...(THING_BY_KEY[def].rotatable && rot ? { rot } : {}) });
+    this.autoExpandHome(def, x, y, rot);
     return true;
   }
   deconstruct(th: Thing): void {
@@ -1577,6 +1684,7 @@ export class World implements PathGrid {
     const [x, y] = this.xy(i);
     this.map.tiles[i] = TERRAIN_BY_KEY.rockfloor.id;
     this.designations.delete(i);
+    this.rockHp.delete(i);
     this.structureVersion++;
     this.terrainVersion++;
     this.version++;
@@ -1617,6 +1725,9 @@ export class World implements PathGrid {
       wildTarget: this.wildTarget,
       wildDay: this.wildDay,
       humanMeatCooking: this.humanMeatCooking,
+      homeArea: encodeTiles(this.homeArea),
+      autoHome: this.autoHome,
+      rockHp: [...this.rockHp.entries()],
     };
   }
 
@@ -1759,6 +1870,13 @@ export class World implements PathGrid {
         th.craft = undefined;
       }
     }
+    // コロニーゾーン（v29以前: 今ある建物とゾーンから作る）
+    if (d.homeArea) {
+      const h = decodeTiles(d.homeArea);
+      if (h.length === w.homeArea.length) w.homeArea.set(h);
+    } else buildInitialHome(w);
+    w.autoHome = d.autoHome ?? true;
+    for (const [i, hp] of d.rockHp ?? []) if (TERRAINS[map.tiles[i]]?.hp) w.rockHp.set(i, hp);
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

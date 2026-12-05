@@ -23,7 +23,9 @@ export type Tool =
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
   | { kind: 'zone'; zone: ZoneKind | 'clear'; /** 拡張: このゾーンにつながるマスはここへ合流させる */ extend?: number }
-  | { kind: 'template'; key: string };
+  | { kind: 'template'; key: string }
+  /** コロニーゾーンを塗る（on）/ 消す */
+  | { kind: 'home'; on: boolean };
 
 export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
   if (t.kind === 'template') return 'single';
@@ -61,6 +63,27 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
+  /** コロニーゾーンを表示する（ふだんは見えない。塗る道具を選んでいる間も表示） */
+  showHome = (() => {
+    try {
+      return localStorage.getItem('showHome') === '1';
+    } catch {
+      return false;
+    }
+  })();
+  toggleHome(): void {
+    this.showHome = !this.showHome;
+    try {
+      localStorage.setItem('showHome', this.showHome ? '1' : '0');
+    } catch {
+      /* 保存できなくても動く */
+    }
+    this.changed.emit();
+  }
+  /** 今マップにコロニーゾーンを出すか */
+  homeVisible(): boolean {
+    return this.showHome || this.tool?.kind === 'home';
+  }
   /** タブごとに開いているカテゴリ */
   tabCategory: Record<string, string> = {};
   /** 下のパネルで開いているタブ */
@@ -258,7 +281,8 @@ export class Game {
         case 'build': n += +(t.moveId ? w.placeReinstall(t.moveId, x, y, t.rot ?? 0) : t.pack ? w.placeInstall(t.def, x, y, t.rot ?? 0) : w.placeBlueprint(t.def, x, y, t.rot ?? 0)); break;
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
-        case 'zone': break; // まとめて下で
+        case 'zone':
+        case 'home': break; // まとめて下で
         case 'template': n += w.placeTemplate(t.key, x, y); break;
       }
     }
@@ -266,6 +290,7 @@ export class Game {
       const idx = tiles.filter(([x, y]) => w.inBounds(x, y)).map(([x, y]) => w.idx(x, y));
       n = t.zone === 'clear' ? w.clearZones(idx) : w.paintZone(t.zone, idx, t.extend);
     }
+    if (t.kind === 'home') n = w.setHome(tiles.filter(([x, y]) => w.inBounds(x, y)).map(([x, y]) => w.idx(x, y)), t.on);
     this.changed.emit();
     return n;
   }

@@ -22,7 +22,7 @@ import type { Enemy } from '../sim/enemies';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf } from '../sim/combat';
-import { DIRS, THING_BY_KEY, footprint } from '../data/things';
+import { DIRS, THING_BY_KEY, footprint, maxHp } from '../data/things';
 import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
 
@@ -194,6 +194,11 @@ export class MapView {
   private nightTex: Texture | null = null;
   private lightBuf?: Float32Array;
   private nightAt = 0;
+  /** コロニーゾーン（1マス1ピクセルの画像。表示ボタンか塗る道具のときだけ見える） */
+  private homeLayer = new Sprite();
+  private homeCanvas = document.createElement('canvas');
+  private homeTex: Texture | null = null;
+  private drawnHome = -1;
   private enemySprites = new Map<number, EnemySprite>();
   private visitorSprites = new Map<number, EnemySprite>();
   private fx = new Graphics();
@@ -233,7 +238,7 @@ export class MapView {
     });
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
-      this.terrain, this.decor, this.floors, this.filthLayer, this.zones, this.thingLayer, this.itemLayer, this.marks, this.labels,
+      this.terrain, this.decor, this.floors, this.filthLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.marks, this.labels,
       this.units, this.night, this.fx, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
@@ -322,6 +327,7 @@ export class MapView {
     this.ownerLabels.clear();
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
+    this.drawnHome = -1;
     const w = this.game.world;
     this.cam.boundsW = w.width * TILE;
     this.cam.boundsH = w.height * TILE;
@@ -701,12 +707,51 @@ export class MapView {
     const m = this.marks.clear();
     for (const th of w.things.values()) {
       if (th.bp && th.bp.progress > 0) m.rect(th.x * TILE + 3, th.y * TILE + TILE - 6, (TILE - 6) * th.bp.progress, 3).fill(0xffe066);
+      // 傷ついた物の耐久度
+      if (w.isDamaged(th)) this.drawDurability(m, th.x, th.y, w.thingHp(th) / maxHp(th.def));
+    }
+    for (const [i, hp] of w.rockHp) {
+      const [x, y] = w.xy(i);
+      this.drawDurability(m, x, y, hp / (TERRAINS[w.map.tiles[i]].hp ?? hp));
     }
     for (const [i, d] of w.designations) {
       const [x, y] = w.xy(i);
       drawDesignation(m, d, x * TILE, y * TILE, TILE);
     }
     this.updateDecorVisibility();
+  }
+
+  /** コロニーゾーンを透けた青で重ねる（ふだんは隠す） */
+  private drawHome(): void {
+    const w = this.game.world;
+    const vis = this.game.homeVisible();
+    this.homeLayer.visible = vis;
+    if (!vis || this.drawnHome === w.homeVersion) return;
+    this.drawnHome = w.homeVersion;
+    const cv = this.homeCanvas;
+    if (cv.width !== w.width || cv.height !== w.height || !this.homeTex) {
+      cv.width = w.width;
+      cv.height = w.height;
+      this.homeTex?.destroy(true);
+      this.homeTex = Texture.from(cv);
+      this.homeTex.source.scaleMode = 'nearest';
+      this.homeLayer.texture = this.homeTex;
+      this.homeLayer.width = w.width * TILE;
+      this.homeLayer.height = w.height * TILE;
+    }
+    const ctx = cv.getContext('2d')!;
+    const img = ctx.createImageData(w.width, w.height);
+    const d = img.data;
+    for (let i = 0; i < w.homeArea.length; i++) {
+      if (!w.homeArea[i]) continue;
+      const k = i * 4;
+      d[k] = 60;
+      d[k + 1] = 130;
+      d[k + 2] = 240;
+      d[k + 3] = 90;
+    }
+    ctx.putImageData(img, 0, 0);
+    this.homeTex.source.update();
   }
 
   /** マスごとの暗さ（日光・部屋・明かり）を画像にして重ねる。数百msごとに描き直す */
@@ -739,6 +784,13 @@ export class MapView {
     }
     ctx.putImageData(img, 0, 0);
     this.nightTex.source.update();
+  }
+
+  /** 耐久度のバー（マスの上の方。減るほど赤く） */
+  private drawDurability(g: Graphics, x: number, y: number, f: number): void {
+    const px = x * TILE + 3, py = y * TILE + 2, wd = TILE - 6;
+    g.rect(px - 0.5, py - 0.5, wd + 1, 4).fill({ color: 0x1a1410, alpha: 0.75 });
+    g.rect(px, py, wd * Math.max(0, f), 3).fill(f > 0.6 ? 0x8fd060 : f > 0.3 ? 0xf0c040 : 0xe0503c);
   }
 
   /** ゾーンの外周を線で描く */
@@ -1003,6 +1055,7 @@ export class MapView {
       this.drawnVersion = world.version;
       this.drawObjects();
     }
+    this.drawHome();
     this.updateDoors();
 
     for (const c of world.colonists) {
