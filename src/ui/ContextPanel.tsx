@@ -1,3 +1,5 @@
+import { useState } from 'preact/hooks';
+import { TRAIT_BY_KEY, TRAIT_GROUPS } from '../data/traits';
 import { WOUNDS, armMult, bleedRate, bodyOf, eyeMult, hpPct, legMult, partHp, partMax, partsOf, type Health } from '../sim/health';
 import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
@@ -84,14 +86,14 @@ function PrisonerInfo({ game, e }: { game: Game; e: Enemy }) {
 function Relations({ game, c }: { game: Game; c: Colonist }) {
   const others = game.world.colonists.filter((o) => o !== c);
   if (!others.length) return null;
-  const sorted = [...others].sort((a, b) => (c.partner === b.id ? 1 : 0) - (c.partner === a.id ? 1 : 0) || opinion(c, b.id) - opinion(c, a.id));
+  const sorted = [...others].sort((a, b) => (c.partner === b.id ? 1 : 0) - (c.partner === a.id ? 1 : 0) || opinion(c, b) - opinion(c, a));
   return (
     <>
       <h3>人間関係</h3>
       <div class="rels">
         {sorted.map((o) => {
-          const r = relationLabel(c, o.id);
-          const v = Math.round(opinion(c, o.id));
+          const r = relationLabel(c, o);
+          const v = Math.round(opinion(c, o));
           return (
             <button class="rel" onClick={() => game.select({ kind: 'colonist', id: o.id })}>
               <span>{o.name}</span>
@@ -286,6 +288,24 @@ export function ContextPanel({ game }: { game: Game }) {
   );
 }
 
+/** 特性のタグ（タップで効果の説明） */
+export function TraitTags({ c }: { c: Colonist }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const defs = (c.traits ?? []).map((k) => TRAIT_BY_KEY[k]).filter(Boolean);
+  if (!defs.length) return null;
+  const cur = open ? TRAIT_BY_KEY[open] : null;
+  return (
+    <div class="traits">
+      <div class="trait-tags">
+        {defs.map((d) => (
+          <button class={`trait-tag ${open === d.key ? 'on' : ''}`} onClick={() => setOpen(open === d.key ? null : d.key)}>{d.name}</button>
+        ))}
+      </div>
+      {cur && <p class="small trait-desc"><b>{cur.name}</b>{cur.group ? <span class="muted">（{TRAIT_GROUPS[cur.group]}）</span> : null}：{cur.desc}</p>}
+    </div>
+  );
+}
+
 function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
   const n = c.needs;
   return (
@@ -302,6 +322,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           <p class="small muted">{lookLabel(c.look)}</p>
         </div>
       </div>
+      <TraitTags c={c} />
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}
         {c.carry && (
@@ -351,14 +372,14 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         </div>
         <div>
           <h3>気持ち</h3>
-          {activeThoughts(c).map((t) => {
+          {activeThoughts(c, game.world).map((t) => {
             return (
               <div class="small">
                 {t.label} <span class={t.mood >= 0 ? 'pos' : 'neg'}>{t.mood >= 0 ? '+' : ''}{Math.round(t.mood * 100)}</span>
               </div>
             );
           })}
-          {activeThoughts(c).length === 0 && <div class="small muted">ふつう</div>}
+          {activeThoughts(c, game.world).length === 0 && <div class="small muted">ふつう</div>}
         </div>
       </div>
       <h3>

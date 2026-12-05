@@ -7,6 +7,7 @@ import type { World } from './world';
 import { gainXp } from './colonist';
 import { hurtAnimal, type Animal } from './animals';
 import { ANIMAL_BY_KEY } from '../data/animals';
+import { hasTrait, traitMagicMult, traitMoveMult } from './traits';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
@@ -48,16 +49,22 @@ export function statsOf(u: Unit): CombatStats {
     const wp = quality(wq?.q).weapon;
     const magic = role === 'magic' ? xd?.magicMult ?? 1 : 1;
     const h = u.health;
+    // 特性: 魔力感受性・格闘家・慎重な射手・早撃ち・身軽・足の速さ
+    const tMagic = role === 'magic' ? traitMagicMult(u) : 1;
+    let tAcc = 1, tCd = 1;
+    if (role === 'melee' && hasTrait(u, 'brawler')) tAcc = 1.15;
+    if (role === 'ranged' && hasTrait(u, 'carefulShooter')) (tAcc = 1.15), (tCd = 1.25);
+    if (role === 'ranged' && hasTrait(u, 'triggerHappy')) (tAcc = 0.85), (tCd = 0.75);
     return {
       role,
       weaponName: wd.name,
-      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * armMult(h),
+      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h),
       range: wd.range!,
-      cooldown: wd.cooldown!,
-      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025)) * eyeMult(h),
+      cooldown: Math.round(wd.cooldown! * tCd),
+      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h),
       armor: (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor,
       evasion: xd?.evasion ?? 0,
-      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h),
+      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u),
       wound: woundOf(role, wq?.def ?? 'fists'),
     };
   }
@@ -97,12 +104,14 @@ export function attack(w: World, a: Unit, t: Unit): void {
     const sk = ROLE_SKILL[sa.role];
     gainXp(a, w, sk, 100); // 敵への攻撃1回
   }
-  if (w.rng.next() > sa.accuracy * (1 - st.evasion)) {
+  const nimble = sa.role === 'melee' && isColonist(t) && hasTrait(t, 'nimble') ? 0.15 : 0; // 身軽
+  if (w.rng.next() > sa.accuracy * (1 - st.evasion) * (1 - nimble)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }
   const armor = sa.role === 'magic' ? st.armor * 0.5 : st.armor;
-  const dmg = Math.max(1, Math.round(sa.damage * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
+  const sens = sa.role === 'magic' && isColonist(t) ? traitMagicMult(t) : 1; // 魔力感受性
+  const dmg = Math.max(1, Math.round(sa.damage * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4)));
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (isColonist(t)) {
     const r = w.hurtColonist(t, dmg, sa.wound);

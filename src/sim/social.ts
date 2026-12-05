@@ -3,6 +3,7 @@ import type { Colonist } from './types';
 import type { World } from './world';
 import { addThought, emote, gainXp } from './colonist';
 import { canRomance } from './bio';
+import { hasTrait, traitOpinion } from './traits';
 
 /** 好感度のしきい値 */
 export const FRIEND = 40;
@@ -20,8 +21,9 @@ export function compat(a: Colonist, b: Colonist): number {
   return Math.max(-1, Math.min(1, (r * 2 - 1) * 0.8 + (a.species === b.species ? 0.25 : 0)));
 }
 
-export function opinion(a: Colonist, bId: number): number {
-  return a.rel[bId] ?? 0;
+/** a から b への好感度（積み重ねた好感度 + 特性による分。-100..100） */
+export function opinion(a: Colonist, b: Colonist): number {
+  return Math.max(-100, Math.min(100, (a.rel[b.id] ?? 0) + traitOpinion(a, b)));
 }
 
 export function addOpinion(a: Colonist, bId: number, d: number): void {
@@ -29,9 +31,9 @@ export function addOpinion(a: Colonist, bId: number, d: number): void {
   a.rel[bId] = Math.max(-100, Math.min(100, Math.round(((a.rel[bId] ?? 0) + d) * 10) / 10));
 }
 
-export function relationLabel(c: Colonist, oId: number): { label: string; cls: string } {
-  if (c.partner === oId) return { label: '恋人', cls: 'rel-love' };
-  const v = opinion(c, oId);
+export function relationLabel(c: Colonist, o: Colonist): { label: string; cls: string } {
+  if (c.partner === o.id) return { label: '恋人', cls: 'rel-love' };
+  const v = opinion(c, o);
   if (v >= FRIEND) return { label: '友だち', cls: 'rel-friend' };
   if (v <= RIVAL) return { label: 'ライバル', cls: 'rel-rival' };
   if (v <= -15) return { label: '苦手', cls: 'rel-bad' };
@@ -39,15 +41,16 @@ export function relationLabel(c: Colonist, oId: number): { label: string; cls: s
   return { label: '知り合い', cls: '' };
 }
 
-export function friendsOf(c: Colonist): number {
-  let n = 0;
-  for (const [id, v] of Object.entries(c.rel)) if (v >= FRIEND && +id !== c.partner) n++;
-  return n;
+/** 好感度の一覧（others があれば特性による分も含める） */
+function opinions(c: Colonist, others?: Colonist[]): [number, number][] {
+  if (!others) return Object.entries(c.rel).map(([id, v]) => [+id, v]);
+  return others.filter((o) => o !== c).map((o) => [o.id, opinion(c, o)]);
 }
-export function rivalsOf(c: Colonist): number {
-  let n = 0;
-  for (const v of Object.values(c.rel)) if (v <= RIVAL) n++;
-  return n;
+export function friendsOf(c: Colonist, others?: Colonist[]): number {
+  return opinions(c, others).filter(([id, v]) => v >= FRIEND && id !== c.partner).length;
+}
+export function rivalsOf(c: Colonist, others?: Colonist[]): number {
+  return opinions(c, others).filter(([, v]) => v <= RIVAL).length;
 }
 
 function canTalk(c: Colonist): boolean {
@@ -62,7 +65,8 @@ export function tickSocial(c: Colonist, w: World): void {
   const o = w.rng.pick(near);
   const k = compat(c, o);
   const social = c.skills.social.level;
-  const insultChance = Math.max(0.02, 0.14 - k * 0.18 - social * 0.006);
+  // 親切は悪口を言わない・辛辣は2倍
+  const insultChance = hasTrait(c, 'kind') ? 0 : Math.max(0.02, 0.14 - k * 0.18 - social * 0.006) * (hasTrait(c, 'abrasive') ? 2 : 1);
   const r = w.rng.next();
   gainXp(c, w, "social", 8);
 
@@ -72,7 +76,13 @@ export function tickSocial(c: Colonist, w: World): void {
     addThought(o, w, 'insulted');
     emote(c, w, 'ふん', 200);
     emote(o, w, 'むっ', 200);
-  } else if (opinion(c, o.id) >= 20 && r < insultChance + 0.3) {
+  } else if (hasTrait(c, 'kind') && r < 0.12) {
+    // 親切: 相手を励ます
+    addOpinion(o, c.id, 5);
+    addThought(o, w, 'kindWords');
+    emote(c, w, 'がんばってるね', 200);
+    emote(o, w, 'えへへ', 200);
+  } else if (opinion(c, o) >= 20 && r < insultChance + 0.3) {
     const d = 7 + k * 4 + social * 0.3;
     addOpinion(c, o.id, d);
     addOpinion(o, c.id, d);
@@ -88,7 +98,7 @@ export function tickSocial(c: Colonist, w: World): void {
   }
 
   // 恋: お互い好感度が高く、相手がいなければ
-  if (!c.partner && !o.partner && canRomance(c, o) && opinion(c, o.id) >= 60 && opinion(o, c.id) >= 60 && w.rng.next() < 0.12) {
+  if (!c.partner && !o.partner && canRomance(c, o) && opinion(c, o) >= 60 && opinion(o, c) >= 60 && w.rng.next() < 0.12) {
     c.partner = o.id;
     o.partner = c.id;
     addThought(c, w, 'newLover');
@@ -98,7 +108,7 @@ export function tickSocial(c: Colonist, w: World): void {
     w.onLog(`💕 ${c.name}と${o.name}が恋人になった！`);
   }
   // 別れ
-  if (c.partner === o.id && (opinion(c, o.id) < 10 || opinion(o, c.id) < 10)) {
+  if (c.partner === o.id && (opinion(c, o) < 10 || opinion(o, c) < 10)) {
     c.partner = 0;
     o.partner = 0;
     addThought(c, w, 'brokeUp');
@@ -113,8 +123,8 @@ export function onColonistDied(dead: Colonist, w: World): void {
     if (o.partner === dead.id) {
       o.partner = 0;
       addThought(o, w, 'lostPartner');
-    } else if (opinion(o, dead.id) >= FRIEND) addThought(o, w, 'lostFriend');
-    else if (opinion(o, dead.id) > RIVAL) addThought(o, w, 'colonistDied');
+    } else if (opinion(o, dead) >= FRIEND) addThought(o, w, 'lostFriend');
+    else if (opinion(o, dead) > RIVAL) addThought(o, w, 'colonistDied');
     delete o.rel[dead.id];
   }
 }

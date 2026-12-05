@@ -148,6 +148,8 @@ export interface Colonist {
   /** 相手の住人ID → 好感度 -100..100 */
   rel: Record<number, number>;
   partner: number; // 恋人の住人ID（0 = いない）
+  /** 特性（才能・性格。src/data/traits.ts のキー） */
+  traits: string[];
 }
 
 export interface Gear {

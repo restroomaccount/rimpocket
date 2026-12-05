@@ -32,6 +32,8 @@ import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { tickVisitor, type Visitor } from './visitors';
 import { tickEvents, type PendingChoice, type Weather } from './events';
 import { decayOpinions, onColonistDied } from './social';
+import { rollTraits, romanceOk, traitDamageTakenMult } from './traits';
+import { TRAIT_BY_KEY } from '../data/traits';
 
 import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 
@@ -40,7 +42,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -720,6 +722,7 @@ export class World implements PathGrid {
   }
   /** 住人にけがを負わせる（部位は省略でランダム）。部位を失う・致命傷・ダウンの処理もここで */
   hurtColonist(c: Colonist, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
+    dmg *= traitDamageTakenMult(c); // 頑丈
     const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
     if (r.fatal) {
       this.killColonist(c, `${PART_BY_KEY[r.part].name}に致命傷を負い`);
@@ -1650,6 +1653,14 @@ export class World implements PathGrid {
     if (d.version < 19) for (const c of w.colonists) if (c.gender === 'none') c.gender = hashGender(c.id); // v18: 無性がふつうに生まれていた
     fixPartnerGenders(w);
     for (const c of w.colonists) c.look = fixLook(c.look, w.seed, c.id, c.species, c.gender); // v23以前: 見た目なし（IDから決める）
+    // v25以前: 特性なし（シードとIDから決める）。今の恋人と恋愛対象が合わなければ恋愛対象の特性を外す
+    for (const c of w.colonists) if (!Array.isArray(c.traits)) c.traits = rollTraits(w.seed, c.id);
+    if (d.version < 26) {
+      for (const c of w.colonists) {
+        const p = w.colonists.find((o) => o.id === c.partner);
+        if (p && !romanceOk(c, p)) for (const x of [c, p]) x.traits = x.traits.filter((k) => TRAIT_BY_KEY[k]?.group !== 'sexuality');
+      }
+    }
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨
@@ -1687,6 +1698,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
     ...combatDefaults(),
     gear: { weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 }, armor: null, accessory: null },
     rel: {}, partner: 0,
+    traits: rollTraits(w.seed, id),
   };
 }
 

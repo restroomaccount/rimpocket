@@ -9,6 +9,7 @@ import { SKILLS, type SkillKey } from '../data/work';
 import type { Rng } from '../core/rng';
 import type { Colonist, Gender } from './types';
 import type { World } from './world';
+import { romanceOk } from './traits';
 
 export const GENDER_NAME: Record<Gender, string> = { male: '男性', female: '女性', none: '無性' };
 export const GENDER_MARK: Record<Gender, string> = { male: '♂', female: '♀', none: '◇' };
@@ -24,8 +25,9 @@ export function passionMult(c: Colonist, skill: SkillKey): number {
   return PASSION_MULT[c.skills[skill].passion ?? 0];
 }
 
+/** 恋人になれるか（特性がなければ異性どうし。同性愛・両性愛・無性愛で変わる） */
 export function canRomance(a: Colonist, b: Colonist): boolean {
-  return a.gender !== b.gender;
+  return romanceOk(a, b);
 }
 
 /** 誕生日の表示（例: 春3日） */

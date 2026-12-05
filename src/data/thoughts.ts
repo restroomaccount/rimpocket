@@ -22,6 +22,8 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'ateRaw', label: '生のまま食べた', mood: -0.04, days: 0.5 },
   { key: 'ateRawMeat', label: '生肉を食べた', mood: -0.07, days: 1 },
   { key: 'ateHumanMeat', label: '人肉を食べた', mood: -0.3, days: 10 },
+  { key: 'ateHumanMeatCannibal', label: '人肉を食べた（おいしい）', mood: 0.15, days: 3 },
+  { key: 'kindWords', label: 'やさしい言葉をかけてもらった', mood: 0.05, days: 1 },
   // 人の死体を見た（近く・同じ部屋。何体も見ると重なる。腐乱・白骨はより重い）
   { key: 'sawCorpse', label: '死体を見た', mood: -0.04, days: 0.5 },
   { key: 'sawRottenCorpse', label: '腐乱死体を見た', mood: -0.07, days: 0.5 },

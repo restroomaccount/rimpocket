@@ -19,6 +19,7 @@ import { ScheduleModal } from './ScheduleModal';
 import { EventsModal } from './EventsModal';
 import { NewGameModal } from './NewGameModal';
 import { LooksModal } from './LooksModal';
+import { TraitsModal } from './TraitsModal';
 import { moodColor } from './Bar';
 
 /** HUDに出す備蓄（備蓄所ゾーン上のみ）。詳細は管理タブ */
@@ -323,5 +324,6 @@ export function Modals({ game }: { game: Game }) {
   if (game.modal === 'events') return <EventsModal game={game} />;
   if (game.modal === 'newgame') return <NewGameModal game={game} />;
   if (game.modal === 'looks') return <LooksModal game={game} />;
+  if (game.modal === 'traits') return <TraitsModal game={game} />;
   return null;
 }

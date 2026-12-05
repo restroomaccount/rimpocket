@@ -11,6 +11,11 @@ import { findJoy } from '../src/sim/jobs';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
 
+/** 特性を外す（特性の効果で数値が変わらないように確かめたいとき） */
+const noTraits = (w: World) => {
+  for (const c of w.colonists) c.traits = [];
+  return w;
+};
 const run = (w: World, ticks: number) => {
   for (let i = 0; i < ticks; i++) w.step();
 };
@@ -398,7 +403,7 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
   });
 
   it('ダウンした住人は手当てされれば助かり、放置すると力尽きる', () => {
-    const a = World.create(14);
+    const a = noTraits(World.create(14));
     const v = a.colonists[0];
     for (const k of a.colonists) k.priorities.doctor = 1;
     woundDown(a, v);
@@ -407,7 +412,7 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
     expect(v.tended).toBe(true);
     expect(a.colonists).toContain(v);
 
-    const b = World.create(14);
+    const b = noTraits(World.create(14));
     for (const k of b.colonists) k.priorities.doctor = 0;
     const u = b.colonists[0];
     woundDown(b, u);
@@ -456,7 +461,7 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
     run(w, TICKS_PER_DAY * 3);
     const total = w.colonists.reduce((s, c) => s + Object.values(c.rel).reduce((x, v) => x + Math.abs(v), 0), 0);
     expect(total).toBeGreaterThan(0);
-    expect(opinion(a, b.id)).toBeGreaterThanOrEqual(-100);
+    expect(opinion(a, b)).toBeGreaterThanOrEqual(-100);
   });
 
   it('行商人が来て、買う・売るができ、そのうち帰る', () => {
@@ -893,7 +898,7 @@ describe('部位ごとの体力', () => {
   });
 
   it('腕を失うと作業と攻撃が落ち、魔導義肢で補える', () => {
-    const w = World.create(112);
+    const w = noTraits(World.create(112));
     const c = w.colonists[0];
     const r = w.hurtColonist(c, 40, 'cut', 'rarm');
     expect(r.lost).toBe(true);
@@ -1738,7 +1743,7 @@ describe('住人のプロフィール（性別・年齢・誕生日・情熱）'
   });
 
   it('恋人になれるのは性別が違う者どうし', () => {
-    const w = World.create(304);
+    const w = noTraits(World.create(304));
     const [a, b] = w.colonists;
     a.gender = 'male';
     b.gender = 'male';
@@ -2116,7 +2121,7 @@ describe('狩猟・死体・解体・弔い', () => {
   });
 
   it('近くの人の死体を見ると気分が下がる（腐乱・白骨はより重く、数で重なる）', () => {
-    const w = World.create(509);
+    const w = noTraits(World.create(509));
     const c = w.colonists[0];
     const [x, y] = near(w);
     Object.assign(c, { x, y, path: [] });
@@ -2672,5 +2677,97 @@ describe('見た目（髪型・顔・耳・体つき）', () => {
     const g = genderFromSeed(31, (e as { id: number }).id);
     expect(c.gender).toBe(g);
     expect(c.look).toEqual(rollLook(31, (e as { id: number }).id, 'kitsune', g));
+  });
+});
+
+import { rollTraits, rollTraitsWith, traitsClash, addTrait, romanceOk, applyTraitThoughts } from '../src/sim/traits';
+import { TRAITS, TRAIT_BY_KEY } from '../src/data/traits';
+import { Rng } from '../src/core/rng';
+import { moodTarget, workSpeed } from '../src/sim/colonist';
+import { shouldDown } from '../src/sim/health';
+import { opinion as opinionOf } from '../src/sim/social';
+
+describe('特性', () => {
+  it('自然に生まれる特性は2〜6個で、3か4が多い。同じ系統・反対の特性は同時に持たない', () => {
+    const counts = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < 4000; i++) {
+      const t = rollTraitsWith(new Rng(i * 7919 + 1));
+      counts[t.length]++;
+      for (let a = 0; a < t.length; a++) for (let b = a + 1; b < t.length; b++) expect(traitsClash(t[a], t[b])).toBe(false);
+    }
+    expect(counts[0] + counts[1] + counts[7]).toBe(0);
+    expect((counts[3] + counts[4]) / 4000).toBeGreaterThan(0.6);
+    expect(counts[2]).toBeGreaterThan(200);
+    expect(counts[6]).toBeGreaterThan(50);
+    for (const t of TRAITS) for (const k of t.conflicts ?? []) expect(TRAIT_BY_KEY[k], k).toBeTruthy();
+  });
+
+  it('特性はシードとIDで決まり、ワールドの乱数を使わない。古いセーブにはロード時に付く', () => {
+    const w = World.create(901);
+    for (const c of w.colonists) expect(c.traits).toEqual(rollTraits(w.seed, c.id));
+    const d = w.serialize() as unknown as { version: number; colonists: Partial<Colonist>[] };
+    d.version = 25;
+    for (const c of d.colonists) delete c.traits;
+    const rng = w.rng.state;
+    const l = World.deserialize(JSON.parse(JSON.stringify(d)));
+    expect(l.rng.state).toBe(rng);
+    for (const c of l.colonists) expect(c.traits.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('数の上限なく足せ、同じ系統は入れ替わる', () => {
+    const w = noTraits(World.create(902));
+    const c = w.colonists[0];
+    for (const t of ['lazy', 'optimist', 'tough', 'nimble', 'kind', 'quickSleeper', 'loner', 'animalLover']) addTrait(c, t);
+    expect(c.traits.length).toBe(8);
+    addTrait(c, 'industrious');
+    expect(c.traits).not.toContain('lazy');
+    addTrait(c, 'abrasive');
+    expect(c.traits).not.toContain('kind');
+  });
+
+  it('作業速度・気分・ダメージ・ダウンに効く', () => {
+    const w = noTraits(World.create(903));
+    const c = w.colonists[0];
+    const base = workSpeed(c, 'construction');
+    c.traits = ['hardWorker'];
+    expect(workSpeed(c, 'construction') / base).toBeCloseTo(1.2);
+    c.traits = [];
+    const m0 = moodTarget(c, w);
+    c.traits = ['depressive'];
+    expect(moodTarget(c, w) - m0).toBeCloseTo(-0.12);
+    // 神経: 悪い思いの強さ
+    const line = [{ key: 'insulted', label: '悪口', mood: -0.06 }];
+    c.traits = ['ironWilled'];
+    expect(applyTraitThoughts(c, line)[0].mood).toBeCloseTo(-0.03);
+    c.traits = ['psychopath'];
+    expect(applyTraitThoughts(c, [{ key: 'colonistDied', label: '', mood: -0.08 }]).length).toBe(0);
+    // ひ弱は痛み40でダウン
+    c.traits = ['wimp'];
+    w.hurtColonist(c, 25, 'bruise', 'lleg');
+    w.hurtColonist(c, 25, 'bruise', 'rleg');
+    expect(shouldDown(c)).toBe(true);
+    // 頑丈はダメージ半分
+    const d = w.colonists[1];
+    d.traits = ['tough'];
+    w.hurtColonist(d, 10, 'bruise', 'torso');
+    expect(d.health.injuries[0].dmg).toBeCloseTo(5);
+  });
+
+  it('容姿は好感度に、恋愛対象の特性は恋人になれる相手に効く', () => {
+    const w = noTraits(World.create(904));
+    const [a, b] = w.colonists;
+    a.gender = 'female';
+    b.gender = 'female';
+    expect(romanceOk(a, b)).toBe(false);
+    a.traits = ['gay'];
+    b.traits = ['bisexual'];
+    expect(romanceOk(a, b)).toBe(true);
+    b.traits = ['asexual'];
+    expect(romanceOk(a, b)).toBe(false);
+    const v = opinionOf(a, b);
+    b.traits = ['beautiful'];
+    expect(opinionOf(a, b) - v).toBe(20);
+    a.traits = ['misogynist'];
+    expect(opinionOf(a, b) - v).toBe(-5);
   });
 });

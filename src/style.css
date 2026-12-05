@@ -406,3 +406,13 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .modal.looks .look-row .small { flex: 1 1 120px; margin-left: 4px; }
 .modal.looks .look-grid { display: flex; flex-wrap: wrap; gap: 2px; }
 .modal.looks .look-cell { background: #e8f0dc; border-radius: 8px; }
+
+/* 特性 */
+.traits { margin: 4px 0 6px; }
+.trait-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.trait-tag { white-space: nowrap; font-size: 11px; padding: 2px 7px; border-radius: 8px; border: 1px solid #d8c8b0; background: #fff8ec; color: #6a4a2a; }
+.trait-tag.on { background: #f0d8b0; border-color: #c09a60; }
+.trait-desc { margin: 4px 0 0; }
+.trait-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.trait-table td, .trait-table th { border-bottom: 1px solid #eadfcf; padding: 3px 2px; vertical-align: top; text-align: left; }
+.trait-table .who-has { color: #3a7a4a; }

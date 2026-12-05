@@ -7,6 +7,7 @@
  * needs.hp は「100 - 痛み」の要約値として残し、UI や逃げる判断に使う。
  */
 import type { Colonist } from './types';
+import { WIMP_DOWN_PAIN } from './traits';
 import { TICKS_PER_DAY } from '../core/time';
 import { BODY_BY_KEY, type BodyDef, type PartDef, type PartRole } from '../data/bodies';
 
@@ -233,21 +234,25 @@ export function syncHp(c: Colonist): void {
 
 /** ダウンするべき状態か */
 export function shouldDown(c: Colonist): boolean {
-  return healthDown(c.health);
+  return healthDown(c.health, downPain(c));
+}
+/** 住人がダウンする痛み（ひ弱は低い） */
+export function downPain(c: Colonist): number {
+  return c.traits?.includes('wimp') ? WIMP_DOWN_PAIN : DOWN_PAIN;
 }
 /** 起き上がれる状態か（ダウンより少し余裕を持たせる） */
 export function canGetUp(c: Colonist): boolean {
-  return healthCanGetUp(c.health);
+  return healthCanGetUp(c.health, downPain(c));
 }
-export function healthDown(h: Health): boolean {
-  return pain(h) >= DOWN_PAIN || h.blood < DOWN_BLOOD;
+export function healthDown(h: Health, limit = DOWN_PAIN): boolean {
+  return pain(h) >= limit || h.blood < DOWN_BLOOD;
 }
-export function healthCanGetUp(h: Health): boolean {
-  return pain(h) <= DOWN_PAIN - 5 && h.blood >= DOWN_BLOOD + 0.1;
+export function healthCanGetUp(h: Health, limit = DOWN_PAIN): boolean {
+  return pain(h) <= limit - 5 && h.blood >= DOWN_BLOOD + 0.1;
 }
 /** 痛みが ratio×ダウンの閾値 以下になるまで傷を軽くし、血も戻す（ダウンから自力で起き上がるとき） */
-export function easeHealth(h: Health, ratio: number): void {
-  const p = pain(h), lim = DOWN_PAIN * ratio;
+export function easeHealth(h: Health, ratio: number, limit = DOWN_PAIN): void {
+  const p = pain(h), lim = limit * ratio;
   if (p > lim) for (const i of h.injuries) i.dmg *= lim / p;
   h.blood = Math.max(h.blood, DOWN_BLOOD + 0.2);
 }

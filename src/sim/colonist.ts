@@ -9,6 +9,7 @@ import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, buildTicks, fuelOf, joyOf } from
 import type { Thing } from './types';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
+import { applyTraitThoughts, hasTrait, traitHungerMult, traitLearnMult, traitMagicMult, traitPoisonMult, traitRestMult, traitWorkMult } from './traits';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext, DAILY_XP_SOFTCAP, OVER_CAP_MULT, type ScheduleKind, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
@@ -65,7 +66,7 @@ export interface ActiveThought {
 }
 
 /** 今の状況から出る「思い」を含めた一覧 */
-export function activeThoughts(c: Colonist): ActiveThought[] {
+export function activeThoughts(c: Colonist, w?: World): ActiveThought[] {
   const list: ActiveThought[] = c.thoughts.map((t) => ({
     key: t.key,
     label: t.label ?? THOUGHT_BY_KEY[t.key]?.label ?? t.key,
@@ -81,7 +82,8 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
   if (c.needs.hp < 50 && !c.downed) add('injured');
   if (c.poisonUntil) add('foodPoison');
   if (c.partner) add('partner');
-  const fr = friendsOf(c), rv = rivalsOf(c);
+  const others = w?.colonists;
+  const fr = friendsOf(c, others), rv = rivalsOf(c, others);
   if (fr) list.push({ key: 'friends', label: `友だちがいる（${fr}人）`, mood: THOUGHT_BY_KEY.friends.mood * Math.min(fr, 3) });
   if (rv) list.push({ key: 'rival', label: `いやなやつがいる（${rv}人）`, mood: THOUGHT_BY_KEY.rival.mood * Math.min(rv, 2) });
   const bt = beautyThought(c.needs.beauty ?? 0.5);
@@ -96,12 +98,12 @@ export function activeThoughts(c: Colonist): ActiveThought[] {
     else if (t > COMFORT_MAX) add('hot');
     else if (c.env.indoor && t >= 18 && t <= 24) add('comfyRoom');
   }
-  return list;
+  return applyTraitThoughts(c, list, w ? { hour: Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR), pop: w.colonists.length } : {});
 }
 
-export function moodTarget(c: Colonist): number {
+export function moodTarget(c: Colonist, w?: World): number {
   let m = BASE_MOOD;
-  for (const t of activeThoughts(c)) m += t.mood;
+  for (const t of activeThoughts(c, w)) m += t.mood;
   return Math.min(1, Math.max(0, m));
 }
 
@@ -111,7 +113,8 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const food = c.needs.food < 0.05 ? 0.7 : 1;
   const dark = c.env?.dark ? 0.85 : 1; // 夜に明かりがないと少し遅い
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
-  return mood * food * dark * sick * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  const trait = traitWorkMult(c) * (skill === 'magic' ? traitMagicMult(c) : 1);
+  return mood * food * dark * sick * trait * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
@@ -120,7 +123,7 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
   // 1日の上限を超えた分は2割だけ（RimWorld と同じ）
   const day = Math.floor(w.tick / TICKS_PER_DAY);
   if (s.day !== day) (s.day = day), (s.today = 0);
-  let got = amount * passionMult(c, skill);
+  let got = amount * passionMult(c, skill) * traitLearnMult(c);
   if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
   s.today = (s.today ?? 0) + got;
   s.xp += got;
@@ -506,10 +509,10 @@ function updateNeeds(c: Colonist, w: World): void {
   }
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
   if (w.tick % SENSE_INTERVAL === c.id % SENSE_INTERVAL && !c.asleep) senseSurroundings(c, w);
-  n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1));
+  n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1) * traitHungerMult(c));
   if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
   if (!c.asleep && c.job?.kind !== 'relax') n.joy = Math.max(0, n.joy - JOY_DRAIN);
-  const target = moodTarget(c);
+  const target = moodTarget(c, w);
   n.mood += Math.sign(target - n.mood) * Math.min(Math.abs(target - n.mood), MOOD_RATE);
 
   if (w.tick % 600 === c.id % 600) c.thoughts = c.thoughts.filter((t) => t.until > w.tick);
@@ -518,6 +521,10 @@ function updateNeeds(c: Colonist, w: World): void {
       delete c.poisonUntil;
       w.onLog(`${c.name}の食中毒が治った`);
     } else if (!c.emote && w.rng.next() < 1 / 1500) emote(c, w, 'うっ…おなかが…', 200);
+  } else if (w.tick % 600 === c.id % 600 && hasTrait(c, 'sickly') && w.rng.next() < SICKLY_CHANCE) {
+    // 病弱: ときどき体調を崩す（10日に1回くらい）
+    c.poisonUntil = w.tick + FOOD_POISON_TICKS;
+    w.onLog(`🤒 ${c.name}は体調を崩した（病弱）`);
   }
   if (c.emote && c.emote.until <= w.tick) c.emote = null;
   // ご機嫌なときの仕草
@@ -728,12 +735,15 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           emote(c, w, 'もぐもぐ');
         }
         // 生肉はときどき食中毒になる
-        if (def.rawMeat && w.rng.next() < FOOD_POISON_CHANCE) {
+        if (def.rawMeat && w.rng.next() < FOOD_POISON_CHANCE * traitPoisonMult(c)) {
           c.poisonUntil = Math.max(c.poisonUntil ?? 0, w.tick + FOOD_POISON_TICKS);
           w.onLog(`🤢 ${c.name}は生肉で食中毒になった（1日ほど作業と移動が遅くなる）`);
         }
         // 人肉・人肉入りの料理を食べてしまった
-        if (def.human) {
+        if (def.human && hasTrait(c, 'cannibal')) {
+          addThought(c, w, 'ateHumanMeatCannibal');
+          emote(c, w, 'じゅるり…♡', 250);
+        } else if (def.human) {
           addThought(c, w, 'ateHumanMeat');
           emote(c, w, 'うぅ…なんてことを…', 250);
           w.onLog(`${c.name}は人肉を口にしてしまった…`);
@@ -757,7 +767,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const inBed = !!job.targetId && w.mainAt(w.idx(c.x, c.y))?.id === job.targetId;
       const healed = inBed && w.nearMagic('heal', c.x, c.y);
       const bedQ = inBed ? quality(w.things.get(job.targetId!)?.q).rest : 1;
-      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED * bedQ : REST_GAIN_GROUND) * (healed ? 1.3 : 1));
+      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED * bedQ : REST_GAIN_GROUND) * (healed ? 1.3 : 1) * traitRestMult(c));
       if (w.tick % 300 === 0 && !c.emote) emote(c, w, 'Zz', 200);
       const wake = c.needs.rest >= 1 || (c.needs.food < 0.08 && hasFood(w));
       if (!wake) return 'continue';
@@ -947,7 +957,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const human = Object.entries(th.craft.delivered).some(([k, n]) => n > 0 && ITEM_BY_KEY[k]?.human);
       const product = human ? humanVariant(productOf(r)) ?? productOf(r) : productOf(r);
       // 料理には品質なし。装備などは製作スキルで7段階の品質
-      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level) : 0;
+      const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
+      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus) : 0;
       th.craft = undefined;
       w.dropItem(th.x, th.y, product, 1, q);
       if (q >= 3) w.onLog(`${c.name}が${itemName(product, q)}を作った！`);
@@ -1417,6 +1428,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
 /** 生肉で食中毒になる確率と、治るまでの時間（1日） */
 export const FOOD_POISON_CHANCE = 0.1;
 export const FOOD_POISON_TICKS = TICKS_PER_DAY;
+/** 病弱: 600tickごとに体調を崩す確率（10日に1回くらい） */
+export const SICKLY_CHANCE = 1 / 1000;
 
 /** 死体の呼び名（名前があれば名前、動物なら種類） */
 export function corpseName(def: string, name?: string): string {
