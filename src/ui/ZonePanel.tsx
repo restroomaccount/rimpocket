@@ -11,6 +11,7 @@ function cropNote(c: CropDef): string {
   else parts.push('肥えた土地ほど速く育つ');
   if (c.paddy) parts.push('浅瀬（水田）でも育ち、浅瀬がいちばんよく育つ');
   if (c.wood) parts.push('育ったら伐採して木材に');
+  if (c.item === 'hay') parts.push('人は食べられない。家畜の餌（餌箱に優先して入る）・たいまつの燃料（木材より先に使う）に');
   return `${c.name}：${parts.join('。')}`;
 }
 import { ITEMS, STORE_CATEGORIES, storeCat } from '../data/items';

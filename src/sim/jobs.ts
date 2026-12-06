@@ -1,11 +1,11 @@
-import { THING_BY_KEY, bedHead, fuelOf, joyOf, type Bench } from '../data/things';
+import { THING_BY_KEY, bedHead, fuelsOf, joyOf, type Bench } from '../data/things';
 import { ITEM_BY_KEY, humanVariant } from '../data/items';
 import { hasTrait } from './traits';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { cropThingKey } from '../data/crops';
 import { RECIPES, TARGET_UNLIMITED, productOf, type RecipeDef } from '../data/recipes';
-import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { Animal } from './animals';
 import type { World } from './world';
@@ -154,6 +154,9 @@ function findMining(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+/** 優先したい材料（牧草）の候補に付ける距離の割引（マス換算。マップより十分大きい） */
+const PREFER_BONUS = 10000;
+
 /** 燃料で動く設備に燃料（魔石・木材）を補充（運搬の仕事。半分を切ったら） */
 function findRefuel(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
@@ -166,20 +169,22 @@ function findRefuel(c: Colonist, w: World): Job | null {
   for (const th of w.things.values()) {
     const m = THING_BY_KEY[th.def].magic;
     if (!m || th.bp || (th.fuel ?? 0) > m.max * 0.5 || w.isReserved(`thing:${th.id}`, c.id)) continue;
-    const fuel = fuelOf(THING_BY_KEY[th.def]);
-    const stones = fuelItems(fuel);
-    if (!stones.length) continue;
     const ti = w.idx(th.x, th.y);
-    let best = -1, bestD = Infinity;
-    for (const [si] of stones) {
-      const d = octile(w, si, ti);
-      if (d < bestD) (bestD = d), (best = si);
-    }
-    const si = best;
     const need = Math.ceil(m.max - (th.fuel ?? 0));
-    cands.push({
-      i: si, adjacent: false,
-      make: () => makeJob('refuel', si, { targetId: th.id, def: fuel, count: need, reserve: [`item:${si}`, `thing:${th.id}`] }),
+    // 代わりの燃料（牧草など）を先に使う: 近い山を燃料の種類ごとに1つ、優先度の高いものほど距離を割り引く
+    const opts = fuelsOf(THING_BY_KEY[th.def]);
+    opts.forEach((fuel, k) => {
+      let best = -1, bestD = Infinity;
+      for (const [si] of fuelItems(fuel)) {
+        const d = octile(w, si, ti);
+        if (d < bestD) (bestD = d), (best = si);
+      }
+      if (best < 0) return;
+      const si = best;
+      cands.push({
+        i: si, adjacent: false, bonus: (opts.length - 1 - k) * PREFER_BONUS,
+        make: () => makeJob('refuel', si, { targetId: th.id, def: fuel, count: need, reserve: [`item:${si}`, `thing:${th.id}`] }),
+      });
     });
   }
   return pickReachable(c, w, cands);
@@ -362,19 +367,23 @@ function findAnimals(c: Colonist, w: World): Job | null {
     for (const meat of [false, true]) {
       const have = (meat ? th.meatFeed : th.feed) ?? 0;
       if (have > TROUGH_CAPACITY / 2 || (meat && !carnivore)) continue;
-      let best = -1, bestD = Infinity;
-      for (const [si, s] of feeds) {
-        if (MEAT_FEED.has(s.def) !== meat || (ITEM_BY_KEY[s.def].human && !meat)) continue;
-        const d = octile(w, si, ti);
-        if (d < bestD) (bestD = d), (best = si);
+      // 野菜の餌は牧草を優先（牧草の近い山と、それ以外の近い山を1つずつ候補に）
+      for (const pref of meat ? [false] : [true, false]) {
+        let best = -1, bestD = Infinity;
+        for (const [si, s] of feeds) {
+          if (MEAT_FEED.has(s.def) !== meat || (ITEM_BY_KEY[s.def].human && !meat)) continue;
+          if (!meat && (s.def === PREFERRED_FEED) !== pref) continue;
+          const d = octile(w, si, ti);
+          if (d < bestD) (bestD = d), (best = si);
+        }
+        if (best < 0) continue;
+        const si = best, def = w.items.get(si)!.def;
+        const count = Math.ceil((TROUGH_CAPACITY - have) / FEED_VALUE[def]);
+        cands.push({
+          i: si, adjacent: false, bonus: pref ? PREFER_BONUS : 0,
+          make: () => makeJob('fillTrough', si, { targetId: th.id, def, count, reserve: [`item:${si}`, `thing:${th.id}`] }),
+        });
       }
-      if (best < 0) continue;
-      const si = best, def = w.items.get(si)!.def;
-      const count = Math.ceil((TROUGH_CAPACITY - have) / FEED_VALUE[def]);
-      cands.push({
-        i: si, adjacent: false,
-        make: () => makeJob('fillTrough', si, { targetId: th.id, def, count, reserve: [`item:${si}`, `thing:${th.id}`] }),
-      });
     }
   }
   for (const a of w.animals) {

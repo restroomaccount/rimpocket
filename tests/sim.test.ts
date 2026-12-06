@@ -4000,3 +4000,88 @@ describe('資産価値と脅威ポイント', () => {
     expect(spawnRaid(w, 'ogres', undefined, 10)).toBe(1);
   });
 });
+
+import { CROP_BY_KEY as CROPS_BY } from '../src/data/crops';
+import { FEED_VALUE as FEEDS } from '../src/data/animals';
+import { RESEARCH_BY_KEY as RES } from '../src/data/research';
+
+describe('牧草', () => {
+  const only = (w: World, work: string) => {
+    w.resetJobs();
+    w.nextWildAt = w.nextThreatAt = Infinity;
+    for (const c of w.colonists) for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = k === work ? 1 : 0;
+  };
+
+  it('作物とアイテムの定義: 3日で20個・肥沃度に鈍い・人は食べられない・研究は植林の後', () => {
+    const c = CROPS_BY.hay;
+    expect(c.yield).toBe(20);
+    expect(c.growDays).toBe(3);
+    expect(c.fertSens).toBeLessThan(0.5);
+    expect(c.research).toBeUndefined();
+    expect(ITEM_BY_KEY.hay.nutrition).toBeUndefined();
+    expect(ITEM_BY_KEY.hay.group).not.toBe('ingredient');
+    expect(FEEDS.hay).toBeGreaterThan(0);
+    expect(RES.weedeye.cost).toBe(1200);
+    expect(RES.weedeye.requires).toEqual(['forestry']);
+  });
+
+  it('餌箱には小麦より牧草を先に入れる', () => {
+    const w = World.create(31);
+    only(w, 'animals');
+    w.research.done.push('husbandry');
+    const c = w.colonists[0];
+    const [x, y] = fertileNear(w, 1)[0];
+    const trough = w.addThing('trough', x, y);
+    trough.feed = 0;
+    w.dropItem(c.x, c.y, 'wheat', 60); // 小麦のほうが近い
+    w.dropItem(c.x + 6, c.y + 6, 'hay', 100);
+    run(w, TICKS_PER_DAY / 4);
+    expect(trough.feed!).toBeGreaterThan(3);
+    expect(w.countItem('hay')).toBeLessThan(100);
+    expect(w.countItem('wheat')).toBe(60);
+  });
+
+  it('たいまつの燃料は木材より牧草を先に使い、牧草がなければ木材', () => {
+    const w = World.create(5);
+    only(w, 'hauling');
+    const c = w.colonists[0];
+    const [x, y] = [c.x, c.y];
+    const th = w.addThing('torch', x + 3, y);
+    th.fuel = 0;
+    w.dropItem(x + 1, y, 'wood', 50);
+    w.dropItem(x - 5, y - 5, 'hay', 50);
+    const wood0 = w.countItem('wood');
+    run(w, 3000);
+    expect(th.fuel).toBeGreaterThan(5);
+    expect(w.countItem('wood')).toBe(wood0);
+    expect(w.countItem('hay')).toBeLessThan(50);
+    // 牧草を使い切ったら木材
+    for (const [i, s] of [...w.items.entries()]) if (s.def === 'hay') w.takeItem(i, s.count);
+    th.fuel = 0;
+    run(w, 3000);
+    expect(th.fuel).toBeGreaterThan(5);
+    expect(w.countItem('wood')).toBeLessThan(wood0);
+  });
+
+  it('雑草の目利き: 作物の収穫で収穫量の半分の牧草も取れる', () => {
+    const harvest = (research: boolean) => {
+      const w = World.create(902);
+      only(w, 'growing');
+      if (research) w.research.done.push('weedeye');
+      const tiles = fertileNear(w, 1).map(([x, y]) => w.idx(x, y));
+      w.paintZone('farm', tiles);
+      w.setZoneCrop(w.zoneAt(tiles[0])!, 'potato');
+      const [x, y] = w.xy(tiles[0]);
+      w.addThing('crop_potato', x, y, { growth: 1 });
+      for (const c of w.colonists) c.skills.plants.level = 8;
+      const p0 = w.countItem('potato'), h0 = w.countItem('hay');
+      run(w, 2000);
+      return [w.countItem('potato') - p0, w.countItem('hay') - h0];
+    };
+    const [p, h] = harvest(false);
+    expect(p).toBeGreaterThan(10);
+    expect(h).toBe(0);
+    const [p2, h2] = harvest(true);
+    expect(h2).toBe(Math.round(p2 * 0.5));
+  });
+});

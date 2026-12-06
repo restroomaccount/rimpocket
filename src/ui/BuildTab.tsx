@@ -1,7 +1,7 @@
 import { NIGHT_LIGHT_SHARE } from '../sim/world';
 import { workLabel } from '../data/work';
 import type { Game, Tool } from '../game';
-import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint, fuelOf, type ThingDef } from '../data/things';
+import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint, fuelsOf, type ThingDef } from '../data/things';
 
 /** 置く前の燃料の見込み（明かりは屋外なら夜だけ） */
 function fuelText(d: ThingDef): string {
@@ -128,7 +128,7 @@ export function ToolBanner({ game }: { game: Game }) {
             <b>{toolName(tool)}</b>
             {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> {workLabel(THING_BY_KEY[tool.def].work ?? 1)}</span>}
             {tool.kind === 'build' && THING_BY_KEY[tool.def].magic && (
-              <span class="small"> ・ 燃料：{ITEM_BY_KEY[fuelOf(THING_BY_KEY[tool.def])].name} 1日{fuelText(THING_BY_KEY[tool.def])}</span>
+              <span class="small"> ・ 燃料：{fuelsOf(THING_BY_KEY[tool.def]).map((k) => ITEM_BY_KEY[k].name).join('か')} 1日{fuelText(THING_BY_KEY[tool.def])}</span>
             )}
             <div class="small">
               {tool.kind === 'build' && game.pending

@@ -6,7 +6,7 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { PawnImg, colonistArt, lookLabel } from './PawnImg';
-import { THING_BY_KEY, DIR_NAME, footprint, fuelOf, maxHp } from '../data/things';
+import { THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, maxHp } from '../data/things';
 import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
@@ -587,11 +587,12 @@ function thingStatus(w: World, th: Thing): string {
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic) {
     const active = w.activeMagic[d.magic.effect].includes(th);
-    const fuel = ITEM_BY_KEY[fuelOf(d)].name;
+    const fuels = fuelsOf(d);
+    const fuel = fuels.length > 1 ? '燃料' : ITEM_BY_KEY[fuels[0]].name;
     const perDay = w.fuelPerDay(th);
     const note = { light: `周りを照らす（屋外は夜だけ・部屋の中はいつも${d.magic.heat ? '。周りを少し暖める' : ''}）`, climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
     const use = perDay > 0 ? `1日に約${perDay < 1 ? perDay.toFixed(1) : Math.round(perDay * 10) / 10}個${d.magic.effect === 'guard' ? '＋1発ごとに0.12個' : ''}（もつのは約${((th.fuel ?? 0) / perDay).toFixed(1)}日）` : 'ここでは動かない';
-    return `${fuel} ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? `${fuel}切れ` : '待機中'} ・ ${use}（${note}）`;
+    return `${fuel} ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? `${fuel}切れ` : '待機中'} ・ ${use}（${note}${fuels.length > 1 ? `。燃料は${fuels.map((k) => ITEM_BY_KEY[k].name).join('→')}の順に使う` : ''}）`;
   }
   if (d.seat) return w.isSeat(th) ? '座って食事ができる・娯楽「くつろぐ」（娯楽が1時間に18%回復）' : 'テーブルの方を向けて隣に置くと、座って食事・くつろげる（↻で向きを変える）';
   if (d.table) return 'テーブルの方を向いた椅子を隣に置くと、座って食事・くつろげる';
@@ -602,7 +603,7 @@ function thingStatus(w: World, th: Thing): string {
     const user = w.animals.find((a) => a.tame && !a.gone && a.bedId === th.id);
     return `${d.animalBed === 'bed' ? '家畜が眠る場所（眠気の回復1.4倍・眠っている間の傷の治り1.6倍）' : '家畜が眠る場所（効果はなし。地面と同じ）'} ・ ${user ? `${user.name}が使っている` : '空き（夜になると家畜が使う）'}`;
   }
-  if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（野菜は小麦・じゃがいも・ベリー。お肉は肉食の家畜がいるときだけ飼育係が補充）`;
+  if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（野菜は牧草を優先し、なければ小麦・じゃがいも・ベリー。お肉は肉食の家畜がいるときだけ飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;
     return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（下の「研究ツリー」から選ぶ）';

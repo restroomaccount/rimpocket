@@ -117,7 +117,9 @@ export function habitatWeight(d: AnimalDef, biome: string, season: number): numb
 export const ANIMAL_BY_KEY = Object.fromEntries(ANIMALS.map((a) => [a.key, a])) as Record<string, AnimalDef>;
 
 /** 餌箱に入れられる食材と、1個あたりの餌の量（1 = 満腹1回分） */
-export const FEED_VALUE: Record<string, number> = { wheat: 0.2, potato: 0.2, berry: 0.15, meat: 0.12, humanmeat: 0.12 };
+export const FEED_VALUE: Record<string, number> = { hay: 0.1, wheat: 0.2, potato: 0.2, berry: 0.15, meat: 0.12, humanmeat: 0.12 };
+/** 餌箱に優先して入れる餌（あればほかの野菜より先に使う） */
+export const PREFERRED_FEED = 'hay';
 /** 肉の餌（肉食・雑食が食べる）。それ以外の餌は草食・雑食が食べる */
 export const MEAT_FEED = new Set(['meat', 'humanmeat']);
 /** その食性の動物が食べられる餌か */

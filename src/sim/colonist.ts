@@ -3,9 +3,9 @@ import { isRaider, recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
-import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, cropThingKey, cropYieldMult, harvestYieldMult } from '../data/crops';
+import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, WEED_EYE_SHARE, cropThingKey, cropYieldMult, harvestYieldMult, weedEyeApplies } from '../data/crops';
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
-import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelOf, joyOf } from '../data/things';
+import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf } from '../data/things';
 import type { Thing } from './types';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, painThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
@@ -853,6 +853,11 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         const m = crop?.wood ? th.growth ?? 1 : th.mature ?? 1; // 植林した木は育ち具合
         const got = Math.round(n * bonus * m);
         if (m < 1 ? got >= 1 : true) w.dropItem(th.x, th.y, k, Math.max(1, got));
+        // 雑草の目利き: 作物の収穫で、収穫量の半分の牧草も取れる
+        if (!cut && crop && weedEyeApplies(crop) && w.isResearched('weedeye')) {
+          const hay = Math.round(Math.max(1, got) * WEED_EYE_SHARE);
+          if (hay > 0) w.dropItem(th.x, th.y, 'hay', hay);
+        }
       }
       if (cut || isCrop) w.removeThing(th.id);
       else {
@@ -1260,7 +1265,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!th || !m || th.bp) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
-        if (!s || s.def !== fuelOf(THING_BY_KEY[th.def])) return 'fail';
+        if (!s || !fuelsOf(THING_BY_KEY[th.def]).includes(s.def)) return 'fail';
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';

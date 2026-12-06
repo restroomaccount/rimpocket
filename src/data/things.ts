@@ -296,6 +296,13 @@ export const BUILD_CATS: { key: BuildCat; name: string }[] = [
 export function fuelOf(d: ThingDef): string {
   return d.magic?.fuel ?? 'manastone';
 }
+/** 代わりに使える燃料（先に書いたものを優先）。木材の設備は牧草を先に使う */
+const FUEL_SUBSTITUTES: Record<string, string[]> = { wood: ['hay'] };
+/** 使える燃料のアイテム（優先順） */
+export function fuelsOf(d: ThingDef): string[] {
+  const f = fuelOf(d);
+  return [...(FUEL_SUBSTITUTES[f] ?? []), f];
+}
 export function buildCat(d: ThingDef): BuildCat {
   if (d.magic) return fuelOf(d) === 'manastone' ? 'magic' : 'furniture';
   if (d.joy) return 'joy';

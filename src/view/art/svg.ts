@@ -242,6 +242,11 @@ export function cropSvg(crop: string, stage: number): string {
       for (const dx of [-2.5, 0, 2.5]) p += `<path d="M${cx + dx * 0.4} ${cy} L${f(cx + dx)} ${f(cy - 10 * s)}" stroke="#6a8a4a" stroke-width="0.8"/>`;
       for (const [dx, dy] of [[-3, -5], [3, -6], [0, -8]]) p += `<ellipse cx="${f(cx + dx * s)}" cy="${f(cy + dy * s)}" rx="${f(1.6 * s + 0.4)}" ry="${f(0.9 * s + 0.3)}" fill="#5a9a4a"/>`;
       if (stage >= 2) for (const [dx, dy] of [[-2.5, -10], [2.5, -10], [0, -12]]) p += `<circle cx="${f(cx + dx * s)}" cy="${f(cy + dy * s)}" r="${stage >= 3 ? 1.8 : 0.9}" fill="${stage >= 3 ? '#fbfaf6' : '#8ab06a'}" stroke="${stage >= 3 ? '#c8c4b8' : 'none'}" stroke-width="0.4"/>`;
+    } else if (crop === 'hay') {
+      // 細い草の株。伸びると黄緑の穂が出る
+      const col = stage >= 3 ? '#a8c050' : '#6ab048';
+      for (const dx of [-3, -1.8, -0.6, 0.6, 1.8, 3]) p += `<path d="M${cx + dx * 0.3} ${cy} q${f(dx * 0.4)} ${f(-6 * s)} ${f(dx * 1.1)} ${f(-11 * s)}" stroke="${col}" stroke-width="0.9" fill="none" stroke-linecap="round"/>`;
+      if (stage >= 2) for (const dx of [-3, 0.6, 3]) p += `<ellipse cx="${f(cx + dx * 1.1)}" cy="${f(cy - 11 * s)}" rx="0.8" ry="1.8" fill="${stage >= 3 ? '#d4d070' : '#9ac060'}"/>`;
     } else if (crop === 'potato') {
       for (const a of [-0.9, -0.3, 0.3, 0.9]) p += `<ellipse cx="${f(cx + Math.sin(a) * 4 * s)}" cy="${f(cy - 3 * s - Math.cos(a) * 2 * s)}" rx="${f(2.6 * s + 0.6)}" ry="${f(1.6 * s + 0.4)}" transform="rotate(${f(a * 50)} ${f(cx + Math.sin(a) * 4 * s)} ${f(cy - 3 * s)})" fill="#5e9a3a"/>`;
       if (stage >= 3) p += `<circle cx="${cx}" cy="${cy - 5}" r="1.4" fill="#f4f0e6"/><circle cx="${cx}" cy="${cy - 5}" r="0.6" fill="#f4d03f"/>`;
@@ -688,6 +693,8 @@ ITEM_ART.rice = svg(32, 32, sack('#d8c49a', '#fbf8ee') + [[13, 12.5], [16, 12], 
 ITEM_ART.flour = svg(32, 32, sack('#f4ecdc', '#ffffff') + '<circle cx="21" cy="10" r="1.6" fill="#fff" opacity="0.8"/><circle cx="23.5" cy="8" r="1" fill="#fff" opacity="0.6"/><path d="M13 19 l3 -2 l3 2 l-3 4 Z" fill="#e6cf6a" stroke="#b89a3a" stroke-width="0.5"/>');
 const pod = (x: number, y: number, r: number) => `<g transform="rotate(${r} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="4" ry="6.5" fill="#c06a2a" stroke="#6a3418" stroke-width="0.8"/>${[-2, 0, 2].map((dx) => `<path d="M${x + dx} ${y - 5.5} q${dx * 0.6} 5.5 0 11" stroke="#8a4418" stroke-width="0.6" fill="none"/>`).join('')}<ellipse cx="${x - 1.4}" cy="${y - 2}" rx="1" ry="2" fill="#e8945a" opacity="0.7"/></g>`;
 ITEM_ART.cacao = svg(32, 32, pod(12, 19, -25) + pod(20, 19, 20));
+// 牧草: 束ねた干し草
+ITEM_ART.hay = svg(32, 32, `<ellipse cx="16" cy="27" rx="11" ry="2.5" fill="#000" opacity="0.15"/><path d="M6 26 q2 -14 10 -16 q8 2 10 16 Z" fill="#c8c860" stroke="#8a8a3a" stroke-width="0.9"/>${[[9, 24, 12, 13], [13, 26, 15, 11], [17, 26, 18, 11], [21, 25, 21, 13], [11, 20, 16, 12], [20, 20, 17, 12]].map(([x1, y1, x2, y2]) => `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="#a8a84a" stroke-width="0.7"/>`).join('')}<path d="M7.5 20 q8.5 3 17 0" stroke="#8a5a2a" stroke-width="1.6" fill="none"/>`);
 ITEM_ART.cotton = svg(32, 32, [[11, 18], [21, 17], [16, 12], [16, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#fbfaf6" stroke="#c8c4b8" stroke-width="0.8"/><path d="M${x - 2} ${y + 3.5} l2 -1.5 l2 1.5" stroke="#7a5a3a" stroke-width="0.8" fill="none"/>`).join(''));
 
 /** 衣服のアイコン（形の種類 × 色） */

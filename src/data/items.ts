@@ -93,6 +93,8 @@ export const ITEMS: ItemDef[] = [
   { key: 'flour', name: '小麦粉', group: 'ingredient', color: 0xf4ecdc, stackMax: 750, mass: 0.05 },
   { key: 'cacao', name: 'カカオ豆', group: 'ingredient', color: 0x8a4a2a, stackMax: 750, mass: 0.05, spoilDays: 15 },
   { key: 'manaberry', name: 'マナベリー', group: 'ingredient', color: 0x8a5ae0, stackMax: 750, mass: 0.05, spoilDays: 15 },
+  // 牧草: 人は食べられない。餌箱の餌（いちばん優先）・たいまつの燃料（木材より優先）
+  { key: 'hay', name: '牧草', group: 'material', color: 0xb8c860, stackMax: 750, mass: 0.02, spoilDays: 60 },
   { key: 'herb', name: '薬草', group: 'material', store: 'medical', color: 0x62b35a, stackMax: 750, mass: 0.03, spoilDays: 15 },
   // 料理・デザート（常温で4日。src/data/foods.ts）
   ...MEALS.flatMap((m): ItemDef[] => {

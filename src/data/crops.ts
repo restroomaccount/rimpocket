@@ -31,6 +31,7 @@ export const CROPS: CropDef[] = [
   { key: 'cacao', name: 'カカオ', item: 'cacao', yield: 10, growDays: 15, color: 0x8a4a2a, fertSens: 1, research: 'cacao' },
   { key: 'manaberry', name: 'マナベリー', item: 'manaberry', yield: 20, growDays: 10, color: 0x8a5ae0, fertSens: 1, research: 'manacrop' },
   { key: 'cotton', name: '綿花', item: 'cotton', yield: 25, growDays: 15, color: 0xe8e4d8, fertSens: 1, research: 'cotton' },
+  { key: 'hay', name: '牧草', item: 'hay', yield: 20, growDays: 3, color: 0x7cb84a, fertSens: 0.25 },
   { key: 'tree', name: '木', item: 'wood', yield: 35, growDays: 20, color: 0x2f6b2e, fertSens: 1, research: 'forestry', harvestWork: 280, wood: true },
 ];
 
@@ -58,4 +59,7 @@ export function cropYieldMult(crop: CropDef, fert: number): number {
 export const SOW_WORK = 170;
 export const CROP_HARVEST_WORK = 200;
 /** 植物スキルによる収穫量の倍率（Lv0: 0.6倍, Lv8: 1.0倍, Lv20: 1.6倍） */
+/** 研究「雑草の目利き」: 作物の収穫で、収穫量の半分の牧草も取れる（木・牧草そのものは除く） */
+export const WEED_EYE_SHARE = 0.5;
+export const weedEyeApplies = (c: CropDef) => !c.wood && c.item !== 'hay';
 export const harvestYieldMult = (level: number) => 0.6 + level * 0.05;
