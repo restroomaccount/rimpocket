@@ -17,6 +17,7 @@ import type { Enemy } from './enemies';
 import type { World } from './world';
 import { summonDealt, summonTaken, tickSummon, vanishSummon, type SummonState } from './summon';
 import { curseAcc, curseDmg, curseMove, deathlessHeal } from './necro';
+import { blastMove, shieldAbsorb } from './blast';
 
 export interface Animal {
   id: number;
@@ -305,7 +306,7 @@ export type Attacker = { id: number; x: number; y: number };
  */
 export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, kind: WoundKind = 'cut'): void {
   const def = ANIMAL_BY_KEY[a.def];
-  dmg *= guardMult(a); // ガード・インビンシブル
+  dmg = shieldAbsorb(a, dmg * guardMult(a)); // ガード・インビンシブル・祈り
   if (dmg <= 0) return;
   if (a.summon) dmg = Math.max(1, Math.round(dmg * summonTaken(a)));
   else if (a.tame) {
@@ -501,12 +502,12 @@ export function tickAnimal(a: Animal, w: World): void {
     a.heldBy = 0;
   }
   if (a.moveProgress < 1) {
-    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * quickMove(a) * curseMove(a)) / a.stepTicks);
+    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * quickMove(a) * curseMove(a) * blastMove(a)) / a.stepTicks);
     return;
   }
   // 戦い・捕食（反撃・家畜の防衛・狩り）
   const busy = combatTick(w, a);
-  if (a.path.length) {
+  if (a.path.length && !(a.buffs && blastMove(a) === 0)) {
     const next = a.path[0];
     if (!w.canStep(next, a.tame)) {
       a.path = [];

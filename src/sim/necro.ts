@@ -275,7 +275,7 @@ export function undeadStatus(w: World, a: Animal): string {
 // 魔法の効果
 // ---------------------------------------------------------------------------
 /** 敵（襲撃者）と、住人に怒っている動物（住人の魔法のとき） */
-function foesAll(w: World, u: Unit): (Unit | Animal)[] {
+export function foesAll(w: World, u: Unit): (Unit | Animal)[] {
   const out: (Unit | Animal)[] = foesOf(w, u);
   if (isColonist(u)) for (const o of w.animals) if (isHostileAnimal(w, o)) out.push(o);
   return out;

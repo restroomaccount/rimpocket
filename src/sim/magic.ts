@@ -17,6 +17,7 @@ import { tryAutoEnchant } from './enchant';
 import { summonsOf } from './summon';
 import { buffOf, type Buffed } from './buffs';
 import { castDeathless } from './necro';
+import { castBlastSelf, chantCut } from './blast';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -199,6 +200,11 @@ export function addJobXp(u: Mage, w: World | null, amount: number): void {
 
 // ---------- 魔法 ----------
 
+/** 消費マナ（詠唱で減る。エクスプロージョンは最低限のマナ） */
+export function spellCost(u: Mage, key: string): number {
+  return SPELL_BY_KEY[key].cost * (1 - chantCut(u as Buffed));
+}
+
 /** 魔法を使えない理由（使えるなら null） */
 export function cannotCast(u: Mage, w: World, key: string): string | null {
   const m = u.magic;
@@ -210,7 +216,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   if (w && buffOf(u as Buffed, 'stop', w.tick)) return '時間が止まっている';
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
-  if (m.mana + 1e-6 < d.cost) return 'マナが足りません';
+  if (m.mana + 1e-6 < spellCost(u, key)) return 'マナが足りません';
   return null;
 }
 
@@ -286,7 +292,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
   if (d.target !== 'self') {
     if (!target || !applySpell(u, w, key, p, target)) return false; // 相手がいない・届かない
   }
-  m.mana -= d.cost;
+  if (key === 'explosion') m.mana = 0; // 残りのマナをすべて使う
+  else m.mana -= spellCost(u, key);
   s.ready = w.tick + cooldownOf(m, key, w.tick);
   let xpMult = 1;
   if (key === 'hyper') {
@@ -294,6 +301,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     m.hyperUntil = w.tick + Math.round(e.hours * TICKS_PER_HOUR);
     m.hyperCut = e.cut;
     w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 40, r: 0.8 });
+  } else if (key === 'whisper' || key === 'pray' || key === 'chant') {
+    castBlastSelf(u, w, key, p);
   } else if (key === 'deathless') {
     castDeathless(u, w, p);
   } else if (key === 'focus') {

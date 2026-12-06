@@ -5617,3 +5617,148 @@ describe('魔法とジョブ（その8: 時空術士）', () => {
     run(b, TICKS_PER_HOUR);
   });
 });
+
+import { whisperEffect, prayEffect, chantEffect, bindEffect, explosionEffect, EXHAUST_MOVE } from '../src/data/spells';
+import { explosionScale, whisperMult } from '../src/sim/blast';
+import { spellCost, tickCast } from '../src/sim/magic';
+import { workSpeed as workSpeedOf } from '../src/sim/colonist';
+import { statsOf as statsOfUnit } from '../src/sim/combat';
+
+/** 爆裂魔導士 Lv75（全部の魔法）。マナ満タン・ほかの住人は仕事をしない */
+const archblast = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { blaster: { level: 75, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'blaster');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その9: 爆裂魔導士）', () => {
+  it('爆裂魔導士 Lv1/20/33/50/75 で覚える', () => {
+    const w = noTraits(World.create(801));
+    const c = w.colonists[0];
+    takeJob(c, w, 'blaster');
+    expect(Object.keys(c.magic!.spells)).toEqual(['whisper']);
+    const { c: d } = archblast(802);
+    for (const k of ['whisper', 'pray', 'chant', 'bind', 'explosion']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(maxMana(d.magic)).toBeGreaterThan(SPELL_BY_KEY.explosion.cost * 1.5);
+  });
+
+  it('囁き: 攻撃魔法のダメージが上がる（時間で切れる）', () => {
+    const { w, c } = archblast(803);
+    openGround(w, c);
+    expect(whisperMult(c)).toBe(1);
+    expect(castSpell(c, w, 'whisper')).toBe(true);
+    expect(whisperMult(c)).toBeCloseTo(1 + whisperEffect(0).dmg);
+    run(w, Math.round((whisperEffect(0).secs + 2) * 60));
+    expect(whisperMult(c)).toBe(1);
+  });
+
+  it('祈り: シールドがダメージを先に吸収し、尽きたら消える', () => {
+    const { w, c } = archblast(804);
+    openGround(w, c);
+    expect(castSpell(c, w, 'pray')).toBe(true);
+    const sh = prayEffect(0).shield;
+    w.hurtColonist(c, sh - 5, 'cut', 'torso');
+    expect(c.health.injuries.length).toBe(0);
+    expect(c.buffs!.find((b) => b.key === 'shield')!.amt).toBeCloseTo(5);
+    w.hurtColonist(c, 12, 'cut', 'torso');
+    expect(injSum(c.health)).toBeGreaterThan(0);
+    expect(c.buffs?.some((b) => b.key === 'shield')).toBeFalsy();
+  });
+
+  it('詠唱: 消費マナが減る', () => {
+    const { w, c } = archblast(805);
+    openGround(w, c);
+    expect(spellCost(c, 'bind')).toBe(SPELL_BY_KEY.bind.cost);
+    expect(castSpell(c, w, 'chant')).toBe(true);
+    const cut = chantEffect(0).cut;
+    expect(spellCost(c, 'bind')).toBeCloseTo(SPELL_BY_KEY.bind.cost * (1 - cut));
+    placeFoe(w, c.x + 6, c.y);
+    const before = c.magic!.mana;
+    expect(castSpell(c, w, 'bind', { x: c.x + 6, y: c.y })).toBe(true);
+    expect(before - c.magic!.mana).toBeCloseTo(SPELL_BY_KEY.bind.cost * (1 - cut));
+  });
+
+  it('念じる: 遠くの範囲の敵が動けなくなる（味方はそのまま）', () => {
+    const { w, c } = archblast(806);
+    openGround(w, c);
+    expect(bindEffect(0).range).toBeGreaterThanOrEqual(15);
+    const e = placeFoe(w, c.x + 7, c.y);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 7;
+    o.y = o.fromY = c.y + 1;
+    expect(castSpell(c, w, 'bind', { x: c.x + 7, y: c.y })).toBe(true);
+    expect(e.buffs?.some((b) => b.key === 'bind')).toBe(true);
+    expect(o.buffs?.some((b) => b.key === 'bind')).toBeFalsy();
+    expect(statsOfUnit(e).moveMult).toBe(0);
+    const [ex, ey] = [e.x, e.y];
+    run(w, 200);
+    expect([e.x, e.y]).toEqual([ex, ey]);
+  });
+
+  it('エクスプロージョン: マナをすべて使い、敵だけを傷つけ、範囲の建物・木・岩壁を吹き飛ばす。使ったあとは疲れる', () => {
+    const { w, c } = archblast(807);
+    openGround(w, c);
+    const tx = c.x + 6, ty = c.y;
+    const e = placeFoe(w, tx, ty);
+    const o = w.colonists[1];
+    o.x = o.fromX = tx;
+    o.y = o.fromY = ty + 1;
+    w.addThing('wall', tx + 1, ty - 2);
+    w.addThing('tree', tx - 1, ty - 2);
+    const outside = w.addThing('wall', tx + explosionEffect(0).radius + 1, ty);
+    const ri = w.idx(tx + 2, ty + 2);
+    w.map.tiles[ri] = 6; // 岩山
+    const move = statsOfUnit(c).moveMult, work = workSpeedOf(c, null);
+    expect(castSpell(c, w, 'explosion', { x: tx, y: ty })).toBe(true);
+    expect(c.magic!.mana).toBe(0);
+    expect(e.state === 'raid' ? injSum(e.health) : 1).toBeGreaterThan(0);
+    expect(e.state).not.toBe('raid'); // 倒れるか死ぬ
+    expect(o.health.injuries.length).toBe(0);
+    expect(w.mainAt(w.idx(tx + 1, ty - 2))).toBeUndefined();
+    expect(w.mainAt(w.idx(tx - 1, ty - 2))).toBeUndefined();
+    expect(w.things.has(outside.id)).toBe(true);
+    expect(w.map.tiles[ri]).not.toBe(6);
+    expect(c.buffs?.some((b) => b.key === 'exhaust')).toBe(true);
+    expect(statsOfUnit(c).moveMult).toBeCloseTo(move * EXHAUST_MOVE);
+    expect(workSpeedOf(c, null)).toBeCloseTo(work * 0.5);
+  });
+
+  it('エクスプロージョン: 最低限のマナが要り、マナが多いほど・詠唱中ほど強い', () => {
+    const { w, c } = archblast(808);
+    openGround(w, c);
+    c.magic!.mana = SPELL_BY_KEY.explosion.cost - 1;
+    expect(castSpell(c, w, 'explosion', { x: c.x + 6, y: c.y })).toBe(false);
+    c.magic!.mana = 100;
+    expect(explosionScale(c)).toBeCloseTo(1);
+    c.magic!.mana = 150;
+    expect(explosionScale(c)).toBeCloseTo(1.5);
+    castSpell(c, w, 'chant');
+    c.magic!.mana = 100;
+    expect(explosionScale(c)).toBeCloseTo(1 / (1 - chantEffect(0).cut));
+    // 詠唱中は最低限のマナも減る
+    c.magic!.mana = SPELL_BY_KEY.explosion.cost - 1;
+    for (const s of Object.values(c.magic!.spells)) s.ready = 0;
+    expect(castSpell(c, w, 'explosion', { x: c.x + 6, y: c.y })).toBe(true);
+  });
+
+  it('戦闘中の自動使用: 祈り・囁き・詠唱を自分に、念じるを敵に。エクスプロージョンは自動では使わない', () => {
+    const { w, c } = archblast(809);
+    openGround(w, c);
+    for (const k of ['whisper', 'pray', 'chant', 'bind']) c.magic!.spells[k].auto = true;
+    const e = placeFoe(w, c.x + 8, c.y);
+    const seen: string[] = [];
+    for (let k = 0; k < 4; k++) {
+      expect(tryCombatSpell(c, w, e)).toBe(true);
+      seen.push(c.magic!.cast!.key);
+      c.magic!.cast!.until = w.tick;
+      tickCast(c, w);
+    }
+    expect(seen).toEqual(['pray', 'whisper', 'chant', 'bind']);
+    expect(SPELL_BY_KEY.explosion.autoAllowed).toBe(false);
+  });
+});

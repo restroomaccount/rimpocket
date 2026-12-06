@@ -8,6 +8,8 @@ export interface Buff {
   /** 切れる tick */
   until: number;
   power: number;
+  /** 残りの量（祈りのシールドなど） */
+  amt?: number;
 }
 
 export interface Buffed {

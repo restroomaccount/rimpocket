@@ -1454,6 +1454,31 @@ export class MapView {
         const ang = -Math.PI / 2 + (1 - left) * Math.PI * 4;
         fx.moveTo(x1, y1).lineTo(x1 + Math.cos(ang) * half * 0.75, y1 + Math.sin(ang) * half * 0.75).stroke({ width: 2.5, color: 0xe0f8ff, alpha: left });
         fx.moveTo(x1, y1).lineTo(x1 + Math.cos(ang / 12) * half * 0.45, y1 + Math.sin(ang / 12) * half * 0.45).stroke({ width: 3, color: 0xe0f8ff, alpha: left });
+      } else if (f.kind === 'explosion') {
+        // エクスプロージョン: 白い閃光 → 橙の火球 → 黒煙の輪が広がる
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 90));
+        const half = ((f.r ?? 4) + 0.5) * TILE, ph = 1 - left;
+        if (ph < 0.15) fx.circle(x1, y1, half * 1.3).fill({ color: 0xffffff, alpha: 0.85 * (1 - ph / 0.15) });
+        fx.circle(x1, y1, half * (0.4 + ph * 0.8)).fill({ color: 0xff7a2a, alpha: 0.55 * left }).stroke({ width: 6, color: 0xffd060, alpha: 0.9 * left });
+        fx.circle(x1, y1, half * (0.2 + ph * 0.5)).fill({ color: 0xfff0a0, alpha: 0.7 * left });
+        fx.circle(x1, y1, half * (0.6 + ph * 0.7)).stroke({ width: 10, color: 0x3a2a20, alpha: 0.5 * left });
+        for (let k = 0; k < 12; k++) {
+          const ang = k * 0.5236 + f.x1, d = half * (0.3 + ph * 1.1);
+          fx.circle(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d, TILE * (0.35 + ph * 0.4)).fill({ color: 0x5a4a40, alpha: 0.45 * left });
+        }
+      } else if (f.kind === 'bind') {
+        // 念じる: 範囲に重なる鎖の輪
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.rect(x1 - half, y1 - half, half * 2, half * 2).fill({ color: 0xd8482a, alpha: 0.12 * left }).stroke({ width: 3, color: 0xffa060, alpha: 0.9 * left });
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2;
+          fx.ellipse(x1 + Math.cos(ang) * half * 0.7, y1 + Math.sin(ang) * half * 0.7, TILE * 0.18, TILE * 0.1).stroke({ width: 2, color: 0xffc080, alpha: left });
+        }
+      } else if (f.kind === 'shield') {
+        // 祈り: 金色の光の膜
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        fx.circle(x1, y1 - TILE * 0.25, TILE * (0.6 + 0.3 * (1 - left))).fill({ color: 0xfff0b0, alpha: 0.25 * left }).stroke({ width: 2.5, color: 0xffe080, alpha: left });
       } else if (f.kind === 'warp') {
         // ワープ: 送る範囲と送り先の門、つなぐ光
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
@@ -1664,6 +1689,13 @@ export class MapView {
       const dots = u.buffs.filter((b) => ENCH[b.key] && b.until > world.tick);
       dots.forEach((b, k) => og.circle(px + (k - (dots.length - 1) / 2) * TILE * 0.2, py - TILE * 1.05, TILE * 0.075).fill({ color: ENCH[b.key] }).stroke({ width: lw, color: 0x2a1a10, alpha: 0.7 }));
       if (u.buffs.some((b) => b.key === 'invincible' && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.62).stroke({ width: lw * 2.5, color: 0xffd84a, alpha: 0.6 + 0.35 * Math.sin(t * 8) });
+      // 祈りのシールド: 金色の膜・念じる: 足もとの鎖の輪・疲れ: 頭の上の汗
+      if (u.buffs.some((b) => b.key === 'shield' && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.6).fill({ color: 0xfff0b0, alpha: 0.12 }).stroke({ width: lw * 1.8, color: 0xffe080, alpha: 0.75 });
+      if (u.buffs.some((b) => b.key === 'bind' && b.until > world.tick)) {
+        og.ellipse(px, py + TILE * 0.3, TILE * 0.45, TILE * 0.17).stroke({ width: lw * 2.5, color: 0xffa060, alpha: 0.9 });
+        og.ellipse(px, py + TILE * 0.3, TILE * 0.32, TILE * 0.11).stroke({ width: lw * 1.5, color: 0xffd0a0, alpha: 0.8 });
+      }
+      if (u.buffs.some((b) => (b.key === 'whisper' || b.key === 'chant') && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.55).stroke({ width: lw * 1.2, color: 0xff8a5a, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
       // ストップ: 時計の文字盤（青白い輪と止まった針）
       if (u.buffs.some((b) => b.key === 'stop' && b.until > world.tick)) {
         const cy = py - TILE * 0.25, r = TILE * 0.66;

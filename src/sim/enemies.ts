@@ -4,6 +4,7 @@ import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
 import { quickMove } from './enchant';
 import { curseMove, deathlessHeal } from './necro';
+import { blastMove } from './blast';
 import { GOLEM_TAUNT } from './summon';
 import { SLOW_MULT } from '../data/spells';
 import { genderFromSeed, rollLook } from './looks';
@@ -240,10 +241,10 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
 
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
-    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e) * curseMove(e)) / e.stepTicks);
+    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e) * curseMove(e) * blastMove(e)) / e.stepTicks);
     return true;
   }
-  if (!e.path.length) return false;
+  if (!e.path.length || (e.buffs && blastMove(e) === 0)) return false; // 念じるで動けない
   const next = e.path[0];
   if (!w.canStep(next, false)) {
     e.path = [];

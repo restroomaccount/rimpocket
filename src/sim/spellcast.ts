@@ -22,6 +22,7 @@ import { applySummonSpell, summonSpotProblem, summonsOf } from './summon';
 import { applyNecroSpell, necroAutoRange, necroSpotProblem, tryNecroInCombat } from './necro';
 const NECRO_TARGETED = new Set(['initiation', 'curse', 'necroburst', 'spellseal']);
 import { applyChronoSpell, chronoSpotProblem, warpDestProblem } from './chrono';
+import { applyBlastSpell, blastAutoRange, tryBlastInCombat, whisperMult } from './blast';
 const CHRONO_SPELLS = new Set(['resurrect', 'airwall', 'warp', 'stop', 'accel', 'timeleap']);
 import { traitMagicMult } from './traits';
 import { snowable } from './weather';
@@ -65,7 +66,7 @@ export function spellPower(u: Unit): number {
 export function spellHit(w: World, a: Unit, t: Unit, base: number, kind: WoundKind, pierce = false): void {
   const armor = pierce ? 0 : statsOf(t).armor * 0.5;
   const sens = isColonist(t) ? traitMagicMult(t) : 1; // 魔力感受性
-  const dmg = Math.max(1, Math.round(base * spellPower(a) * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4)));
+  const dmg = Math.max(1, Math.round(base * spellPower(a) * whisperMult(a) * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4)));
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (isColonist(t)) {
     const r = w.hurtColonist(t, dmg, kind);
@@ -148,6 +149,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
   if (NECRO_TARGETED.has(key)) return applyNecroSpell(mage, w, key, p, t);
   if (CHRONO_SPELLS.has(key)) return applyChronoSpell(mage, w, key, p, t);
+  if (key === 'bind' || key === 'explosion') return applyBlastSpell(mage, w, key, p, t);
   const fx = (kind: 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'magic', x1: number, y1: number, x2: number, y2: number, ticks: number, r?: number) =>
     w.effects.push({ x1, y1, x2, y2, kind, until: w.tick + ticks, r });
   switch (key) {
@@ -250,7 +252,7 @@ const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'freeze', 'ignite', 
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = necroAutoRange(u);
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -267,6 +269,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (!m || m.cast || !Object.keys(m.spells).length) return false;
   if (trySummonInCombat(u, w, foe)) return true;
   if (tryNecroInCombat(u, w, foe)) return true;
+  if (tryBlastInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

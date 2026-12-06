@@ -211,6 +211,7 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'summoner')), '召喚士に就かせました')}>召喚士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'necromancer')), '闇魔導士に就かせました')}>闇魔導士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'chrono')), '時空術士に就かせました')}>時空術士に就く</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'blaster')), '爆裂魔導士に就かせました')}>爆裂魔導士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
@@ -224,6 +225,7 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => give({ summonbook: 1 }, '召喚士の書')}>召喚士の書</button>
         <button class="tool" onClick={() => give({ darkbook: 1 }, '闇魔導士の書')}>闇魔導士の書</button>
         <button class="tool" onClick={() => give({ chronobook: 1 }, '時空術士の書')}>時空術士の書</button>
+        <button class="tool" onClick={() => give({ blastbook: 1 }, '爆裂魔導士の書')}>爆裂魔導士の書</button>
         <button
           class="tool"
           onClick={act(() => {

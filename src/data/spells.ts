@@ -249,6 +249,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '短いあいだ、受けるダメージが大きく減り、傷がみるみる治る。自動では、近くに敵がいて傷を負っているときに使う',
   },
+  // ---- 爆裂魔導士 ----
+  {
+    key: 'whisper', name: '囁き', icon: '🗣', cost: 8, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、自分の攻撃魔法のダメージが上がる（どの魔法にも効く）。自動では、戦闘中にかかっていなければ使う',
+  },
+  {
+    key: 'pray', name: '祈り', icon: '🙏', cost: 15, kind: 'cast', target: 'self', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '短いあいだ、自分にダメージを先に吸収するシールドを張る。自動では、近くに敵がいてシールドがなければ使う',
+  },
+  {
+    key: 'chant', name: '詠唱', icon: '📿', cost: 10, kind: 'cast', target: 'self', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、自分の魔法の消費マナが減る（エクスプロージョンでは、同じマナでより強くなる）。自動では、戦闘中にかかっていなければ使う',
+  },
+  {
+    key: 'bind', name: '念じる', icon: '🔒', cost: 25, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '遠くの範囲の敵を、短いあいだその場から動けなくする（攻撃や魔法はできる）。射程がとても長い',
+  },
+  {
+    key: 'explosion', name: 'エクスプロージョン', icon: '💥', cost: 80, kind: 'cast', target: 'tile', castSec: 10, combat: true, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '残りのマナをすべて使い、超長射程・超広範囲に極大の爆発を起こす（使ったマナが多いほど強い）。ダメージは敵だけだが、範囲の木・岩壁・建物・家具・床はすべて吹き飛ぶ。使ったあとはしばらくひどく疲れて、動きと作業が遅くなる',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -404,6 +430,35 @@ export function leapEffect(p: number) {
 export const YEAR_GROWTH = 0.5;
 export const YEAR_SPOIL = 0.5;
 
+/** 囁き: 続く秒数・魔法のダメージの上がり・待ち（秒） */
+export function whisperEffect(p: number) {
+  return { secs: 90 + 9 * p, dmg: 0.15 + 0.02 * p, cdSec: 60 - 3 * p };
+}
+/** 祈り: シールドの量・続く秒数・待ち（秒） */
+export function prayEffect(p: number) {
+  return { shield: 20 + 3 * p, secs: 30 + 3 * p, cdSec: 90 - 4 * p };
+}
+/** 詠唱: 続く秒数・消費マナの減り・待ち（秒） */
+export function chantEffect(p: number) {
+  return { secs: 90 + 9 * p, cut: 0.2 + 0.02 * p, cdSec: 120 - 6 * p };
+}
+/** 念じる: 範囲（半径）・動けない秒数・射程・待ち（秒） */
+export function bindEffect(p: number) {
+  return { radius: p >= 6 ? 2 : 1, secs: 6 + 0.6 * p, range: 15 + p, cdSec: 45 - 2 * p };
+}
+/**
+ * エクスプロージョン: 範囲（半径）・マナ100あたりのダメージ（中心。端は×0.6）・射程・待ち（秒）・疲れる時間（時間）。
+ * ダメージは「使ったマナ ÷（1−詠唱の減り）÷ 100」倍
+ */
+export function explosionEffect(p: number) {
+  return { radius: 4 + Math.floor(p / 4), dmg: 60 + 6 * p, range: 20 + p, cdSec: 600 - 30 * p, tiredHours: 6 - 0.3 * p };
+}
+/** 疲れ（エクスプロージョンのあと）: 移動・作業の倍率 */
+export const EXHAUST_MOVE = 0.5;
+export const EXHAUST_WORK = 0.5;
+/** 爆裂魔導士の魔法 */
+export const BLAST_SPELLS = ['whisper', 'pray', 'chant', 'bind', 'explosion'];
+
 /** 闇魔導士の魔法 */
 export const NECRO_SPELLS = ['initiation', 'curse', 'necroburst', 'spellseal', 'deathless'];
 /** 死体の状態ごとのアンデッドの強さ */
@@ -470,6 +525,8 @@ export function spellRange(key: string, p: number): number {
     case 'curse': return curseEffect(p).range;
     case 'necroburst': return burstEffect(p).range;
     case 'spellseal': return sealEffect(p).range;
+    case 'bind': return bindEffect(p).range;
+    case 'explosion': return explosionEffect(p).range;
   }
   if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).range;
   return 0;
@@ -491,6 +548,8 @@ export function spellRadius(key: string, p: number): number {
     case 'accel': return accelEffect(p).radius;
     case 'timeleap': return leapEffect(p).radius;
     case 'necroburst': return burstEffect(p).radius;
+    case 'bind': return bindEffect(p).radius;
+    case 'explosion': return explosionEffect(p).radius;
   }
   return 0;
 }
@@ -532,6 +591,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'necroburst': return burstEffect(p).cdSec * S;
     case 'spellseal': return sealEffect(p).cdSec * S;
     case 'deathless': return deathlessEffect(p).cdSec * S;
+    case 'whisper': return whisperEffect(p).cdSec * S;
+    case 'pray': return prayEffect(p).cdSec * S;
+    case 'chant': return chantEffect(p).cdSec * S;
+    case 'bind': return bindEffect(p).cdSec * S;
+    case 'explosion': return explosionEffect(p).cdSec * S;
   }
   if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).cd;
   return 0;
@@ -698,6 +762,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'deathless': {
       const e = deathlessEffect(p);
       return `${r1(e.secs)}秒間、受けるダメージ−${Math.round(e.cut * 100)}%・傷の治り×${r1(e.heal)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'whisper': {
+      const e = whisperEffect(p);
+      return `${r1(e.secs)}秒間、攻撃魔法のダメージ+${Math.round(e.dmg * 100)}%（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'pray': {
+      const e = prayEffect(p);
+      return `${r1(e.secs)}秒間、ダメージ${e.shield}ぶんを吸収するシールド（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'chant': {
+      const e = chantEffect(p);
+      return `${r1(e.secs)}秒間、消費マナ−${Math.round(e.cut * 100)}%（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'bind': {
+      const e = bindEffect(p);
+      return `${area(e.radius)}の敵を${r1(e.secs)}秒動けなくする・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'explosion': {
+      const e = explosionEffect(p);
+      return `マナをすべて使い${area(e.radius)}に爆発（マナ100あたり${r1(e.dmg)}）・地形も建物も吹き飛ぶ・射程${r1(e.range)}・使ったあと${r1(e.tiredHours)}時間疲れる（待ち${r1(e.cdSec / 60)}分・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

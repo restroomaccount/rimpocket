@@ -14,6 +14,7 @@ import { boostOf } from './magic';
 import { powerMult, quickCooldown, quickMove } from './enchant';
 import { hasTrait, traitMagicMult, traitMoveMult } from './traits';
 import { curseAcc, curseDmg, curseMove } from './necro';
+import { blastMove } from './blast';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
@@ -72,7 +73,7 @@ export function statsOf(u: Unit): CombatStats {
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h) * curseAcc(u),
       armor: (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor,
       evasion: xd?.evasion ?? 0,
-      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u),
+      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
       wound: woundOf(role, wq?.def ?? 'fists'),
     };
   }
@@ -91,7 +92,7 @@ export function statsOf(u: Unit): CombatStats {
     cooldown: Math.round(atk.cooldown * quickCooldown(u)),
     armor: u.armor ? GEAR_BY_KEY[u.armor].armor ?? 0 : 0,
     evasion: 0,
-    moveMult: (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u),
+    moveMult: (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
     wound: woundOf(wd?.role ?? 'melee', u.weapon, u.def),
   };
 }

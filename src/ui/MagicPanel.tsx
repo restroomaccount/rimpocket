@@ -4,11 +4,23 @@ import { JOB_BY_KEY, JOB_SEEDS, jobCss, MAX_JOB_LEVEL, jobXpToNext } from '../da
 import { MAX_PROF, SPELL_BY_KEY, spellEffectText } from '../data/spells';
 import { Bar } from './Bar';
 import { TICKS_PER_HOUR } from '../core/time';
-import { beginCast, cannotCast, cannotTakeJob, fmtHours, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
+import { beginCast, cannotCast, spellCost, cannotTakeJob, fmtHours, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
 import { orderAwaken } from '../sim/colonist';
 import { ITEM_BY_KEY } from '../data/items';
 
 const MANA_COLOR = '#7a6ae8';
+
+/** 爆裂魔導士の状態効果（囁き・詠唱・祈り・疲れ）の残り */
+const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🙏祈り', exhaust: '😵疲れ' };
+function BuffLine({ c, tick }: { c: Colonist; tick: number }) {
+  const list = (c.buffs ?? []).filter((b) => BUFF_LABEL[b.key] && b.until > tick);
+  if (!list.length) return null;
+  return (
+    <p class="small muted" style={{ margin: '0 0 4px' }}>
+      {list.map((b) => `${BUFF_LABEL[b.key]}${b.key === 'shield' ? `${Math.ceil(b.amt ?? 0)}` : ''} 残り${fmtHours((b.until - tick) / TICKS_PER_HOUR)}`).join(' ・ ')}
+    </p>
+  );
+}
 
 function ManaBar({ m, tick }: { m: MagicState; tick: number }) {
   const max = maxMana(m);
@@ -56,7 +68,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     <>
       {seeds.map((sd) => (
         <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
-          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
         </button>
       ))}
     </>
@@ -74,6 +86,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     <>
       <h3>魔法</h3>
       <ManaBar m={m} tick={w.tick} />
+      <BuffLine c={c} tick={w.tick} />
       {m.jobs.map((j) => {
         const st = m.levels[j];
         const pct = st.level >= MAX_JOB_LEVEL ? 100 : Math.floor((st.xp / jobXpToNext(st.level)) * 100);
@@ -141,6 +154,7 @@ export function SpellButton({ game, c, k, short }: { game: Game; c: Colonist; k:
   const s = m.spells[k];
   const why = cannotCast(c, w, k);
   const label = short ? `${d.icon}${d.name} ` : '';
+  const cost = k === 'explosion' ? `${Math.round(spellCost(c, k))}〜全部` : `${Math.round(spellCost(c, k) * 10) / 10}`;
   if (d.kind === 'toggle') {
     return (
       <button class={`btn small-btn ${s.on ? 'on' : ''}`} disabled={c.downed || !!m.cast} onClick={() => (beginCast(c, w, k), game.changed.emit())}>
@@ -157,13 +171,13 @@ export function SpellButton({ game, c, k, short }: { game: Game; c: Colonist; k:
         disabled={!!why || c.downed}
         onClick={() => ((game.spellAim = aiming ? null : { casterId: c.id, key: k }), game.changed.emit())}
       >
-        {label}{why ? (short ? `(${why})` : why) : aiming ? '…タップで指定' : short ? `(${d.cost})` : `狙う（マナ${d.cost}）`}
+        {label}{why ? (short ? `(${why})` : why) : aiming ? '…タップで指定' : short ? `(${cost})` : `狙う（マナ${cost}）`}
       </button>
     );
   }
   return (
     <button class="btn small-btn" disabled={!!why || c.downed} onClick={() => (beginCast(c, w, k), game.changed.emit())}>
-      {label}{why ? (short ? `(${why})` : why) : short ? `(${d.cost})` : `使う（マナ${d.cost}）`}
+      {label}{why ? (short ? `(${why})` : why) : short ? `(${cost})` : `使う（マナ${cost}）`}
     </button>
   );
 }
