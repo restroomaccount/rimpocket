@@ -7,10 +7,11 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
 import {
-  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, jobXpToNext,
+  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, jobXpToNext,
 } from '../data/jobs';
-import { MAX_PROF, SPELL_BY_KEY, boostEffect, cleanEffect, focusEffect, spellInterval } from '../data/spells';
+import { MAX_PROF, SPELL_BY_KEY, boostEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
+import { applySpell, type SpellTarget } from './spellcast';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -36,6 +37,23 @@ export interface MagicState {
   /** 集中持続: 効果が切れる tick と回復の上乗せ */
   focusUntil?: number;
   focusBonus?: number;
+  /** 超集中: 効果が切れる tick と待ち時間の減り（0..1） */
+  hyperUntil?: number;
+  hyperCut?: number;
+  /** 詠唱中の魔法（until に効果が出る。詠唱中は動かない） */
+  cast?: CastState;
+}
+
+export interface CastState {
+  key: string;
+  /** 効果が出る tick */
+  until: number;
+  /** 詠唱の長さ（tick。表示用） */
+  total: number;
+  /** 相手の id、または場所 */
+  id?: number;
+  x?: number;
+  y?: number;
 }
 
 /** 魔法を持てる者（住人・襲撃者・訪問者） */
@@ -178,6 +196,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   const s = m?.spells[key];
   const d = SPELL_BY_KEY[key];
   if (!m || !s || !d) return '習得していません';
+  if (m.cast) return '詠唱中';
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
   if (m.mana + 1e-6 < d.cost) return 'マナが足りません';
@@ -204,18 +223,67 @@ export function castXp(key: string): number {
   return CAST_XP_BASE + SPELL_BY_KEY[key].cost * CAST_XP_PER_MANA;
 }
 
-/** 魔法を使う。使えたら true */
-export function castSpell(u: Mage, w: World, key: string): boolean {
+export function hyperOn(m: MagicState | undefined, tick: number): boolean {
+  return (m?.hyperUntil ?? 0) > tick;
+}
+/** 使ったあとの待ち時間（tick）。超集中の間は短くなる（集中持続と超集中そのものは別） */
+export function cooldownOf(m: MagicState, key: string, tick: number): number {
+  const base = spellCooldownTicks(key, profOf(m, key));
+  const cut = key !== 'focus' && key !== 'hyper' && hyperOn(m, tick) ? m.hyperCut ?? 0 : 0;
+  return Math.round(base * (1 - cut));
+}
+
+/**
+ * 魔法の詠唱を始める（詠唱が終わると効果が出る）。切り替え式のオフはすぐ。始められたら true。
+ * 狙う魔法は target（相手の id か場所）が要る
+ */
+export function beginCast(u: Mage, w: World, key: string, target?: SpellTarget): boolean {
+  if (cannotCast(u, w, key)) return false;
+  const m = u.magic!;
+  const d = SPELL_BY_KEY[key];
+  if (d.kind === 'toggle' && m.spells[key].on) return toggleSpell(u, w, key, false);
+  if (d.target !== 'self' && !target) return false;
+  const total = Math.max(1, castTicks(key, profOf(m, key)));
+  m.cast = { key, until: w.tick + total, total, ...(target ?? {}) };
+  u.emote = { text: `${d.icon}詠唱中…`, until: w.tick + total };
+  w.version++;
+  return true;
+}
+
+/** 詠唱をやめる（マナは減らない） */
+export function cancelCast(u: Mage): void {
+  if (u.magic?.cast) delete u.magic.cast;
+}
+
+/** 詠唱中の処理（毎tick）。終わったら効果を出す */
+export function tickCast(u: Mage, w: World): void {
+  const c = u.magic?.cast;
+  if (!c || w.tick < c.until) return;
+  delete u.magic!.cast;
+  const target = c.x !== undefined ? { id: c.id, x: c.x, y: c.y! } : undefined;
+  if (!castSpell(u, w, c.key, target)) u.emote = { text: '魔法が外れた…', until: w.tick + 60 };
+}
+
+/** 魔法の効果をすぐ出す（詠唱なし。詠唱の終わり・テスト・デバッグ用）。使えたら true */
+export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget): boolean {
   if (cannotCast(u, w, key)) return false;
   const m = u.magic!;
   const d = SPELL_BY_KEY[key];
   const s = m.spells[key];
   if (d.kind === 'toggle') return toggleSpell(u, w, key, !s.on);
   const p = profOf(m, key);
+  if (d.target !== 'self') {
+    if (!target || !applySpell(u, w, key, p, target)) return false; // 相手がいない・届かない
+  }
   m.mana -= d.cost;
-  s.ready = w.tick + Math.round(spellInterval(key, p) * TICKS_PER_HOUR);
+  s.ready = w.tick + cooldownOf(m, key, w.tick);
   let xpMult = 1;
-  if (key === 'focus') {
+  if (key === 'hyper') {
+    const e = hyperEffect(p);
+    m.hyperUntil = w.tick + Math.round(e.hours * TICKS_PER_HOUR);
+    m.hyperCut = e.cut;
+    w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 40, r: 0.8 });
+  } else if (key === 'focus') {
     const e = focusEffect(p);
     xpMult = e.hours / SUSTAIN_XP_HOURS; // 長く続くほど多く
     m.focusUntil = w.tick + Math.round(e.hours * TICKS_PER_HOUR);
@@ -288,6 +356,7 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   const max = maxMana(m);
   m.mana = Math.min(max, m.mana + manaRegen(m, w.tick) * PER_MIN_TO_TICK * MAGIC_TICK);
   if (m.focusUntil !== undefined && m.focusUntil <= w.tick) delete m.focusUntil, delete m.focusBonus;
+  if (m.hyperUntil !== undefined && m.hyperUntil <= w.tick) delete m.hyperUntil, delete m.hyperCut;
   for (const [key, s] of Object.entries(m.spells)) {
     if (!s.on) continue;
     s.onTicks = (s.onTicks ?? 0) + MAGIC_TICK;
@@ -297,12 +366,13 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
       countUse(u, w, key);
     }
   }
-  if (!opts.canAct) return;
+  if (!opts.canAct) return cancelCast(u);
+  if (m.cast) return;
   const focus = m.spells.focus;
-  if (focus?.auto && !((m.focusUntil ?? 0) > w.tick) && !cannotCast(u, w, 'focus')) castSpell(u, w, 'focus');
+  if (focus?.auto && !((m.focusUntil ?? 0) > w.tick) && !cannotCast(u, w, 'focus')) return void beginCast(u, w, 'focus');
   const clean = m.spells.clean;
   if (clean?.auto && opts.awake && w.inHome(w.idx(u.x, u.y)) && !cannotCast(u, w, 'clean')) {
-    if (filthAround(w, u.x, u.y, cleanEffect(profOf(m, 'clean')).radius) >= AUTO_CLEAN_MIN) castSpell(u, w, 'clean');
+    if (filthAround(w, u.x, u.y, cleanEffect(profOf(m, 'clean')).radius) >= AUTO_CLEAN_MIN) beginCast(u, w, 'clean');
   }
 }
 
@@ -310,10 +380,11 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
 export function rollOutsiderMagic(rng: Rng, chance = OUTSIDER_JOB_CHANCE): MagicState | undefined {
   if (rng.next() >= chance) return undefined;
   const u: Mage = { id: 0, name: '', x: 0, y: 0, emote: null };
-  takeJob(u, null, 'apprentice');
+  const job = rng.next() < OUTSIDER_MAGE_SHARE ? 'mage' : 'apprentice';
+  takeJob(u, null, job);
   const [lo, hi] = OUTSIDER_JOB_LEVEL;
-  u.magic!.levels.apprentice.level = lo + rng.int(hi - lo + 1);
-  learnUpTo(u, null, 'apprentice');
+  u.magic!.levels[job].level = lo + rng.int(hi - lo + 1);
+  learnUpTo(u, null, job);
   u.magic!.mana = maxMana(u.magic);
   return u.magic;
 }

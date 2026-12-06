@@ -150,7 +150,14 @@ export interface Colonist {
   /** 装備（武器・防具・衣服の各枠。ワンピースなど上下の服は top に入り、bottom は空） */
   gear: Record<Slot, Gear | null>;
   drafted: boolean; // 命令モード
-  order: { kind: 'move'; target: number } | { kind: 'attack'; id: number } | null;
+  order:
+    | { kind: 'move'; target: number }
+    | { kind: 'attack'; id: number }
+    /** 魔法を使う（相手 id か場所 x,y。射程の外なら近づく） */
+    | { kind: 'cast'; key: string; id?: number; x: number; y: number }
+    | null;
+  /** 鈍足（フリーズ）が切れる tick */
+  slowUntil?: number;
   cooldown: number; // 次の攻撃までのtick
   downed: boolean;
   tended: boolean;

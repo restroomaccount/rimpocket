@@ -1,5 +1,7 @@
 import { syncAura, syncJobMarks } from './magicMarks';
-import { boostOn } from '../sim/magic';
+import { boostOn, profOf } from '../sim/magic';
+import { castProgress } from '../sim/spellcast';
+import { SPELL_BY_KEY, spellRadius, spellRange } from '../data/spells';
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
@@ -1051,6 +1053,22 @@ export class MapView {
       const d = Math.hypot(ex - wx, ey - wy);
       if (d < hitR && d < bestED) (bestE = e), (bestED = d);
     }
+    // 魔法の狙い: 相手（敵）か場所をタップ
+    const aim = game.spellAim;
+    if (aim) {
+      game.spellAim = null;
+      const c = world.colonists.find((x) => x.id === aim.casterId && x.drafted && !x.downed);
+      const d = SPELL_BY_KEY[aim.key];
+      if (c && d) {
+        if (d.target === 'pawn') {
+          if (bestE && bestE.state === 'raid') c.order = { kind: 'cast', key: aim.key, id: bestE.id, x: bestE.x, y: bestE.y };
+          else game.pushNotice('⚠ 敵をタップしてください');
+        } else if (world.inBounds(tx, ty)) c.order = { kind: 'cast', key: aim.key, x: tx, y: ty };
+        if (c.order?.kind === 'cast') c.path = [];
+      }
+      game.changed.emit();
+      return;
+    }
     // 命令モードの住人を選んでいるとき: 敵・動物タップ=攻撃、地面タップ=移動
     const sel = game.selection;
     const drafted = sel?.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id && c.drafted) : undefined;
@@ -1237,6 +1255,32 @@ export class MapView {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
         const rad = ((f.r ?? 1) + 0.5) * TILE * (1.1 - left * 0.6);
         fx.circle(x1, y1, rad).fill({ color: 0xd8c0ff, alpha: 0.18 * left + 0.04 }).circle(x1, y1, rad).stroke({ width: 2.5, color: 0xb48cff, alpha: 0.4 + 0.5 * left });
+      } else if (f.kind === 'fire' || f.kind === 'frost') {
+        // 範囲の炎・冷気: 四角い範囲がふくらんで消える
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const half = ((f.r ?? 1) + 0.5) * TILE * (1.05 - left * 0.15);
+        const [fill, edge] = f.kind === 'fire' ? [0xff7a2a, 0xffd060] : [0xa8e0ff, 0xffffff];
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.3).fill({ color: fill, alpha: 0.32 * left + 0.05 }).stroke({ width: 2.5, color: edge, alpha: 0.85 * left + 0.1 });
+      } else if (f.kind === 'bolt') {
+        // 雷: ジグザグの線（毎フレーム揺らぐ）
+        const n = 6, dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        fx.moveTo(x1, y1);
+        for (let k = 1; k < n; k++) {
+          const j = (Math.random() - 0.5) * TILE * 0.7;
+          fx.lineTo(x1 + (dx * k) / n + nx * j, y1 + (dy * k) / n + ny * j);
+        }
+        fx.lineTo(x2, y2).stroke({ width: 3, color: 0xfff6a0, alpha: 0.95 });
+        fx.circle(x2, y2, TILE * 0.35).fill({ color: 0xfff6c0, alpha: 0.45 });
+      } else if (f.kind === 'beam') {
+        // 光の槍: 虹色の太い線
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 36));
+        const cols = [0xff6a8a, 0xffc860, 0x9af07a, 0x7ac8ff, 0xc08aff];
+        cols.forEach((col, k) => fx.moveTo(x1, y1 + (k - 2) * 2.2).lineTo(x2, y2 + (k - 2) * 2.2).stroke({ width: 2.4, color: col, alpha: 0.85 * left + 0.1 }));
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2, color: 0xffffff, alpha: 0.9 * left });
+      } else if (f.kind === 'blink') {
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        fx.circle(x1, y1, TILE * (0.7 - left * 0.3)).stroke({ width: 2, color: 0xc8e8ff, alpha: left });
+        fx.circle(x2, y2, TILE * (0.3 + left * 0.4)).fill({ color: 0xc8e8ff, alpha: 0.35 * left }).stroke({ width: 2, color: 0xffffff, alpha: left });
       } else if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'trap') fx.circle(x2, y2, 12).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'guard') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xff6a5a, alpha: 0.85 }).circle(x2, y2, 7).fill({ color: 0xffb0a0, alpha: 0.75 });
@@ -1302,6 +1346,7 @@ export class MapView {
         }
       }
     }
+    this.drawMagicOverlay(og, lw);
     // 命令モード: 移動先と攻撃対象を表示
     for (const c of world.colonists) {
       if (!c.drafted) continue;
@@ -1322,6 +1367,37 @@ export class MapView {
     }
     this.drawBuildPreview(og, lw);
     this.drawRaidPointers(w, h);
+  }
+
+  /** 魔法: 狙いを選んでいる住人の射程、魔法の命令の行き先、詠唱中の輪 */
+  private drawMagicOverlay(og: Graphics, lw: number): void {
+    const world = this.game.world;
+    const aim = this.game.spellAim;
+    const ac = aim && world.colonists.find((c) => c.id === aim.casterId);
+    if (aim && ac?.magic) {
+      const [px, py] = this.colonistPos(ac);
+      const r = spellRange(aim.key, profOf(ac.magic, aim.key));
+      og.circle(px, py, r * TILE).fill({ color: 0xb48cff, alpha: 0.08 }).stroke({ width: lw * 1.5, color: 0xb48cff, alpha: 0.9 });
+    }
+    for (const c of world.colonists) {
+      const o = c.order;
+      if (!c.drafted || o?.kind !== 'cast') continue;
+      const e = o.id !== undefined ? world.enemies.find((x) => x.id === o.id) : undefined;
+      const [tx, ty] = e ? this.colonistPos(e) : [(o.x + 0.5) * TILE, (o.y + 0.5) * TILE];
+      const rad = (spellRadius(o.key, profOf(c.magic, o.key)) + 0.5) * TILE;
+      og.circle(tx, ty, Math.max(TILE * 0.5, rad)).stroke({ width: lw * 1.5, color: 0xb48cff });
+    }
+    // 詠唱中: 足元に、進みに合わせて伸びる輪
+    const ring = (u: Colonist | Enemy) => {
+      const p = castProgress(u, world.tick);
+      if (p === null) return;
+      const [px, py] = this.colonistPos(u);
+      const r = TILE * 0.62;
+      og.circle(px, py, r).stroke({ width: lw * 3, color: 0x2a1a4a, alpha: 0.35 });
+      og.moveTo(px, py - r).arc(px, py, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, p)).stroke({ width: lw * 3, color: 0xd8b8ff, alpha: 0.95 });
+    };
+    for (const c of world.colonists) if (c.magic?.cast) ring(c);
+    for (const e of world.enemies) if (e.magic?.cast) ring(e);
   }
 
   /** 向きの矢印（マス (x,y) の、向いている側の縁に） */

@@ -1,4 +1,6 @@
-import { addJobXp, boostOf, cannotTakeJob, maxMana, takeJob, tickMagic } from './magic';
+import { addJobXp, boostOf, cancelCast, cannotTakeJob, maxMana, takeJob, tickCast, tickMagic } from './magic';
+import { autoSpellRange, slowed, stepCastOrder, tryCombatSpell } from './spellcast';
+import { SLOW_MULT, SPELL_BY_KEY } from '../data/spells';
 import { JOB_BY_KEY, JOB_SEEDS, SKILL_TO_JOB_XP } from '../data/jobs';
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { isRaider, recruitPrisoner } from './enemies';
@@ -191,10 +193,12 @@ export function tickColonist(c: Colonist, w: World): void {
   if (!c.drafted && w.fires.map.size && w.tick % 60 === (c.id * 7) % 60) fireReaction(c, w);
 
   if (c.moveProgress < 1) {
-    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1);
+    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1) * (slowed(c, w.tick) ? SLOW_MULT : 1);
     c.moveProgress = Math.min(1, c.moveProgress + sp / c.stepTicks);
     return;
   }
+  // 詠唱中は動かない（仕事も止まる）
+  if (c.magic?.cast) return tickCast(c, w);
   if (c.path.length) {
     const next = c.path[0];
     if (!w.walkable(next)) {
@@ -282,6 +286,11 @@ function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean, o
   if (!e) e = w.animals.find((a) => a.id === targetId && !a.gone && !a.downed && (ordered || isHostileAnimal(w, a)));
   if (!e && retarget) e = nearestRaider(c, w, ENGAGE_RANGE) ?? undefined;
   if (!e) return null;
+  // 攻撃魔法（自動）
+  if (isEnemy(e) && c.magic && w.tick % 10 === c.id % 10 && tryCombatSpell(c, w, e)) {
+    c.path = [];
+    return e.id;
+  }
   const s = statsOf(c);
   if (inReach(w, c, e, s.range)) {
     c.path = [];
@@ -300,6 +309,16 @@ function tickDrafted(c: Colonist, w: World): void {
     const id = fightStep(c, w, o.id, false, true);
     if (id === null) c.order = null;
     return;
+  }
+  if (o?.kind === 'cast') {
+    if (stepCastOrder(c, w, o) === 'done') c.order = null;
+    return;
+  }
+  // 待機中は射程内の敵に攻撃魔法（自動）
+  if (c.magic && w.tick % 10 === c.id % 10) {
+    const r = autoSpellRange(c);
+    const f = r ? nearestRaider(c, w, r, true) : null;
+    if (f && isEnemy(f) && tryCombatSpell(c, w, f)) return;
   }
   // 待機中は射程内の敵を自動で攻撃
   const e = nearestRaider(c, w, statsOf(c).range, true); // 射線の通る相手だけ
@@ -381,6 +400,7 @@ export function orderMove(c: Colonist, w: World, x: number, y: number): boolean 
 export function setDrafted(c: Colonist, w: World, on: boolean): void {
   if (c.downed) return;
   releaseJob(c, w);
+  cancelCast(c);
   c.drafted = on;
   c.order = null;
   emote(c, w, on ? '了解！' : 'ふぅ');
@@ -1262,7 +1282,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        emote(c, w, '🌱', 200);
+        emote(c, w, job.def === 'magebook' ? '📕' : '🌱', 200);
       }
       // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
       job.work++;
@@ -1806,7 +1826,8 @@ function trackFilth(c: Colonist, w: World, i: number): void {
 /** UI表示用: 今していること */
 export function activityLabel(c: Colonist, w?: World): string {
   if (c.downed) return c.carriedBy ? '運ばれている' : c.tended ? (c.bedId ? 'ベッドで療養中' : '手当て済み・療養中') : bleedRate(c.health) > 0 ? 'ダウン（出血中）' : 'ダウン（手当て待ち）';
-  if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : '命令モード待機';
+  if (c.magic?.cast) return `詠唱中: ${SPELL_BY_KEY[c.magic.cast.key]?.name ?? '魔法'}`;
+  if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : c.order?.kind === 'cast' ? `命令: ${SPELL_BY_KEY[c.order.key]?.name ?? '魔法'}` : '命令モード待機';
   if (!c.job) return 'ひと休み';
   if ((c.job.tidy ?? -1) >= 0) return '軽くお掃除中';
   const base = { wander: 'おさんぽ中', clean: '掃除中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
@@ -1814,7 +1835,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: '目覚めの種を使う', reinstall: '', uninstall: '撤去中（梱包）',
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', reinstall: '', uninstall: '撤去中（梱包）',
     hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;

@@ -1,6 +1,6 @@
 import { rollOutsiderMagic, type MagicState } from './magic';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { FACTION_BY_KEY, itemValue } from '../data/factions';
+import { FACTION_BY_KEY, STOCK_CHANCE, itemValue } from '../data/factions';
 import { ITEM_BY_KEY, itemName } from '../data/items';
 import { rollQuality } from '../data/quality';
 import { GIVEN_NAMES } from '../data/species';
@@ -57,7 +57,7 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
   const pool = [...EXTRA_NAMES, ...GIVEN_NAMES].filter((n) => !used.has(n));
   const stock: ItemStack[] = [];
   for (const [def, max] of f.stock ?? []) {
-    if (w.rng.next() < (ITEM_BY_KEY[def].group === 'gear' ? 0.45 : 0.8)) {
+    if (w.rng.next() < (STOCK_CHANCE[def] ?? (ITEM_BY_KEY[def].group === 'gear' ? 0.45 : 0.8))) {
       const n = max === 1 ? 1 : Math.ceil(max * (0.4 + w.rng.next() * 0.6));
       const q = ITEM_BY_KEY[def].group === 'gear' ? rollQuality(w.rng, 6) : 0;
       stock.push(q ? { def, count: n, q } : { def, count: n }); // 標準品質は q を持たない（ロード後と同じ形に）

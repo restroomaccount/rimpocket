@@ -1,4 +1,6 @@
-import { boostOf, rollOutsiderMagic, toggleSpell, type MagicState } from './magic';
+import { boostOf, rollOutsiderMagic, tickCast, tickMagic, toggleSpell, type MagicState } from './magic';
+import { slowed, tryCombatSpell } from './spellcast';
+import { SLOW_MULT } from '../data/spells';
 import { genderFromSeed, rollLook } from './looks';
 import { Rng, hashString } from '../core/rng';
 import { SKILLS } from '../data/work';
@@ -46,6 +48,8 @@ export interface Enemy {
   health: Health;
   /** 魔法・ジョブ（まれに持つ。src/sim/magic.ts） */
   magic?: MagicState;
+  /** 鈍足（フリーズ）が切れる tick */
+  slowUntil?: number;
   /** 壁破り: 壊しに行く物（扉・壁・家具）と、そのマス */
   breachId?: number;
   breachTile?: number;
@@ -227,7 +231,7 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
 
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
-    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0))) / e.stepTicks);
+    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1)) / e.stepTicks);
     return true;
   }
   if (!e.path.length) return false;
@@ -386,6 +390,13 @@ export function tickEnemy(e: Enemy, w: World): void {
     return;
   }
   if (e.cooldown > 0) e.cooldown--;
+  if (e.magic) tickMagic(e, w, { awake: false, canAct: e.state === 'raid' && !e.steal });
+  // 詠唱中は動かない
+  if (e.magic?.cast) {
+    if (e.moveProgress < 1) step(e, w);
+    else tickCast(e, w);
+    return;
+  }
 
   if (e.state === 'flee') {
     if (step(e, w)) return;
@@ -437,6 +448,11 @@ export function tickEnemy(e: Enemy, w: World): void {
     }
     target = best ?? undefined;
     e.targetId = target?.id ?? 0;
+  }
+  // 攻撃魔法（覚えていれば自動で）
+  if (target && e.magic && 'needs' in target && e.moveProgress >= 1 && w.tick % 10 === e.id % 10 && tryCombatSpell(e, w, target)) {
+    e.path = [];
+    return;
   }
   if (target && inReach(w, e, target, s.range) && e.moveProgress >= 1) {
     e.path = [];

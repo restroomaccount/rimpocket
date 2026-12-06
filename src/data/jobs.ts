@@ -21,7 +21,8 @@ export interface JobDef {
 }
 
 export const JOBS: JobDef[] = [
-  { key: 'apprentice', name: '見習い', mark: '見', color: 0x4a9ad8, mana: 30, regen: 0.05, spells: { 1: 'focus', 5: 'boost', 10: 'clean' }, desc: '魔法に目覚めたばかりの者。小さな魔法をいくつか覚える' },
+  { key: 'apprentice', name: '見習い', mark: '見', color: 0x4a9ad8, mana: 30, regen: 0.05, spells: { 1: 'focus', 5: 'boost', 10: 'clean', 15: 'bullet', 20: 'blink', 30: 'hyper' }, desc: '魔法に目覚めたばかりの者。小さな魔法をいくつか覚える' },
+  { key: 'mage', name: '魔導士', mark: '導', color: 0xc8486a, mana: 60, regen: 0.08, spells: { 1: 'ignite', 8: 'freeze', 16: 'lightning', 24: 'chain', 32: 'prism' }, desc: '火・氷・雷を操る属性魔法の使い手。攻撃の魔法を覚える' },
 ];
 /** マークの色（CSS） */
 export const jobCss = (key: string): string => `#${(JOB_BY_KEY[key]?.color ?? 0x888888).toString(16).padStart(6, '0')}`;
@@ -39,16 +40,18 @@ export function jobXpToNext(level: number): number {
 /** スキル経験値のうちジョブに入る割合 */
 export const SKILL_TO_JOB_XP = 0.1;
 /** 魔法を使ったときのジョブ経験値: 固定 + 消費マナ×係数 */
-export const CAST_XP_BASE = 500;
-export const CAST_XP_PER_MANA = 100;
+export const CAST_XP_BASE = 50;
+export const CAST_XP_PER_MANA = 50;
 /**
  * 効果が続く魔法は、続く時間で経験値に倍率（この時間で×1）。
  * 集中持続: 使ったとき ×(持続時間÷24時間)。身体強化: オンにしたとき×1（6時間に1回まで）、オンのまま6時間ごとに ×(6÷24)
  */
 export const SUSTAIN_XP_HOURS = 24;
 
-/** ジョブを授けるアイテム（使うとそのジョブに就く） */
-export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice' };
+/** ジョブを授けるアイテム（使うとそのジョブに就く）。魔導士の書は作れず、取引と頼みごとのお礼でだけ手に入る */
+export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage' };
 /** 襲撃者・訪問者がジョブを持つ確率と、そのレベルの範囲 */
 export const OUTSIDER_JOB_CHANCE = 0.02;
 export const OUTSIDER_JOB_LEVEL: [number, number] = [1, 15];
+/** ジョブを持つ外の人のうち、魔導士の割合 */
+export const OUTSIDER_MAGE_SHARE = 0.25;

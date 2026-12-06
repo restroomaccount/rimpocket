@@ -4,7 +4,7 @@ import { JOB_BY_KEY, JOB_SEEDS, jobCss, MAX_JOB_LEVEL, jobXpToNext } from '../da
 import { MAX_PROF, SPELL_BY_KEY, spellEffectText } from '../data/spells';
 import { Bar } from './Bar';
 import { TICKS_PER_HOUR } from '../core/time';
-import { cannotCast, cannotTakeJob, fmtHours, castSpell, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
+import { beginCast, cannotCast, cannotTakeJob, fmtHours, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
 import { orderAwaken } from '../sim/colonist';
 import { ITEM_BY_KEY } from '../data/items';
 
@@ -23,41 +23,49 @@ function ManaBar({ m, tick }: { m: MagicState; tick: number }) {
   );
 }
 
-/** マップ上の目覚めの種（いちばん近いもの） */
-function nearestSeed(game: Game, c: Colonist): { i: number; n: number } | null {
+/** マップ上のジョブを授けるアイテム（種類ごとに、いちばん近いもの） */
+function nearestSeeds(game: Game, c: Colonist): { def: string; i: number; n: number }[] {
   const w = game.world;
-  let best = -1, bd = Infinity, n = 0;
+  const found = new Map<string, { def: string; i: number; n: number; d: number }>();
   for (const [i, s] of w.items) {
     if (!JOB_SEEDS[s.def] || cannotTakeJob(c, JOB_SEEDS[s.def])) continue;
-    n += s.count;
+    const f = found.get(s.def) ?? { def: s.def, i: -1, n: 0, d: Infinity };
+    found.set(s.def, f);
+    f.n += s.count;
     if (w.isReserved(`item:${i}`, c.id)) continue;
     const [x, y] = w.xy(i);
     const d = Math.hypot(x - c.x, y - c.y);
-    if (d < bd) (bd = d), (best = i);
+    if (d < f.d) (f.d = d), (f.i = i);
   }
-  return best >= 0 ? { i: best, n } : null;
+  return [...found.values()].filter((f) => f.i >= 0);
 }
 
 /** 住人パネルの「魔法」欄 */
 export function MagicView({ game, c }: { game: Game; c: Colonist }) {
   const w = game.world;
   const m = c.magic;
-  const seed = nearestSeed(game, c);
+  const seeds = nearestSeeds(game, c);
   const busy = c.job?.kind === 'awaken';
-  const useSeed = () => {
-    if (!seed) return;
-    const err = orderAwaken(c, w, seed.i);
-    game.pushNotice(err ? `⚠ ${err}` : `🌱 ${c.name}が${ITEM_BY_KEY[w.items.get(seed.i)!.def].name}を使いに行く`);
+  const useSeed = (i: number) => {
+    const name = ITEM_BY_KEY[w.items.get(i)!.def].name;
+    const err = orderAwaken(c, w, i);
+    game.pushNotice(err ? `⚠ ${err}` : `✨ ${c.name}が${name}を使いに行く`);
     game.changed.emit();
   };
-  const seedBtn = seed && !c.downed && (
-    <button class="btn small-btn" disabled={busy} onClick={useSeed}>{busy ? '🌱 目覚めの種を使っている…' : `🌱 目覚めの種を使う（${seed.n}個）`}</button>
+  const seedBtn = seeds.length > 0 && !c.downed && (
+    <>
+      {seeds.map((sd) => (
+        <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
+          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+        </button>
+      ))}
+    </>
   );
   if (!m) {
     return (
       <>
         <h3>魔法 <span class="muted small">ジョブなし</span></h3>
-        {seedBtn ? <div class="btn-row">{seedBtn}</div> : <p class="small muted">目覚めの種（研究「魔力の目覚め」）を使うとジョブに就き、魔法を覚えます</p>}
+        {seedBtn ? <div class="btn-row">{seedBtn}</div> : <p class="small muted">目覚めの種（研究「魔力の目覚め」）や魔導士の書（行商人・頼みごとのお礼）を使うとジョブに就き、魔法を覚えます</p>}
       </>
     );
   }
@@ -77,7 +85,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
               class="btn small-btn ghost"
               style={{ marginLeft: 'auto' }}
               onClick={() => {
-                if (!confirm(`${c.name}のジョブ「${JOB_BY_KEY[j].name}」を外しますか？\nレベルと覚えた魔法は残りますが、もう一度就くには目覚めの種が必要です`)) return;
+                if (!confirm(`${c.name}のジョブ「${JOB_BY_KEY[j].name}」を外しますか？\nレベルと覚えた魔法は残りますが、もう一度就くには${j === 'mage' ? '魔導士の書' : '目覚めの種'}が必要です`)) return;
                 leaveJob(c, j);
                 w.version++;
                 game.changed.emit();
@@ -108,13 +116,11 @@ export function ProfLabel({ m, k }: { m: MagicState; k: string }) {
   return <span class="muted">熟練度{p}{p < MAX_PROF ? `（${m.spells[k].uses}/${nextProfUses(m, k)}回）` : '（最大）'}</span>;
 }
 
-/** 魔法の操作（自動のチェック・使う/オンオフのボタン） */
+/** 魔法の操作（自動のチェック・使う/オンオフ/狙うのボタン） */
 export function SpellControls({ game, c, k }: { game: Game; c: Colonist; k: string }) {
-  const w = game.world;
   const m = c.magic!;
   const d = SPELL_BY_KEY[k];
   const s = m.spells[k];
-  const why = cannotCast(c, w, k);
   return (
     <span style={{ marginLeft: 'auto', display: 'flex', gap: '4px', alignItems: 'center' }}>
       {d.autoAllowed && (
@@ -122,14 +128,62 @@ export function SpellControls({ game, c, k }: { game: Game; c: Colonist; k: stri
           <input type="checkbox" checked={s.auto} onChange={(ev) => ((s.auto = (ev.target as HTMLInputElement).checked), game.changed.emit())} />自動
         </label>
       )}
-      {d.kind === 'toggle' ? (
-        <button class={`btn small-btn ${s.on ? 'on' : ''}`} disabled={c.downed} onClick={() => (castSpell(c, w, k), game.changed.emit())}>{s.on ? 'オン' : 'オフ'}</button>
-      ) : (
-        <button class="btn small-btn" disabled={!!why || c.downed} onClick={() => (castSpell(c, w, k), game.changed.emit())}>
-          {why ? why : `使う（マナ${d.cost}）`}
-        </button>
-      )}
+      <SpellButton game={game} c={c} k={k} />
     </span>
+  );
+}
+
+/** 魔法を使うボタン（自分にかける魔法は詠唱を始める・狙う魔法は命令モードで狙いを選ぶ） */
+export function SpellButton({ game, c, k, short }: { game: Game; c: Colonist; k: string; short?: boolean }) {
+  const w = game.world;
+  const m = c.magic!;
+  const d = SPELL_BY_KEY[k];
+  const s = m.spells[k];
+  const why = cannotCast(c, w, k);
+  const label = short ? `${d.icon}${d.name} ` : '';
+  if (d.kind === 'toggle') {
+    return (
+      <button class={`btn small-btn ${s.on ? 'on' : ''}`} disabled={c.downed || !!m.cast} onClick={() => (beginCast(c, w, k), game.changed.emit())}>
+        {label}{short ? (s.on ? '(オン)' : '(オフ)') : s.on ? 'オン' : 'オフ'}
+      </button>
+    );
+  }
+  if (d.target !== 'self') {
+    const aiming = game.spellAim?.casterId === c.id && game.spellAim.key === k;
+    if (!c.drafted && !why) return <button class="btn small-btn" disabled>{label}{short ? '' : '命令モードで狙う'}</button>;
+    return (
+      <button
+        class={`btn small-btn ${aiming ? 'on' : ''}`}
+        disabled={!!why || c.downed}
+        onClick={() => ((game.spellAim = aiming ? null : { casterId: c.id, key: k }), game.changed.emit())}
+      >
+        {label}{why ? (short ? `(${why})` : why) : aiming ? '…タップで指定' : short ? `(${d.cost})` : `狙う（マナ${d.cost}）`}
+      </button>
+    );
+  }
+  return (
+    <button class="btn small-btn" disabled={!!why || c.downed} onClick={() => (beginCast(c, w, k), game.changed.emit())}>
+      {label}{why ? (short ? `(${why})` : why) : short ? `(${d.cost})` : `使う（マナ${d.cost}）`}
+    </button>
+  );
+}
+
+/** 命令モードの住人パネルに出す魔法のボタン（詠唱の進みも） */
+export function SpellBar({ game, c }: { game: Game; c: Colonist }) {
+  const m = c.magic;
+  if (!m || !c.drafted) return null;
+  const keys = Object.keys(m.spells).filter((k) => SPELL_BY_KEY[k] && (SPELL_BY_KEY[k].target !== 'self' || SPELL_BY_KEY[k].combat || k === 'hyper' || k === 'boost'));
+  if (!keys.length) return null;
+  const aim = game.spellAim?.casterId === c.id ? SPELL_BY_KEY[game.spellAim.key] : null;
+  return (
+    <>
+      <div class="btn-row" style={{ flexWrap: 'wrap' }}>
+        <span class="small" style={{ color: MANA_COLOR, alignSelf: 'center' }}>マナ {Math.floor(m.mana)}/{Math.round(maxMana(m))}（ ）内は消費マナ</span>
+        {keys.map((k) => <SpellButton game={game} c={c} k={k} short />)}
+      </div>
+      {aim && <p class="small hint">{aim.target === 'pawn' ? '敵をタップ' : aim.target === 'line' ? '撃つ方向をタップ' : aim.key === 'blink' ? '移る場所をタップ' : '範囲の中心をタップ'}（射程の外なら近づいてから使う）</p>}
+      {m.cast && <p class="small hint">詠唱中: {SPELL_BY_KEY[m.cast.key].icon}{SPELL_BY_KEY[m.cast.key].name}</p>}
+    </>
   );
 }
 

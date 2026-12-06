@@ -1,4 +1,4 @@
-import { MagicSummary, MagicView } from './MagicPanel';
+import { MagicSummary, MagicView, SpellBar } from './MagicPanel';
 import { useState } from 'preact/hooks';
 import { SNOW_LEVEL_NAME, SNOW_SPEED, snowLevel } from '../data/weather';
 import { TRAIT_BY_KEY, TRAIT_GROUPS } from '../data/traits';
@@ -481,6 +481,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         </button>
       </div>
       {c.drafted && <p class="small hint">マップをタップで移動・敵をタップで攻撃。命令モード中は食事も睡眠もとりません</p>}
+      <SpellBar game={game} c={c} />
       {c.downed && !c.tended && <p class="small neg">{bleedRate(c.health) > 0 ? '出血中！ 医療係が手当てしないと力尽きます' : '医療係の手当てを待っています'}</p>}
       <div class="bars">
         <Bar label="満腹" value={n.food} color="#e0954a" />

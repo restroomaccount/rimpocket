@@ -1,6 +1,6 @@
 /**
  * 魔法。熟練度（Lv0〜10）は累計の使用回数 profUses で上がり、1段ごとに効果がはっきり伸びる。
- * 時間はゲーム内の時間（1時間 = 2500 tick）。
+ * 時間はゲーム内の時間（1時間 = 2500 tick）。戦闘の魔法の待ち時間と詠唱は「秒」（1倍速の実時間 = 60 tick）。
  */
 export interface SpellDef {
   key: string;
@@ -10,6 +10,12 @@ export interface SpellDef {
   cost: number;
   /** cast = 使うと効果、toggle = オン/オフ */
   kind: 'cast' | 'toggle';
+  /** 対象: self = 自分・pawn = 相手1人・tile = 場所（範囲の中心・移動先）・line = 方向（直線） */
+  target: 'self' | 'pawn' | 'tile' | 'line';
+  /** 詠唱（秒）。熟練度1ごとに3%短くなる。詠唱中は動けない */
+  castSec: number;
+  /** 攻撃魔法（戦闘中の自動使用・敵だけに当たる） */
+  combat?: boolean;
   /** 自動使用を選べるか / 覚えたときの初期値 */
   autoAllowed: boolean;
   autoDefault: boolean;
@@ -19,22 +25,70 @@ export interface SpellDef {
 }
 
 export const MAX_PROF = 10;
+/** 1秒（1倍速）の tick */
+export const TICKS_PER_SEC = 60;
+
+const PROF_FEW = [8, 20, 36, 56, 80, 110, 145, 185, 230, 280];
+const PROF_MID = [12, 30, 55, 85, 120, 160, 205, 255, 310, 370];
+const PROF_MANY = [20, 50, 90, 140, 200, 270, 350, 440, 540, 650];
 
 export const SPELLS: SpellDef[] = [
+  // ---- 見習い ----
   {
-    key: 'focus', name: '集中持続', icon: '🧘', cost: 5, kind: 'cast', autoAllowed: true, autoDefault: true,
-    profUses: [8, 20, 36, 56, 80, 110, 145, 185, 230, 280],
+    key: 'focus', name: '集中持続', icon: '🧘', cost: 5, kind: 'cast', target: 'self', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
     desc: 'しばらくのあいだマナの回復が速くなる',
   },
   {
-    key: 'boost', name: '身体強化', icon: '💪', cost: 0, kind: 'toggle', autoAllowed: false, autoDefault: false,
+    key: 'boost', name: '身体強化', icon: '💪', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
     profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
     desc: 'オンの間、最大マナが減るかわりに体が強くなる（受けるダメージ減・近接ダメージ増・運べる量・移動速度）。オンにした回数（6時間に1回まで）と、オンのまま6時間ごとに1回と数える',
   },
   {
-    key: 'clean', name: 'クリーニング', icon: '🫧', cost: 10, kind: 'cast', autoAllowed: true, autoDefault: false,
+    key: 'clean', name: 'クリーニング', icon: '🫧', cost: 10, kind: 'cast', target: 'self', castSec: 2, autoAllowed: true, autoDefault: false,
     profUses: [60, 150, 280, 450, 660, 920, 1230, 1600, 2030, 2500],
     desc: 'まわりの汚れを一度に落とす。自動ではコロニーゾーンの中で汚れが3マス以上あるときに使う',
+  },
+  {
+    key: 'bullet', name: 'マナバレット', icon: '🔹', cost: 2, kind: 'cast', target: 'pawn', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '魔力の弾を撃つ弱い遠距離攻撃（打撲）。かならず当たる',
+  },
+  {
+    key: 'blink', name: 'ブリンク', icon: '💨', cost: 5, kind: 'cast', target: 'tile', castSec: 1, autoAllowed: false, autoDefault: false,
+    profUses: [10, 25, 45, 70, 100, 135, 175, 220, 270, 325],
+    desc: '見えている近くの場所へ一瞬で移る（命令モードで場所をタップ）',
+  },
+  {
+    key: 'hyper', name: '超集中', icon: '🌀', cost: 10, kind: 'cast', target: 'self', castSec: 3, autoAllowed: true, autoDefault: false,
+    profUses: [5, 12, 22, 35, 50, 68, 88, 110, 135, 165],
+    desc: 'しばらくのあいだ、ほかの魔法の待ち時間が大きく減る（集中持続をのぞく）。自動では戦闘中に使う',
+  },
+  // ---- 魔導士 ----
+  {
+    key: 'ignite', name: 'イグナイト', icon: '🔥', cost: 8, kind: 'cast', target: 'tile', castSec: 2, combat: true, autoAllowed: true, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '範囲に火をつけ、敵にやけどを負わせる。火は燃え広がるので注意（味方のいるマスには火をつけない）',
+  },
+  {
+    key: 'freeze', name: 'フリーズ', icon: '❄', cost: 8, kind: 'cast', target: 'tile', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲に雪を積もらせ（火も消える）、敵に凍傷を負わせて足を鈍らせる',
+  },
+  {
+    key: 'lightning', name: 'ライトニング', icon: '⚡', cost: 15, kind: 'cast', target: 'pawn', castSec: 4, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '1人に雷を落として大きなやけどを負わせる',
+  },
+  {
+    key: 'chain', name: 'チェインボルト', icon: '🌩', cost: 12, kind: 'cast', target: 'pawn', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '1人に小さな雷を撃ち、近くの敵へ次々に飛び移る',
+  },
+  {
+    key: 'prism', name: 'プリズムランス', icon: '🌈', cost: 25, kind: 'cast', target: 'line', castSec: 6, combat: true, autoAllowed: true, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: 'まっすぐな光の槍で、直線上の敵すべてに防具を無視する大ダメージ。壁で止まる',
   },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
@@ -49,25 +103,135 @@ export function boostEffect(p: number) {
 export function cleanEffect(p: number) {
   return { radius: p >= 9 ? 4 : p >= 6 ? 3 : p >= 3 ? 2 : 1, interval: 3 - 0.25 * p };
 }
-/** 熟練度ごとの間隔（時間）。toggle は 0 */
-export function spellInterval(key: string, p: number): number {
-  return key === 'focus' ? focusEffect(p).interval : key === 'clean' ? cleanEffect(p).interval : 0;
+/** マナバレット: ダメージ・射程（マス）・待ち（秒） */
+export function bulletEffect(p: number) {
+  return { dmg: 7 + 0.7 * p, range: 6 + 0.3 * p, cdSec: 3 - 0.1 * p };
 }
+/** ブリンク: 距離（マス）・間隔（時間） */
+export function blinkEffect(p: number) {
+  return { range: 4 + 0.4 * p, interval: 1 - 0.075 * p };
+}
+/** 超集中: 続く時間・待ち時間の減り・間隔（時間） */
+export function hyperEffect(p: number) {
+  return { hours: 1 + 0.2 * p, cut: 0.6 + 0.02 * p, interval: 48 - 2 * p };
+}
+/** イグナイト / フリーズ: 範囲（半径）・ダメージ・射程・待ち（秒）。フリーズは鈍足の秒数も */
+export function igniteEffect(p: number) {
+  return { radius: p >= 6 ? 2 : 1, dmg: 6 + 0.6 * p, range: 6 + 0.3 * p, cdSec: 10 - 0.5 * p };
+}
+export function freezeEffect(p: number) {
+  return { radius: p >= 6 ? 2 : 1, dmg: 6 + 0.6 * p, range: 6 + 0.3 * p, cdSec: 10 - 0.5 * p, slowSec: 8 + 0.7 * p };
+}
+/** ライトニング */
+export function lightningEffect(p: number) {
+  return { dmg: 25 + 2.5 * p, range: 8 + 0.3 * p, cdSec: 20 - p };
+}
+/** チェインボルト: jumps = 飛び移る回数・hop = 飛び移れる距離 */
+export function chainEffect(p: number) {
+  return { dmg: 10 + 0.8 * p, range: 7 + 0.3 * p, jumps: 2 + Math.floor(p / 3), hop: 3, cdSec: 12 - 0.6 * p };
+}
+/** プリズムランス: length = 直線の長さ（マス） */
+export function prismEffect(p: number) {
+  return { dmg: 35 + 3.5 * p, length: 8 + 0.4 * p, cdSec: 30 - 1.5 * p };
+}
+/** 鈍足のあいだの移動速度 */
+export const SLOW_MULT = 0.6;
+
+/** 射程（マス。自分にかける魔法は 0） */
+export function spellRange(key: string, p: number): number {
+  switch (key) {
+    case 'bullet': return bulletEffect(p).range;
+    case 'blink': return blinkEffect(p).range;
+    case 'ignite': return igniteEffect(p).range;
+    case 'freeze': return freezeEffect(p).range;
+    case 'lightning': return lightningEffect(p).range;
+    case 'chain': return chainEffect(p).range;
+    case 'prism': return prismEffect(p).length;
+  }
+  return 0;
+}
+/** 範囲の半径（場所を指定する魔法。ないなら 0） */
+export function spellRadius(key: string, p: number): number {
+  return key === 'ignite' ? igniteEffect(p).radius : key === 'freeze' ? freezeEffect(p).radius : 0;
+}
+
+/** 使ったあとの待ち時間（tick）。超集中の短縮は含まない。toggle は 0 */
+export function spellCooldownTicks(key: string, p: number): number {
+  const H = 2500, S = TICKS_PER_SEC;
+  switch (key) {
+    case 'focus': return focusEffect(p).interval * H;
+    case 'clean': return cleanEffect(p).interval * H;
+    case 'blink': return blinkEffect(p).interval * H;
+    case 'hyper': return hyperEffect(p).interval * H;
+    case 'bullet': return bulletEffect(p).cdSec * S;
+    case 'ignite': return igniteEffect(p).cdSec * S;
+    case 'freeze': return freezeEffect(p).cdSec * S;
+    case 'lightning': return lightningEffect(p).cdSec * S;
+    case 'chain': return chainEffect(p).cdSec * S;
+    case 'prism': return prismEffect(p).cdSec * S;
+  }
+  return 0;
+}
+/** 詠唱の tick */
+export function castTicks(key: string, p: number): number {
+  return Math.round(SPELL_BY_KEY[key].castSec * TICKS_PER_SEC * (1 - 0.03 * p));
+}
+
+const fmtH = (h: number) => {
+  const hh = Math.floor(h), m = Math.round((h - hh) * 60);
+  return hh ? `${hh}時間${m ? `${m}分` : ''}` : `${m}分`;
+};
+const r1 = (v: number) => (Math.round(v * 10) / 10).toString();
+const area = (r: number) => `${r * 2 + 1}×${r * 2 + 1}`;
+
 /** 熟練度の説明（UI用） */
 export function spellEffectText(key: string, p: number): string {
-  if (key === 'focus') {
-    const e = focusEffect(p);
-    return `${e.hours}時間、マナ回復+${e.bonus.toFixed(3).replace(/0$/, '')}/分（間隔${e.interval}時間）`;
-  }
-  if (key === 'boost') {
-    const e = boostEffect(p);
-    return `最大マナ−${e.manaPenalty}・受けるダメージ−${Math.round(e.guard * 100)}%・近接+${Math.round(e.melee * 100)}%・運搬+${e.carry}kg・移動+${Math.round(e.move * 100)}%`;
-  }
-  if (key === 'clean') {
-    const e = cleanEffect(p);
-    const n = e.radius * 2 + 1;
-    const h = Math.floor(e.interval), m = Math.round((e.interval - h) * 60);
-    return `${n}×${n}マスの汚れを落とす（間隔${h}時間${m ? `${m}分` : ''}）`;
+  const cast = `詠唱${r1(castTicks(key, p) / TICKS_PER_SEC)}秒`;
+  switch (key) {
+    case 'focus': {
+      const e = focusEffect(p);
+      return `${e.hours}時間、マナ回復+${e.bonus.toFixed(3).replace(/0$/, '')}/分（間隔${e.interval}時間・${cast}）`;
+    }
+    case 'boost': {
+      const e = boostEffect(p);
+      return `最大マナ−${e.manaPenalty}・受けるダメージ−${Math.round(e.guard * 100)}%・近接+${Math.round(e.melee * 100)}%・運搬+${e.carry}kg・移動+${Math.round(e.move * 100)}%（${cast}）`;
+    }
+    case 'clean': {
+      const e = cleanEffect(p);
+      return `${area(e.radius)}マスの汚れを落とす（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'bullet': {
+      const e = bulletEffect(p);
+      return `ダメージ${r1(e.dmg)}・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'blink': {
+      const e = blinkEffect(p);
+      return `${r1(e.range)}マスまで（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'hyper': {
+      const e = hyperEffect(p);
+      return `${fmtH(e.hours)}、ほかの魔法の待ち時間−${Math.round(e.cut * 100)}%（間隔${e.interval}時間・${cast}）`;
+    }
+    case 'ignite': {
+      const e = igniteEffect(p);
+      return `${area(e.radius)}に着火・やけど${r1(e.dmg)}・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'freeze': {
+      const e = freezeEffect(p);
+      return `${area(e.radius)}に積雪・凍傷${r1(e.dmg)}・鈍足${r1(e.slowSec)}秒・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'lightning': {
+      const e = lightningEffect(p);
+      return `やけど${r1(e.dmg)}・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'chain': {
+      const e = chainEffect(p);
+      return `やけど${r1(e.dmg)}・${e.jumps}回まで飛び移る（${e.hop}マス）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'prism': {
+      const e = prismEffect(p);
+      return `直線${r1(e.length)}マスに${r1(e.dmg)}（防具無視・待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
   }
   return '';
 }

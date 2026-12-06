@@ -1,3 +1,4 @@
+import { ENEMY_BY_KEY } from '../data/enemies';
 import { addJobXp, maxMana, nextProfUses, takeJob } from '../sim/magic';
 import { MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
 import type { Colonist } from '../sim/types';
@@ -202,12 +203,27 @@ export function DebugTab({ game }: { game: Game }) {
       <h3>魔法・ジョブ <span class="muted small">（選択中の住人。選んでいなければ全員）</span></h3>
       <div class="tools">
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'apprentice')), '見習いに就かせました')}>見習いに就く</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'mage')), '魔導士に就かせました')}>魔導士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => profUp(c)), '魔法の熟練度+1')}>熟練度+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => Object.values(c.magic?.spells ?? {}).forEach((s) => (s.ready = 0))), '魔法の間隔をリセットしました')}>間隔リセット</button>
         <button class="tool" onClick={() => give({ awakenseed: 2 }, '目覚めの種')}>目覚めの種</button>
+        <button class="tool" onClick={() => give({ magebook: 1 }, '魔導士の書')}>魔導士の書</button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            // 人型の襲撃者を全員、魔導士 Lv40（全部の魔法・マナ満タン）にする
+            for (const e of w.enemies) {
+              if (e.state !== 'raid' || !ENEMY_BY_KEY[e.def].humanoid) continue;
+              const m = (e.magic = { mana: 0, jobs: [], levels: { mage: { level: 40, xp: 0 }, apprentice: { level: 40, xp: 0 } }, spells: {} });
+              takeJob(e, null, 'mage');
+              takeJob(e, null, 'apprentice');
+              m.mana = maxMana(m);
+            }
+          }, '襲撃者を魔導士にしました')}
+        >襲撃者を魔導士に</button>
         <button class="tool" onClick={() => give({ manaberry: 100 }, 'マナベリー')}>マナベリー100</button>
       </div>
       <h3>状態をいじる</h3>

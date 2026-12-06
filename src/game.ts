@@ -63,6 +63,8 @@ export class Game {
   prevSpeed: Speed = 1;
   selection: Selection = null;
   tool: Tool | null = null;
+  /** 魔法の狙いを選んでいる（命令モードの住人。マップをタップで相手・場所を決める） */
+  spellAim: { casterId: number; key: string } | null = null;
   /** コロニーゾーンを表示する（ふだんは見えない。塗る道具を選んでいる間も表示） */
   showHome = (() => {
     try {
@@ -202,6 +204,7 @@ export class Game {
 
   select(sel: Selection): void {
     this.selection = sel;
+    this.spellAim = null;
     this.changed.emit();
   }
 
@@ -209,7 +212,7 @@ export class Game {
     // 同じ物の向きを変えただけならプレビューはそのまま
     if (!(t?.kind === 'build' && this.tool?.kind === 'build' && t.def === this.tool.def)) this.pending = null;
     this.tool = t;
-    if (t) this.selection = null;
+    if (t) (this.selection = null), (this.spellAim = null);
     this.changed.emit();
   }
 

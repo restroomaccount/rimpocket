@@ -28,6 +28,8 @@ export interface PendingChoice {
   species?: string;
   faction?: string;
   need?: number; // 頼まれた料理の数
+  /** お礼にもらえるアイテム（頼みごと） */
+  reward?: string;
 }
 
 export interface Weather {
@@ -119,15 +121,22 @@ function wanderer(w: World): boolean {
   return true;
 }
 
+/** 頼みごとのお礼が魔導士の書になる確率 */
+export const REQUEST_BOOK_CHANCE = 0.25;
+
 function request(w: World): boolean {
   const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
   if (!fs.length) return false;
   const f = w.rng.pick(fs);
-  const need = 4 + w.rng.int(4);
+  // ときどき、お礼に魔導士の書をくれる（そのぶん頼む量が多い）
+  const book = w.rng.next() < REQUEST_BOOK_CHANCE;
+  const need = book ? 10 + w.rng.int(6) : 4 + w.rng.int(4);
   push(w, {
     kind: 'request', title: `${f.name}からの頼みごと`,
-    text: `「不作で困っています。料理を${need}食ほど分けてもらえませんか？」（応じると友好度+12・備蓄所の料理を使います）`,
-    accept: `料理を${need}食わたす`, decline: '断る（友好度-3）', faction: f.key, need,
+    text: book
+      ? `「冬越しの蓄えが足りません。料理を${need}食ほど分けてもらえませんか？ お礼に、里に伝わる『魔導士の書』をお渡しします」（応じると友好度+12・魔導士の書・備蓄所の料理を使います）`
+      : `「不作で困っています。料理を${need}食ほど分けてもらえませんか？」（応じると友好度+12・備蓄所の料理を使います）`,
+    accept: `料理を${need}食わたす`, decline: '断る（友好度-3）', faction: f.key, need, ...(book ? { reward: 'magebook' } : {}),
   });
   return true;
 }
@@ -172,6 +181,11 @@ export function resolveChoice(w: World, id: number, accept: boolean, expired = f
       left -= w.removeFree(meal.key, left, undefined, true);
     }
     w.addGoodwill(f.key, 12, '料理を分けた');
+    if (p.reward) {
+      const [x, y] = w.findWalkableNear(...w.home());
+      w.dropItem(x, y, p.reward, 1);
+      w.notice(`🎁 お礼に「${ITEM_BY_KEY[p.reward].name}」をもらった！`);
+    }
   }
 }
 

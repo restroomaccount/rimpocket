@@ -1,4 +1,4 @@
-import { boostOf, normalizeMagic } from './magic';
+import { boostOf, cancelCast, normalizeMagic } from './magic';
 import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
@@ -51,7 +51,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 36;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -145,9 +145,10 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  kind: Role | 'guard' | 'trap' | 'spell';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink';
   until: number;
-  /** spell: 光の輪の半径（マス） */
+  /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
 }
 
@@ -838,6 +839,7 @@ export class World implements PathGrid {
   downColonist(c: Colonist): void {
     if (c.downed) return;
     releaseJob(c, this);
+    cancelCast(c);
     c.downed = true;
     c.drafted = false; // 倒れたら命令モードは解除
     c.tended = !untended(c.health);
@@ -898,6 +900,7 @@ export class World implements PathGrid {
   downEnemy(e: Enemy): void {
     if (e.gone || e.state === 'downed' || e.state === 'prisoner') return;
     e.state = 'downed';
+    cancelCast(e);
     e.path = [];
     e.tended = false;
     e.bleedAt = this.tick + (0.5 + this.rng.next() * 0.5) * TICKS_PER_DAY;

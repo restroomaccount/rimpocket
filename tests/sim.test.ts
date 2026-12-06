@@ -4272,7 +4272,7 @@ describe('魔法とジョブ', () => {
     const xp = totalJobXp(c);
     expect(castSpell(c, w, 'focus')).toBe(true);
     expect(c.magic!.mana).toBe(25);
-    expect(totalJobXp(c) - xp).toBe(500 + 5 * 100); // 24時間 → ×1
+    expect(totalJobXp(c) - xp).toBe(50 + 5 * 50); // 24時間 → ×1
     expect(manaRegen(c.magic, w.tick)).toBeCloseTo(0.1);
     expect(cannotCast(c, w, 'focus')).toMatch(/あと/);
     expect(manaRegen(c.magic, w.tick + TICKS_PER_HOUR * 24 + 1)).toBeCloseTo(0.05);
@@ -4288,7 +4288,7 @@ describe('魔法とジョブ', () => {
     c.magic!.mana = 30;
     const xp = totalJobXp(c);
     castSpell(c, w, 'focus');
-    expect(totalJobXp(c) - xp).toBeCloseTo(1000 * 54 / 24);
+    expect(totalJobXp(c) - xp).toBeCloseTo(300 * 54 / 24);
   });
 
   it('集中持続は自動で使う', () => {
@@ -4296,7 +4296,7 @@ describe('魔法とジョブ', () => {
     const c = w.colonists[0];
     takeJob(c, w, 'apprentice');
     c.magic!.mana = 10;
-    run(w, 120);
+    run(w, 400); // 詠唱3秒
     expect(c.magic!.spells.focus.uses).toBe(1);
     expect(c.magic!.focusUntil).toBeGreaterThan(w.tick);
   });
@@ -4343,8 +4343,8 @@ describe('魔法とジョブ', () => {
     const xp0 = totalJobXp(c);
     run(w, TICKS_PER_HOUR * 6 + 120);
     expect(c.magic!.spells.boost.uses).toBe(2);
-    // 6時間続けた経験値 = 500 × 6/24（ほかはスキル経験値ぶん）
-    expect(totalJobXp(c) - xp0).toBeGreaterThanOrEqual(125);
+    // 6時間続けた経験値 = 50 × 6/24（ほかはスキル経験値ぶん）
+    expect(totalJobXp(c) - xp0).toBeGreaterThanOrEqual(12.5);
   });
 
   it('クリーニング: マナ10で3×3の汚れを落とし、3時間は使えない', () => {
@@ -4416,6 +4416,228 @@ describe('魔法とジョブ', () => {
 
   it('PER_MIN_TO_TICK と JOB の定義', () => {
     expect(PER_MIN_TO_TICK * TICKS_PER_DAY).toBe(1440);
-    expect(JOB_BY_KEY.apprentice.spells).toEqual({ 1: 'focus', 5: 'boost', 10: 'clean' });
+    expect(JOB_BY_KEY.apprentice.spells).toEqual({ 1: 'focus', 5: 'boost', 10: 'clean', 15: 'bullet', 20: 'blink', 30: 'hyper' });
+    expect(JOB_BY_KEY.mage.spells).toEqual({ 1: 'ignite', 8: 'freeze', 16: 'lightning', 24: 'chain', 32: 'prism' });
+  });
+});
+
+import { beginCast, cooldownOf } from '../src/sim/magic';
+import { lineTiles, tryCombatSpell } from '../src/sim/spellcast';
+import { castTicks, freezeEffect, igniteEffect, SPELLS } from '../src/data/spells';
+import { REQUEST_BOOK_CHANCE } from '../src/sim/events';
+import { FACTION_BY_KEY as FACTIONS_BY_KEY, STOCK_CHANCE } from '../src/data/factions';
+
+/** 魔導士＋見習い（どちらも Lv40 = 全部の魔法）・マナ満タン・特性なし・ほかの住人と敵から離す */
+const archmage = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { apprentice: { level: 40, xp: 0 }, mage: { level: 40, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'apprentice');
+  takeJob(c, w, 'mage');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  return { w, c };
+};
+/** 住人の近くの、まわりが開けた場所に敵（盗賊）を置く */
+const placeFoe = (w: World, x: number, y: number) => {
+  spawnRaid(w, 'bandits', 1);
+  const e = w.enemies[w.enemies.length - 1];
+  e.x = e.fromX = x;
+  e.y = e.fromY = y;
+  e.armor = null;
+  e.magic = undefined;
+  return e;
+};
+/** 住人のまわり r マスを草地の更地にする（家具・木・壁をどけ、コロニーゾーンの外扱い） */
+const openGround = (w: World, c: Colonist, r = 8) => {
+  const cx = Math.max(r, Math.min(w.width - r - 1, c.x)), cy = Math.max(r, Math.min(w.height - r - 1, c.y));
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const i = w.idx(cx + dx, cy + dy);
+    const m = w.mainAt(i);
+    if (m) w.removeThing(m.id);
+    w.map.tiles[i] = 3; // 草地にならす
+  }
+  w.structureVersion++;
+  for (const o of w.colonists) if (o !== c) (o.x = o.fromX = 1), (o.y = o.fromY = 1), (o.path = []);
+  c.x = c.fromX = cx;
+  c.y = c.fromY = cy;
+  c.path = [];
+  c.job = null;
+};
+const injSum = (h: { injuries: { dmg: number; kind: string }[] }, kind?: string) => h.injuries.filter((i) => !kind || i.kind === kind).reduce((s, i) => s + i.dmg, 0);
+
+describe('魔法とジョブ（その2: 狙う魔法・魔導士）', () => {
+  it('見習い Lv15/20/30 でマナバレット・ブリンク・超集中、魔導士 Lv1〜32 で属性魔法を覚える', () => {
+    const { c } = archmage(101);
+    for (const k of ['bullet', 'blink', 'hyper', 'ignite', 'freeze', 'lightning', 'chain', 'prism']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(maxMana(c.magic)).toBeCloseTo(30 * (1 + 0.02 * 39) + 60 * (1 + 0.02 * 39));
+    for (const s of SPELLS) {
+      expect(s.profUses.length).toBe(10);
+      expect(s.castSec).toBeGreaterThanOrEqual(1);
+      expect(s.castSec).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('魔法には詠唱がある: 詠唱が終わるまで効果は出ず、終わるとマナが減る', () => {
+    const { w, c } = archmage(102);
+    c.magic!.mana = 30;
+    expect(beginCast(c, w, 'focus')).toBe(true);
+    expect(c.magic!.cast?.key).toBe('focus');
+    expect(cannotCast(c, w, 'clean')).toBe('詠唱中');
+    expect(c.magic!.mana).toBe(30);
+    run(w, castTicks('focus', 0) + 2);
+    expect(c.magic!.cast).toBeUndefined();
+    expect(c.magic!.mana).toBeLessThan(30);
+    expect(c.magic!.spells.focus.uses).toBe(1);
+  });
+
+  it('ジョブ経験値は 50＋消費マナ×50', () => {
+    const { w, c } = archmage(103);
+    const st = c.magic!.levels.mage;
+    const before = st.xp;
+    c.magic!.mana = 100;
+    castSpell(c, w, 'hyper');
+    expect(st.xp - before).toBe(50 + 10 * 50);
+  });
+
+  it('マナバレット・ライトニング: 相手にかならず当たる。射程の外・見えない相手には使えない', () => {
+    const { w, c } = archmage(104);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    expect(castSpell(c, w, 'bullet', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health, 'bruise')).toBeGreaterThan(0);
+    const before = injSum(e.health);
+    expect(castSpell(c, w, 'lightning', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health) - before).toBeGreaterThan(15);
+    // 遠すぎる
+    const far = placeFoe(w, c.x + 1, c.y);
+    far.x = far.fromX = c.x + 20;
+    const mana = c.magic!.mana;
+    c.magic!.spells.bullet.ready = 0;
+    expect(castSpell(c, w, 'bullet', { id: far.id, x: far.x, y: far.y })).toBe(false);
+    expect(c.magic!.mana).toBe(mana); // 外れたらマナは減らない
+  });
+
+  it('秒単位の待ち時間。超集中の間は短くなる', () => {
+    const { w, c } = archmage(105);
+    const base = cooldownOf(c.magic!, 'lightning', w.tick);
+    expect(base).toBe(Math.round((20 - profOf(c.magic, 'lightning')) * 60));
+    castSpell(c, w, 'hyper');
+    expect(cooldownOf(c.magic!, 'lightning', w.tick)).toBeLessThan(base * 0.5);
+    expect(cooldownOf(c.magic!, 'focus', w.tick)).toBe(cooldownOf({ ...c.magic!, hyperUntil: 0 }, 'focus', w.tick));
+  });
+
+  it('チェインボルト: 近くの敵へ飛び移る', () => {
+    const { w, c } = archmage(106);
+    openGround(w, c);
+    const a = placeFoe(w, c.x + 4, c.y);
+    const b = placeFoe(w, c.x + 6, c.y);
+    const z = placeFoe(w, c.x + 6, c.y + 2);
+    expect(castSpell(c, w, 'chain', { id: a.id, x: a.x, y: a.y })).toBe(true);
+    for (const e of [a, b, z]) expect(injSum(e.health)).toBeGreaterThan(0);
+  });
+
+  it('イグナイト・フリーズ: 範囲の敵だけにダメージ（味方は無傷）。フリーズは雪・鈍足・火を消す', () => {
+    const { w, c } = archmage(107);
+    openGround(w, c);
+    const ally = w.colonists[1];
+    const e = placeFoe(w, c.x + 4, c.y);
+    ally.x = ally.fromX = c.x + 4;
+    ally.y = ally.fromY = c.y + 1;
+    ally.path = [];
+    const hp0 = injSum(ally.health);
+    expect(castSpell(c, w, 'ignite', { x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health, 'burn')).toBeGreaterThan(0);
+    expect(injSum(ally.health)).toBe(hp0);
+    expect(w.fires.map.has(w.idx(e.x, e.y))).toBe(true);
+    expect(w.fires.map.has(w.idx(ally.x, ally.y))).toBe(false); // 味方のマスには火をつけない
+    expect(castSpell(c, w, 'freeze', { x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health, 'frost')).toBeGreaterThan(0);
+    expect(injSum(ally.health)).toBe(hp0);
+    expect(e.slowUntil).toBeGreaterThan(w.tick);
+    expect(w.fires.map.has(w.idx(e.x, e.y))).toBe(false);
+    expect(w.snow[w.idx(e.x, e.y)]).toBeGreaterThan(0);
+    expect(igniteEffect(10).radius).toBe(2);
+    expect(freezeEffect(0).radius).toBe(1);
+  });
+
+  it('プリズムランス: 直線上の敵すべてに防具を無視して当たり、壁で止まる', () => {
+    const { w, c } = archmage(108);
+    openGround(w, c);
+    const a = placeFoe(w, c.x + 2, c.y);
+    const b = placeFoe(w, c.x + 6, c.y);
+    b.armor = 'ironarmor';
+    const off = placeFoe(w, c.x + 3, c.y + 3);
+    expect(castSpell(c, w, 'prism', { x: c.x + 1, y: c.y })).toBe(true);
+    expect(injSum(a.health)).toBeGreaterThan(0);
+    expect(injSum(b.health)).toBeGreaterThan(0);
+    expect(injSum(off.health)).toBe(0);
+    // 壁で止まる
+    w.addThing('wall', c.x, c.y - 3);
+    const tiles = lineTiles(w, c, c.x, c.y - 1, 10);
+    expect(tiles.length).toBe(2);
+  });
+
+  it('ブリンク: 見えている歩ける場所へ瞬間移動', () => {
+    const { w, c } = archmage(109);
+    openGround(w, c);
+    const x0 = c.x;
+    expect(castSpell(c, w, 'blink', { x: c.x + 4, y: c.y })).toBe(true);
+    expect(c.x).toBe(x0 + 4);
+    c.magic!.spells.blink.ready = 0;
+    expect(castSpell(c, w, 'blink', { x: c.x + 30, y: c.y })).toBe(false); // 遠すぎる
+  });
+
+  it('戦闘中は攻撃魔法を自動で詠唱する（命令モードの待機中も）', () => {
+    const { w, c } = archmage(110);
+    openGround(w, c);
+    for (const k of ['bullet', 'lightning']) c.magic!.spells[k].auto = true;
+    const e = placeFoe(w, c.x + 5, c.y);
+    expect(tryCombatSpell(c, w, e)).toBe(true);
+    expect(c.magic!.cast?.key).toBe('lightning');
+    run(w, castTicks('lightning', profOf(c.magic, 'lightning')) + 2);
+    expect(c.magic!.spells.lightning.uses).toBe(1);
+  });
+
+  it('魔法を覚えた襲撃者は住人に攻撃魔法を使う', () => {
+    const w = noTraits(World.create(111));
+    const c = w.colonists[0];
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 5, c.y);
+    e.magic = { mana: 0, jobs: [], levels: { mage: { level: 20, xp: 0 } }, spells: {} };
+    takeJob(e, null, 'mage');
+    e.magic.mana = maxMana(e.magic);
+    expect(tryCombatSpell(e, w, c)).toBe(true);
+  });
+
+  it('魔導士の書: 作れない。行商人（旅商ギルド）がまれに売り、頼みごとのお礼でもらえる。使うと魔導士に就く', () => {
+    expect(RECIPES.some((r) => r.key === 'magebook')).toBe(false);
+    expect(FACTIONS_BY_KEY.guild.stock!.some(([d]) => d === 'magebook')).toBe(true);
+    expect(STOCK_CHANCE.magebook).toBeLessThan(0.5);
+    expect(itemValue('magebook')).toBeGreaterThan(1000);
+    expect(REQUEST_BOOK_CHANCE).toBeGreaterThan(0);
+    const w = World.create(112);
+    const c = w.colonists[0];
+    w.dropItem(c.x + 1, c.y, 'magebook', 1);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'magebook')![0];
+    expect(orderAwaken(c, w, i)).toBeNull();
+    run(w, 1200);
+    expect(c.magic?.jobs).toEqual(['mage']);
+    expect(c.magic!.spells.ignite).toBeDefined();
+    // 頼みごとのお礼
+    w.pendingEvents.push({ id: 999, kind: 'request', title: '', text: '', accept: '', decline: '', expiresAt: w.tick + 100, faction: 'tsukimi', need: 0, reward: 'magebook' });
+    resolveChoice(w, 999, true);
+    expect(w.countItem('magebook')).toBe(1);
+  });
+
+  it('詠唱中の魔法はセーブ・ロードで引き継がれ、凍傷も読める', () => {
+    const { w, c } = archmage(113);
+    beginCast(c, w, 'focus');
+    w.hurtColonist(c, 3, 'frost', 'torso');
+    c.slowUntil = w.tick + 100;
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(w2.colonists[0].magic!.cast).toEqual(c.magic!.cast);
+    expect(w2.colonists[0].health.injuries.some((x) => x.kind === 'frost')).toBe(true);
+    expect(w2.colonists[0].slowUntil).toBe(c.slowUntil);
   });
 });

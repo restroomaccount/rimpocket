@@ -14,7 +14,7 @@ import { BODY_BY_KEY, type BodyDef, type PartDef, type PartRole } from '../data/
 export type { PartDef } from '../data/bodies';
 /** 部位のキー（体によって違う。人型: head/torso/larm/rarm/lleg/rleg/eyes） */
 export type PartKey = string;
-export type WoundKind = 'cut' | 'bruise' | 'burn';
+export type WoundKind = 'cut' | 'bruise' | 'burn' | 'frost';
 
 /** 人型の部位（住人） */
 export const PARTS: PartDef[] = BODY_BY_KEY.humanlike.parts;
@@ -24,6 +24,7 @@ export const WOUNDS: Record<WoundKind, { name: string; pain: number; bleed: numb
   cut: { name: '切り傷', pain: 1, bleed: 1 },
   bruise: { name: '打撲', pain: 0.8, bleed: 0 },
   burn: { name: 'やけど', pain: 1.3, bleed: 0 },
+  frost: { name: '凍傷', pain: 1.1, bleed: 0 },
 };
 
 export interface Injury {

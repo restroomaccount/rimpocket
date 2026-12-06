@@ -107,7 +107,7 @@ export function strikeLightning(w: World, i: number): void {
 }
 
 /** 雪が積もるマス: 屋根のない（部屋の外の）通れる地面。浅瀬・水と壁の上には積もらない */
-function snowable(w: World, i: number): boolean {
+export function snowable(w: World, i: number): boolean {
   const t = TERRAINS[w.map.tiles[i]];
   if (!t.passable || t.key === 'shallow') return false;
   const m = w.mainGrid[i];
