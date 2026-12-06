@@ -1,6 +1,7 @@
 import type { PawnLook } from '../data/looks';
 import type { Slot } from '../data/gear';
 import type { Health } from './health';
+import type { MagicState } from './magic';
 import type { Priority, ScheduleKind, SkillKey, WorkType } from '../data/work';
 
 export interface ItemStack {
@@ -70,7 +71,7 @@ export type JobKind =
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
   | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall'
-  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish';
+  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish' | 'awaken';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -161,6 +162,8 @@ export interface Colonist {
   partner: number; // 恋人の住人ID（0 = いない）
   /** 特性（才能・性格。src/data/traits.ts のキー） */
   traits: string[];
+  /** 魔法・ジョブ（目覚めの種で得る。省略 = なし。src/sim/magic.ts） */
+  magic?: MagicState;
 }
 
 export interface Gear {

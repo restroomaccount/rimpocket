@@ -1,0 +1,317 @@
+/**
+ * 魔法とジョブ（src/data/jobs.ts・src/data/spells.ts）。住人・襲撃者・訪問者が持てる（MagicState）。
+ * - マナ: 最大値と回復速度はジョブから（ジョブがなければ 0）。回復の単位は「ゲーム内の1分あたり」
+ * - ジョブ経験値: スキル経験値（gainXp で実際に入った量）と、魔法を使ったとき（固定＋消費マナ×係数）
+ * - 習得した魔法は MagicState.spells に残り、ジョブを外しても忘れない
+ */
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
+import type { Rng } from '../core/rng';
+import {
+  CAST_XP_BASE, CAST_XP_PER_MANA, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, jobXpToNext,
+} from '../data/jobs';
+import { MAX_PROF, SPELL_BY_KEY, boostEffect, cleanEffect, focusEffect, spellInterval } from '../data/spells';
+import type { World } from './world';
+
+export interface SpellState {
+  /** 累計の使用回数（熟練度のもと） */
+  uses: number;
+  /** 次に使える tick */
+  ready: number;
+  /** 自動で使う */
+  auto: boolean;
+  /** 切り替え式の魔法がオンか */
+  on?: boolean;
+  /** オンのまま続いた tick（6時間ごとに使用回数+1） */
+  onTicks?: number;
+}
+
+export interface MagicState {
+  mana: number;
+  /** 今のジョブ（最大2つ） */
+  jobs: string[];
+  /** 一度就いたジョブのレベル（外しても残る） */
+  levels: Record<string, { level: number; xp: number }>;
+  /** 習得した魔法 */
+  spells: Record<string, SpellState>;
+  /** 集中持続: 効果が切れる tick と回復の上乗せ */
+  focusUntil?: number;
+  focusBonus?: number;
+}
+
+/** 魔法を持てる者（住人・襲撃者・訪問者） */
+export interface Mage {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  magic?: MagicState;
+  emote: { text: string; until: number } | null;
+}
+
+/** 1分あたり → 1tick あたり */
+export const PER_MIN_TO_TICK = 1440 / TICKS_PER_DAY;
+/** 身体強化をオンのまま、この時間ごとに使用回数+1 */
+export const BOOST_USE_TICKS = TICKS_PER_HOUR * 6;
+/** マナの更新間隔（tick） */
+const MAGIC_TICK = 60;
+/** クリーニングを自動で使う汚れのマス数 */
+export const AUTO_CLEAN_MIN = 3;
+
+export function emptyMagic(): MagicState {
+  return { mana: 0, jobs: [], levels: {}, spells: {} };
+}
+
+/** 熟練度（0..MAX_PROF） */
+export function profOf(m: MagicState | undefined, key: string): number {
+  const s = m?.spells[key];
+  if (!s) return 0;
+  const need = SPELL_BY_KEY[key].profUses;
+  let p = 0;
+  while (p < MAX_PROF && s.uses >= need[p]) p++;
+  return p;
+}
+/** 次の熟練度までの使用回数（最大なら null） */
+export function nextProfUses(m: MagicState, key: string): number | null {
+  const p = profOf(m, key);
+  return p >= MAX_PROF ? null : SPELL_BY_KEY[key].profUses[p];
+}
+
+function jobScale(level: number): number {
+  return 1 + JOB_LEVEL_GROWTH * (level - 1);
+}
+/** ジョブから来る最大マナ（身体強化の減少を引く前） */
+export function baseMaxMana(m: MagicState | undefined): number {
+  if (!m) return 0;
+  let s = 0;
+  for (const j of m.jobs) s += JOB_BY_KEY[j].mana * jobScale(m.levels[j]?.level ?? 1);
+  return s;
+}
+export function maxMana(m: MagicState | undefined): number {
+  if (!m) return 0;
+  const b = boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0;
+  return Math.max(0, baseMaxMana(m) - b);
+}
+/** マナ回復（1分あたり。集中持続を含む） */
+export function manaRegen(m: MagicState | undefined, tick: number): number {
+  if (!m) return 0;
+  let s = 0;
+  for (const j of m.jobs) s += JOB_BY_KEY[j].regen * jobScale(m.levels[j]?.level ?? 1);
+  if ((m.focusUntil ?? 0) > tick) s += m.focusBonus ?? 0;
+  return s;
+}
+
+export function boostOn(m: MagicState | undefined): boolean {
+  return !!m?.spells.boost?.on;
+}
+/** 身体強化の効果（オフなら null） */
+export function boostOf(u: { magic?: MagicState }): ReturnType<typeof boostEffect> | null {
+  return boostOn(u.magic) ? boostEffect(profOf(u.magic, 'boost')) : null;
+}
+
+// ---------- ジョブ ----------
+
+/** ジョブに就けない理由（就けるなら null） */
+export function cannotTakeJob(u: Mage, job: string): string | null {
+  if (!JOB_BY_KEY[job]) return '不明なジョブです';
+  const m = u.magic;
+  if (m?.jobs.includes(job)) return `すでに「${JOB_BY_KEY[job].name}」に就いています`;
+  if ((m?.jobs.length ?? 0) >= MAX_JOBS) return `ジョブは${MAX_JOBS}つまでです`;
+  return null;
+}
+
+/** ジョブに就く（前にも就いていたならそのレベルから）。そのレベルまでの魔法を覚える */
+export function takeJob(u: Mage, w: World | null, job: string): boolean {
+  if (cannotTakeJob(u, job)) return false;
+  const m = (u.magic ??= emptyMagic());
+  m.jobs.push(job);
+  m.levels[job] ??= { level: 1, xp: 0 };
+  learnUpTo(u, w, job);
+  return true;
+}
+
+/** ジョブを外す（レベルと習得した魔法は残る） */
+export function leaveJob(u: Mage, job: string): void {
+  const m = u.magic;
+  if (!m) return;
+  m.jobs = m.jobs.filter((j) => j !== job);
+  m.mana = Math.min(m.mana, maxMana(m));
+}
+
+function learnUpTo(u: Mage, w: World | null, job: string): void {
+  const m = u.magic!;
+  const lv = m.levels[job].level;
+  for (const [l, key] of Object.entries(JOB_BY_KEY[job].spells)) {
+    if (Number(l) > lv || m.spells[key]) continue;
+    const d = SPELL_BY_KEY[key];
+    m.spells[key] = { uses: 0, ready: 0, auto: d.autoDefault };
+    w?.onLog(`✨ ${u.name}は魔法「${d.name}」を習得した！`);
+  }
+}
+
+/** 今のジョブすべてに経験値を入れる（レベルアップと魔法の習得も） */
+export function addJobXp(u: Mage, w: World | null, amount: number): void {
+  const m = u.magic;
+  if (!m || !m.jobs.length || amount <= 0) return;
+  for (const j of m.jobs) {
+    const st = (m.levels[j] ??= { level: 1, xp: 0 });
+    if (st.level >= MAX_JOB_LEVEL) continue;
+    st.xp += amount;
+    let up = false;
+    while (st.level < MAX_JOB_LEVEL && st.xp >= jobXpToNext(st.level)) {
+      st.xp -= jobXpToNext(st.level);
+      st.level++;
+      up = true;
+    }
+    if (st.level >= MAX_JOB_LEVEL) st.xp = 0;
+    if (up) {
+      w?.onLog(`${u.name}のジョブ「${JOB_BY_KEY[j].name}」が Lv${st.level} に上がった！`);
+      learnUpTo(u, w, j);
+    }
+  }
+}
+
+// ---------- 魔法 ----------
+
+/** 魔法を使えない理由（使えるなら null） */
+export function cannotCast(u: Mage, w: World, key: string): string | null {
+  const m = u.magic;
+  const s = m?.spells[key];
+  const d = SPELL_BY_KEY[key];
+  if (!m || !s || !d) return '習得していません';
+  if (d.kind === 'toggle') return null;
+  if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
+  if (m.mana + 1e-6 < d.cost) return 'マナが足りません';
+  return null;
+}
+
+export function fmtHours(h: number): string {
+  if (h < 1) return `${Math.max(1, Math.ceil(h * 60))}分`;
+  const hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+  return mm ? `${hh}時間${mm}分` : `${hh}時間`;
+}
+
+/** 使用回数を足し、熟練度が上がったらログ */
+function countUse(u: Mage, w: World | null, key: string): void {
+  const m = u.magic!;
+  const before = profOf(m, key);
+  m.spells[key].uses++;
+  const after = profOf(m, key);
+  if (after > before) w?.onLog(`🌟 ${u.name}の「${SPELL_BY_KEY[key].name}」の熟練度が ${after} に上がった！`);
+}
+
+/** 魔法を使う。使えたら true */
+export function castSpell(u: Mage, w: World, key: string): boolean {
+  if (cannotCast(u, w, key)) return false;
+  const m = u.magic!;
+  const d = SPELL_BY_KEY[key];
+  const s = m.spells[key];
+  if (d.kind === 'toggle') return toggleSpell(u, w, key, !s.on);
+  const p = profOf(m, key);
+  m.mana -= d.cost;
+  s.ready = w.tick + Math.round(spellInterval(key, p) * TICKS_PER_HOUR);
+  if (key === 'focus') {
+    const e = focusEffect(p);
+    m.focusUntil = w.tick + Math.round(e.hours * TICKS_PER_HOUR);
+    m.focusBonus = e.bonus;
+  } else if (key === 'clean') {
+    const r = cleanEffect(p).radius;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const x = u.x + dx, y = u.y + dy;
+        if (x < 0 || y < 0 || x >= w.map.width || y >= w.map.height) continue;
+        const i = w.idx(x, y);
+        while (w.filth.has(i)) w.cleanFilth(i);
+      }
+    }
+    w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 40, r });
+  }
+  u.emote = { text: `${d.icon}${d.name}`, until: w.tick + 120 };
+  addJobXp(u, w, CAST_XP_BASE + d.cost * CAST_XP_PER_MANA);
+  countUse(u, w, key);
+  w.version++;
+  return true;
+}
+
+/** 切り替え式の魔法のオン/オフ */
+export function toggleSpell(u: Mage, w: World | null, key: string, on: boolean): boolean {
+  const m = u.magic;
+  const s = m?.spells[key];
+  if (!m || !s || SPELL_BY_KEY[key]?.kind !== 'toggle' || !!s.on === on) return false;
+  s.on = on;
+  s.onTicks = 0;
+  m.mana = Math.min(m.mana, maxMana(m));
+  if (on) {
+    const d = SPELL_BY_KEY[key];
+    if (w) {
+      u.emote = { text: `${d.icon}${d.name}`, until: w.tick + 120 };
+      w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 30, r: 0.6 });
+    }
+    addJobXp(u, w, CAST_XP_BASE + d.cost * CAST_XP_PER_MANA);
+    countUse(u, w, key);
+  }
+  if (w) w.version++;
+  return true;
+}
+
+/** まわりの汚れのマス数（クリーニングの自動使用の判断） */
+function filthAround(w: World, x: number, y: number, r: number): number {
+  let n = 0;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= w.map.width || yy >= w.map.height) continue;
+      if (w.filth.has(w.idx(xx, yy))) n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * マナの回復・身体強化の継続回数・自動使用（MAGIC_TICK ごと）。
+ * awake: 起きていて動ける（クリーニングの自動使用の条件）
+ */
+export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boolean }): void {
+  const m = u.magic;
+  if (!m || (w.tick + u.id) % MAGIC_TICK !== 0) return;
+  const max = maxMana(m);
+  m.mana = Math.min(max, m.mana + manaRegen(m, w.tick) * PER_MIN_TO_TICK * MAGIC_TICK);
+  if (m.focusUntil !== undefined && m.focusUntil <= w.tick) delete m.focusUntil, delete m.focusBonus;
+  for (const [key, s] of Object.entries(m.spells)) {
+    if (!s.on) continue;
+    s.onTicks = (s.onTicks ?? 0) + MAGIC_TICK;
+    if (s.onTicks >= BOOST_USE_TICKS) {
+      s.onTicks -= BOOST_USE_TICKS;
+      countUse(u, w, key);
+    }
+  }
+  if (!opts.canAct) return;
+  const focus = m.spells.focus;
+  if (focus?.auto && !((m.focusUntil ?? 0) > w.tick) && !cannotCast(u, w, 'focus')) castSpell(u, w, 'focus');
+  const clean = m.spells.clean;
+  if (clean?.auto && opts.awake && w.inHome(w.idx(u.x, u.y)) && !cannotCast(u, w, 'clean')) {
+    if (filthAround(w, u.x, u.y, cleanEffect(profOf(m, 'clean')).radius) >= AUTO_CLEAN_MIN) castSpell(u, w, 'clean');
+  }
+}
+
+/** 襲撃者・訪問者: まれにジョブを持つ（レベルと、そのレベルまでの魔法つき。マナは満タン） */
+export function rollOutsiderMagic(rng: Rng, chance = OUTSIDER_JOB_CHANCE): MagicState | undefined {
+  if (rng.next() >= chance) return undefined;
+  const u: Mage = { id: 0, name: '', x: 0, y: 0, emote: null };
+  takeJob(u, null, 'apprentice');
+  const [lo, hi] = OUTSIDER_JOB_LEVEL;
+  u.magic!.levels.apprentice.level = lo + rng.int(hi - lo + 1);
+  learnUpTo(u, null, 'apprentice');
+  u.magic!.mana = maxMana(u.magic);
+  return u.magic;
+}
+
+/** ロード時に欠けた項目を補う */
+export function normalizeMagic(m: MagicState | undefined): MagicState | undefined {
+  if (!m) return undefined;
+  m.mana ??= 0;
+  m.jobs ??= [];
+  m.levels ??= {};
+  m.spells ??= {};
+  for (const j of m.jobs) m.levels[j] ??= { level: 1, xp: 0 };
+  return m;
+}

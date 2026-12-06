@@ -1,3 +1,5 @@
+import { addJobXp, boostOf, cannotTakeJob, maxMana, takeJob, tickMagic } from './magic';
+import { JOB_BY_KEY, JOB_SEEDS } from '../data/jobs';
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { isRaider, recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
@@ -127,12 +129,13 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
 
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
   const s = c.skills[skill];
-  if (s.level >= MAX_SKILL) return;
   // 1日の上限を超えた分は2割だけ（RimWorld と同じ）
   const day = Math.floor(w.tick / TICKS_PER_DAY);
   if (s.day !== day) (s.day = day), (s.today = 0);
   let got = amount * passionMult(c, skill) * traitLearnMult(c);
   if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
+  if (c.magic) addJobXp(c, w, got); // ジョブにも同じだけ（スキルが最大でも入る）
+  if (s.level >= MAX_SKILL) return;
   s.today = (s.today ?? 0) + got;
   s.xp += got;
   while (s.level < MAX_SKILL && s.xp >= xpToNext(s.level)) {
@@ -164,9 +167,13 @@ const SALVE_TQ = 0.3;
 const HEALTH_INTERVAL = 60;
 
 export function tickColonist(c: Colonist, w: World): void {
-  if (c.downed) return tickDowned(c, w);
+  if (c.downed) {
+    if (c.magic) tickMagic(c, w, { awake: false, canAct: false });
+    return tickDowned(c, w);
+  }
   updateNeeds(c, w);
   if (c.downed || !w.colonists.includes(c)) return; // 出血でダウン・死亡した
+  if (c.magic) tickMagic(c, w, { awake: !c.asleep, canAct: true });
   tickSocial(c, w);
   if (c.cooldown > 0) c.cooldown--;
   syncCarried(c, w);
@@ -387,6 +394,25 @@ export function orderEquip(c: Colonist, w: World, itemIdx: number): void {
   c.drafted = false;
   c.job = makeJob('equip', itemIdx, { def: s.def, reserve: [`item:${itemIdx}`] });
   w.reservations.set(`item:${itemIdx}`, c.id);
+}
+
+/** 目覚めの種を飲んでからジョブを得るまでの tick */
+export const AWAKEN_TICKS = 500;
+
+/** ジョブを授けるアイテム（目覚めの種）を取りに行って使う（プレイヤーの指示） */
+export function orderAwaken(c: Colonist, w: World, itemIdx: number): string | null {
+  const s = w.items.get(itemIdx);
+  const job = s && JOB_SEEDS[s.def];
+  if (!job) return 'アイテムがありません';
+  if (c.downed) return 'ダウン中です';
+  const why = cannotTakeJob(c, job);
+  if (why) return why;
+  if (w.isReserved(`item:${itemIdx}`, c.id)) return 'ほかの住人が使おうとしています';
+  releaseJob(c, w);
+  c.drafted = false;
+  c.job = makeJob('awaken', itemIdx, { def: s.def, reserve: [`item:${itemIdx}`] });
+  w.reservations.set(`item:${itemIdx}`, c.id);
+  return null;
 }
 
 export function unequip(c: Colonist, w: World, slot: keyof Colonist['gear']): void {
@@ -1226,6 +1252,30 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
+    case 'awaken': {
+      const job2 = JOB_SEEDS[job.def ?? ''];
+      if (!job2 || cannotTakeJob(c, job2)) return 'fail';
+      const s = w.items.get(job.target);
+      if (!s || s.def !== job.def) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+        emote(c, w, '🌱', 200);
+      }
+      // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
+      job.work++;
+      if (job.work < AWAKEN_TICKS) return 'continue';
+      w.takeItem(job.target, 1);
+      takeJob(c, w, job2);
+      c.magic!.mana = maxMana(c.magic);
+      w.notice(`✨ ${c.name}は魔法に目覚めた！（ジョブ「${JOB_BY_KEY[job2].name}」）`);
+      w.effects.push({ x1: c.x, y1: c.y, x2: c.x, y2: c.y, kind: 'spell', until: w.tick + 60, r: 1.2 });
+      emote(c, w, '✨', 240);
+      return 'done';
+    }
+
     case 'prosthetic': {
       const part = missingParts(c.health)[0];
       if (!part) return 'fail';
@@ -1548,7 +1598,7 @@ function shootAnimal(c: Colonist, w: World, a: Animal): void {
 
 /** 住人が一度に運べる重さ（腕を痛めていると減る） */
 export function carryKg(c: Colonist): number {
-  return Math.round(CARRY_KG * armMult(c.health) * 10) / 10;
+  return Math.round((CARRY_KG + (boostOf(c)?.carry ?? 0)) * armMult(c.health) * 10) / 10;
 }
 /** その品物を一度に運べる個数 */
 function canCarry(c: Colonist, def: string): number {
@@ -1629,7 +1679,7 @@ function nextFire(c: Colonist, w: World, job: Job): boolean {
 }
 
 /** 火事に気づいたら今の仕事をやめて消火に向かう（寝ている・戦っている・手当てなどのときは向かわない） */
-const NO_FIRE_BREAK = new Set(['extinguish', 'fight', 'flee', 'rescue', 'tend', 'capture', 'eat', 'prosthetic', 'trade', 'reinstall', 'bury', 'cremate', 'finish']);
+const NO_FIRE_BREAK = new Set(['awaken', 'extinguish', 'fight', 'flee', 'rescue', 'tend', 'capture', 'eat', 'prosthetic', 'trade', 'reinstall', 'bury', 'cremate', 'finish']);
 function fireReaction(c: Colonist, w: World): void {
   if (c.asleep || (c.job && NO_FIRE_BREAK.has(c.job.kind)) || c.needs.hp < FLEE_HP || c.needs.food < 0.08) return;
   const keep = c.path;
@@ -1764,7 +1814,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', reinstall: '', uninstall: '撤去中（梱包）',
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: '目覚めの種を使う', reinstall: '', uninstall: '撤去中（梱包）',
     hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;

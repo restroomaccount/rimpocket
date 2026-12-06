@@ -1,3 +1,4 @@
+import { rollOutsiderMagic } from './magic';
 import { TICKS_PER_DAY } from '../core/time';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { ITEM_BY_KEY } from '../data/items';
@@ -152,6 +153,8 @@ export function resolveChoice(w: World, id: number, accept: boolean, expired = f
     const [x, y] = entry !== null ? w.xy(entry) : w.findWalkableNear(...w.home());
     const c = newColonist(w, p.name!, p.species!, x, y);
     c.gear.weapon = null;
+    const magic = rollOutsiderMagic(w.rng); // まれにジョブを持っている
+    if (magic) c.magic = magic;
     w.colonists.push(c);
     addThought(c, w, 'joinedColony');
     for (const o of w.colonists) if (o !== c) addThought(o, w, 'newMember');

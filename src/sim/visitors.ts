@@ -1,3 +1,4 @@
+import { rollOutsiderMagic, type MagicState } from './magic';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { FACTION_BY_KEY, itemValue } from '../data/factions';
 import { ITEM_BY_KEY, itemName } from '../data/items';
@@ -31,6 +32,8 @@ export interface Visitor {
   gifted: number; // 贈り物で上がった友好度（1回の滞在の上限用）
   emote: { text: string; until: number } | null;
   gone?: boolean;
+  /** 魔法・ジョブ（まれに持つ。表示だけ） */
+  magic?: MagicState;
   /** 交渉役の住人ID（向かっている途中も含む）と、交渉中か */
   negotiator?: number;
   negotiating?: boolean;
@@ -66,6 +69,8 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
     state: 'arrive', leaveAt: w.tick + STAY_TICKS + TICKS_PER_DAY * 0.5, stock, silver: 300 + w.rng.int(300),
     traded: 0, gifted: 0, emote: null,
   };
+  const magic = rollOutsiderMagic(w.rng);
+  if (magic) v.magic = magic;
   w.visitors.push(v);
   w.notice(`🛒 ${f.name}の行商人${v.name}がやってきた！`);
   return v;

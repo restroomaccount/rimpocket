@@ -1216,7 +1216,12 @@ export class MapView {
     const fx = this.fx.clear();
     for (const f of world.effects) {
       const x1 = (f.x1 + 0.5) * TILE, y1 = (f.y1 + 0.5) * TILE, x2 = (f.x2 + 0.5) * TILE, y2 = (f.y2 + 0.5) * TILE;
-      if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
+      if (f.kind === 'spell') {
+        // 魔法: 広がる光の輪（r = 範囲のマス数）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const rad = ((f.r ?? 1) + 0.5) * TILE * (1.1 - left * 0.6);
+        fx.circle(x1, y1, rad).fill({ color: 0xd8c0ff, alpha: 0.18 * left + 0.04 }).circle(x1, y1, rad).stroke({ width: 2.5, color: 0xb48cff, alpha: 0.4 + 0.5 * left });
+      } else if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'trap') fx.circle(x2, y2, 12).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'guard') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xff6a5a, alpha: 0.85 }).circle(x2, y2, 7).fill({ color: 0xffb0a0, alpha: 0.75 });
       else if (f.kind === 'ranged') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.5, color: 0xf0e0a0, alpha: 0.9 });

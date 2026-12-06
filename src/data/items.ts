@@ -78,6 +78,8 @@ export const ITEMS: ItemDef[] = [
   { key: 'cotton', name: '綿花', group: 'material', color: 0xfaf8f2, stackMax: 750, mass: 0.03 },
   { key: 'iron', name: '鉄', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 750, mass: 1 },
   { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 50, mass: 2 },
+  // 目覚めの種: 住人が使うとジョブ「見習い」に就く（src/data/jobs.ts の JOB_SEEDS）
+  { key: 'awakenseed', name: '目覚めの種', group: 'material', store: 'medical', color: 0xc8a0ff, stackMax: 50, mass: 0.1 },
   { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 250, mass: 0.1 },
   { key: 'silver', name: '銀貨', group: 'material', store: 'silver', color: 0xd8dde6, stackMax: 5000, mass: 0.01 },
   // 食材（素材は常温で15日。小麦粉は傷まない）

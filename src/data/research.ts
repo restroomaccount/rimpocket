@@ -25,6 +25,7 @@ export const RESEARCH: ResearchDef[] = [
   { key: 'medicine', name: '薬学', cost: 700, requires: [], desc: '薬草を畑で育てられ、薬草軟膏が作れる。手当てに使うとけがの治りがぐっと早くなる' },
   { key: 'cacao', name: 'カカオ栽培', cost: 800, requires: [], desc: 'カカオを畑で育てられる。チョコレート・チョコケーキが作れる' },
   { key: 'manacrop', name: 'マナの栽培', cost: 1000, requires: ['manastone'], desc: 'マナベリーを畑で育てられる（魔法やお薬の材料）' },
+  { key: 'awakening', name: '魔力の目覚め', cost: 1500, requires: ['manacrop'], desc: 'マナベリーを凝縮した「目覚めの種」が作れる（工作台）。住人が使うとジョブ「見習い」に就き、マナと魔法を得る（ジョブは1人2つまで）' },
   { key: 'forestry', name: '植林', cost: 700, requires: [], desc: '木を畑で育てられる（20日で育ち、伐採すると木材35）' },
   { key: 'weedeye', name: '雑草の目利き', cost: 1200, requires: ['forestry'], desc: '作物を収穫するとき、収穫量の半分の牧草もいっしょに取れる（木と牧草は除く）' },
   { key: 'cotton', name: '綿花栽培', cost: 600, requires: [], desc: '綿花を畑で育てられる（15日で25個。服の材料）' },

@@ -1,3 +1,6 @@
+import { addJobXp, maxMana, nextProfUses, takeJob } from '../sim/magic';
+import { MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
+import type { Colonist } from '../sim/types';
 import type { Game } from '../game';
 import { DEBUG_SPEEDS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { THING_BY_KEY } from '../data/things';
@@ -41,6 +44,26 @@ export function DebugTab({ game }: { game: Game }) {
     fn();
     w.version++;
     game.addLog(`[デバッグ] ${label}`);
+  };
+
+  const mages = () => {
+    const sel = game.selection;
+    const one = sel?.kind === 'colonist' ? w.colonists.find((c) => c.id === sel.id) : undefined;
+    return one ? [one] : w.colonists;
+  };
+  const jobLv = (c: Colonist, n: number) => {
+    for (const j of c.magic?.jobs ?? []) {
+      let need = 0;
+      for (let l = c.magic!.levels[j].level; l < Math.min(MAX_JOB_LEVEL, c.magic!.levels[j].level + n); l++) need += jobXpToNext(l);
+      need -= c.magic!.levels[j].xp;
+      addJobXp({ ...c, magic: { ...c.magic!, jobs: [j] } } as Colonist, w, need);
+    }
+  };
+  const profUp = (c: Colonist) => {
+    for (const [k, s] of Object.entries(c.magic?.spells ?? {})) {
+      const next = nextProfUses(c.magic!, k);
+      if (next !== null) s.uses = next;
+    }
   };
 
   return (
@@ -175,6 +198,17 @@ export function DebugTab({ game }: { game: Game }) {
           for (const a of w.colonists) for (const b of w.colonists) if (a !== b) a.rel[b.id] = Math.min(100, (a.rel[b.id] ?? 0) + 30);
         }, '全員の好感度+30')}>好感度+30</button>
         <button class="tool" onClick={() => give({ silver: 500 }, '銀貨500')}>銀貨500</button>
+      </div>
+      <h3>魔法・ジョブ <span class="muted small">（選択中の住人。選んでいなければ全員）</span></h3>
+      <div class="tools">
+        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'apprentice')), '見習いに就かせました')}>見習いに就く</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => profUp(c)), '魔法の熟練度+1')}>熟練度+1</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => Object.values(c.magic?.spells ?? {}).forEach((s) => (s.ready = 0))), '魔法の間隔をリセットしました')}>間隔リセット</button>
+        <button class="tool" onClick={() => give({ awakenseed: 2 }, '目覚めの種')}>目覚めの種</button>
+        <button class="tool" onClick={() => give({ manaberry: 100 }, 'マナベリー')}>マナベリー100</button>
       </div>
       <h3>状態をいじる</h3>
       <div class="tools">

@@ -1,3 +1,4 @@
+import { MagicSummary, MagicView } from './MagicPanel';
 import { useState } from 'preact/hooks';
 import { SNOW_LEVEL_NAME, SNOW_SPEED, snowLevel } from '../data/weather';
 import { TRAIT_BY_KEY, TRAIT_GROUPS } from '../data/traits';
@@ -48,6 +49,7 @@ function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
         {v.state === 'arrive' ? 'こちらへ向かっている' : v.state === 'stay' ? '滞在中（取引できます）' : '帰るところ'} ・{' '}
         <span style={{ color: gl.color }}>{gl.label}</span>
       </p>
+      <MagicSummary m={v.magic} />
       {v.state === 'stay' && (
         <button class="btn" onClick={() => game.startTrade(v)}>取引する</button>
       )}
@@ -133,6 +135,7 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
       <div class="bars">
         <Bar label="体力" value={hpPct(e.health) / 100} color="#d0644a" />
       </div>
+      <MagicSummary m={e.magic} />
       <p class="muted small" style={{ display: e.state === 'prisoner' || e.state === 'downed' ? 'none' : undefined }}>
         {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${GEAR_BY_KEY[e.armor].name}`}
       </p>
@@ -489,6 +492,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         <Bar label="広さ" value={n.space ?? 0.5} color="#5ab0a0" />
       </div>
       <HealthView h={c.health} />
+      <MagicView game={game} c={c} />
       <div class="cols">
         <div>
           <h3>スキル</h3>

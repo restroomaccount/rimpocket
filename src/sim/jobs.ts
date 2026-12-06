@@ -16,7 +16,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', reinstall: '再設置', uninstall: '撤去',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '目覚めの種', reinstall: '再設置', uninstall: '撤去',
   hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理', extinguish: '消火',
 };
 

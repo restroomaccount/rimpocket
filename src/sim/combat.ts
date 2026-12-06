@@ -10,6 +10,7 @@ import { ANIMAL_BY_KEY } from '../data/animals';
 import { SKY_BY_KEY } from '../data/weather';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
+import { boostOf } from './magic';
 import { hasTrait, traitMagicMult, traitMoveMult } from './traits';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
@@ -59,29 +60,33 @@ export function statsOf(u: Unit): CombatStats {
     if (role === 'melee' && hasTrait(u, 'brawler')) tAcc = 1.15;
     if (role === 'ranged' && hasTrait(u, 'carefulShooter')) (tAcc = 1.15), (tCd = 1.25);
     if (role === 'ranged' && hasTrait(u, 'triggerHappy')) (tAcc = 0.85), (tCd = 0.75);
+    const boost = boostOf(u); // 身体強化
     return {
       role,
       weaponName: wd.name,
-      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h),
+      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1),
       range: wd.range!,
       cooldown: Math.round(wd.cooldown! * tCd),
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h),
       armor: (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor,
       evasion: xd?.evasion ?? 0,
-      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u),
+      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)),
       wound: woundOf(role, wq?.def ?? 'fists'),
     };
   }
   const d = ENEMY_BY_KEY[u.def];
   const wd = u.weapon ? GEAR_BY_KEY[u.weapon] : null;
   const atk = wd ? { damage: wd.damage!, range: wd.range!, cooldown: wd.cooldown!, accuracy: wd.accuracy! * 0.85 } : d.attack!;
+  const boost = boostOf(u);
+  const erole = wd?.role ?? 'melee';
   return {
-    role: wd?.role ?? 'melee',
+    role: erole,
     weaponName: wd?.name ?? 'きば・体当たり',
     ...atk,
+    damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1),
     armor: u.armor ? GEAR_BY_KEY[u.armor].armor ?? 0 : 0,
     evasion: 0,
-    moveMult: 1,
+    moveMult: 1 + (boost?.move ?? 0),
     wound: woundOf(wd?.role ?? 'melee', u.weapon, u.def),
   };
 }

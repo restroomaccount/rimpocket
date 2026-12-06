@@ -1,3 +1,4 @@
+import { boostOf, rollOutsiderMagic, toggleSpell, type MagicState } from './magic';
 import { genderFromSeed, rollLook } from './looks';
 import { Rng, hashString } from '../core/rng';
 import { SKILLS } from '../data/work';
@@ -43,6 +44,8 @@ export interface Enemy {
   path: number[];
   /** 体（部位ごとの怪我・出血） */
   health: Health;
+  /** 魔法・ジョブ（まれに持つ。src/sim/magic.ts） */
+  magic?: MagicState;
   /** 壁破り: 壊しに行く物（扉・壁・家具）と、そのマス */
   breachId?: number;
   breachTile?: number;
@@ -129,6 +132,15 @@ export function spawnRaid(w: World, typeKey?: string, size?: number, points?: nu
       captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: w.tick + TICKS_PER_DAY, emote: null,
       ...(faction ? { faction, species: w.rng.pick(FACTION_BY_KEY[faction].species) } : {}),
     });
+    // 人型はまれにジョブを持つ（身体強化を覚えていれば最初からオン）
+    if (def.humanoid) {
+      const e = w.enemies[w.enemies.length - 1];
+      const magic = rollOutsiderMagic(w.rng);
+      if (magic) {
+        e.magic = magic;
+        if (magic.spells.boost) toggleSpell(e, null, 'boost', true);
+      }
+    }
     spawned++;
   }
   if (spawned) {
@@ -191,6 +203,7 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   Object.assign(c, enemyProfile(w, e));
   c.look = rollLook(w.seed, e.id, c.species, c.gender);
   c.gear.weapon = null;
+  if (e.magic) c.magic = structuredClone(e.magic); // ジョブと魔法はそのまま
   dressStarter(c, w.seed);
   // 怪我はそのまま引き継ぐ（住人の体の大きさは1）
   const size = e.health.size ?? 1;
@@ -214,7 +227,7 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
 
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
-    e.moveProgress = Math.min(1, e.moveProgress + ENEMY_BY_KEY[e.def].speed / e.stepTicks);
+    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0))) / e.stepTicks);
     return true;
   }
   if (!e.path.length) return false;

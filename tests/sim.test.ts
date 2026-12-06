@@ -812,6 +812,7 @@ describe('魔石の継続入手', () => {
     // 燃料なしでは動かない
     forge.fuel = 0;
     w.colonists.length = 0;
+    w.nextThreatAt = w.nextEventAt = Infinity; // 襲撃・出来事で魔石が増えないように
     const before = w.countItem('manastone');
     run(w, TICKS_PER_DAY);
     expect(forge.acc ?? 0).toBe(0);
@@ -4173,5 +4174,216 @@ describe('牧草', () => {
     expect(h).toBe(0);
     const [p2, h2] = harvest(true);
     expect(h2).toBe(Math.round(p2 * 0.5));
+  });
+});
+
+import { addJobXp, boostOf, castSpell, cannotCast, leaveJob, manaRegen, maxMana, profOf, takeJob, toggleSpell, PER_MIN_TO_TICK } from '../src/sim/magic';
+import { JOB_BY_KEY, jobXpToNext } from '../src/data/jobs';
+import { SPELL_BY_KEY, MAX_PROF, cleanEffect } from '../src/data/spells';
+import { carryKg, orderAwaken } from '../src/sim/colonist';
+import { RECIPES } from '../src/data/recipes';
+
+
+describe('魔法とジョブ', () => {
+  it('はじめはジョブなし・マナ0。見習いに就くと Lv1 で集中持続を覚え、最大マナ30', () => {
+    const w = World.create(21);
+    const c = w.colonists[0];
+    expect(c.magic).toBeUndefined();
+    expect(maxMana(c.magic)).toBe(0);
+    expect(takeJob(c, w, 'apprentice')).toBe(true);
+    expect(c.magic!.levels.apprentice.level).toBe(1);
+    expect(Object.keys(c.magic!.spells)).toEqual(['focus']);
+    expect(maxMana(c.magic)).toBe(30);
+    expect(manaRegen(c.magic, w.tick)).toBeCloseTo(0.05);
+    expect(takeJob(c, w, 'apprentice')).toBe(false); // 同じジョブは重ねない
+  });
+
+  it('マナは20分で1回復し、上限で止まる', () => {
+    const w = noTraits(World.create(22));
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    c.magic!.spells.focus.auto = false;
+    c.magic!.mana = 0;
+    run(w, Math.round(TICKS_PER_DAY / 1440 * 200)); // 200分
+    expect(c.magic!.mana).toBeGreaterThan(9);
+    expect(c.magic!.mana).toBeLessThan(11);
+    c.magic!.mana = 29.99;
+    run(w, 600);
+    expect(c.magic!.mana).toBe(30);
+  });
+
+  it('スキル経験値がジョブにも入り、Lv5 で身体強化・Lv10 でクリーニングを覚える。最大マナはLvごとに2%', () => {
+    const w = World.create(23);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    let need = 0;
+    for (let l = 1; l < 5; l++) need += jobXpToNext(l);
+    addJobXp(c, w, need - 1);
+    expect(c.magic!.levels.apprentice.level).toBe(4);
+    expect(c.magic!.spells.boost).toBeUndefined();
+    gainXp(c, w, 'construction', 100);
+    expect(c.magic!.levels.apprentice.level).toBeGreaterThanOrEqual(5);
+    expect(c.magic!.spells.boost).toBeDefined();
+    for (let l = c.magic!.levels.apprentice.level; l < 10; l++) addJobXp(c, w, jobXpToNext(l));
+    expect(c.magic!.levels.apprentice.level).toBe(10);
+    expect(c.magic!.spells.clean).toBeDefined();
+    expect(maxMana(c.magic)).toBeCloseTo(30 * 1.18);
+    // スキルが最大でもジョブには入る
+    c.skills.mining.level = 20;
+    const xp = c.magic!.levels.apprentice.xp;
+    gainXp(c, w, 'mining', 50);
+    expect(c.magic!.levels.apprentice.xp).toBeGreaterThan(xp);
+  });
+
+  it('ジョブを外しても魔法とレベルは残り、ジョブは2つまで', () => {
+    const w = World.create(24);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    addJobXp(c, w, 100000);
+    leaveJob(c, 'apprentice');
+    expect(c.magic!.jobs).toEqual([]);
+    expect(c.magic!.spells.clean).toBeDefined();
+    expect(maxMana(c.magic)).toBe(0);
+    const lv = c.magic!.levels.apprentice.level;
+    takeJob(c, w, 'apprentice');
+    expect(c.magic!.levels.apprentice.level).toBe(lv);
+    c.magic!.jobs.push('dummy');
+    expect(takeJob(c, w, 'apprentice')).toBe(false);
+  });
+
+  it('集中持続: マナ5で24時間 回復+0.05、72時間は使えない。魔法でジョブ経験値', () => {
+    const w = World.create(25);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    c.magic!.mana = 30;
+    const xp = c.magic!.levels.apprentice.xp;
+    expect(castSpell(c, w, 'focus')).toBe(true);
+    expect(c.magic!.mana).toBe(25);
+    expect(c.magic!.levels.apprentice.xp - xp).toBe(50 + 5 * 10);
+    expect(manaRegen(c.magic, w.tick)).toBeCloseTo(0.1);
+    expect(cannotCast(c, w, 'focus')).toMatch(/あと/);
+    expect(manaRegen(c.magic, w.tick + TICKS_PER_HOUR * 24 + 1)).toBeCloseTo(0.05);
+    expect(c.magic!.spells.focus.ready).toBe(w.tick + TICKS_PER_HOUR * 72);
+    expect(c.magic!.spells.focus.uses).toBe(1);
+  });
+
+  it('集中持続は自動で使う', () => {
+    const w = World.create(26);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    c.magic!.mana = 10;
+    run(w, 120);
+    expect(c.magic!.spells.focus.uses).toBe(1);
+    expect(c.magic!.focusUntil).toBeGreaterThan(w.tick);
+  });
+
+  it('身体強化: オンで最大マナ−30・被ダメ−20%・近接+20%・運搬+10kg・移動速度アップ', () => {
+    const w = noTraits(World.create(27));
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    addJobXp(c, w, 6000);
+    c.gear.weapon = { def: 'woodsword', q: 0 };
+    const before = statsOf(c), kg = carryKg(c);
+    c.magic!.mana = 30;
+    expect(castSpell(c, w, 'boost')).toBe(true);
+    expect(boostOf(c)).not.toBeNull();
+    expect(maxMana(c.magic)).toBeCloseTo(Math.max(0, 30 * (1 + 0.02 * (c.magic!.levels.apprentice.level - 1)) - 30));
+    expect(c.magic!.mana).toBeLessThanOrEqual(maxMana(c.magic));
+    const after = statsOf(c);
+    expect(after.damage / before.damage).toBeCloseTo(1.2);
+    expect(after.moveMult / before.moveMult).toBeCloseTo(1.1);
+    expect(carryKg(c) - kg).toBeCloseTo(10);
+    // 受けるダメージ −20%
+    const a = w.colonists[1];
+    a.traits = [];
+    w.hurtColonist(c, 10, 'bruise', 'torso');
+    w.hurtColonist(a, 10, 'bruise', 'torso');
+    const dmg = (u: Colonist) => u.health.injuries.reduce((s, i) => s + i.dmg, 0);
+    expect(dmg(c) / dmg(a)).toBeCloseTo(0.8);
+    expect(toggleSpell(c, w, 'boost', false)).toBe(true);
+    expect(boostOf(c)).toBeNull();
+    expect(c.magic!.spells.boost.uses).toBe(1);
+  });
+
+  it('身体強化はオンのまま6時間ごとに使用回数+1', () => {
+    const w = World.create(28);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    addJobXp(c, w, 6000);
+    toggleSpell(c, w, 'boost', true);
+    run(w, TICKS_PER_HOUR * 6 + 120);
+    expect(c.magic!.spells.boost.uses).toBe(2);
+  });
+
+  it('クリーニング: マナ10で3×3の汚れを落とし、3時間は使えない', () => {
+    const w = World.create(29);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    addJobXp(c, w, 20000);
+    c.magic!.mana = 30;
+    for (let dx = -2; dx <= 2; dx++) w.addFilth(w.idx(c.x + dx, c.y), 'dirt', 3);
+    expect(castSpell(c, w, 'clean')).toBe(true);
+    expect(c.magic!.mana).toBe(20);
+    expect(w.filth.has(w.idx(c.x, c.y))).toBe(false);
+    expect(w.filth.has(w.idx(c.x + 1, c.y))).toBe(false);
+    expect(w.filth.has(w.idx(c.x + 2, c.y))).toBe(true);
+    expect(c.magic!.spells.clean.ready - w.tick).toBe(TICKS_PER_HOUR * 3);
+    expect(castSpell(c, w, 'clean')).toBe(false);
+  });
+
+  it('熟練度は使用回数で最大Lv10まで上がり、効果・範囲・間隔が良くなる', () => {
+    const w = World.create(30);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    addJobXp(c, w, 20000);
+    expect(MAX_PROF).toBe(10);
+    for (const k of ['focus', 'boost', 'clean']) expect(SPELL_BY_KEY[k].profUses.length).toBe(10);
+    const s = c.magic!.spells.clean;
+    s.uses = SPELL_BY_KEY.clean.profUses[0] - 1;
+    expect(profOf(c.magic, 'clean')).toBe(0);
+    s.uses++;
+    expect(profOf(c.magic, 'clean')).toBe(1);
+    s.uses = 1e6;
+    expect(profOf(c.magic, 'clean')).toBe(10);
+    expect(cleanEffect(10).radius).toBeGreaterThan(cleanEffect(0).radius);
+    c.magic!.mana = 30;
+    castSpell(c, w, 'clean');
+    expect(c.magic!.spells.clean.ready - w.tick).toBeLessThan(TICKS_PER_HOUR * 3);
+  });
+
+  it('目覚めの種: 研究「魔力の目覚め」でマナベリーから作れ、使うと見習いに就く', () => {
+    expect(RES.awakening.requires).toEqual(['manacrop']);
+    const r = RECIPES.find((x) => x.key === 'awakenseed')!;
+    expect(r.research).toBe('awakening');
+    expect(r.ingredients.manaberry).toBeGreaterThan(0);
+    const w = World.create(31);
+    const c = w.colonists[0];
+    w.dropItem(c.x + 1, c.y, 'awakenseed', 1);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'awakenseed')![0];
+    expect(orderAwaken(c, w, i)).toBeNull();
+    run(w, 1200);
+    expect(c.magic?.jobs).toEqual(['apprentice']);
+    expect(w.items.get(i)).toBeUndefined();
+    expect(c.magic!.mana).toBeGreaterThan(20);
+    // ジョブが2つなら使えない
+    c.magic!.jobs = ['x', 'y'];
+    w.dropItem(c.x + 1, c.y, 'awakenseed', 1);
+    const j = [...w.items.entries()].find(([, s]) => s.def === 'awakenseed')![0];
+    expect(orderAwaken(c, w, j)).toMatch(/2つまで/);
+  });
+
+  it('マナはセーブ・ロードで引き継がれる', () => {
+    const w = World.create(32);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    c.magic!.mana = 12.5;
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(w2.colonists[0].magic).toEqual(c.magic);
+    expect(w2.colonists[1].magic).toBeUndefined();
+  });
+
+  it('PER_MIN_TO_TICK と JOB の定義', () => {
+    expect(PER_MIN_TO_TICK * TICKS_PER_DAY).toBe(1440);
+    expect(JOB_BY_KEY.apprentice.spells).toEqual({ 1: 'focus', 5: 'boost', 10: 'clean' });
   });
 });

@@ -49,7 +49,7 @@ export const ITEM_VALUE: Record<string, number> = {
   berry: 1.5, potato: 1.2, rice: 1.2, wheat: 0.8, flour: 1.4, herb: 15, cacao: 3, manaberry: 4, egg: 3, milk: 3, honey: 4,
   meat: 1.5, humanmeat: 0.5, cotton: 1.5,
   club: 20, knife: 25, spear: 32, smallbow: 30, twigstaff: 50, woodsword: 45, stonehammer: 70, shortbow: 60, longbow: 110, staff: 120,
-  woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, charm: 80, feather: 100, ring: 130,
+  woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, awakenseed: 250, charm: 80, feather: 100, ring: 130,
 };
 for (const a of APPAREL) ITEM_VALUE[a.key] ??= a.value;
 // 料理・デザート: 簡単8・手の込んだ13・豪華26・デザート14（人肉入りは1/4）

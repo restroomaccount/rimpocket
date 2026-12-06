@@ -1,3 +1,4 @@
+import { boostOf, normalizeMagic } from './magic';
 import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
@@ -50,7 +51,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 34;
+export const SAVE_VERSION = 35;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -144,8 +145,10 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  kind: Role | 'guard' | 'trap';
+  kind: Role | 'guard' | 'trap' | 'spell';
   until: number;
+  /** spell: 光の輪の半径（マス） */
+  r?: number;
 }
 
 export interface ResearchState {
@@ -846,6 +849,7 @@ export class World implements PathGrid {
   /** 住人にけがを負わせる（部位は省略でランダム）。部位を失う・致命傷・ダウンの処理もここで */
   hurtColonist(c: Colonist, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
     dmg *= traitDamageTakenMult(c); // 頑丈
+    dmg *= 1 - (boostOf(c)?.guard ?? 0); // 身体強化
     const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
     if (r.fatal) {
       this.killColonist(c, `${PART_BY_KEY[r.part].name}に致命傷を負い`);
@@ -860,6 +864,7 @@ export class World implements PathGrid {
   }
   /** 敵に怪我を負わせる。急所が壊れたら死に、痛み・出血がひどければダウン */
   hurtEnemy(e: Enemy, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
+    dmg *= 1 - (boostOf(e)?.guard ?? 0); // 身体強化
     const r = injureHealth(e.health, part ?? pickPart(e.health, this.rng.next()), kind, dmg);
     if (r.fatal) this.killEnemy(e, `${e.name}は${partName(e.health, r.part)}に致命傷を負って倒れた`);
     else {
@@ -2091,6 +2096,8 @@ function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; 
   if (!Array.isArray(c.schedule) || c.schedule.length !== 24) c.schedule = defaultSchedule(); // v16以前: 生活リズムなし
   c.needs.joy ??= 0.7; // 娯楽ゲージ追加前のセーブ
   c.thoughts = c.thoughts.filter((t) => t.key !== 'ateAtTable' && t.key !== 'sleptInBed'); // 廃止した思い
+  c.magic = normalizeMagic(c.magic); // v34以前: 魔法なし
+  if (!c.magic) delete c.magic;
   bioFromId(c); // v17以前: 性別・年齢・誕生日・情熱なし
   c.health ??= healthFromHp(c); // 部位ごとの体力より前のセーブ（v10以前）
   delete (c as Partial<Colonist> & { bleedAt?: number }).bleedAt;
