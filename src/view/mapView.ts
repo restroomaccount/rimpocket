@@ -532,6 +532,7 @@ export class MapView {
       case 'fridge':
       case 'freezer':
       case 'guard':
+      case 'manaforge':
         return `b:${th.def}_${th.bp ? 'off' : (th.fuel ?? 0) > 0 ? 'on' : 'empty'}`;
       case 'torch':
         return `b:torch_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : this.game.world.activeMagic.light.includes(th) ? 'on' : 'off'}`;

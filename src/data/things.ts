@@ -50,13 +50,17 @@ export interface ThingDef {
    * 燃料で動く設備。fuel: 燃料のアイテム（省略時は魔石）。perDay: 動いている間の1日あたりの消費。
    * light: 明かり（屋外は夜だけ・部屋の中はいつも灯る）。heat: 周りを暖める（部屋なら部屋全体をわずかに、屋外は半径2マスを+heat℃）
    */
-  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; heat?: number };
+  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard' | 'forge'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; heat?: number };
   /** 椅子: テーブルの隣に置くと、着席して食事・くつろぐ場所になる */
   seat?: boolean;
   /** テーブル */
   table?: boolean;
   /** 魔石を生む（1日あたりの基本量、近くの魔石の鉱脈1マスごとの上乗せ、上乗せの上限、数える半径） */
   spring?: { perDay: number; perVein: number; maxBonus: number; radius: number };
+  /** 魔石錬成釜: 燃料がある間 interval 日ごとに魔石 amount 個。隣のアンテナ1本ごとに boost 日短縮（最短 minInterval 日） */
+  forge?: { interval: number; amount: number; boost: number; minInterval: number };
+  /** マナ収集アンテナ（隣の魔石錬成釜を早める） */
+  antenna?: boolean;
   /** 娯楽家具: 1時間あたりの娯楽の回復量、遊び方、伸びるスキル、使ったときの思い */
   joy?: { perHour: number; label: string; skill?: 'social' | 'intellect' | 'magic'; thought?: string };
   /** 敵が踏むとダメージ（再装填まで cool tick） */
@@ -213,6 +217,16 @@ export const THINGS: ThingDef[] = [
     spring: { perDay: 1, perVein: 0.15, maxBonus: 1.5, radius: 4 }, beauty: 5,
   },
   {
+    key: 'manaforge', name: '魔石錬成釜', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { iron: 120, manastone: 15 }, work: 300, paint: 'single', size: [2, 2], research: 'massmana',
+    magic: { effect: 'forge', max: 12, perDay: 1, radius: 0 },
+    forge: { interval: 5, amount: 30, boost: 0.5, minInterval: 1 },
+  },
+  {
+    key: 'manaantenna', name: 'マナ収集アンテナ', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { iron: 25, manastone: 5 }, work: 80, paint: 'path', research: 'massmana', antenna: true,
+  },
+  {
     key: 'spiketrap', name: 'トゲ罠', layer: 'main', category: 'defense', blocks: false, passCost: 1.2,
     cost: { wood: 10, iron: 5 }, work: 20, paint: 'path', research: 'defense', trap: { damage: 30, rearm: 1200 },
   },
@@ -305,6 +319,7 @@ export function fuelsOf(d: ThingDef): string[] {
 }
 export function buildCat(d: ThingDef): BuildCat {
   if (d.magic) return fuelOf(d) === 'manastone' ? 'magic' : 'furniture';
+  if (d.antenna) return 'magic';
   if (d.joy) return 'joy';
   if (d.workbench || d.researchBench || d.crematorium) return 'production';
   if (d.crafted) return 'joy';

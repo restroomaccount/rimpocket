@@ -203,7 +203,7 @@ export class World implements PathGrid {
   roomSizes = new Map<number, number>();
   roomTemps = new Map<number, number>();
   /** 稼働中の魔法設備（60tickごとに更新） */
-  activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [], guard: [] };
+  activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [] };
   // ---- 戦闘 ----
   enemies: Enemy[] = [];
   raidGroups: Record<number, RaidGroup> = {};
@@ -1199,7 +1199,7 @@ export class World implements PathGrid {
   // ---------- 魔法設備 ----------
   private updateMagic(): void {
     const dark = darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
-    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [] };
+    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [] };
     for (const th of this.things.values()) {
       // 罠の再装填が終わったら絵を戻す
       if (th.cool && th.cool > this.tick - PLANT_INTERVAL && th.cool <= this.tick) this.version++;
@@ -1216,6 +1216,7 @@ export class World implements PathGrid {
       th.fuel = Math.max(0, th.fuel - (m.perDay * PLANT_INTERVAL) / TICKS_PER_DAY);
       if (before > 0 && th.fuel <= 0) this.version++;
       next[m.effect].push(th);
+      if (m.effect === 'forge') this.tickForge(th);
     }
     const changed = (Object.keys(next) as MagicEffect[]).some((k) => next[k].length !== this.activeMagic[k].length);
     this.activeMagic = next;
@@ -1238,6 +1239,33 @@ export class World implements PathGrid {
       const n = Math.floor(th.acc);
       th.acc -= n;
       this.dropItem(th.x, th.y, 'manastone', n);
+    }
+  }
+  /** 魔石錬成釜に隣接している（上下左右）完成済みのマナ収集アンテナの数 */
+  forgeAntennas(th: Thing): number {
+    const [fw, fh] = footprint(th.def, th.rot);
+    const seen = new Set<number>();
+    const look = (x: number, y: number) => {
+      if (!this.inBounds(x, y)) return;
+      const t = this.mainAt(this.idx(x, y));
+      if (t && !t.bp && THING_BY_KEY[t.def].antenna) seen.add(t.id);
+    };
+    for (let dx = 0; dx < fw; dx++) (look(th.x + dx, th.y - 1), look(th.x + dx, th.y + fh));
+    for (let dy = 0; dy < fh; dy++) (look(th.x - 1, th.y + dy), look(th.x + fw, th.y + dy));
+    return seen.size;
+  }
+  /** 魔石錬成釜の生産間隔（日） */
+  forgeInterval(th: Thing): number {
+    const f = THING_BY_KEY[th.def].forge!;
+    return Math.max(f.minInterval, f.interval - f.boost * this.forgeAntennas(th));
+  }
+  private tickForge(th: Thing): void {
+    const f = THING_BY_KEY[th.def].forge;
+    if (!f) return;
+    th.acc = (th.acc ?? 0) + PLANT_INTERVAL / (this.forgeInterval(th) * TICKS_PER_DAY);
+    if (th.acc >= 1) {
+      th.acc -= 1;
+      this.dropItem(th.x, th.y, 'manastone', f.amount);
     }
   }
   /** (x,y) が稼働中の設備の範囲内か */

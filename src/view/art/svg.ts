@@ -404,6 +404,31 @@ BUILD.spiketrap_ready = trapSvg(false);
 BUILD.spiketrap_sprung = trapSvg(true);
 for (const st of ['on', 'off', 'empty'] as const) BUILD[`guard_${st}`] = guardSvg(st);
 for (const st of ['on', 'off', 'empty'] as const) BUILD[`torch_${st}`] = torchSvg(st);
+
+/** 魔石錬成釜（2×2）: 鉄の大釜に紫の魔力が煮え立つ */
+function manaforgeSvg(state: 'on' | 'off' | 'empty'): string {
+  const lit = state === 'on';
+  let b = '';
+  if (lit) b += '<circle cx="32" cy="30" r="30" fill="#b48cff" opacity="0.18"/>';
+  b += [[10, 56], [54, 56], [32, 60]].map(([x, y]) => `<rect x="${x - 4}" y="${y - 8}" width="8" height="8" rx="1.5" fill="#4a4a52" stroke="#2a2a30" stroke-width="0.8"/>`).join('');
+  b += `<rect x="12" y="50" width="40" height="8" rx="2" fill="${lit ? '#f08a3a' : '#3a3036'}"/>`;
+  if (lit) b += '<path d="M16 58 q3 -8 6 -2 q3 -9 6 2 q3 -7 6 0 q3 -9 6 0 q3 -6 6 0 Z" fill="#ffd84a" opacity="0.9"/>';
+  b += '<path d="M6 22 Q6 54 32 54 Q58 54 58 22 Z" fill="#6a6e78" stroke="#383b42" stroke-width="1.4"/>';
+  b += '<path d="M12 30 Q14 48 32 49" stroke="#8e939e" stroke-width="2" fill="none" opacity="0.7"/>';
+  b += '<path d="M14 38 h36 M10 30 h44" stroke="#4e5158" stroke-width="1.2"/>';
+  b += '<circle cx="32" cy="40" r="5" fill="#2e2a3a" stroke="#9b6cf0" stroke-width="1.2"/><path d="M32 36.5 L34.5 40 L32 43.5 L29.5 40 Z" fill="#c8a8ff"/>';
+  b += '<ellipse cx="32" cy="22" rx="27" ry="8" fill="#55585f" stroke="#383b42" stroke-width="1.4"/>';
+  b += `<ellipse cx="32" cy="22" rx="23" ry="6" fill="${state === 'empty' ? '#3a3540' : lit ? '#8a5ae0' : '#5a4a7a'}"/>`;
+  if (lit) b += '<ellipse cx="26" cy="21" rx="7" ry="2" fill="#e8dcff" opacity="0.7"/><circle cx="38" cy="20" r="2.2" fill="#d8c4ff"/><circle cx="20" cy="23" r="1.4" fill="#d8c4ff"/><circle cx="33" cy="10" r="2.4" fill="#c8a8ff" opacity="0.7"/><circle cx="40" cy="4" r="1.6" fill="#c8a8ff" opacity="0.5"/><circle cx="26" cy="6" r="1.8" fill="#c8a8ff" opacity="0.55"/>';
+  b += '<path d="M4 20 q-3 4 1 8 M60 20 q3 4 -1 8" stroke="#383b42" stroke-width="2" fill="none"/>';
+  if (state === 'empty') b += '<circle cx="54" cy="8" r="5" fill="#d0544a" stroke="#fff" stroke-width="1.2"/><path d="M54 5 V9 M54 11 V11.3" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>';
+  return svg(64, 64, b);
+}
+for (const st of ['on', 'off', 'empty'] as const) BUILD[`manaforge_${st}`] = manaforgeSvg(st);
+BUILD.manaantenna = svg(32, 32, '<ellipse cx="16" cy="28" rx="8" ry="2.6" fill="#000" opacity="0.2"/><path d="M10 29 L13 18 H19 L22 29 Z" fill="#6a6e78" stroke="#383b42" stroke-width="0.8"/><rect x="15" y="6" width="2" height="13" fill="#8e939e" stroke="#4e5158" stroke-width="0.5"/>' +
+  '<path d="M8 12 q8 5 16 0" stroke="#9a9fa8" stroke-width="1.4" fill="none"/><path d="M10 8 q6 4 12 0" stroke="#9a9fa8" stroke-width="1.2" fill="none"/>' +
+  '<circle cx="16" cy="4.5" r="3.2" fill="#9b6cf0" stroke="#e8dcff" stroke-width="0.8"/><circle cx="15" cy="3.6" r="1" fill="#fff"/>' +
+  '<path d="M5 4 q-2 3 0 6 M27 4 q2 3 0 6" stroke="#c8a8ff" stroke-width="0.9" fill="none" opacity="0.8"/><circle cx="16" cy="23" r="1.6" fill="#c8a8ff"/>');
 for (const [dev, col] of [['lamp', '#ffe27a'], ['climate', '#7ad8ff'], ['growth', '#8ef07a'], ['healing', '#ff9ad0'], ['fridge', '#bfeaff'], ['freezer', '#5a8ce8']] as const) {
   BUILD[`${dev}_on`] = deviceSvg(col, 'on');
   BUILD[`${dev}_off`] = deviceSvg(col, 'off');

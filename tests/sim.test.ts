@@ -8,7 +8,7 @@ import { spawnHerd } from '../src/sim/animals';
 import { activeThoughts, observeCorpses } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
 import { findBed, findJoy } from '../src/sim/jobs';
-import { bedHead } from '../src/data/things';
+import { bedHead, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
 
@@ -746,6 +746,51 @@ describe('魔石の継続入手', () => {
     const base = w.springRate(well);
     w.map.set(x + 1, y + 1, TERRAIN_BY_KEY.manavein.id);
     expect(w.springRate(well)).toBeGreaterThan(base);
+  });
+
+  it('魔石錬成釜は燃料があれば5日ごとに魔石30個、隣のアンテナ1本ごとに0.5日早まる', () => {
+    const w = World.create(63);
+    const [hx, hy] = w.home();
+    const x = hx + 4, y = hy + 4;
+    for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) {
+      w.map.set(x + dx, y + dy, TERRAIN_BY_KEY.grass.id);
+      const m = w.mainAt(w.idx(x + dx, y + dy));
+      if (m) w.removeThing(m.id);
+    }
+    const forge = w.addThing('manaforge', x, y);
+    expect(w.forgeInterval(forge)).toBe(5);
+    w.addThing('manaantenna', x - 1, y);
+    w.addThing('manaantenna', x + 2, y + 1);
+    w.addThing('manaantenna', x - 1, y - 1); // 斜めは数えない
+    expect(w.forgeAntennas(forge)).toBe(2);
+    expect(w.forgeInterval(forge)).toBe(4);
+    // 燃料なしでは動かない
+    forge.fuel = 0;
+    w.colonists.length = 0;
+    const before = w.countItem('manastone');
+    run(w, TICKS_PER_DAY);
+    expect(forge.acc ?? 0).toBe(0);
+    forge.fuel = 1000;
+    run(w, TICKS_PER_DAY * 4 + 600);
+    expect(w.countItem('manastone') - before).toBe(30);
+    expect(RES.massmana.requires).toContain('manawell');
+    expect(THING_BY_KEY.manaforge.research).toBe('massmana');
+    expect(THING_BY_KEY.manaantenna.magic).toBeUndefined();
+  });
+
+  it('魔石錬成釜（2×2）にも住人が魔石の燃料を入れに来る', () => {
+    const w = World.create(64);
+    const [hx, hy] = w.home();
+    const x = hx + 4, y = hy + 4;
+    for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) {
+      w.map.set(x + dx, y + dy, TERRAIN_BY_KEY.grass.id);
+      const m = w.mainAt(w.idx(x + dx, y + dy));
+      if (m) w.removeThing(m.id);
+    }
+    const forge = w.addThing('manaforge', x, y);
+    w.dropItem(hx, hy, 'manastone', 20);
+    run(w, TICKS_PER_DAY / 2);
+    expect(forge.fuel ?? 0).toBeGreaterThan(6);
   });
 
   it('魔物を倒すと魔石を落とす（1回だけ）', () => {
@@ -3907,7 +3952,7 @@ describe('射線', () => {
     for (let dy = -3; dy <= 3; dy++) {
       const i = w.idx(c.x + 3, c.y + dy);
       const m = w.mainGrid[i];
-      if (m) w.removeThing(m);
+      if (m) w.removeThing(m.id);
       w.addThing('wall', c.x + 3, c.y + dy);
     }
     expect(hasLOS(w, c, e)).toBe(false);

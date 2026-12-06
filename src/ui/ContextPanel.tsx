@@ -590,13 +590,14 @@ function thingStatus(w: World, th: Thing): string {
     const fuels = fuelsOf(d);
     const fuel = fuels.length > 1 ? '燃料' : ITEM_BY_KEY[fuels[0]].name;
     const perDay = w.fuelPerDay(th);
-    const note = { light: `周りを照らす（屋外は夜だけ・部屋の中はいつも${d.magic.heat ? '。周りを少し暖める' : ''}）`, climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）` }[d.magic.effect];
+    const note = { light: `周りを照らす（屋外は夜だけ・部屋の中はいつも${d.magic.heat ? '。周りを少し暖める' : ''}）`, climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）`, forge: d.forge ? `${w.forgeInterval(th).toFixed(1)}日ごとに魔石${d.forge.amount}個を生む（隣のマナ収集アンテナ1本ごとに${d.forge.boost}日短縮・いま${w.forgeAntennas(th)}本）。進み ${Math.floor((th.acc ?? 0) * 100)}%` : '' }[d.magic.effect];
     const use = perDay > 0 ? `1日に約${perDay < 1 ? perDay.toFixed(1) : Math.round(perDay * 10) / 10}個${d.magic.effect === 'guard' ? '＋1発ごとに0.12個' : ''}（もつのは約${((th.fuel ?? 0) / perDay).toFixed(1)}日）` : 'ここでは動かない';
     return `${fuel} ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? `${fuel}切れ` : '待機中'} ・ ${use}（${note}${fuels.length > 1 ? `。燃料は${fuels.map((k) => ITEM_BY_KEY[k].name).join('→')}の順に使う` : ''}）`;
   }
   if (d.seat) return w.isSeat(th) ? '座って食事ができる・娯楽「くつろぐ」（娯楽が1時間に18%回復）' : 'テーブルの方を向けて隣に置くと、座って食事・くつろげる（↻で向きを変える）';
   if (d.table) return 'テーブルの方を向いた椅子を隣に置くと、座って食事・くつろげる';
   if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
+  if (d.antenna) return '魔石錬成釜の隣（上下左右）に置くと、釜の生産間隔が0.5日縮む（燃料は不要）';
   if (d.spring) return `1日に魔石 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
   if (d.animalBed) {
