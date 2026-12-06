@@ -1,5 +1,6 @@
 import { boostOf, rollOutsiderMagic, tickCast, tickMagic, toggleSpell, type MagicState } from './magic';
 import { slowed, tryCombatSpell } from './spellcast';
+import { buffPower, type Buff } from './buffs';
 import { SLOW_MULT } from '../data/spells';
 import { genderFromSeed, rollLook } from './looks';
 import { Rng, hashString } from '../core/rng';
@@ -50,6 +51,8 @@ export interface Enemy {
   magic?: MagicState;
   /** 鈍足（フリーズ）が切れる tick */
   slowUntil?: number;
+  /** 時間つきの状態効果（src/sim/buffs.ts） */
+  buffs?: Buff[];
   /** 壁破り: 壊しに行く物（扉・壁・家具）と、そのマス */
   breachId?: number;
   breachTile?: number;
@@ -369,7 +372,7 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (e.emote && e.emote.until <= w.tick) e.emote = null;
   // 出血・傷の治り（手当てされた捕虜はよく治る）
   if (w.tick % HEALTH_INTERVAL === e.id % HEALTH_INTERVAL && (e.health.injuries.length || e.health.blood < 1)) {
-    const rate = e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5;
+    const rate = (e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5) * buffPower(e, 'regen', w.tick, 1);
     if (tickHealth(e.health, HEALTH_INTERVAL, rate) === 'bled') return w.killEnemy(e, `${e.name}は血を流しすぎて力尽きた…`);
     if (e.state === 'raid' || e.state === 'flee') {
       if (healthDown(e.health)) return w.downEnemy(e);
@@ -390,7 +393,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     return;
   }
   if (e.cooldown > 0) e.cooldown--;
-  if (e.magic) tickMagic(e, w, { awake: false, canAct: e.state === 'raid' && !e.steal });
+  if (e.magic) tickMagic(e, w, { awake: false, canAct: e.state === 'raid' && !e.steal, support: e.state === 'raid' && !e.steal });
   // 詠唱中は動かない
   if (e.magic?.cast) {
     if (e.moveProgress < 1) step(e, w);

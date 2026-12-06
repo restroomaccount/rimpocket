@@ -4421,7 +4421,7 @@ describe('魔法とジョブ', () => {
   });
 });
 
-import { beginCast, cooldownOf } from '../src/sim/magic';
+import { beginCast, cancelCast, cooldownOf } from '../src/sim/magic';
 import { lineTiles, tryCombatSpell } from '../src/sim/spellcast';
 import { castTicks, freezeEffect, igniteEffect, SPELLS } from '../src/data/spells';
 import { REQUEST_BOOK_CHANCE } from '../src/sim/events';
@@ -4639,5 +4639,141 @@ describe('魔法とジョブ（その2: 狙う魔法・魔導士）', () => {
     expect(w2.colonists[0].magic!.cast).toEqual(c.magic!.cast);
     expect(w2.colonists[0].health.injuries.some((x) => x.kind === 'frost')).toBe(true);
     expect(w2.colonists[0].slowUntil).toBe(c.slowUntil);
+  });
+});
+
+import { healEffect, regenEffect, circleEffect, medifyEffect } from '../src/data/spells';
+import { buffPower } from '../src/sim/buffs';
+import { tendAll } from '../src/sim/health';
+import { tryAutoHeal } from '../src/sim/healing';
+import { stepCastOrder } from '../src/sim/spellcast';
+
+/** 癒術士 Lv40（全部の魔法）＋マナ満タン・自動オフ */
+const archhealer = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { healer: { level: 40, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'healer');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その3: 癒術士）', () => {
+  it('癒術士 Lv1/12/18/28 でヒール・メディファイ・ヒーリングサークル・リジェネレート', () => {
+    const w = noTraits(World.create(201));
+    const c = w.colonists[0];
+    takeJob(c, w, 'healer');
+    expect(Object.keys(c.magic!.spells)).toEqual(['heal']);
+    expect(c.magic!.spells.heal.auto).toBe(true); // ヒールは初期で自動
+    const st = c.magic!.levels.healer;
+    st.level = 27;
+    addJobXp(c, w, 1e6); // Lv27 から上がると Lv28 までの魔法を覚える
+    for (const k of ['heal', 'medify', 'healcircle', 'regen']) expect(c.magic!.spells[k]).toBeDefined();
+  });
+
+  it('ヒール: 重い傷から治し、出血を止める。失った部位は戻らない。けががない相手には使えない', () => {
+    const { w, c } = archhealer(202);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    expect(castSpell(c, w, 'heal', { id: o.id, x: o.x, y: o.y })).toBe(false); // けががない
+    w.hurtColonist(o, 20, 'burn', 'torso');
+    w.hurtColonist(o, 6, 'cut', 'larm');
+    o.health.lost.rarm = 'lost';
+    expect(bleedRate(o.health)).toBeGreaterThan(0);
+    const before = injSum(o.health);
+    expect(castSpell(c, w, 'heal', { id: o.id, x: o.x, y: o.y })).toBe(true);
+    const amt = healEffect(0).amount;
+    expect(before - injSum(o.health)).toBeCloseTo(Math.min(before, amt));
+    expect(injSum(o.health, 'burn')).toBeLessThan(20 - amt + 0.01); // やけど（重い方）から
+    expect(bleedRate(o.health)).toBe(0); // 傷口がふさがる
+    expect(o.health.lost.rarm).toBe('lost');
+  });
+
+  it('ヒール・リジェネレートは敵や動物にもかけられる', () => {
+    const { w, c } = archhealer(203);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 3, c.y);
+    w.hurtEnemy(e, 10, 'cut');
+    expect(castSpell(c, w, 'heal', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(e.tended).toBe(true);
+    expect(castSpell(c, w, 'regen', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(buffPower(e, 'regen', w.tick)).toBeCloseTo(regenEffect(0).mult);
+    expect(buffPower(e, 'regen', w.tick + regenEffect(0).hours * TICKS_PER_HOUR + 1)).toBe(0); // 時間で切れる
+  });
+
+  it('リジェネレート: 傷の治りが速くなる', () => {
+    const mk = (regen: boolean) => {
+      const { w, c } = archhealer(204);
+      w.hurtColonist(c, 10, 'bruise', 'lleg');
+      tendAll(c, 1);
+      if (regen) castSpell(c, w, 'regen', { id: c.id, x: c.x, y: c.y });
+      run(w, 4000);
+      return injSum(c.health);
+    };
+    expect(mk(true)).toBeLessThan(mk(false) - 0.5);
+  });
+
+  it('メディファイ: 食中毒を軽くする（熟練度10で治る）。病気でなければ使えない', () => {
+    const { w, c } = archhealer(205);
+    expect(castSpell(c, w, 'medify', { id: c.id, x: c.x, y: c.y })).toBe(false);
+    c.poisonUntil = w.tick + 20000;
+    expect(castSpell(c, w, 'medify', { id: c.id, x: c.x, y: c.y })).toBe(true);
+    expect(c.poisonUntil! - w.tick).toBeCloseTo(20000 * (1 - medifyEffect(0).cure), -1);
+    c.magic!.spells.medify.uses = 1e6;
+    c.magic!.spells.medify.ready = 0;
+    expect(castSpell(c, w, 'medify', { id: c.id, x: c.x, y: c.y })).toBe(true);
+    expect(c.poisonUntil).toBeUndefined();
+  });
+
+  it('ヒーリングサークル: 輪の中の味方（住人・捕虜）を毎秒治し、敵は治さない。時間で消え、セーブに残る', () => {
+    const { w, c } = archhealer(206);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 1, c.y);
+    w.hurtEnemy(e, 8, 'bruise');
+    w.downEnemy(e); // ダウンした敵（捕虜ではない）
+    w.hurtColonist(c, 10, 'bruise', 'torso');
+    expect(castSpell(c, w, 'healcircle', { x: c.x, y: c.y })).toBe(true);
+    expect(w.healZones.length).toBe(1);
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(w2.healZones.length).toBe(1);
+    const cb = injSum(c.health), eb = injSum(e.health);
+    run(w, 300);
+    expect(cb - injSum(c.health)).toBeGreaterThan(circleEffect(0).perSec * 3);
+    expect(injSum(e.health)).toBeGreaterThan(eb - 0.5); // 敵はほとんど治らない（自然に治るぶんだけ）
+    run(w, circleEffect(0).secs * 60);
+    expect(w.healZones.length).toBe(0);
+  });
+
+  it('ヒールの自動使用: 出血中の味方に詠唱を始める。命令で味方をねらうこともできる', () => {
+    const { w, c } = archhealer(207);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    expect(tryAutoHeal(c, w)).toBe(false); // 自動オフ
+    c.magic!.spells.heal.auto = true;
+    expect(tryAutoHeal(c, w)).toBe(false); // だれもけがしていない
+    w.hurtColonist(o, 8, 'cut', 'torso');
+    expect(tryAutoHeal(c, w)).toBe(true);
+    expect(c.magic!.cast).toMatchObject({ key: 'heal', id: o.id });
+    cancelCast(c);
+    expect(stepCastOrder(c, w, { key: 'heal', id: o.id, x: o.x, y: o.y })).toBe('done');
+    expect(c.magic!.cast?.key).toBe('heal');
+  });
+
+  it('癒術士の書: 作れない。行商人がまれに売る。使うと癒術士に就く', () => {
+    expect(RECIPES.some((r) => r.key === 'healbook')).toBe(false);
+    expect(FACTIONS_BY_KEY.guild.stock!.some(([d]) => d === 'healbook')).toBe(true);
+    expect(STOCK_CHANCE.healbook).toBeLessThan(0.5);
+    const w = World.create(208);
+    const c = w.colonists[0];
+    w.dropItem(c.x + 1, c.y, 'healbook', 1);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'healbook')![0];
+    expect(orderAwaken(c, w, i)).toBeNull();
+    run(w, 1200);
+    expect(c.magic?.jobs).toEqual(['healer']);
   });
 });

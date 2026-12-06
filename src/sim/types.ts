@@ -2,6 +2,7 @@ import type { PawnLook } from '../data/looks';
 import type { Slot } from '../data/gear';
 import type { Health } from './health';
 import type { MagicState } from './magic';
+import type { Buff } from './buffs';
 import type { Priority, ScheduleKind, SkillKey, WorkType } from '../data/work';
 
 export interface ItemStack {
@@ -158,6 +159,8 @@ export interface Colonist {
     | null;
   /** 鈍足（フリーズ）が切れる tick */
   slowUntil?: number;
+  /** 時間つきの状態効果（リジェネレートなど。src/sim/buffs.ts） */
+  buffs?: Buff[];
   cooldown: number; // 次の攻撃までのtick
   downed: boolean;
   tended: boolean;

@@ -128,15 +128,17 @@ function request(w: World): boolean {
   const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
   if (!fs.length) return false;
   const f = w.rng.pick(fs);
-  // ときどき、お礼に魔導士の書をくれる（そのぶん頼む量が多い）
-  const book = w.rng.next() < REQUEST_BOOK_CHANCE;
+  // ときどき、お礼にジョブの書（魔導士・癒術士が半々）をくれる（そのぶん頼む量が多い）。乱数は1回だけ使う
+  const r = w.rng.next();
+  const book = r < REQUEST_BOOK_CHANCE ? (r < REQUEST_BOOK_CHANCE / 2 ? 'magebook' : 'healbook') : null;
+  const bookName = book ? ITEM_BY_KEY[book].name : '';
   const need = book ? 10 + w.rng.int(6) : 4 + w.rng.int(4);
   push(w, {
     kind: 'request', title: `${f.name}からの頼みごと`,
     text: book
-      ? `「冬越しの蓄えが足りません。料理を${need}食ほど分けてもらえませんか？ お礼に、里に伝わる『魔導士の書』をお渡しします」（応じると友好度+12・魔導士の書・備蓄所の料理を使います）`
+      ? `「冬越しの蓄えが足りません。料理を${need}食ほど分けてもらえませんか？ お礼に、里に伝わる『${bookName}』をお渡しします」（応じると友好度+12・${bookName}・備蓄所の料理を使います）`
       : `「不作で困っています。料理を${need}食ほど分けてもらえませんか？」（応じると友好度+12・備蓄所の料理を使います）`,
-    accept: `料理を${need}食わたす`, decline: '断る（友好度-3）', faction: f.key, need, ...(book ? { reward: 'magebook' } : {}),
+    accept: `料理を${need}食わたす`, decline: '断る（友好度-3）', faction: f.key, need, ...(book ? { reward: book } : {}),
   });
   return true;
 }

@@ -7,11 +7,12 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
 import {
-  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, jobXpToNext,
+  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, jobXpToNext,
 } from '../data/jobs';
 import { MAX_PROF, SPELL_BY_KEY, boostEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
+import { tryAutoHeal } from './healing';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -348,9 +349,9 @@ function filthAround(w: World, x: number, y: number, r: number): number {
 
 /**
  * マナの回復・身体強化の継続回数・自動使用（MAGIC_TICK ごと）。
- * awake: 起きていて動ける（クリーニングの自動使用の条件）
+ * awake: 起きていて動ける（クリーニングの自動使用の条件）・support: ヒールの自動使用をしてよい
  */
-export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boolean }): void {
+export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boolean; support?: boolean }): void {
   const m = u.magic;
   if (!m || (w.tick + u.id) % MAGIC_TICK !== 0) return;
   const max = maxMana(m);
@@ -370,6 +371,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   if (m.cast) return;
   const focus = m.spells.focus;
   if (focus?.auto && !((m.focusUntil ?? 0) > w.tick) && !cannotCast(u, w, 'focus')) return void beginCast(u, w, 'focus');
+  // ヒール: ダウン・出血中・重いけがの味方がいたら（support = 起きていて手が空いている）
+  if (opts.support && tryAutoHeal(u, w)) return;
   const clean = m.spells.clean;
   if (clean?.auto && opts.awake && w.inHome(w.idx(u.x, u.y)) && !cannotCast(u, w, 'clean')) {
     if (filthAround(w, u.x, u.y, cleanEffect(profOf(m, 'clean')).radius) >= AUTO_CLEAN_MIN) beginCast(u, w, 'clean');
@@ -380,7 +383,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
 export function rollOutsiderMagic(rng: Rng, chance = OUTSIDER_JOB_CHANCE): MagicState | undefined {
   if (rng.next() >= chance) return undefined;
   const u: Mage = { id: 0, name: '', x: 0, y: 0, emote: null };
-  const job = rng.next() < OUTSIDER_MAGE_SHARE ? 'mage' : 'apprentice';
+  const r = rng.next();
+  const job = r < OUTSIDER_MAGE_SHARE ? 'mage' : r < OUTSIDER_MAGE_SHARE + OUTSIDER_HEALER_SHARE ? 'healer' : 'apprentice';
   takeJob(u, null, job);
   const [lo, hi] = OUTSIDER_JOB_LEVEL;
   u.magic!.levels[job].level = lo + rng.int(hi - lo + 1);

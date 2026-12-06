@@ -12,6 +12,7 @@ import { isRaider } from './enemies';
 import { ignite } from './fire';
 import { PART_BY_KEY, partName, type WoundKind } from './health';
 import { beginCast, cannotCast, hyperOn, profOf, type Mage } from './magic';
+import { allyProblem, anyPawn, applyHealSpell } from './healing';
 import { traitMagicMult } from './traits';
 import { snowable } from './weather';
 import type { World } from './world';
@@ -103,6 +104,13 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
     if (!hasLOS(w, u, f)) return '見えません';
     return null;
   }
+  if (d.target === 'ally') {
+    const f = anyPawn(w, t.id);
+    if (!f) return '相手がいません';
+    if (f !== (u as unknown) && dist(u, f) > range) return '遠すぎます';
+    if (f !== (u as unknown) && !hasLOS(w, u, f)) return '見えません';
+    return allyProblem(w, key, f);
+  }
   if (d.target === 'line') return t.x === u.x && t.y === u.y ? '方向を指定してください' : null;
   if (!w.inBounds(t.x, t.y)) return 'マップの外です';
   if (dist(u, t) > range) return '遠すぎます';
@@ -114,8 +122,10 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
 /** 狙う魔法の効果を出す（詠唱の終わり）。相手がいない・届かないなら false（マナは減らない） */
 export function applySpell(mage: Mage, w: World, key: string, p: number, t: SpellTarget): boolean {
   const u = mage as Unit;
-  const slack = SPELL_BY_KEY[key].target === 'pawn' ? RANGE_SLACK : 0;
+  const tg = SPELL_BY_KEY[key].target;
+  const slack = tg === 'pawn' || tg === 'ally' ? RANGE_SLACK : 0;
   if (targetProblem(w, u, key, t, slack)) return false;
+  if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   const fx = (kind: 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'magic', x1: number, y1: number, x2: number, y2: number, ticks: number, r?: number) =>
     w.effects.push({ x1, y1, x2, y2, kind, until: w.tick + ticks, r });
   switch (key) {
@@ -276,8 +286,8 @@ export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; 
   if (cannotCast(u, w, o.key)) return 'done';
   const d = SPELL_BY_KEY[o.key];
   let t: SpellTarget = { id: o.id, x: o.x, y: o.y };
-  if (d.target === 'pawn') {
-    const f = foeById(w, u, o.id);
+  if (d.target === 'pawn' || d.target === 'ally') {
+    const f = d.target === 'pawn' ? foeById(w, u, o.id) : anyPawn(w, o.id);
     if (!f) return 'done';
     t = { id: f.id, x: f.x, y: f.y };
   }
@@ -287,10 +297,10 @@ export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; 
     beginCast(u, w, o.key, t);
     return 'done';
   }
-  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です') return 'done';
+  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === 'けががありません' || why === '病気ではありません') return 'done';
   // 近づく
   if (u.path.length) return 'continue';
-  const goal = d.target === 'pawn' ? w.idx(t.x, t.y) : w.idx(o.x, o.y);
+  const goal = d.target === 'pawn' || d.target === 'ally' ? w.idx(t.x, t.y) : w.idx(o.x, o.y);
   const p = w.path(w.idx(u.x, u.y), goal, true);
   if (!p || !p.length) return 'done';
   u.path = p.slice(0, 3);

@@ -3,6 +3,7 @@ import {
   ANIMALS, ANIMAL_BY_KEY, ANIMAL_FILTH_CHANCE, ANIMAL_NAMES, ANIMAL_SLEEP_HOURS, GRAZE_PER_DAY, HUNGRY, OBEDIENCE_DECAY_DAYS, TRAINS, TRAIN_KEYS, WILD_POP_BY_SEASON, WILD_STAY_DAYS,
   combatDealt, combatTaken, grazes, growthMult, habitatWeight, type AnimalDef, type TrainKey,
 } from '../data/animals';
+import { buffPower, type Buff } from './buffs';
 import { healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
 import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
@@ -41,6 +42,8 @@ export interface Animal {
   health: Health;
   /** ダウンしている（動けない） */
   downed?: boolean;
+  /** 時間つきの状態効果（src/sim/buffs.ts） */
+  buffs?: Buff[];
   /** トドメを刺す指定（ダウン中の野生動物） */
   finishWanted?: boolean;
   /** 狩猟指定 */
@@ -450,7 +453,7 @@ export function tickAnimal(a: Animal, w: World): void {
   a.food = Math.max(0, a.food - 1 / TICKS_PER_DAY);
   // 出血・傷の治り。血が尽きたら死ぬ。ダウンから回復したら起き上がる
   if (w.tick % HEALTH_INTERVAL === a.id % HEALTH_INTERVAL && (a.health.injuries.length || a.health.blood < 1)) {
-    if (tickHealth(a.health, HEALTH_INTERVAL, a.asleep ? (onAnimalBed(w, a) === 'bed' ? 1.6 : 1.1) : 1) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
+    if (tickHealth(a.health, HEALTH_INTERVAL, (a.asleep ? (onAnimalBed(w, a) === 'bed' ? 1.6 : 1.1) : 1) * buffPower(a, 'regen', w.tick, 1)) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
     if (!a.downed && healthDown(a.health)) downAnimal(w, a);
     else if (a.downed && healthCanGetUp(a.health)) {
       a.downed = false;

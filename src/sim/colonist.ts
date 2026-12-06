@@ -1,4 +1,5 @@
 import { addJobXp, boostOf, cancelCast, cannotTakeJob, maxMana, takeJob, tickCast, tickMagic } from './magic';
+import { buffPower } from './buffs';
 import { autoSpellRange, slowed, stepCastOrder, tryCombatSpell } from './spellcast';
 import { SLOW_MULT, SPELL_BY_KEY } from '../data/spells';
 import { JOB_BY_KEY, JOB_SEEDS, SKILL_TO_JOB_XP } from '../data/jobs';
@@ -175,7 +176,7 @@ export function tickColonist(c: Colonist, w: World): void {
   }
   updateNeeds(c, w);
   if (c.downed || !w.colonists.includes(c)) return; // 出血でダウン・死亡した
-  if (c.magic) tickMagic(c, w, { awake: !c.asleep, canAct: true });
+  if (c.magic) tickMagic(c, w, { awake: !c.asleep, canAct: true, support: !c.asleep });
   tickSocial(c, w);
   if (c.cooldown > 0) c.cooldown--;
   syncCarried(c, w);
@@ -367,8 +368,9 @@ function tickDowned(c: Colonist, w: World): void {
 function healRate(c: Colonist, w: World): number {
   const bedId = c.downed ? c.bedId : c.asleep && c.job?.kind === 'sleep' ? c.job.targetId : 0;
   const inBed = !!bedId && w.mainAt(w.idx(c.x, c.y))?.id === bedId;
-  if (!inBed) return c.asleep || c.downed ? 1.1 : 1;
-  return w.nearMagic('heal', c.x, c.y) ? 2 : 1.6;
+  const regen = buffPower(c, 'regen', w.tick, 1); // リジェネレート
+  if (!inBed) return (c.asleep || c.downed ? 1.1 : 1) * regen;
+  return (w.nearMagic('heal', c.x, c.y) ? 2 : 1.6) * regen;
 }
 
 /** 運んでいる相手を自分の位置に合わせる */
@@ -1282,7 +1284,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        emote(c, w, job.def === 'magebook' ? '📕' : '🌱', 200);
+        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : '🌱', 200);
       }
       // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
       job.work++;

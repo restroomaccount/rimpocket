@@ -44,6 +44,7 @@ import { TRAIT_BY_KEY } from '../data/traits';
 import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 import { SKY_BY_KEY, SNOW_DEEP, SNOW_SPEED, SNOW_THIN, snowLevel } from '../data/weather';
 import { FIRE_STEP, FireState, tickFires } from './fire';
+import { tickHealing, type HealZone } from './healing';
 import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 
 /** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
@@ -51,7 +52,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -128,6 +129,8 @@ export interface SaveData {
   sky?: Sky;
   snow?: string;
   fires?: [number, number, number][];
+  /** 回復の輪（v37〜） */
+  healZones?: HealZone[];
 }
 
 export interface FactionState {
@@ -145,8 +148,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -216,6 +219,8 @@ export class World implements PathGrid {
   /** 適応: 大きな被害のあと脅威ポイントを下げる割合（src/sim/wealth.ts） */
   adaptation = 0;
   effects: Effect[] = [];
+  /** 回復の輪（ヒーリングサークル） */
+  healZones: HealZone[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
   // ---- 外交・イベント（M4b） ----
@@ -772,6 +777,7 @@ export class World implements PathGrid {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
     }
+    if (this.tick % 60 === 20) tickHealing(this);
     if (this.tick % 60 === 0) {
       this.checkRaids();
       if (this.effects.length) this.effects = this.effects.filter((f) => f.until > this.tick);
@@ -1836,6 +1842,7 @@ export class World implements PathGrid {
       sky: { ...this.sky },
       snow: this.snowAny ? encodeTiles(Uint8Array.from(this.snow, (v) => Math.round(v))) : undefined,
       fires: [...this.fires.map.entries()].map(([i, f]) => [i, Math.round(f.size * 1000) / 1000, Math.round(f.burn ?? 0)]),
+      healZones: this.healZones.length ? structuredClone(this.healZones) : undefined,
     };
   }
 
@@ -2019,6 +2026,7 @@ export class World implements PathGrid {
       w.snowAny = w.snow.some((v) => v > 0);
     }
     for (const [i, size, burn] of d.fires ?? []) if (i >= 0 && i < w.snow.length) w.fires.map.set(i, burn ? { size, burn } : { size });
+    w.healZones = (d.healZones ?? []).filter((z) => z.until > w.tick); // v36以前はなし
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

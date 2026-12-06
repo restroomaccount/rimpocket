@@ -10,8 +10,11 @@ export interface SpellDef {
   cost: number;
   /** cast = 使うと効果、toggle = オン/オフ */
   kind: 'cast' | 'toggle';
-  /** 対象: self = 自分・pawn = 相手1人・tile = 場所（範囲の中心・移動先）・line = 方向（直線） */
-  target: 'self' | 'pawn' | 'tile' | 'line';
+  /**
+   * 対象: self = 自分・pawn = 敵1人・ally = 1人（味方でも敵でも動物でも。回復・補助）・
+   * tile = 場所（範囲の中心・移動先）・line = 方向（直線）
+   */
+  target: 'self' | 'pawn' | 'ally' | 'tile' | 'line';
   /** 詠唱（秒）。熟練度1ごとに3%短くなる。詠唱中は動けない */
   castSec: number;
   /** 攻撃魔法（戦闘中の自動使用・敵だけに当たる） */
@@ -90,6 +93,27 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: 'まっすぐな光の槍で、直線上の敵すべてに防具を無視する大ダメージ。壁で止まる',
   },
+  // ---- 癒術士 ----
+  {
+    key: 'heal', name: 'ヒール', icon: '💚', cost: 8, kind: 'cast', target: 'ally', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '1人の傷を重いものから治し、傷口をふさいで出血を止める（失った部位は戻らない）。誰にでもかけられる。自動では、ダウン・出血中・重いけがの味方（住人と家畜）に使う',
+  },
+  {
+    key: 'medify', name: 'メディファイ', icon: '💊', cost: 6, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '1人の病気（食中毒）を軽くする。熟練度が上がるほど早く治り、熟練度10ですぐ治る',
+  },
+  {
+    key: 'healcircle', name: 'ヒーリングサークル', icon: '⭕', cost: 20, kind: 'cast', target: 'tile', castSec: 5, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '癒しの輪を置く。しばらくのあいだ、輪の中の味方（住人・家畜・捕虜）の傷を毎秒少しずつ治す。敵は治さない',
+  },
+  {
+    key: 'regen', name: 'リジェネレート', icon: '🌿', cost: 12, kind: 'cast', target: 'ally', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '1人に、しばらくのあいだ傷が自然に治る速さを大きく上げる効果をかける。誰にでもかけられる',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -134,6 +158,22 @@ export function chainEffect(p: number) {
 export function prismEffect(p: number) {
   return { dmg: 35 + 3.5 * p, length: 8 + 0.4 * p, cdSec: 30 - 1.5 * p };
 }
+/** ヒール: 治す量（傷のダメージ）・血の回復・射程・待ち（秒） */
+export function healEffect(p: number) {
+  return { amount: 15 + 2.5 * p, blood: 0.1 + 0.02 * p, range: 6 + 0.3 * p, cdSec: 20 - p };
+}
+/** メディファイ: 食中毒の残り時間を減らす割合（熟練度10で1 = すぐ治る）・射程・間隔（時間） */
+export function medifyEffect(p: number) {
+  return { cure: 0.5 + 0.05 * p, range: 5 + 0.3 * p, interval: 6 - 0.4 * p };
+}
+/** ヒーリングサークル: 範囲（半径）・続く秒数・1秒に治す量・射程・待ち（秒） */
+export function circleEffect(p: number) {
+  return { radius: p >= 6 ? 3 : 2, secs: 20 + 2 * p, perSec: 0.8 + 0.08 * p, range: 7 + 0.3 * p, cdSec: 60 - 3 * p };
+}
+/** リジェネレート: 傷の治る速さの倍率・続く時間・射程・間隔（時間） */
+export function regenEffect(p: number) {
+  return { mult: 3 + 0.3 * p, hours: 6 + 0.6 * p, range: 5 + 0.3 * p, interval: 8 - 0.4 * p };
+}
 /** 鈍足のあいだの移動速度 */
 export const SLOW_MULT = 0.6;
 
@@ -147,12 +187,16 @@ export function spellRange(key: string, p: number): number {
     case 'lightning': return lightningEffect(p).range;
     case 'chain': return chainEffect(p).range;
     case 'prism': return prismEffect(p).length;
+    case 'heal': return healEffect(p).range;
+    case 'medify': return medifyEffect(p).range;
+    case 'healcircle': return circleEffect(p).range;
+    case 'regen': return regenEffect(p).range;
   }
   return 0;
 }
 /** 範囲の半径（場所を指定する魔法。ないなら 0） */
 export function spellRadius(key: string, p: number): number {
-  return key === 'ignite' ? igniteEffect(p).radius : key === 'freeze' ? freezeEffect(p).radius : 0;
+  return key === 'ignite' ? igniteEffect(p).radius : key === 'freeze' ? freezeEffect(p).radius : key === 'healcircle' ? circleEffect(p).radius : 0;
 }
 
 /** 使ったあとの待ち時間（tick）。超集中の短縮は含まない。toggle は 0 */
@@ -169,6 +213,10 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'lightning': return lightningEffect(p).cdSec * S;
     case 'chain': return chainEffect(p).cdSec * S;
     case 'prism': return prismEffect(p).cdSec * S;
+    case 'heal': return healEffect(p).cdSec * S;
+    case 'medify': return medifyEffect(p).interval * H;
+    case 'healcircle': return circleEffect(p).cdSec * S;
+    case 'regen': return regenEffect(p).interval * H;
   }
   return 0;
 }
@@ -231,6 +279,22 @@ export function spellEffectText(key: string, p: number): string {
     case 'prism': {
       const e = prismEffect(p);
       return `直線${r1(e.length)}マスに${r1(e.dmg)}（防具無視・待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'heal': {
+      const e = healEffect(p);
+      return `傷を${r1(e.amount)}治す・血+${Math.round(e.blood * 100)}%・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'medify': {
+      const e = medifyEffect(p);
+      return `${e.cure >= 1 ? '食中毒をすぐ治す' : `食中毒の残りを−${Math.round(e.cure * 100)}%`}・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'healcircle': {
+      const e = circleEffect(p);
+      return `${area(e.radius)}に${e.secs}秒、毎秒${r1(e.perSec)}治す・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'regen': {
+      const e = regenEffect(p);
+      return `${fmtH(e.hours)}、傷の治り×${r1(e.mult)}・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
     }
   }
   return '';

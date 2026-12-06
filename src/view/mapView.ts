@@ -24,6 +24,7 @@ import { drawDesignation, drawField, drawPasture } from './art';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { isHostileAnimal, type Animal } from '../sim/animals';
 import type { Enemy } from '../sim/enemies';
+import { buffOf } from '../sim/buffs';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf, statsOf } from '../sim/combat';
@@ -1063,6 +1064,17 @@ export class MapView {
         if (d.target === 'pawn') {
           if (bestE && bestE.state === 'raid') c.order = { kind: 'cast', key: aim.key, id: bestE.id, x: bestE.x, y: bestE.y };
           else game.pushNotice('⚠ 敵をタップしてください');
+        } else if (d.target === 'ally') {
+          // 回復・補助: 住人・敵・動物のだれでも（いちばん近い者）
+          let best: { id: number; x: number; y: number } | undefined, bd = hitR;
+          for (const u of [...world.colonists, ...world.enemies, ...world.animals]) {
+            if ((u as { gone?: boolean }).gone) continue;
+            const [ux, uy] = this.colonistPos(u);
+            const dd = Math.hypot(ux - wx, uy - wy);
+            if (dd < bd) (bd = dd), (best = u);
+          }
+          if (best) c.order = { kind: 'cast', key: aim.key, id: best.id, x: best.x, y: best.y };
+          else game.pushNotice('⚠ かける相手をタップしてください');
         } else if (world.inBounds(tx, ty)) c.order = { kind: 'cast', key: aim.key, x: tx, y: ty };
         if (c.order?.kind === 'cast') c.path = [];
       }
@@ -1277,6 +1289,16 @@ export class MapView {
         const cols = [0xff6a8a, 0xffc860, 0x9af07a, 0x7ac8ff, 0xc08aff];
         cols.forEach((col, k) => fx.moveTo(x1, y1 + (k - 2) * 2.2).lineTo(x2, y2 + (k - 2) * 2.2).stroke({ width: 2.4, color: col, alpha: 0.85 * left + 0.1 }));
         fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2, color: 0xffffff, alpha: 0.9 * left });
+      } else if (f.kind === 'heal') {
+        // 回復の光: やわらかい緑の光と、立ちのぼる十字
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const rad = ((f.r ?? 0.6) + 0.5) * TILE * (1.15 - left * 0.4);
+        fx.circle(x1, y1, rad).fill({ color: 0x8af0b8, alpha: 0.22 * left + 0.04 }).stroke({ width: 2, color: 0xd0ffe0, alpha: 0.7 * left + 0.1 });
+        for (let k = 0; k < 4; k++) {
+          const px = x1 + Math.cos(k * 1.7 + f.x1) * rad * 0.6, py = y1 - (1 - left) * TILE * 0.9 - k * 3 + Math.sin(k * 2.3) * rad * 0.3;
+          const a = TILE * 0.07;
+          fx.rect(px - a, py - a * 3, a * 2, a * 6).rect(px - a * 3, py - a, a * 6, a * 2).fill({ color: 0xeafff0, alpha: 0.85 * left });
+        }
       } else if (f.kind === 'blink') {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
         fx.circle(x1, y1, TILE * (0.7 - left * 0.3)).stroke({ width: 2, color: 0xc8e8ff, alpha: left });
@@ -1382,7 +1404,7 @@ export class MapView {
     for (const c of world.colonists) {
       const o = c.order;
       if (!c.drafted || o?.kind !== 'cast') continue;
-      const e = o.id !== undefined ? world.enemies.find((x) => x.id === o.id) : undefined;
+      const e = o.id !== undefined ? world.enemies.find((x) => x.id === o.id) ?? world.colonists.find((x) => x.id === o.id) ?? world.animals.find((x) => x.id === o.id) : undefined;
       const [tx, ty] = e ? this.colonistPos(e) : [(o.x + 0.5) * TILE, (o.y + 0.5) * TILE];
       const rad = (spellRadius(o.key, profOf(c.magic, o.key)) + 0.5) * TILE;
       og.circle(tx, ty, Math.max(TILE * 0.5, rad)).stroke({ width: lw * 1.5, color: 0xb48cff });
@@ -1398,6 +1420,26 @@ export class MapView {
     };
     for (const c of world.colonists) if (c.magic?.cast) ring(c);
     for (const e of world.enemies) if (e.magic?.cast) ring(e);
+    // 回復の輪（ヒーリングサークル）: 緑の四角い範囲。残り時間で薄くなる
+    const t = performance.now() / 1000;
+    for (const z of world.healZones) {
+      const left = Math.max(0, Math.min(1, (z.until - world.tick) / 600));
+      const cx = (z.x + 0.5) * TILE, cy = (z.y + 0.5) * TILE, half = (z.r + 0.5) * TILE;
+      const col = z.side === 'colony' ? 0x9affd0 : 0xffc080;
+      og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.4).fill({ color: col, alpha: 0.16 + 0.12 * left }).stroke({ width: lw * 2.5, color: 0xffffff, alpha: 0.35 + 0.45 * left });
+      og.roundRect(cx - half + TILE * 0.15, cy - half + TILE * 0.15, half * 2 - TILE * 0.3, half * 2 - TILE * 0.3, TILE * 0.3).stroke({ width: lw * 1.2, color: col, alpha: 0.5 + 0.4 * left });
+      const pr = TILE * (0.4 + 0.15 * Math.sin(t * 3));
+      og.circle(cx, cy, pr).stroke({ width: lw * 1.5, color: 0xd8ffe8, alpha: 0.6 * left + 0.2 });
+    }
+    // リジェネレート中: 足元の緑の輪
+    const regenRing = (u: Colonist | Enemy | Animal) => {
+      if (!buffOf(u, 'regen', world.tick)) return;
+      const [px, py] = this.colonistPos(u);
+      og.ellipse(px, py + TILE * 0.3, TILE * 0.42, TILE * 0.16).stroke({ width: lw * 1.5, color: 0x6af0a8, alpha: 0.55 + 0.25 * Math.sin(t * 2.5 + u.id) });
+    };
+    for (const c of world.colonists) regenRing(c);
+    for (const e of world.enemies) regenRing(e);
+    for (const a of world.animals) regenRing(a);
   }
 
   /** 向きの矢印（マス (x,y) の、向いている側の縁に） */

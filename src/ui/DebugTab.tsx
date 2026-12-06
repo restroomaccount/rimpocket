@@ -204,6 +204,7 @@ export function DebugTab({ game }: { game: Game }) {
       <div class="tools">
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'apprentice')), '見習いに就かせました')}>見習いに就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'mage')), '魔導士に就かせました')}>魔導士に就く</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'healer')), '癒術士に就かせました')}>癒術士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
@@ -211,6 +212,18 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={act(() => mages().forEach((c) => Object.values(c.magic?.spells ?? {}).forEach((s) => (s.ready = 0))), '魔法の間隔をリセットしました')}>間隔リセット</button>
         <button class="tool" onClick={() => give({ awakenseed: 2 }, '目覚めの種')}>目覚めの種</button>
         <button class="tool" onClick={() => give({ magebook: 1 }, '魔導士の書')}>魔導士の書</button>
+        <button class="tool" onClick={() => give({ healbook: 1 }, '癒術士の書')}>癒術士の書</button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            // 選択中（いなければ全員）の住人に、いろいろな傷と食中毒
+            for (const c of mages()) {
+              w.hurtColonist(c, 12, 'cut');
+              w.hurtColonist(c, 10, 'bruise');
+              c.poisonUntil = w.tick + 30000;
+            }
+          }, 'けがと食中毒を負わせました')}
+        >けが＋食中毒</button>
         <button
           class="tool"
           onClick={act(() => {
