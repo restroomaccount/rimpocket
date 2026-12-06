@@ -7,9 +7,9 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
 import {
-  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, jobXpToNext,
+  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, OUTSIDER_DRUID_SHARE, jobXpToNext,
 } from '../data/jobs';
-import { MAX_PROF, SPELL_BY_KEY, boostEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
+import { MAX_PROF, SPELL_BY_KEY, boostEffect, dryadEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
 import { tryAutoHeal } from './healing';
@@ -107,7 +107,8 @@ export function baseMaxMana(m: MagicState | undefined): number {
 }
 export function maxMana(m: MagicState | undefined): number {
   if (!m) return 0;
-  const b = boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0;
+  // オン/オフの魔法の代償（身体強化・ドライアディケーション）
+  const b = (boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0) + (m.spells.dryad?.on ? dryadEffect(profOf(m, 'dryad')).manaPenalty : 0);
   return Math.max(0, baseMaxMana(m) - b);
 }
 /** マナ回復（1分あたり。集中持続を含む） */
@@ -384,7 +385,7 @@ export function rollOutsiderMagic(rng: Rng, chance = OUTSIDER_JOB_CHANCE): Magic
   if (rng.next() >= chance) return undefined;
   const u: Mage = { id: 0, name: '', x: 0, y: 0, emote: null };
   const r = rng.next();
-  const job = r < OUTSIDER_MAGE_SHARE ? 'mage' : r < OUTSIDER_MAGE_SHARE + OUTSIDER_HEALER_SHARE ? 'healer' : 'apprentice';
+  const job = r < OUTSIDER_MAGE_SHARE ? 'mage' : r < OUTSIDER_MAGE_SHARE + OUTSIDER_HEALER_SHARE ? 'healer' : r < OUTSIDER_MAGE_SHARE + OUTSIDER_HEALER_SHARE + OUTSIDER_DRUID_SHARE ? 'druid' : 'apprentice';
   takeJob(u, null, job);
   const [lo, hi] = OUTSIDER_JOB_LEVEL;
   u.magic!.levels[job].level = lo + rng.int(hi - lo + 1);

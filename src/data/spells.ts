@@ -114,6 +114,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '1人に、しばらくのあいだ傷が自然に治る速さを大きく上げる効果をかける。誰にでもかけられる',
   },
+  // ---- 自然術士 ----
+  {
+    key: 'bumpsand', name: 'バンプサンド', icon: '🧱', cost: 3, kind: 'cast', target: 'tile', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '狙った場所に、自分から見て横向きの土の壁を作る（消費マナは1マスごと。マナが足りるぶんだけ作る）。土の壁は壊せて、時間で崩れる',
+  },
+  {
+    key: 'growup', name: 'グロウアップ', icon: '🌱', cost: 10, kind: 'cast', target: 'tile', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '範囲の植物（作物・茂み・若木）の成長を一気に進める',
+  },
+  {
+    key: 'improve', name: 'インプローブ', icon: '🟫', cost: 15, kind: 'cast', target: 'tile', castSec: 6, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '範囲の地面を肥やす（草地・森・雪原 → 肥沃な土、砂地 → 草地）。岩や水には効かない',
+  },
+  {
+    key: 'gravity', name: 'グラビティ', icon: '🌑', cost: 18, kind: 'cast', target: 'tile', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、範囲の中の全員（味方も）の足が大きく遅くなる重力の場を置く',
+  },
+  {
+    key: 'dryad', name: 'ドライアディケーション', icon: '🌳', cost: 0, kind: 'toggle', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、最大マナが減るかわりに、受けるダメージをまわりの木・植物が肩代わりする（植物は力が尽きると枯れる。野生の木・茂みから先に使い、作物は最後）',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -174,6 +200,26 @@ export function circleEffect(p: number) {
 export function regenEffect(p: number) {
   return { mult: 3 + 0.3 * p, hours: 6 + 0.6 * p, range: 5 + 0.3 * p, interval: 8 - 0.4 * p };
 }
+/** バンプサンド: 壁の長さ（マス）・崩れるまでの時間・射程・待ち（秒） */
+export function bumpEffect(p: number) {
+  return { length: 3 + Math.floor(p / 2), hours: 6 + 1.8 * p, range: 6 + 0.3 * p, cdSec: 15 - 0.7 * p };
+}
+/** グロウアップ: 範囲（半径）・成長の上乗せ（0..1）・射程・間隔（時間） */
+export function growEffect(p: number) {
+  return { radius: p >= 6 ? 3 : p >= 3 ? 2 : 1, amount: 0.15 + 0.025 * p, range: 6 + 0.3 * p, interval: 4 - 0.2 * p };
+}
+/** インプローブ: 範囲（半径）・射程・間隔（時間） */
+export function improveEffect(p: number) {
+  return { radius: p >= 5 ? 2 : 1, range: 5 + 0.3 * p, interval: 12 - 0.6 * p };
+}
+/** グラビティ: 範囲（半径）・続く秒数・移動の倍率・射程・待ち（秒） */
+export function gravityEffect(p: number) {
+  return { radius: p >= 6 ? 3 : 2, secs: 15 + 1.5 * p, mult: 0.4 - 0.02 * p, range: 7 + 0.3 * p, cdSec: 45 - 2 * p };
+}
+/** ドライアディケーション: 最大マナの減少・肩代わりする植物の範囲（半径）・肩代わりの割合 */
+export function dryadEffect(p: number) {
+  return { manaPenalty: 25 - 1.5 * p, radius: 4 + Math.floor(p / 5), absorb: 0.6 + 0.04 * p };
+}
 /** 鈍足のあいだの移動速度 */
 export const SLOW_MULT = 0.6;
 
@@ -191,12 +237,24 @@ export function spellRange(key: string, p: number): number {
     case 'medify': return medifyEffect(p).range;
     case 'healcircle': return circleEffect(p).range;
     case 'regen': return regenEffect(p).range;
+    case 'bumpsand': return bumpEffect(p).range;
+    case 'growup': return growEffect(p).range;
+    case 'improve': return improveEffect(p).range;
+    case 'gravity': return gravityEffect(p).range;
   }
   return 0;
 }
 /** 範囲の半径（場所を指定する魔法。ないなら 0） */
 export function spellRadius(key: string, p: number): number {
-  return key === 'ignite' ? igniteEffect(p).radius : key === 'freeze' ? freezeEffect(p).radius : key === 'healcircle' ? circleEffect(p).radius : 0;
+  switch (key) {
+    case 'ignite': return igniteEffect(p).radius;
+    case 'freeze': return freezeEffect(p).radius;
+    case 'healcircle': return circleEffect(p).radius;
+    case 'growup': return growEffect(p).radius;
+    case 'improve': return improveEffect(p).radius;
+    case 'gravity': return gravityEffect(p).radius;
+  }
+  return 0;
 }
 
 /** 使ったあとの待ち時間（tick）。超集中の短縮は含まない。toggle は 0 */
@@ -217,6 +275,10 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'medify': return medifyEffect(p).interval * H;
     case 'healcircle': return circleEffect(p).cdSec * S;
     case 'regen': return regenEffect(p).interval * H;
+    case 'bumpsand': return bumpEffect(p).cdSec * S;
+    case 'growup': return growEffect(p).interval * H;
+    case 'improve': return improveEffect(p).interval * H;
+    case 'gravity': return gravityEffect(p).cdSec * S;
   }
   return 0;
 }
@@ -295,6 +357,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'regen': {
       const e = regenEffect(p);
       return `${fmtH(e.hours)}、傷の治り×${r1(e.mult)}・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'bumpsand': {
+      const e = bumpEffect(p);
+      return `長さ${e.length}マスの土の壁（1マスにマナ${SPELL_BY_KEY.bumpsand.cost}）・${fmtH(e.hours)}で崩れる・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'growup': {
+      const e = growEffect(p);
+      return `${area(e.radius)}の植物の成長+${Math.round(e.amount * 100)}%・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'improve': {
+      const e = improveEffect(p);
+      return `${area(e.radius)}の地面を肥やす・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'gravity': {
+      const e = gravityEffect(p);
+      return `${area(e.radius)}に${r1(e.secs)}秒、移動×${r1(e.mult)}（全員）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'dryad': {
+      const e = dryadEffect(p);
+      return `最大マナ−${r1(e.manaPenalty)}・受けるダメージの${Math.round(e.absorb * 100)}%を半径${e.radius}マスの植物が肩代わり（${cast}）`;
     }
   }
   return '';

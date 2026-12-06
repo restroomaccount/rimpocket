@@ -13,6 +13,9 @@ import { ignite } from './fire';
 import { PART_BY_KEY, partName, type WoundKind } from './health';
 import { beginCast, cannotCast, hyperOn, profOf, type Mage } from './magic';
 import { allyProblem, anyPawn, applyHealSpell } from './healing';
+import { applyNatureSpell } from './nature';
+
+const NATURE_SPELLS = new Set(['bumpsand', 'growup', 'improve', 'gravity']);
 import { traitMagicMult } from './traits';
 import { snowable } from './weather';
 import type { World } from './world';
@@ -126,6 +129,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   const slack = tg === 'pawn' || tg === 'ally' ? RANGE_SLACK : 0;
   if (targetProblem(w, u, key, t, slack)) return false;
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
+  if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   const fx = (kind: 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'magic', x1: number, y1: number, x2: number, y2: number, ticks: number, r?: number) =>
     w.effects.push({ x1, y1, x2, y2, kind, until: w.tick + ticks, r });
   switch (key) {

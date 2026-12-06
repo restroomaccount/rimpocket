@@ -45,6 +45,7 @@ import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 import { SKY_BY_KEY, SNOW_DEEP, SNOW_SPEED, SNOW_THIN, snowLevel } from '../data/weather';
 import { FIRE_STEP, FireState, tickFires } from './fire';
 import { tickHealing, type HealZone } from './healing';
+import { dryadAbsorb, regrowVigor, tickNature, type GravityZone } from './nature';
 import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 
 /** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
@@ -52,7 +53,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 37;
+export const SAVE_VERSION = 38;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -131,6 +132,8 @@ export interface SaveData {
   fires?: [number, number, number][];
   /** 回復の輪（v37〜） */
   healZones?: HealZone[];
+  /** 重力の場（v38〜） */
+  gravityZones?: GravityZone[];
 }
 
 export interface FactionState {
@@ -148,8 +151,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -221,6 +224,8 @@ export class World implements PathGrid {
   effects: Effect[] = [];
   /** 回復の輪（ヒーリングサークル） */
   healZones: HealZone[] = [];
+  /** 重力の場（グラビティ） */
+  gravityZones: GravityZone[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
   // ---- 外交・イベント（M4b） ----
@@ -743,6 +748,7 @@ export class World implements PathGrid {
     if (this.tick % PLANT_INTERVAL === 0) {
       this.updateMagic();
       this.growPlants();
+      regrowVigor(this, PLANT_INTERVAL);
     }
     if (this.tick % ROOM_INTERVAL === 0) {
       this.updateRoomTemps();
@@ -778,6 +784,7 @@ export class World implements PathGrid {
       this.version++;
     }
     if (this.tick % 60 === 20) tickHealing(this);
+    if (this.tick % 60 === 40) tickNature(this);
     if (this.tick % 60 === 0) {
       this.checkRaids();
       if (this.effects.length) this.effects = this.effects.filter((f) => f.until > this.tick);
@@ -856,6 +863,8 @@ export class World implements PathGrid {
   }
   /** 住人にけがを負わせる（部位は省略でランダム）。部位を失う・致命傷・ダウンの処理もここで */
   hurtColonist(c: Colonist, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
+    dmg = dryadAbsorb(this, c, dmg); // ドライアディケーション（植物が肩代わり）
+    if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= traitDamageTakenMult(c); // 頑丈
     dmg *= 1 - (boostOf(c)?.guard ?? 0); // 身体強化
     const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
@@ -872,6 +881,8 @@ export class World implements PathGrid {
   }
   /** 敵に怪我を負わせる。急所が壊れたら死に、痛み・出血がひどければダウン */
   hurtEnemy(e: Enemy, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
+    dmg = dryadAbsorb(this, e, dmg); // ドライアディケーション
+    if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= 1 - (boostOf(e)?.guard ?? 0); // 身体強化
     const r = injureHealth(e.health, part ?? pickPart(e.health, this.rng.next()), kind, dmg);
     if (r.fatal) this.killEnemy(e, `${e.name}は${partName(e.health, r.part)}に致命傷を負って倒れた`);
@@ -1843,6 +1854,7 @@ export class World implements PathGrid {
       snow: this.snowAny ? encodeTiles(Uint8Array.from(this.snow, (v) => Math.round(v))) : undefined,
       fires: [...this.fires.map.entries()].map(([i, f]) => [i, Math.round(f.size * 1000) / 1000, Math.round(f.burn ?? 0)]),
       healZones: this.healZones.length ? structuredClone(this.healZones) : undefined,
+      gravityZones: this.gravityZones.length ? structuredClone(this.gravityZones) : undefined,
     };
   }
 
@@ -2027,6 +2039,7 @@ export class World implements PathGrid {
     }
     for (const [i, size, burn] of d.fires ?? []) if (i >= 0 && i < w.snow.length) w.fires.map.set(i, burn ? { size, burn } : { size });
     w.healZones = (d.healZones ?? []).filter((z) => z.until > w.tick); // v36以前はなし
+    w.gravityZones = (d.gravityZones ?? []).filter((z) => z.until > w.tick); // v37以前はなし
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

@@ -4777,3 +4777,112 @@ describe('魔法とジョブ（その3: 癒術士）', () => {
     expect(c.magic?.jobs).toEqual(['healer']);
   });
 });
+
+import { bumpEffect, dryadEffect, gravityEffect, growEffect } from '../src/data/spells';
+import { gravityMult, plantVigorMax } from '../src/sim/nature';
+
+/** 自然術士 Lv40（全部の魔法）＋マナ満タン・自動オフ */
+const archdruid = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { druid: { level: 40, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'druid');
+  c.magic.mana = maxMana(c.magic);
+  return { w, c };
+};
+
+describe('魔法とジョブ（その4: 自然術士）', () => {
+  it('自然術士 Lv1/5/15/22/28 でバンプサンド・グロウアップ・インプローブ・グラビティ・ドライアディケーション', () => {
+    const w = noTraits(World.create(301));
+    const c = w.colonists[0];
+    takeJob(c, w, 'druid');
+    expect(Object.keys(c.magic!.spells)).toEqual(['bumpsand']);
+    const { c: d } = archdruid(302);
+    for (const k of ['bumpsand', 'growup', 'improve', 'gravity', 'dryad']) expect(d.magic!.spells[k]).toBeDefined();
+  });
+
+  it('バンプサンド: 横向きの土の壁を作り、1マスごとにマナを使う。時間で崩れる', () => {
+    const { w, c } = archdruid(303);
+    openGround(w, c);
+    const len = bumpEffect(0).length;
+    const mana = c.magic!.mana;
+    expect(castSpell(c, w, 'bumpsand', { x: c.x + 3, y: c.y })).toBe(true);
+    const walls = [...w.things.values()].filter((t) => t.def === 'earthwall');
+    expect(walls.length).toBe(len);
+    expect(walls.every((t) => t.x === c.x + 3)).toBe(true); // 東に撃つと縦（南北）に並ぶ
+    expect(mana - c.magic!.mana).toBeCloseTo(len * 3);
+    expect(w.walkable(w.idx(c.x + 3, c.y))).toBe(false);
+    // マナが足りるぶんだけ
+    c.magic!.mana = 6;
+    c.magic!.spells.bumpsand.ready = 0;
+    expect(castSpell(c, w, 'bumpsand', { x: c.x - 3, y: c.y })).toBe(true);
+    expect([...w.things.values()].filter((t) => t.def === 'earthwall').length).toBe(len + 2);
+    run(w, Math.round(bumpEffect(0).hours * TICKS_PER_HOUR) + 700);
+    expect([...w.things.values()].some((t) => t.def === 'earthwall')).toBe(false);
+  });
+
+  it('グロウアップ: 範囲の作物と若木の成長が進む', () => {
+    const { w, c } = archdruid(304);
+    openGround(w, c);
+    const crop = w.addThing('tree', c.x + 2, c.y, { mature: 0.2 }); // 若木
+    const before = crop.mature!;
+    expect(castSpell(c, w, 'growup', { x: c.x + 2, y: c.y })).toBe(true);
+    expect(crop.mature ?? 1).toBeCloseTo(before + growEffect(0).amount);
+  });
+
+  it('インプローブ: 草地は肥沃な土に、砂地は草地に。岩には効かない', () => {
+    const { w, c } = archdruid(305);
+    openGround(w, c);
+    const T = TERRAIN_BY_KEY;
+    const i1 = w.idx(c.x + 3, c.y), i2 = w.idx(c.x + 3, c.y + 1);
+    w.map.tiles[i2] = T.sand.id;
+    expect(castSpell(c, w, 'improve', { x: c.x + 3, y: c.y })).toBe(true);
+    expect(w.map.tiles[i1]).toBe(T.soil.id);
+    expect(w.map.tiles[i2]).toBe(T.grass.id);
+  });
+
+  it('グラビティ: 範囲の中は全員（味方も）足が遅くなり、時間で消えてセーブに残る', () => {
+    const { w, c } = archdruid(306);
+    openGround(w, c);
+    expect(castSpell(c, w, 'gravity', { x: c.x + 2, y: c.y })).toBe(true);
+    expect(gravityMult(w, c.x + 2, c.y)).toBeCloseTo(gravityEffect(0).mult);
+    expect(gravityMult(w, c.x, c.y)).toBeCloseTo(gravityEffect(0).mult); // 半径2なので自分も入る
+    expect(gravityMult(w, c.x + 6, c.y)).toBe(1);
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(w2.gravityZones.length).toBe(1);
+    run(w, Math.round(gravityEffect(0).secs * 60) + 61);
+    expect(w.gravityZones.length).toBe(0);
+  });
+
+  it('ドライアディケーション: オンで最大マナが減り、受けるダメージをまわりの植物が肩代わりする。尽きた植物は枯れる', () => {
+    const { w, c } = archdruid(307);
+    openGround(w, c);
+    const base = maxMana(c.magic);
+    expect(castSpell(c, w, 'dryad')).toBe(true);
+    expect(c.magic!.spells.dryad.on).toBe(true);
+    expect(maxMana(c.magic)).toBeCloseTo(base - dryadEffect(0).manaPenalty);
+    // 植物がなければ肩代わりはない
+    w.hurtColonist(c, 10, 'bruise', 'torso');
+    expect(injSum(c.health)).toBeGreaterThan(9);
+    const tree = w.addThing('tree', c.x + 1, c.y);
+    const before = injSum(c.health);
+    w.hurtColonist(c, 10, 'bruise', 'torso');
+    expect(injSum(c.health) - before).toBeCloseTo(10 * (1 - dryadEffect(0).absorb));
+    expect(tree.vigor).toBeCloseTo(plantVigorMax(tree) - 10 * dryadEffect(0).absorb);
+    // 大きなダメージで木は枯れる
+    w.hurtColonist(c, 200, 'bruise', 'larm');
+    expect(w.things.has(tree.id)).toBe(false);
+  });
+
+  it('自然術士の書: 行商人がまれに売る。使うと自然術士に就く', () => {
+    expect(RECIPES.some((r) => r.key === 'naturebook')).toBe(false);
+    expect(FACTIONS_BY_KEY.guild.stock!.some(([d]) => d === 'naturebook')).toBe(true);
+    const w = World.create(308);
+    const c = w.colonists[0];
+    w.dropItem(c.x + 1, c.y, 'naturebook', 1);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'naturebook')![0];
+    expect(orderAwaken(c, w, i)).toBeNull();
+    run(w, 1200);
+    expect(c.magic?.jobs).toEqual(['druid']);
+  });
+});

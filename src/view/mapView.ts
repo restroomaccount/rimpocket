@@ -1,4 +1,5 @@
-import { syncAura, syncJobMarks } from './magicMarks';
+import { syncAura, syncJobMarks, syncLeafAura } from './magicMarks';
+import { dryadOn } from '../sim/nature';
 import { boostOn, profOf } from '../sim/magic';
 import { castProgress } from '../sim/spellcast';
 import { SPELL_BY_KEY, spellRadius, spellRange } from '../data/spells';
@@ -564,7 +565,8 @@ export class MapView {
       case 'grave':
         return th.buried ? 'b:grave_full' : 'b:grave_empty';
       case 'wall':
-      case 'stonewall': {
+      case 'stonewall':
+      case 'earthwall': {
         // 隣の壁とつなげ、手前に壁がなければ側面と影を描く
         const m = (this.isWall(th.x, th.y + 1) ? 1 : 0) | (this.isWall(th.x - 1, th.y) ? 2 : 0) | (this.isWall(th.x + 1, th.y) ? 4 : 0) | (this.isWall(th.x, th.y - 1) ? 8 : 0);
         return `b:${th.def}_${m}`;
@@ -581,7 +583,7 @@ export class MapView {
     const w = this.game.world;
     if (!w.inBounds(x, y)) return false;
     const t = w.mainAt(w.idx(x, y));
-    return !!t && (t.def === 'wall' || t.def === 'stonewall');
+    return !!t && (t.def === 'wall' || t.def === 'stonewall' || t.def === 'earthwall');
   }
 
   /** 誰かが通っている扉は開いた絵にする（毎フレーム） */
@@ -1203,6 +1205,7 @@ export class MapView {
       s.flag.visible = c.drafted;
       syncJobMarks(s, c.magic);
       syncAura(s, boostOn(c.magic) && !c.asleep && !c.downed, now, s.body);
+      syncLeafAura(s, dryadOn(c.magic) && !c.downed, now, s.body);
       this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a, PAWN_TOP - 6);
       const em = c.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
@@ -1234,6 +1237,7 @@ export class MapView {
       this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a, s.pawn ? PAWN_TOP - 6 : undefined);
       syncJobMarks(s, e.magic);
       syncAura(s, boostOn(e.magic) && !down, now, s.body);
+      syncLeafAura(s, dryadOn(e.magic) && !down, now, s.body);
       const ck = e.carry?.def ?? '';
       if (s.carry && s.carry.label !== ck) {
         s.carry.label = ck;
@@ -1299,6 +1303,27 @@ export class MapView {
           const a = TILE * 0.07;
           fx.rect(px - a, py - a * 3, a * 2, a * 6).rect(px - a * 3, py - a, a * 6, a * 2).fill({ color: 0xeafff0, alpha: 0.85 * left });
         }
+      } else if (f.kind === 'earth') {
+        // 土けむり: 茶色の煙がふくらんで消える
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        for (let k = 0; k < 4; k++) {
+          const a = k * 1.6 + f.x1;
+          fx.circle(x1 + Math.cos(a) * TILE * 0.35 * (1.3 - left), y1 + Math.sin(a) * TILE * 0.25 - (1 - left) * TILE * 0.3, TILE * (0.22 + 0.2 * (1 - left))).fill({ color: 0xb89060, alpha: 0.55 * left });
+        }
+      } else if (f.kind === 'grow') {
+        // 芽吹き: 範囲がやわらかい緑に光り、葉が舞い上がる
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.3).fill({ color: 0xa8f070, alpha: 0.25 * left + 0.03 }).stroke({ width: 2, color: 0xe8ffc0, alpha: 0.8 * left });
+        for (let k = 0; k < 6; k++) {
+          const px = x1 + Math.cos(k * 2.1 + f.y1) * half * 0.7, py = y1 + Math.sin(k * 1.3) * half * 0.6 - (1 - left) * TILE;
+          fx.ellipse(px, py, TILE * 0.12, TILE * 0.06).fill({ color: 0x6ad040, alpha: 0.9 * left });
+        }
+      } else if (f.kind === 'dryad') {
+        // 植物の身代わり: 植物から本人へ流れる緑の光
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 20));
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2, color: 0x9af070, alpha: 0.8 * left });
+        fx.circle(x1, y1, TILE * 0.3).fill({ color: 0xc8ff90, alpha: 0.4 * left });
       } else if (f.kind === 'blink') {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
         fx.circle(x1, y1, TILE * (0.7 - left * 0.3)).stroke({ width: 2, color: 0xc8e8ff, alpha: left });
@@ -1430,6 +1455,16 @@ export class MapView {
       og.roundRect(cx - half + TILE * 0.15, cy - half + TILE * 0.15, half * 2 - TILE * 0.3, half * 2 - TILE * 0.3, TILE * 0.3).stroke({ width: lw * 1.2, color: col, alpha: 0.5 + 0.4 * left });
       const pr = TILE * (0.4 + 0.15 * Math.sin(t * 3));
       og.circle(cx, cy, pr).stroke({ width: lw * 1.5, color: 0xd8ffe8, alpha: 0.6 * left + 0.2 });
+    }
+    // 重力の場（グラビティ）: 暗い紫の範囲と、内側へ縮む輪
+    for (const z of world.gravityZones) {
+      const left = Math.max(0, Math.min(1, (z.until - world.tick) / 300));
+      const cx = (z.x + 0.5) * TILE, cy = (z.y + 0.5) * TILE, half = (z.r + 0.5) * TILE;
+      og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.3).fill({ color: 0x3a2060, alpha: 0.18 + 0.12 * left }).stroke({ width: lw * 2, color: 0x9a70e0, alpha: 0.4 + 0.4 * left });
+      for (let k = 0; k < 3; k++) {
+        const ph = ((t * 0.6 + k / 3) % 1);
+        og.circle(cx, cy, half * (1 - ph) + 2).stroke({ width: lw * 1.2, color: 0xc0a0ff, alpha: 0.5 * ph * (0.4 + 0.6 * left) });
+      }
     }
     // リジェネレート中: 足元の緑の輪
     const regenRing = (u: Colonist | Enemy | Animal) => {

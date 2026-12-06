@@ -292,16 +292,19 @@ BUILD.animalbed = svg(32, 32, `<rect x="3" y="6" width="26" height="22" rx="5" f
 const WALL_STYLE = {
   wall: { top: '#d09a62', topLine: '#b48050', edge: '#5e3c20', face: '#865628', faceAlt: '#764a22', faceLine: '#4e321a', hi: '#dcaa72' },
   stonewall: { top: '#c4c4cc', topLine: '#a8a8b0', edge: '#55555c', face: '#7e7e88', faceAlt: '#72727c', faceLine: '#55555c', hi: '#d4d4da' },
+  earthwall: { top: '#b88a52', topLine: '#9a7040', edge: '#5a3e1e', face: '#8a6232', faceAlt: '#7a552a', faceLine: '#4e3618', hi: '#d0a46a' },
 };
 export const WALL_FACE = 13; // 側面の高さ（px / 32）
 export const WALL_SHADOW = 8; // 下のマスに落ちる影
-export function wallSvg(mat: 'wall' | 'stonewall', mask: number): string {
+export function wallSvg(mat: 'wall' | 'stonewall' | 'earthwall', mask: number): string {
   const c = WALL_STYLE[mat];
   const below = mask & 1, left = mask & 2, right = mask & 4, above = mask & 8;
   const topH = below ? 32 : 32 - WALL_FACE;
   let b = `<rect width="32" height="${topH}" fill="${c.top}"/>`;
   // 上面の模様
   if (mat === 'wall') for (const y of [6, 14, 22, 30]) if (y < topH) b += `<path d="M0 ${y} H32" stroke="${c.topLine}" stroke-width="0.7" opacity="0.7"/>`;
+  // 土の壁: 小石と草の切れ端
+  if (mat === 'earthwall') for (const [x, y, r] of [[6, 6, 1.4], [20, 4, 1.1], [26, 12, 1.5], [10, 15, 1.2], [17, 21, 1.4], [5, 25, 1.1], [25, 26, 1.2]]) if (y < topH - 1) b += `<circle cx="${x}" cy="${y}" r="${r}" fill="${c.topLine}" opacity="0.7"/>`;
   if (mat === 'stonewall') for (const [x, y, w, h] of [[2, 2, 13, 9], [17, 3, 13, 8], [3, 13, 11, 8], [16, 13, 14, 9], [2, 24, 14, 7], [18, 25, 12, 6]]) if (y < topH - 1) b += `<rect x="${x}" y="${y}" width="${w}" height="${Math.min(h, topH - 1 - y)}" rx="1.5" fill="${c.topLine}" opacity="0.45"/>`;
   // 上面のふち（壁が続かない側を濃く）
   if (!above) b += `<rect x="0" y="0" width="32" height="1.6" fill="${c.edge}"/><rect x="0" y="1.6" width="32" height="1" fill="${c.hi}" opacity="0.7"/>`;
@@ -311,7 +314,9 @@ export function wallSvg(mat: 'wall' | 'stonewall', mask: number): string {
     // 手前の側面
     const fy = topH;
     b += `<rect x="0" y="${fy}" width="32" height="${WALL_FACE}" fill="${c.face}"/>`;
-    if (mat === 'wall') {
+    if (mat === 'earthwall') {
+      b += `<path d="M0 ${fy + 5} q8 -2 16 0 t16 0 V${fy + WALL_FACE} H0 Z" fill="${c.faceAlt}"/><circle cx="7" cy="${fy + 8}" r="1" fill="${c.faceLine}"/><circle cx="23" cy="${fy + 4}" r="0.9" fill="${c.faceLine}"/>`;
+    } else if (mat === 'wall') {
       b += `<rect x="0" y="${fy + 4.5}" width="32" height="4.3" fill="${c.faceAlt}"/><path d="M0 ${fy + 4.5} H32 M0 ${fy + 8.8} H32" stroke="${c.faceLine}" stroke-width="0.8"/><circle cx="${left ? 8 : 26}" cy="${fy + 2.4}" r="0.8" fill="${c.faceLine}"/><circle cx="${left ? 22 : 7}" cy="${fy + 10.8}" r="0.8" fill="${c.faceLine}"/>`;
     } else {
       b += `<rect x="0" y="${fy + 6.5}" width="32" height="6.5" fill="${c.faceAlt}"/><path d="M0 ${fy + 6.5} H32" stroke="${c.faceLine}" stroke-width="0.8"/>` + [[10, 26], [3, 18]].map((xs, r) => xs.map((x) => `<path d="M${x} ${fy + r * 6.5} V${fy + r * 6.5 + 6.5}" stroke="${c.faceLine}" stroke-width="0.8"/>`).join('')).join('');
@@ -325,7 +330,8 @@ export function wallSvg(mat: 'wall' | 'stonewall', mask: number): string {
   }
   return svg(32, 32, b);
 }
-for (const mat of ['wall', 'stonewall'] as const) for (let m = 0; m < 16; m++) BUILD[`${mat}_${m}`] = wallSvg(mat, m);
+for (const mat of ['wall', 'stonewall', 'earthwall'] as const) for (let m = 0; m < 16; m++) BUILD[`${mat}_${m}`] = wallSvg(mat, m);
+BUILD.earthwall = wallSvg('earthwall', 1); // 一覧などの見本
 // ---- 扉: 縦の壁用（_v）と、通過中の開いた絵 ----
 const doorOpen = `<rect x="4" y="0" width="24" height="32" fill="#000" opacity="0.12"/><rect x="0" y="0" width="4" height="32" fill="${woodDark}"/><rect x="28" y="0" width="4" height="32" fill="${woodDark}"/><rect x="5" y="28" width="4" height="4" fill="#000" opacity="0.15"/><rect x="4" y="2" width="4" height="27" rx="1" fill="${woodLight}" stroke="${woodDark}" stroke-width="1"/><path d="M6 4 V27" stroke="#a8723e" stroke-width="0.6"/>`;
 BUILD.door_open = svg(32, 32, doorOpen);
@@ -762,6 +768,7 @@ for (const a of APPAREL) ITEM_ART[a.key] = apparelIcon(APPAREL_SHAPE[a.key] ?? '
 ITEM_ART.awakenseed = svg(32, 32, '<circle cx="16" cy="17" r="12" fill="#c8a0ff" opacity="0.22"/><ellipse cx="16" cy="18" rx="7" ry="9" fill="#9a6ae8" stroke="#5a2cb0" stroke-width="1"/><path d="M16 10 q-3 8 0 16" stroke="#c8a8ff" stroke-width="1.2" fill="none"/><ellipse cx="13.5" cy="15" rx="1.6" ry="2.6" fill="#efe4ff" opacity="0.8"/><path d="M16 9 q1 -4 5 -5 q-1 4 -5 5 Z" fill="#6ac06a" stroke="#3a8a3a" stroke-width="0.6"/><path d="M25 20 l0.7 1.8 l1.8 0.7 l-1.8 0.7 l-0.7 1.8 l-0.7 -1.8 l-1.8 -0.7 l1.8 -0.7 Z" fill="#fff"/>');
 ITEM_ART.magebook = svg(32, 32, '<circle cx="16" cy="16" r="13" fill="#ff90b0" opacity="0.18"/><path d="M6 9 l10 -3 l10 3 v16 l-10 3 l-10 -3 Z" fill="#8a2a48" stroke="#4a1024" stroke-width="1"/><path d="M8 10 l8 -2.4 v18 l-8 -2.4 Z" fill="#c8486a"/><path d="M24 10 l-8 -2.4 v18 l8 -2.4 Z" fill="#b03a5a"/><path d="M16 7.6 v18.4" stroke="#e8c870" stroke-width="1.2"/><circle cx="12" cy="16" r="2.6" fill="none" stroke="#ffd870" stroke-width="1"/><path d="M12 13.4 l0.8 2 l2 0.6 l-2 0.6 l-0.8 2 l-0.8 -2 l-2 -0.6 l2 -0.6 Z" fill="#fff6c0"/><path d="M19 13 h4 M19 16 h4 M19 19 h3" stroke="#f0c8d8" stroke-width="0.8"/>');
 ITEM_ART.healbook = svg(32, 32, '<circle cx="16" cy="16" r="13" fill="#90ffc0" opacity="0.18"/><path d="M6 9 l10 -3 l10 3 v16 l-10 3 l-10 -3 Z" fill="#1e6a48" stroke="#0e3a24" stroke-width="1"/><path d="M8 10 l8 -2.4 v18 l-8 -2.4 Z" fill="#3aa878"/><path d="M24 10 l-8 -2.4 v18 l8 -2.4 Z" fill="#2e9068"/><path d="M16 7.6 v18.4" stroke="#e8c870" stroke-width="1.2"/><circle cx="12" cy="16" r="2.6" fill="none" stroke="#ffd870" stroke-width="1"/><path d="M11.2 14 h1.6 v1.2 h1.2 v1.6 h-1.2 v1.2 h-1.6 v-1.2 h-1.2 v-1.6 h1.2 Z" fill="#fff6c0"/><path d="M19 13 h4 M19 16 h4 M19 19 h3" stroke="#c8f0d8" stroke-width="0.8"/>');
+ITEM_ART.naturebook = svg(32, 32, '<circle cx="16" cy="16" r="13" fill="#d0f090" opacity="0.18"/><path d="M6 9 l10 -3 l10 3 v16 l-10 3 l-10 -3 Z" fill="#4a6a1e" stroke="#2a3a0e" stroke-width="1"/><path d="M8 10 l8 -2.4 v18 l-8 -2.4 Z" fill="#7a9a32"/><path d="M24 10 l-8 -2.4 v18 l8 -2.4 Z" fill="#6a8a28"/><path d="M16 7.6 v18.4" stroke="#e8c870" stroke-width="1.2"/><circle cx="12" cy="16" r="2.6" fill="none" stroke="#ffd870" stroke-width="1"/><path d="M12 18.6 V15 M12 15.6 q-2.4 -0.4 -2.4 -2.6 q2.4 0 2.4 2.6 q2.4 -0.4 2.4 -2.6 q-2.4 0 -2.4 2.6" stroke="#fff6c0" stroke-width="0.8" fill="#fff6c0"/><path d="M19 13 h4 M19 16 h4 M19 19 h3" stroke="#e0f0c0" stroke-width="0.8"/>');
 ITEM_ART.manaberry = svg(32, 32, '<circle cx="16" cy="19" r="10" fill="#b48cff" opacity="0.18"/>' + [[12, 18], [18, 17], [15, 22], [21, 22], [10, 23]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#8a5ae0" stroke="#5a2cb0" stroke-width="0.5"/><circle cx="${x - 1}" cy="${y - 1}" r="1" fill="#e0d0ff"/>`).join('') + '<path d="M15 14 q2 -4 6 -4" stroke="#4f8a3c" stroke-width="1.2" fill="none"/><path d="M24 9 l0.8 2 l2 0.8 l-2 0.8 l-0.8 2 l-0.8 -2 l-2 -0.8 l2 -0.8 Z" fill="#f4e8ff"/>');
 
 const riceBall = (x: number, y: number) => `<path d="M${x} ${y - 7} q1.5 0 5 6.5 q1 2.5 -1.5 2.5 h-7 q-2.5 0 -1.5 -2.5 q3.5 -6.5 5 -6.5 Z" fill="#fbf8ee" stroke="#c8c0a8" stroke-width="0.7"/><rect x="${x - 3}" y="${y - 1}" width="6" height="3" rx="0.5" fill="#2a3a2a"/>`;

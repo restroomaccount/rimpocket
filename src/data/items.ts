@@ -83,6 +83,7 @@ export const ITEMS: ItemDef[] = [
   // 魔導士の書: 使うとジョブ「魔導士」に就く。作れない（行商人から買うか、頼みごとのお礼でもらう）
   { key: 'magebook', name: '魔導士の書', group: 'material', store: 'medical', color: 0xc8486a, stackMax: 10, mass: 1 },
   { key: 'healbook', name: '癒術士の書', group: 'material', store: 'medical', color: 0x3aa878, stackMax: 10, mass: 1 },
+  { key: 'naturebook', name: '自然術士の書', group: 'material', store: 'medical', color: 0x7a9a32, stackMax: 10, mass: 1 },
   { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 250, mass: 0.1 },
   { key: 'silver', name: '銀貨', group: 'material', store: 'silver', color: 0xd8dde6, stackMax: 5000, mass: 0.01 },
   // 食材（素材は常温で15日。小麦粉は傷まない）

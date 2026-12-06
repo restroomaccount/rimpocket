@@ -42,6 +42,10 @@ export interface Thing {
   y: number;
   growth?: number; // 植物の成長 0..1（茂みは実のつき具合）
   mature?: number; // 自然に芽吹いた木・茂みの育ち具合 0..1（undefined = 育ちきっている）
+  /** 魔法の構造物が消える tick（土の壁） */
+  expireAt?: number;
+  /** ドライアディケーションで植物が肩代わりできる残り（undefined = 満タン） */
+  vigor?: number;
   ownerId?: number; // ベッドの持ち主
   /**
    * 設計図。from があれば家具の再設置（行き先の設計図）: from = 元の家具のID、

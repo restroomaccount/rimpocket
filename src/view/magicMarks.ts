@@ -12,6 +12,8 @@ export interface MagicHolder {
   marks?: Container;
   markSig?: string;
   aura?: Graphics;
+  /** ドライアディケーション中の葉のオーラ */
+  leaf?: Graphics;
 }
 
 /** ジョブのマーク1つ（金の縁取り・ジョブの色の丸・白い1文字） */
@@ -73,4 +75,27 @@ export function syncAura(h: MagicHolder, on: boolean, t: number, behind: Contain
   const p = Math.sin(t * 4.2 + (h.root.x + h.root.y) * 0.01);
   h.aura.alpha = 0.75 + 0.25 * p;
   h.aura.scale.set(1 + 0.06 * p, 1 + 0.04 * p);
+}
+
+/** ドライアディケーション中のオーラ（足元の緑の輪と、まわりを回る葉）。t: 秒 */
+export function syncLeafAura(h: MagicHolder, on: boolean, t: number, behind: Container): void {
+  if (!on) {
+    if (h.leaf) h.leaf.visible = false;
+    return;
+  }
+  if (!h.leaf) {
+    const g = new Graphics()
+      .ellipse(0, 7, 15, 5.5).fill({ color: 0x5ac040, alpha: 0.35 })
+      .ellipse(0, 7, 15, 5.5).stroke({ width: 1.6, color: 0xb8f080, alpha: 0.9 });
+    for (const [x, y, r] of [[-13, -10, 0.5], [12, -18, -0.6], [-4, -28, 1.2], [9, -2, 2]] as const) {
+      g.ellipse(x, y, 3.2, 1.6).fill({ color: 0x6ad040, alpha: 0.95 });
+      g.moveTo(x - 2.4 * Math.cos(r), y - 2.4 * Math.sin(r)).lineTo(x + 2.4 * Math.cos(r), y + 2.4 * Math.sin(r)).stroke({ width: 0.6, color: 0x2a6a20 });
+    }
+    h.leaf = g;
+    h.root.addChildAt(g, Math.max(0, h.root.getChildIndex(behind)));
+  }
+  h.leaf.visible = true;
+  const p = Math.sin(t * 2.4 + (h.root.x + h.root.y) * 0.01);
+  h.leaf.alpha = 0.8 + 0.2 * p;
+  h.leaf.y = p * 1.5;
 }

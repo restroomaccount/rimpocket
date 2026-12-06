@@ -1,6 +1,7 @@
 import { boostOf, rollOutsiderMagic, tickCast, tickMagic, toggleSpell, type MagicState } from './magic';
 import { slowed, tryCombatSpell } from './spellcast';
 import { buffPower, type Buff } from './buffs';
+import { gravityMult } from './nature';
 import { SLOW_MULT } from '../data/spells';
 import { genderFromSeed, rollLook } from './looks';
 import { Rng, hashString } from '../core/rng';
@@ -234,7 +235,7 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
 
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
-    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1)) / e.stepTicks);
+    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y)) / e.stepTicks);
     return true;
   }
   if (!e.path.length) return false;

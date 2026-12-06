@@ -4,6 +4,7 @@ import {
   combatDealt, combatTaken, grazes, growthMult, habitatWeight, type AnimalDef, type TrainKey,
 } from '../data/animals';
 import { buffPower, type Buff } from './buffs';
+import { gravityMult } from './nature';
 import { healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
 import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
@@ -489,7 +490,7 @@ export function tickAnimal(a: Animal, w: World): void {
     a.heldBy = 0;
   }
   if (a.moveProgress < 1) {
-    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1)) / a.stepTicks);
+    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y)) / a.stepTicks);
     return;
   }
   // 戦い・捕食（反撃・家畜の防衛・狩り）

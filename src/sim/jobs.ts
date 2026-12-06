@@ -110,7 +110,7 @@ function findConstruct(c: Colonist, w: World): Job | null {
   }
   // コロニーゾーンの中の傷ついた物を修理する（襲撃中の敵がそばにいる物は後回し）
   for (const th of w.things.values()) {
-    if (!w.isDamaged(th) || w.isReserved(`thing:${th.id}`, c.id)) continue;
+    if (!w.isDamaged(th) || th.expireAt !== undefined || w.isReserved(`thing:${th.id}`, c.id)) continue;
     const ti = w.idx(th.x, th.y);
     if (!w.inHome(ti) || w.enemies.some((e) => e.state === 'raid' && Math.abs(e.x - th.x) <= 6 && Math.abs(e.y - th.y) <= 6)) continue;
     cands.push({ i: ti, adjacent: true, make: () => makeJob('repair', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });

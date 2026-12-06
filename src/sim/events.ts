@@ -2,6 +2,7 @@ import { rollOutsiderMagic } from './magic';
 import { TICKS_PER_DAY } from '../core/time';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { ITEM_BY_KEY } from '../data/items';
+import { JOB_BOOKS } from '../data/jobs';
 import { GIVEN_NAMES, SPECIES, SPECIES_BY_KEY } from '../data/species';
 import { CROP_BY_KEY } from '../data/crops';
 import { THING_BY_KEY } from '../data/things';
@@ -128,9 +129,9 @@ function request(w: World): boolean {
   const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
   if (!fs.length) return false;
   const f = w.rng.pick(fs);
-  // ときどき、お礼にジョブの書（魔導士・癒術士が半々）をくれる（そのぶん頼む量が多い）。乱数は1回だけ使う
+  // ときどき、お礼にジョブの書（魔導士・癒術士・自然術士が同じ割合）をくれる（そのぶん頼む量が多い）。乱数は1回だけ使う
   const r = w.rng.next();
-  const book = r < REQUEST_BOOK_CHANCE ? (r < REQUEST_BOOK_CHANCE / 2 ? 'magebook' : 'healbook') : null;
+  const book = r < REQUEST_BOOK_CHANCE ? JOB_BOOKS[Math.min(JOB_BOOKS.length - 1, Math.floor((r / REQUEST_BOOK_CHANCE) * JOB_BOOKS.length))] : null;
   const bookName = book ? ITEM_BY_KEY[book].name : '';
   const need = book ? 10 + w.rng.int(6) : 4 + w.rng.int(4);
   push(w, {
