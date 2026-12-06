@@ -12,6 +12,7 @@ import { SystemTab } from './SystemTab';
 import { PriorityModal } from './PriorityModal';
 import { ResearchDoneModal, ResearchModal } from './ResearchModal';
 import { RESEARCH } from '../data/research';
+import { THING_BY_KEY } from '../data/things';
 import { EquipModal } from './EquipModal';
 import { ApparelModal } from './ApparelModal';
 import { setDrafted } from '../sim/colonist';
@@ -92,7 +93,7 @@ function HudNotices({ game }: { game: Game }) {
   const done = game.researchDone && game.modal !== 'researchDone' ? game.researchDone : null;
   // 研究机があるのにテーマが選ばれていない
   const idle = !w.research.current && RESEARCH.some((r) => w.canResearch(r.key))
-    && [...w.things.values()].some((t) => t.def === 'researchbench' && !t.bp);
+    && [...w.things.values()].some((t) => THING_BY_KEY[t.def].researchBench && !t.bp);
   if (!trader && !pending && !done && !idle) return null;
   return (
     <>

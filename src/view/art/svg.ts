@@ -834,3 +834,34 @@ for (const [k, art] of Object.entries({ ...ANIMAL_ART, wolf: MONSTER.wolf, ogre:
   const inner = art.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, '<svg$1 x="2" y="2" width="28" height="28"');
   ITEM_ART[`corpse_${k}`] = svg(32, 32, `<g transform="translate(0 32) scale(1 -1)">${inner}</g><path d="M6 27 q10 3 20 0" stroke="#7a2a24" stroke-width="1.4" opacity="0.6" fill="none"/>`);
 }
+
+// ---------- 魔石作業台（ふつうの作業台の絵に魔石の飾りと紫の光） ----------
+/** 絵の中身（<svg> の内側）を取り出す */
+const svgBody = (src: string) => src.slice(src.indexOf('>') + 1, src.lastIndexOf('</svg>'));
+function manaBenchSvg(base: string, w: number, h: number, lit: boolean): string {
+  let b = '';
+  if (lit) b += `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2}" ry="${h / 2}" fill="#b48cff" opacity="0.22"/>`;
+  b += svgBody(base);
+  // 縁の鉄の補強と魔石のはめ込み
+  b += `<rect x="1.5" y="${h - 9}" width="${w - 3}" height="2.4" rx="1" fill="#7a7e88" stroke="#454850" stroke-width="0.5"/>`;
+  const cx = w - 6, cy = 6;
+  if (lit) b += `<circle cx="${cx}" cy="${cy}" r="6" fill="#c8a8ff" opacity="0.45"/>`;
+  b += `<path d="M${cx} ${cy - 5} L${cx + 3.6} ${cy} L${cx} ${cy + 5} L${cx - 3.6} ${cy} Z" fill="${lit ? '#a27af5' : '#5e5470'}" stroke="${lit ? '#ffffff' : '#3a3446'}" stroke-width="0.8"/>`;
+  b += `<path d="M${cx} ${cy - 5} L${cx - 3.6} ${cy} L${cx} ${cy - 1} Z" fill="#fff" opacity="${lit ? 0.6 : 0.2}"/>`;
+  if (!lit) b += `<circle cx="${cx - 9}" cy="${cy}" r="3.6" fill="#d0544a" stroke="#fff" stroke-width="0.9"/><path d="M${cx - 9} ${cy - 2} V${cy + 0.6} M${cx - 9} ${cy + 1.8} V${cy + 2}" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>`;
+  else b += `<circle cx="${w * 0.25}" cy="${h * 0.3}" r="1" fill="#e8dcff"/><circle cx="${w * 0.6}" cy="${h * 0.2}" r="0.8" fill="#e8dcff"/>`;
+  return svg(w, h, b);
+}
+/** 魔石作業台の絵: `${def}${_v}_${on|off}_${lit|empty}` */
+for (const [def, on, off, w, h] of [
+  ['manastove', BUILD.stove_on, BUILD.stove_off, 32, 32],
+  ['manacraft', BUILD.craftbench_on, BUILD.craftbench_off, 32, 32],
+  ['manaresearch', BUILD.researchbench, BUILD.researchbench, 32, 32],
+  ['manasew', BUILD.sewbench, BUILD.sewbench, 64, 32],
+  ['manasew_v', BUILD.sewbench_v, BUILD.sewbench_v, 32, 64],
+] as [string, string, string, number, number][]) {
+  for (const lit of [true, false]) {
+    BUILD[`${def}_on_${lit ? 'lit' : 'empty'}`] = manaBenchSvg(on, w, h, lit);
+    BUILD[`${def}_off_${lit ? 'lit' : 'empty'}`] = manaBenchSvg(off, w, h, lit);
+  }
+}

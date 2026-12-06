@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
+import { THING_BY_KEY } from '../data/things';
 import { RESEARCH_PER_TICK } from '../sim/world';
 import { TICKS_PER_HOUR } from '../core/time';
 
@@ -30,7 +31,7 @@ const LAYOUT = (() => {
 
 export function ResearchModal({ game }: { game: Game }) {
   const w = game.world;
-  const hasBench = [...w.things.values()].some((t) => t.def === 'researchbench' && !t.bp);
+  const hasBench = [...w.things.values()].some((t) => THING_BY_KEY[t.def].researchBench && !t.bp);
   const [sel, setSel] = useState<string>(() => w.research.current ?? RESEARCH.find((r) => w.canResearch(r.key))?.key ?? RESEARCH[0].key);
   const state = (k: string) => (w.isResearched(k) ? 'done' : w.research.current === k ? 'cur' : w.canResearch(k) ? 'can' : 'locked');
   const pts = (k: string) => Math.min(RESEARCH_BY_KEY[k].cost, Math.floor(w.research.progress[k] ?? 0));

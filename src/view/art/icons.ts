@@ -21,6 +21,10 @@ export function buildArtKey(def: string): string {
     case 'table3x3': return 'table_3x3';
     case 'stove':
     case 'craftbench': return `${def}_off`;
+    case 'manastove':
+    case 'manacraft':
+    case 'manaresearch':
+    case 'manasew': return `${def}_off_lit`;
     case 'trough': return 'trough_3';
     case 'spiketrap': return 'spiketrap_ready';
     case 'grave': return 'grave_full';

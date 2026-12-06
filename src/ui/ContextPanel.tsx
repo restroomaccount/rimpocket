@@ -6,7 +6,7 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { PawnImg, colonistArt, lookLabel } from './PawnImg';
-import { THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, maxHp } from '../data/things';
+import { BENCH_ENERGY_PER_HOUR, THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, maxHp } from '../data/things';
 import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, packKey, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
@@ -578,6 +578,8 @@ function freshness(w: World, i: number, s: ItemStack): string {
 
 function thingStatus(w: World, th: Thing): string {
   const d = THING_BY_KEY[th.def];
+  // 魔石作業台: 魔石の残りと速さ
+  const energy = d.benchSpeed ? `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic!.max}（${(th.fuel ?? 0) > 0 ? `作業速度+${Math.round((d.benchSpeed - 1) * 100)}%` : '魔石切れ：ふつうの速さ'}・作業1時間に${BENCH_ENERGY_PER_HOUR}個） ・ ` : '';
   if (th.bp?.from) return th.bp.held ? '再設置の行き先（運んでいる途中）' : '再設置の行き先（取り外し待ち）';
   if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? '設置中（梱包品は運び込み済み）' : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
@@ -585,7 +587,7 @@ function thingStatus(w: World, th: Thing): string {
     return `設計図（${mats}・${workLabel(d.work ?? 1)}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
   }
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
-  if (d.magic) {
+  if (d.magic && d.magic.effect !== 'bench') {
     const active = w.activeMagic[d.magic.effect].includes(th);
     const fuels = fuelsOf(d);
     const fuel = fuels.length > 1 ? '燃料' : ITEM_BY_KEY[fuels[0]].name;
@@ -607,18 +609,18 @@ function thingStatus(w: World, th: Thing): string {
   if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（野菜は牧草を優先し、なければ小麦・じゃがいも・ベリー。お肉は肉食の家畜がいるときだけ飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;
-    return cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（下の「研究ツリー」から選ぶ）';
+    return energy + (cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（下の「研究ツリー」から選ぶ）');
   }
   if (d.workbench) {
-    if (!th.craft) return d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（「目標数」に足りないものを作る）';
+    if (!th.craft) return energy + (d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（「目標数」に足りないものを作る）');
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const verb = d.workbench === 'craft' || d.workbench === 'sew' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
     if (r.butcher) {
       const cp = th.craft.corpse;
-      return cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`;
+      return energy + (cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`);
     }
     const mats = Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, r.ingredients, th.craft!.delivered)}/${n}`).join('・');
-    return `${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`;
+    return energy + (`${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`);
   }
   if (d.grave) {
     if (!th.buried) return '空いているお墓（死体を選んで「埋葬する」か、下の一覧から選ぶ）';

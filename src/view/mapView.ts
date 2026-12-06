@@ -538,6 +538,13 @@ export class MapView {
         return `b:torch_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : this.game.world.activeMagic.light.includes(th) ? 'on' : 'off'}`;
       case 'spiketrap':
         return `b:spiketrap_${!th.bp && (th.cool ?? 0) > this.game.world.tick ? 'sprung' : 'ready'}`;
+      case 'manastove':
+      case 'manacraft':
+      case 'manaresearch':
+      case 'manasew': {
+        const v = th.def === 'manasew' && footprint(th.def, th.rot)[0] < 2 ? '_v' : '';
+        return `b:${th.def}${v}_${th.craft && !th.bp ? 'on' : 'off'}_${th.bp || (th.fuel ?? 0) > 0 ? 'lit' : 'empty'}`;
+      }
       case 'butcher':
       case 'sewbench':
         return footprint(th.def, th.rot)[0] >= 2 ? `b:${th.def}` : `b:${th.def}_v`;

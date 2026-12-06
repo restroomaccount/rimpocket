@@ -20,6 +20,7 @@ export const RESEARCH: ResearchDef[] = [
   { key: 'warding', name: '守護の魔晶', cost: 1400, requires: ['manastone', 'defense'], desc: '近づいた敵を魔法で撃つ「守りの魔晶」が作れる' },
   { key: 'manawell', name: '魔力の泉', cost: 1100, requires: ['manastone'], desc: '毎日少しずつ魔石が湧く「魔力の泉」が作れる（魔石の鉱脈の近くほど多く湧く）' },
   { key: 'massmana', name: '魔石の大量生産', cost: 1600, requires: ['manawell'], desc: '5日ごとに魔石30個を生む「魔石錬成釜」（2×2・燃料は魔石）と、隣に置くと生産間隔を0.5日縮める「マナ収集アンテナ」が作れる' },
+  { key: 'manause', name: '魔石利用', cost: 1500, requires: ['manastone', 'smithing'], desc: '魔石の力で作業が速くなる上位の作業台が作れる（魔石調理台+50%・魔石工作台+75%・魔石裁縫台+75%・魔石研究机+100%。作業1時間に魔石0.25個を使い、切れるとふつうの速さ）' },
   { key: 'cooling', name: '冷気の魔晶', cost: 800, requires: ['manastone'], desc: '部屋を冷やす「冷蔵の魔晶」「冷凍の魔晶」が作れる（5℃以下で食べ物の傷みが半分、0℃以下で傷まない）' },
   { key: 'medicine', name: '薬学', cost: 700, requires: [], desc: '薬草を畑で育てられ、薬草軟膏が作れる。手当てに使うとけがの治りがぐっと早くなる' },
   { key: 'cacao', name: 'カカオ栽培', cost: 800, requires: [], desc: 'カカオを畑で育てられる。チョコレート・チョコケーキが作れる' },

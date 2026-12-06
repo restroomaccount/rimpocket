@@ -8,7 +8,7 @@ import { spawnHerd } from '../src/sim/animals';
 import { activeThoughts, observeCorpses } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
 import { findBed, findJoy } from '../src/sim/jobs';
-import { bedHead, THING_BY_KEY } from '../src/data/things';
+import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
 
@@ -268,6 +268,51 @@ describe('M3b 研究', () => {
     expect(w.isResearched('manastone')).toBe(true);
     expect(w.canBuild('lamp')).toBe(true);
     expect(w.canResearch('climate')).toBe(true);
+  });
+});
+
+describe('魔石作業台', () => {
+  it('研究「魔石利用」で4種類が解放され、魔石があるときだけ作業が速い', () => {
+    expect(RES.manause.requires).toEqual(['manastone', 'smithing']);
+    expect(RES.manause.cost).toBe(1500);
+    for (const [k, base] of [['manastove', 'stove'], ['manacraft', 'craftbench'], ['manaresearch', 'researchbench'], ['manasew', 'sewbench']]) {
+      const d = THING_BY_KEY[k];
+      expect(d.research).toBe('manause');
+      expect(d.upgradeOf).toBe(base);
+      expect(d.workbench).toBe(THING_BY_KEY[base].workbench);
+      expect(!!d.researchBench).toBe(!!THING_BY_KEY[base].researchBench);
+      expect(d.benchSpeed!).toBeGreaterThanOrEqual(1.5);
+      expect(d.benchSpeed!).toBeLessThanOrEqual(2);
+      expect(buildCat(d)).toBe('production');
+    }
+    const w = World.create(14);
+    const [x, y] = fertileNear(w, 1)[0];
+    const b = w.addThing('manastove', x, y);
+    expect(w.benchEnergy(b)).toBe(1); // 燃料なし: ふつうの速さ
+    b.fuel = 10;
+    run(w, TICKS_PER_DAY / 2);
+    expect(b.fuel).toBe(10); // 置いているだけでは減らない
+    expect(w.benchEnergy(b)).toBe(1.5);
+    expect(b.fuel).toBeLessThan(10);
+  });
+
+  it('魔石研究机は魔石があると研究が2倍の速さで進む', () => {
+    const pts = (def: string, fuel: number) => {
+      const w = World.create(14);
+      const [x, y] = fertileNear(w, 1)[0];
+      const t = w.addThing(def, x, y);
+      t.fuel = fuel;
+      w.research.current = 'cooling';
+      run(w, TICKS_PER_DAY / 4);
+      return [w.research.progress.cooling ?? 0, t.fuel ?? 0];
+    };
+    const [base] = pts('researchbench', 0);
+    const [plain] = pts('manaresearch', 0);
+    const [fast, left] = pts('manaresearch', 10);
+    expect(base).toBeGreaterThan(0);
+    expect(plain).toBeCloseTo(base, 0);
+    expect(fast).toBeGreaterThan(base * 1.8);
+    expect(left).toBeLessThan(10);
   });
 });
 

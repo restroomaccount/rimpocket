@@ -50,7 +50,7 @@ export interface ThingDef {
    * 燃料で動く設備。fuel: 燃料のアイテム（省略時は魔石）。perDay: 動いている間の1日あたりの消費。
    * light: 明かり（屋外は夜だけ・部屋の中はいつも灯る）。heat: 周りを暖める（部屋なら部屋全体をわずかに、屋外は半径2マスを+heat℃）
    */
-  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard' | 'forge'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; heat?: number };
+  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard' | 'forge' | 'bench'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; heat?: number };
   /** 椅子: テーブルの隣に置くと、着席して食事・くつろぐ場所になる */
   seat?: boolean;
   /** テーブル */
@@ -59,6 +59,10 @@ export interface ThingDef {
   spring?: { perDay: number; perVein: number; maxBonus: number; radius: number };
   /** 魔石錬成釜: 燃料がある間 interval 日ごとに魔石 amount 個。隣のアンテナ1本ごとに boost 日短縮（最短 minInterval 日） */
   forge?: { interval: number; amount: number; boost: number; minInterval: number };
+  /** 魔石作業台: 魔石の燃料がある間、作業速度がこの倍率（燃料は作業している間だけ減る） */
+  benchSpeed?: number;
+  /** 魔石作業台のもとになった作業台（ふつうの作業台の代わりになる） */
+  upgradeOf?: string;
   /** マナ収集アンテナ（隣の魔石錬成釜を早める） */
   antenna?: boolean;
   /** 娯楽家具: 1時間あたりの娯楽の回復量、遊び方、伸びるスキル、使ったときの思い */
@@ -287,6 +291,23 @@ for (const t of THINGS) {
   t.work = Math.round((base + Object.entries(t.cost).reduce((a, [k, n]) => a + n * (MATERIAL_WORK[k] ?? 3), 0)) * STRUCTURE_WORK_MULT);
 }
 
+/** 魔石作業台の燃料: 作業1時間あたりの魔石 */
+export const BENCH_ENERGY_PER_HOUR = 0.25;
+/** 魔石作業台シリーズ（研究「魔石利用」）: ふつうの作業台の上位互換。魔石があれば作業が速い */
+const MAGIC_BENCHES: { base: string; key: string; name: string; speed: number; cost: Record<string, number>; work: number }[] = [
+  { base: 'stove', key: 'manastove', name: '魔石調理台', speed: 1.5, cost: { stone: 30, iron: 40, manastone: 10 }, work: 110 },
+  { base: 'craftbench', key: 'manacraft', name: '魔石工作台', speed: 1.75, cost: { stone: 20, iron: 60, manastone: 12 }, work: 120 },
+  { base: 'researchbench', key: 'manaresearch', name: '魔石研究机', speed: 2, cost: { wood: 40, iron: 30, manastone: 15 }, work: 110 },
+  { base: 'sewbench', key: 'manasew', name: '魔石裁縫台', speed: 1.75, cost: { wood: 40, iron: 30, manastone: 10 }, work: 100 },
+];
+for (const m of MAGIC_BENCHES) {
+  const b = THINGS.find((t) => t.key === m.base)!;
+  THINGS.splice(THINGS.indexOf(b) + 1, 0, {
+    ...b, key: m.key, name: m.name, cost: m.cost, work: m.work, research: 'manause',
+    magic: { effect: 'bench', max: 10, perDay: 0, radius: 0 }, benchSpeed: m.speed, upgradeOf: m.base,
+  });
+}
+
 export const THING_BY_KEY = Object.fromEntries(THINGS.map((t) => [t.key, t])) as Record<string, ThingDef>;
 export const BUILDABLE = THINGS.filter((t) => t.cost && !t.crafted);
 
@@ -318,7 +339,7 @@ export function fuelsOf(d: ThingDef): string[] {
   return [...(FUEL_SUBSTITUTES[f] ?? []), f];
 }
 export function buildCat(d: ThingDef): BuildCat {
-  if (d.magic) return fuelOf(d) === 'manastone' ? 'magic' : 'furniture';
+  if (d.magic && !d.benchSpeed) return fuelOf(d) === 'manastone' ? 'magic' : 'furniture';
   if (d.antenna) return 'magic';
   if (d.joy) return 'joy';
   if (d.workbench || d.researchBench || d.crematorium) return 'production';

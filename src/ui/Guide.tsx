@@ -2,7 +2,7 @@ import type { Game } from '../game';
 import type { World } from '../sim/world';
 import { THING_BY_KEY } from '../data/things';
 
-const built = (w: World, def: string) => [...w.things.values()].some((t) => t.def === def && !t.bp);
+const built = (w: World, def: string) => [...w.things.values()].some((t) => (t.def === def || THING_BY_KEY[t.def]?.upgradeOf === def) && !t.bp);
 
 const STEPS: { label: string; hint: string; done: (w: World) => boolean }[] = [
   { label: '備蓄所を作る', hint: '建築→ゾーン→備蓄所。資材や食べ物がここに集まります', done: (w) => w.hasZone('stockpile') },

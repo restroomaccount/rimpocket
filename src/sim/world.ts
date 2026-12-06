@@ -3,7 +3,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, footprint, maxHp, type ThingDef } from '../data/things';
+import { BENCH_ENERGY_PER_HOUR, DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, footprint, maxHp, type ThingDef } from '../data/things';
 import { buildInitialHome, expandHomeForThing, setHomeTiles } from './home';
 import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
@@ -203,7 +203,7 @@ export class World implements PathGrid {
   roomSizes = new Map<number, number>();
   roomTemps = new Map<number, number>();
   /** 稼働中の魔法設備（60tickごとに更新） */
-  activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [] };
+  activeMagic: Record<MagicEffect, Thing[]> = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [], bench: [] };
   // ---- 戦闘 ----
   enemies: Enemy[] = [];
   raidGroups: Record<number, RaidGroup> = {};
@@ -1199,7 +1199,7 @@ export class World implements PathGrid {
   // ---------- 魔法設備 ----------
   private updateMagic(): void {
     const dark = darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
-    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [] };
+    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [], bench: [] };
     for (const th of this.things.values()) {
       // 罠の再装填が終わったら絵を戻す
       if (th.cool && th.cool > this.tick - PLANT_INTERVAL && th.cool <= this.tick) this.version++;
@@ -1208,7 +1208,7 @@ export class World implements PathGrid {
       const m = THING_BY_KEY[th.def].magic;
       if (!m || th.bp) continue;
       if (th.fuel === undefined) th.fuel = 0;
-      if (th.fuel <= 0) continue;
+      if (th.fuel <= 0 || m.effect === 'bench') continue; // 魔石作業台は作業している間だけ使う
       const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
       const active = m.effect === 'light' ? indoor || dark > LIGHT_ON_DARKNESS : m.effect === 'climate' ? indoor : true;
       if (!active) continue;
@@ -1240,6 +1240,14 @@ export class World implements PathGrid {
       th.acc -= n;
       this.dropItem(th.x, th.y, 'manastone', n);
     }
+  }
+  /** 魔石作業台で1tick作業したときの速さの倍率（燃料があれば使って速くなる。なければ1） */
+  benchEnergy(th: Thing): number {
+    const d = THING_BY_KEY[th.def];
+    if (!d.benchSpeed || th.bp || (th.fuel ?? 0) <= 0) return 1;
+    th.fuel = Math.max(0, th.fuel! - BENCH_ENERGY_PER_HOUR / TICKS_PER_HOUR);
+    if (th.fuel <= 0) this.version++;
+    return d.benchSpeed;
   }
   /** 魔石錬成釜に隣接している（上下左右）完成済みのマナ収集アンテナの数 */
   forgeAntennas(th: Thing): number {

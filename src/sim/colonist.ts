@@ -683,9 +683,9 @@ function goto(c: Colonist, w: World, job: Job, target: number, adjacent: boolean
 }
 
 /** 作業を進める。speedSkill: 速さに効くスキル（芸術の彫刻は経験値だけでスキルは速さに効かない） */
-function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null, speedSkill: SkillKey | null = skill): boolean {
+function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null, speedSkill: SkillKey | null = skill, bench?: Thing): boolean {
   if (job.kind !== 'clean' && skill !== 'medicine' && tidyUp(c, w, job)) return false;
-  job.work += workSpeed(c, speedSkill);
+  job.work += workSpeed(c, speedSkill) * (bench ? w.benchEnergy(bench) : 1);
   if (skill) gainXp(c, w, skill, WORK_XP[skill] ?? 0.1);
   return job.work >= amount;
 }
@@ -998,7 +998,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const bench = THING_BY_KEY[th.def].workbench;
       const skill: SkillKey = bench === 'craft' || bench === 'sew' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
       const need = craftWork(th) * WORK_UNIT;
-      if (!work(c, w, job, need, skill, bench === 'art' ? null : skill)) {
+      if (!work(c, w, job, need, skill, bench === 'art' ? null : skill, th)) {
         th.craft.progress = job.work / need;
         return 'continue';
       }
@@ -1253,7 +1253,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      w.addResearch(workSpeed(c, 'intellect') * RESEARCH_PER_TICK); // 知識Lv4で100%
+      w.addResearch(workSpeed(c, 'intellect') * w.benchEnergy(th) * RESEARCH_PER_TICK); // 知識Lv4で100%
       gainXp(c, w, 'intellect', WORK_XP.intellect!);
       // 1時間ごとに区切って欲求を見直す
       return ++job.work >= TICKS_PER_HOUR ? 'done' : 'continue';
