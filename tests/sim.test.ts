@@ -4259,12 +4259,23 @@ describe('魔法とジョブ', () => {
     const xp = c.magic!.levels.apprentice.xp;
     expect(castSpell(c, w, 'focus')).toBe(true);
     expect(c.magic!.mana).toBe(25);
-    expect(c.magic!.levels.apprentice.xp - xp).toBe(50 + 5 * 10);
+    expect(c.magic!.levels.apprentice.xp - xp).toBe(50 + 5 * 10); // 24時間 → ×1
     expect(manaRegen(c.magic, w.tick)).toBeCloseTo(0.1);
     expect(cannotCast(c, w, 'focus')).toMatch(/あと/);
     expect(manaRegen(c.magic, w.tick + TICKS_PER_HOUR * 24 + 1)).toBeCloseTo(0.05);
     expect(c.magic!.spells.focus.ready).toBe(w.tick + TICKS_PER_HOUR * 72);
     expect(c.magic!.spells.focus.uses).toBe(1);
+  });
+
+  it('集中持続の経験値は持続時間に比例（熟練度10の54時間なら×2.25）', () => {
+    const w = World.create(33);
+    const c = w.colonists[0];
+    takeJob(c, w, 'apprentice');
+    c.magic!.spells.focus.uses = 1e6;
+    c.magic!.mana = 30;
+    const xp = c.magic!.levels.apprentice.xp;
+    castSpell(c, w, 'focus');
+    expect(c.magic!.levels.apprentice.xp - xp).toBeCloseTo(100 * 54 / 24);
   });
 
   it('集中持続は自動で使う', () => {
@@ -4311,8 +4322,11 @@ describe('魔法とジョブ', () => {
     takeJob(c, w, 'apprentice');
     addJobXp(c, w, 6000);
     toggleSpell(c, w, 'boost', true);
+    const xp0 = c.magic!.levels.apprentice.xp;
     run(w, TICKS_PER_HOUR * 6 + 120);
     expect(c.magic!.spells.boost.uses).toBe(2);
+    // 6時間続けた経験値 = 50 × 6/24（ほかはスキル経験値ぶん）
+    expect(c.magic!.levels.apprentice.xp - xp0).toBeGreaterThanOrEqual(12.5);
   });
 
   it('クリーニング: マナ10で3×3の汚れを落とし、3時間は使えない', () => {
@@ -4355,7 +4369,7 @@ describe('魔法とジョブ', () => {
     expect(RES.awakening.requires).toEqual(['manacrop']);
     const r = RECIPES.find((x) => x.key === 'awakenseed')!;
     expect(r.research).toBe('awakening');
-    expect(r.ingredients.manaberry).toBeGreaterThan(0);
+    expect(r.ingredients).toEqual({ manaberry: 200 });
     const w = World.create(31);
     const c = w.colonists[0];
     w.dropItem(c.x + 1, c.y, 'awakenseed', 1);

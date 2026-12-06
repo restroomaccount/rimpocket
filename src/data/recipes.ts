@@ -52,7 +52,7 @@ export const RECIPES: RecipeDef[] = [
   { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 80, defaultTarget: 0, bench: 'craft', research: 'smithing' },
   { key: 'ironarmor', ingredients: { iron: 30 }, work: 100, defaultTarget: 0, bench: 'craft', research: 'smithing' },
   // マナベリーを凝縮した種（使うと魔法に目覚める）
-  { key: 'awakenseed', ingredients: { manaberry: 40, manastone: 5 }, work: 80, defaultTarget: 0, bench: 'craft', research: 'awakening' },
+  { key: 'awakenseed', ingredients: { manaberry: 200 }, work: 80, defaultTarget: 0, bench: 'craft', research: 'awakening' },
   { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, defaultTarget: 3, bench: 'craft', research: 'medicine' },
   { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, defaultTarget: 0, bench: 'craft', research: 'prosthetics' },
   // 裁縫台（製作係）: 衣服

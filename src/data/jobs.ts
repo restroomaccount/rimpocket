@@ -33,6 +33,11 @@ export function jobXpToNext(level: number): number {
 /** 魔法を使ったときのジョブ経験値: 固定 + 消費マナ×係数 */
 export const CAST_XP_BASE = 50;
 export const CAST_XP_PER_MANA = 10;
+/**
+ * 効果が続く魔法は、続く時間で経験値に倍率（この時間で×1）。
+ * 集中持続: 使ったとき ×(持続時間÷24時間)。身体強化: オンにしたとき×1、オンのまま6時間ごとに ×(6÷24)
+ */
+export const SUSTAIN_XP_HOURS = 24;
 
 /** ジョブを授けるアイテム（使うとそのジョブに就く） */
 export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice' };

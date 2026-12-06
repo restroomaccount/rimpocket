@@ -7,7 +7,7 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
 import {
-  CAST_XP_BASE, CAST_XP_PER_MANA, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, jobXpToNext,
+  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, jobXpToNext,
 } from '../data/jobs';
 import { MAX_PROF, SPELL_BY_KEY, boostEffect, cleanEffect, focusEffect, spellInterval } from '../data/spells';
 import type { World } from './world';
@@ -199,6 +199,11 @@ function countUse(u: Mage, w: World | null, key: string): void {
   if (after > before) w?.onLog(`🌟 ${u.name}の「${SPELL_BY_KEY[key].name}」の熟練度が ${after} に上がった！`);
 }
 
+/** 魔法1回ぶんのジョブ経験値（固定＋消費マナ×係数） */
+export function castXp(key: string): number {
+  return CAST_XP_BASE + SPELL_BY_KEY[key].cost * CAST_XP_PER_MANA;
+}
+
 /** 魔法を使う。使えたら true */
 export function castSpell(u: Mage, w: World, key: string): boolean {
   if (cannotCast(u, w, key)) return false;
@@ -209,8 +214,10 @@ export function castSpell(u: Mage, w: World, key: string): boolean {
   const p = profOf(m, key);
   m.mana -= d.cost;
   s.ready = w.tick + Math.round(spellInterval(key, p) * TICKS_PER_HOUR);
+  let xpMult = 1;
   if (key === 'focus') {
     const e = focusEffect(p);
+    xpMult = e.hours / SUSTAIN_XP_HOURS; // 長く続くほど多く
     m.focusUntil = w.tick + Math.round(e.hours * TICKS_PER_HOUR);
     m.focusBonus = e.bonus;
   } else if (key === 'clean') {
@@ -226,7 +233,7 @@ export function castSpell(u: Mage, w: World, key: string): boolean {
     w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 40, r });
   }
   u.emote = { text: `${d.icon}${d.name}`, until: w.tick + 120 };
-  addJobXp(u, w, CAST_XP_BASE + d.cost * CAST_XP_PER_MANA);
+  addJobXp(u, w, castXp(key) * xpMult);
   countUse(u, w, key);
   w.version++;
   return true;
@@ -246,7 +253,7 @@ export function toggleSpell(u: Mage, w: World | null, key: string, on: boolean):
       u.emote = { text: `${d.icon}${d.name}`, until: w.tick + 120 };
       w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 30, r: 0.6 });
     }
-    addJobXp(u, w, CAST_XP_BASE + d.cost * CAST_XP_PER_MANA);
+    addJobXp(u, w, castXp(key));
     countUse(u, w, key);
   }
   if (w) w.version++;
@@ -281,6 +288,7 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
     s.onTicks = (s.onTicks ?? 0) + MAGIC_TICK;
     if (s.onTicks >= BOOST_USE_TICKS) {
       s.onTicks -= BOOST_USE_TICKS;
+      addJobXp(u, w, castXp(key) * (BOOST_USE_TICKS / TICKS_PER_HOUR / SUSTAIN_XP_HOURS)); // 続けた時間ぶんの経験値
       countUse(u, w, key);
     }
   }
