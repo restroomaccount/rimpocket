@@ -4,7 +4,7 @@
  */
 import { GEAR_BY_KEY } from '../data/gear';
 import {
-  SPELL_BY_KEY, TICKS_PER_SEC, bulletEffect, chainEffect, freezeEffect, igniteEffect, lightningEffect, prismEffect, spellRadius, spellRange,
+  SPELL_BY_KEY, SUMMON_SPELLS, TICKS_PER_SEC, bulletEffect, chainEffect, freezeEffect, igniteEffect, lightningEffect, prismEffect, spellRadius, spellRange,
 } from '../data/spells';
 import { blocksSight, dist, hasLOS, isColonist, statsOf, type Unit } from './combat';
 import { gainXp } from './colonist';
@@ -18,6 +18,7 @@ import { applyNatureSpell } from './nature';
 const NATURE_SPELLS = new Set(['bumpsand', 'growup', 'improve', 'gravity']);
 const ENCHANT_SPELLS = new Set(['power', 'guard', 'quick', 'restless', 'invincible']);
 import { applyEnchantSpell } from './enchant';
+import { applySummonSpell, summonSpotProblem, summonsOf } from './summon';
 import { traitMagicMult } from './traits';
 import { snowable } from './weather';
 import type { World } from './world';
@@ -121,7 +122,7 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
   if (dist(u, t) > range) return '遠すぎます';
   if (!hasLOS(w, u, t) || blocksSight(w, w.idx(t.x, t.y))) return '見えません';
   if (key === 'blink' && !w.walkable(w.idx(t.x, t.y))) return '移れない場所です';
-  return null;
+  return summonSpotProblem(w, key, t.x, t.y);
 }
 
 /** 狙う魔法の効果を出す（詠唱の終わり）。相手がいない・届かないなら false（マナは減らない） */
@@ -133,6 +134,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (ENCHANT_SPELLS.has(key)) return applyEnchantSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
+  if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
   const fx = (kind: 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'magic', x1: number, y1: number, x2: number, y2: number, ticks: number, r?: number) =>
     w.effects.push({ x1, y1, x2, y2, kind, until: w.tick + ticks, r });
   switch (key) {
@@ -250,6 +252,7 @@ export function autoSpellRange(u: Unit): number {
 export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   const m = u.magic;
   if (!m || m.cast || !Object.keys(m.spells).length) return false;
+  if (trySummonInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;
@@ -272,6 +275,20 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
     } else if (d.target === 'line') {
       if (beginCast(u, w, k, { x: foe.x, y: foe.y })) return true;
     }
+  }
+  return false;
+}
+
+/** 戦闘で自動で呼ぶ召喚獣（強いものから）。敵が10マス以内で、自分の呼んだその召喚獣がいなければ、自分の足もとに呼ぶ */
+const AUTO_SUMMONS = ['summonDragon', 'summonDevil', 'summonGolem'];
+function trySummonInCombat(u: Unit, w: World, foe: Unit): boolean {
+  if (!isColonist(u)) return false;
+  const m = u.magic!;
+  if (dist(u, foe) > 10) return false;
+  for (const k of AUTO_SUMMONS) {
+    if (!m.spells[k]?.auto || cannotCast(u, w, k)) continue;
+    if (summonsOf(w, u.id, SUMMON_SPELLS[k]).length) continue;
+    if (beginCast(u, w, k, { x: u.x, y: u.y })) return true;
   }
   return false;
 }
@@ -304,7 +321,7 @@ export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; 
     beginCast(u, w, o.key, t);
     return 'done';
   }
-  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === 'けががありません' || why === '病気ではありません') return 'done';
+  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === '呼び出せない場所です' || why === 'けががありません' || why === '病気ではありません') return 'done';
   // 近づく
   if (u.path.length) return 'continue';
   const goal = d.target === 'pawn' || d.target === 'ally' ? w.idx(t.x, t.y) : w.idx(o.x, o.y);

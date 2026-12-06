@@ -9,7 +9,7 @@ import { SKILLS, MAX_SKILL } from '../data/work';
 import { RESEARCH } from '../data/research';
 import { downAnimal, spawnHerd } from '../sim/animals';
 import { threatPoints } from '../sim/wealth';
-import { ANIMALS } from '../data/animals';
+import { NATURAL_ANIMALS as ANIMALS } from '../data/animals';
 import { spawnRaid } from '../sim/enemies';
 import { RAID_TYPES } from '../data/enemies';
 import { EVENTS, fireRandomEvent } from '../sim/events';
@@ -19,6 +19,7 @@ import { recruitPrisoner } from '../sim/enemies';
 import { SKIES } from '../data/weather';
 import { setSky, strikeLightning } from '../sim/weather';
 import { ignite } from '../sim/fire';
+import { spawnSummons } from '../sim/summon';
 
 const EVENT_LABEL: Record<string, string> = {
   wanderer: '旅人', trader: '行商人', cargo: '荷車', meteor: '魔石の流星', blight: '枯れ病', weather: '寒波/熱波',
@@ -207,6 +208,7 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'healer')), '癒術士に就かせました')}>癒術士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'druid')), '自然術士に就かせました')}>自然術士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'enchanter')), '付与術士に就かせました')}>付与術士に就く</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'summoner')), '召喚士に就かせました')}>召喚士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
@@ -217,6 +219,16 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => give({ healbook: 1 }, '癒術士の書')}>癒術士の書</button>
         <button class="tool" onClick={() => give({ naturebook: 1 }, '自然術士の書')}>自然術士の書</button>
         <button class="tool" onClick={() => give({ enchantbook: 1 }, '付与術士の書')}>付与術士の書</button>
+        <button class="tool" onClick={() => give({ summonbook: 1 }, '召喚士の書')}>召喚士の書</button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            const c = mages()[0];
+            if (c) for (const k of ['fairy', 'golem', 'devil', 'dragon']) spawnSummons(w, c, k, 10, c.x, c.y);
+          }, '召喚獣を4種呼びました（熟練度10）')}
+        >
+          召喚獣4種
+        </button>
         <button
           class="tool"
           onClick={act(() => {

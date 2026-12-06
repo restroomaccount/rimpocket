@@ -1287,7 +1287,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : '🌱', 200);
+        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : job.def === 'summonbook' ? '📓' : '🌱', 200);
       }
       // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
       job.work++;

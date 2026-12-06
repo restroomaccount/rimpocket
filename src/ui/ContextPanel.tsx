@@ -12,6 +12,9 @@ import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryL
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
+import { summonerOf, summonHoursLeft, summonStats, summonStatus } from '../sim/summon';
+import { BREATH_RANGE } from '../data/spells';
+import { fmtHours } from '../sim/magic';
 import { canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
@@ -318,9 +321,54 @@ function LivestockCare({ game, a }: { game: Game; a: Animal }) {
   );
 }
 
+/** 召喚獣（呼んだ住人・残り時間・強さ・していること） */
+function SummonInfo({ game, a }: { game: Game; a: Animal }) {
+  const d = ANIMAL_BY_KEY[a.def];
+  const w = game.world;
+  const m = summonerOf(w, a);
+  const st = summonStats(a);
+  const left = summonHoursLeft(w, a);
+  const total = (a.summon!.until - a.summon!.at) / TICKS_PER_HOUR;
+  const role = a.def === 'fairy' ? 'コロニーゾーンの掃除と運搬をする。戦いはからきし'
+    : a.def === 'golem' ? '採掘（指定した岩）と運搬をする。とても硬く、襲撃者に狙われやすい囮'
+    : a.def === 'devil' ? '召喚士に付き従い、近くの敵と戦う'
+    : '召喚士に付き従い、牙と炎の息で近くの敵を蹴散らす';
+  return (
+    <>
+      <h2>
+        {d.name} <span class="muted small">召喚獣{m ? `・${m.name}が召喚` : ''}・熟練度{a.summon!.p}</span>
+      </h2>
+      <p class="small activity">{summonStatus(w, a)}</p>
+      <div class="btn-row">
+        <button
+          class={`btn small-btn ${game.followId === a.id ? 'on' : 'ghost'}`}
+          onClick={() => ((game.followId = game.followId === a.id ? 0 : a.id), game.changed.emit())}
+        >
+          {game.followId === a.id ? '📍追従中' : '📍追従'}
+        </button>
+      </div>
+      <div class="bars">
+        <Bar label="残り時間" value={total > 0 ? left / total : 0} color="#b48cff" />
+        <Bar label="体力" value={hpPct(a.health) / 100} color="#d0644a" />
+      </div>
+      <p class="muted small">
+        あと{fmtHours(left)}で消える。{role}。召喚士が徴兵中は付き従って戦う
+        <br />
+        格闘：{d.attack.name} {Math.round(d.attack.damage * st.dmg * 10) / 10}・受けるダメージ×{Math.round(st.taken * 100) / 100}
+        {st.breath > 0 && `・炎の息 ${Math.round(st.breath * 10) / 10}（${BREATH_RANGE}マス先の3×3）`}
+        {st.carry > 0 && `・運搬${st.carry}kg`}
+        <br />
+        食べない・眠らない・資産に数えない。倒れると消える（死体は残らない）
+      </p>
+      <HealthView h={a.health} kind={a.def} />
+    </>
+  );
+}
+
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   const d = ANIMAL_BY_KEY[a.def];
   const w = game.world;
+  if (a.summon) return <SummonInfo game={game} a={a} />;
   const hunters = w.colonists.filter((c) => canHunt(c) && c.priorities.hunting > 0).length;
   // 手なずけ: いちばん動物スキルの高い住人での成功率
   const best = w.colonists.reduce<Colonist | null>((b, c) => (!b || c.skills.animals.level > b.skills.animals.level ? c : b), null);

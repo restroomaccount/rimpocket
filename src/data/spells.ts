@@ -166,6 +166,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '1人を短いあいだ無敵にする（ダメージを受けない。誰にでも）。自動では、近くに敵がいる味方に使う',
   },
+  // ---- 召喚士 ----
+  {
+    key: 'summon', name: 'サモン', icon: '🧲', cost: 10, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '範囲の中にいる者（住人・家畜・捕虜・敵・野生の動物の誰でも）を、自分のそばへ引き寄せる',
+  },
+  {
+    key: 'summonFairy', name: 'サモンフェアリー', icon: '🧚', cost: 10, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: true, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '小さな妖精を呼ぶ。コロニーゾーンの掃除と運搬をしてくれるが、戦いはからきし。時間で消える。自動では、自分のフェアリーがいないとき、手が空いていれば呼ぶ',
+  },
+  {
+    key: 'summonGolem', name: 'サモンゴーレム', icon: '🗿', cost: 20, kind: 'cast', target: 'tile', castSec: 5, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '岩の巨人を呼ぶ。とても硬く、敵の注意を引きつける囮になる（攻撃はほとんど効かない）。ふだんは採掘と運搬をする。時間で消える。自動では、戦闘中に自分のゴーレムがいなければ呼ぶ',
+  },
+  {
+    key: 'summonDevil', name: 'サモンデビル', icon: '😈', cost: 30, kind: 'cast', target: 'tile', castSec: 6, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '戦うための悪魔を呼ぶ（兵士ひとりぶんの強さ）。召喚士に付き従って近くの敵と戦う。時間で消える。自動では、戦闘中に自分のデビルがいなければ呼ぶ',
+  },
+  {
+    key: 'summonDragon', name: 'サモンドラゴン', icon: '🐉', cost: 80, kind: 'cast', target: 'tile', castSec: 10, autoAllowed: true, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '竜を呼ぶ。とても強く硬い体と牙に加え、炎の息で敵の群れを焼き払う。召喚士に付き従って戦う。時間で消える。自動では、戦闘中に自分のドラゴンがいなければ呼ぶ',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -269,6 +295,35 @@ export function invincibleEffect(p: number) {
   return { secs: 5 + 0.5 * p, range: 6 + 0.3 * p, interval: 6 - 0.3 * p };
 }
 export const AURA_SPELLS = ['power', 'guard', 'quick'];
+/** サモン: 引き寄せる範囲（半径）・射程・待ち（秒） */
+export function pullEffect(p: number) {
+  return { radius: p >= 8 ? 3 : p >= 4 ? 2 : 1, range: 6 + 0.4 * p, cdSec: 60 - 3 * p };
+}
+/** 召喚の魔法 → 呼ぶ召喚獣（src/data/animals.ts の key） */
+export const SUMMON_SPELLS: Record<string, string> = { summonFairy: 'fairy', summonGolem: 'golem', summonDevil: 'devil', summonDragon: 'dragon' };
+/**
+ * 召喚獣の強さ（熟練度0→10）: count = 1回で呼ぶ数・hours = 消えるまで・range = 射程・
+ * dmg = 攻撃の倍率・size = 体の丈夫さの倍率・taken = 受けるダメージの倍率・carry = 運べる重さ（kg）・
+ * work = 作業の速さ・cd = 待ち（tick）・breath = 炎の息のダメージ（ドラゴン）
+ */
+export function summonEffect(key: string, p: number) {
+  const H = 2500, S = TICKS_PER_SEC;
+  const base = { range: 5 + 0.3 * p, dmg: 1 + 0.06 * p, size: 1 + 0.05 * p, carry: 0, work: 1, breath: 0 };
+  switch (key) {
+    case 'fairy':
+      return { ...base, count: 1 + Math.floor(p / 5), hours: 6 + 0.6 * p, taken: 1, carry: 15 + 2 * p, work: 1 + 0.1 * p, cd: (1 - 0.05 * p) * H };
+    case 'golem':
+      return { ...base, count: 1 + Math.floor(p / 5), hours: 4 + 0.4 * p, taken: 0.5 - 0.02 * p, carry: 50 + 7 * p, work: 0.8 + 0.12 * p, cd: (90 - 4.5 * p) * S };
+    case 'devil':
+      return { ...base, count: p >= 10 ? 2 : 1, hours: 3 + 0.3 * p, taken: 0.9 - 0.02 * p, cd: (120 - 6 * p) * S };
+    default: // dragon
+      return { ...base, count: 1, hours: 2 + 0.2 * p, taken: 0.6 - 0.02 * p, breath: 12 + 1.2 * p, cd: (300 - 12 * p) * S };
+  }
+}
+/** ドラゴンの炎の息: 届く距離・間隔（tick）・範囲（半径） */
+export const BREATH_RANGE = 5;
+export const BREATH_RADIUS = 1;
+export const breathCooldown = (p: number) => Math.round((5 - 0.2 * p) * TICKS_PER_SEC);
 /** 鈍足のあいだの移動速度 */
 export const SLOW_MULT = 0.6;
 
@@ -293,7 +348,9 @@ export function spellRange(key: string, p: number): number {
     case 'power': case 'guard': case 'quick': return auraEffect(p).range;
     case 'restless': return restlessEffect(p).range;
     case 'invincible': return invincibleEffect(p).range;
+    case 'summon': return pullEffect(p).range;
   }
+  if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).range;
   return 0;
 }
 /** 範囲の半径（場所を指定する魔法。ないなら 0） */
@@ -306,6 +363,7 @@ export function spellRadius(key: string, p: number): number {
     case 'improve': return improveEffect(p).radius;
     case 'gravity': return gravityEffect(p).radius;
     case 'power': case 'guard': case 'quick': return auraEffect(p).radius;
+    case 'summon': return pullEffect(p).radius;
   }
   return 0;
 }
@@ -335,7 +393,9 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'power': case 'guard': case 'quick': return auraEffect(p).interval * H;
     case 'restless': return restlessEffect(p).interval * H;
     case 'invincible': return invincibleEffect(p).interval * H;
+    case 'summon': return pullEffect(p).cdSec * S;
   }
+  if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).cd;
   return 0;
 }
 /** 詠唱の tick */
@@ -343,6 +403,7 @@ export function castTicks(key: string, p: number): number {
   return Math.round(SPELL_BY_KEY[key].castSec * TICKS_PER_SEC * (1 - 0.03 * p));
 }
 
+const H_TICKS = 2500;
 const fmtH = (h: number) => {
   const hh = Math.floor(h), m = Math.round((h - hh) * 60);
   return hh ? `${hh}時間${m ? `${m}分` : ''}` : `${m}分`;
@@ -444,6 +505,20 @@ export function spellEffectText(key: string, p: number): string {
     case 'invincible': {
       const e = invincibleEffect(p);
       return `${r1(e.secs)}秒間、無敵・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'summon': {
+      const e = pullEffect(p);
+      return `${area(e.radius)}の中の者を引き寄せる・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'summonFairy': case 'summonGolem': case 'summonDevil': case 'summonDragon': {
+      const k = SUMMON_SPELLS[key];
+      const e = summonEffect(k, p);
+      const wait = key === 'summonFairy' ? `間隔${fmtH(e.cd / H_TICKS)}` : `待ち${r1(e.cd / TICKS_PER_SEC)}秒`;
+      const extra = k === 'fairy' ? `・運搬${e.carry}kg・作業×${r1(e.work)}`
+        : k === 'golem' ? `・受けるダメージ×${r1(e.taken)}・運搬${e.carry}kg・採掘×${r1(e.work)}`
+        : k === 'devil' ? `・攻撃×${r1(e.dmg)}・受けるダメージ×${r1(e.taken)}`
+        : `・攻撃×${r1(e.dmg)}・炎の息${r1(e.breath)}・受けるダメージ×${r1(e.taken)}`;
+      return `${e.count}体・${fmtH(e.hours)}で消える${extra}・射程${r1(e.range)}（${wait}・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

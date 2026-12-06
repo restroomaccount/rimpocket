@@ -1,7 +1,7 @@
 /** アイテム（資源）定義。データ追加で増やせる */
 export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear' | 'furniture' | 'corpse';
 import { GEAR } from './gear';
-import { ANIMALS } from './animals';
+import { NATURAL_ANIMALS } from './animals';
 import { quality } from './quality';
 import { THINGS } from './things';
 import { MEALS, TIER_STATS, usesMeat, type FoodCat, type MealTier } from './foods';
@@ -84,6 +84,7 @@ export const ITEMS: ItemDef[] = [
   { key: 'magebook', name: '魔導士の書', group: 'material', store: 'medical', color: 0xc8486a, stackMax: 10, mass: 1 },
   { key: 'healbook', name: '癒術士の書', group: 'material', store: 'medical', color: 0x3aa878, stackMax: 10, mass: 1 },
   { key: 'enchantbook', name: '付与術士の書', group: 'material', store: 'medical', color: 0xd88a2a, stackMax: 10, mass: 1 },
+  { key: 'summonbook', name: '召喚士の書', group: 'material', store: 'medical', color: 0x8a5ad8, stackMax: 10, mass: 1 },
   { key: 'naturebook', name: '自然術士の書', group: 'material', store: 'medical', color: 0x7a9a32, stackMax: 10, mass: 1 },
   { key: 'salve', name: '薬草軟膏', group: 'material', store: 'medical', color: 0x6ac08a, stackMax: 250, mass: 0.1 },
   { key: 'silver', name: '銀貨', group: 'material', store: 'silver', color: 0xd8dde6, stackMax: 5000, mass: 0.01 },
@@ -125,7 +126,7 @@ export const ITEMS: ItemDef[] = [
   })),
   // 死体（1マス1個。新鮮なうちは解体場でお肉に。火葬・埋葬もできる）
   { key: 'corpse_human', name: '人の死体', group: 'corpse', color: 0xd8b8a0, stackMax: 1, mass: 60, corpse: { kind: 'human', meat: 40, item: 'humanmeat', work: butcherWork(60) } },
-  ...[...ANIMALS, ...MONSTER_CORPSES].map((a): ItemDef => ({
+  ...[...NATURAL_ANIMALS, ...MONSTER_CORPSES].map((a): ItemDef => ({
     key: corpseKey(a.key), name: `${a.name}の死体`, group: 'corpse', color: a.color, stackMax: 1, mass: a.mass,
     corpse: { kind: 'animal', meat: a.meat, item: 'meat', work: butcherWork(a.mass) },
   })),

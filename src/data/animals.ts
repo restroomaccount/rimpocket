@@ -32,6 +32,8 @@ export interface AnimalDef {
   herd: [number, number];
   /** ファンタジー生物（図鑑の印用） */
   fantasy?: boolean;
+  /** 召喚獣（召喚士の魔法でだけ現れる。野生に出ない・死体を残さない） */
+  summon?: boolean;
 }
 
 export type Diet = 'herbivore' | 'carnivore' | 'omnivore';
@@ -103,7 +105,18 @@ export const ANIMALS: AnimalDef[] = [
   { key: 'mammoth', name: 'もこマンモス', color: 0x8a6a4a, size: 0.68, moveSpeed: 0.8, body: 'quadruped', bodySize: 3, diet: 'herbivore', tameLevel: 10, meat: 250, mass: 600,
     attack: { name: 'きば', damage: 22, cooldown: 150, wound: 'bruise' }, revenge: 0.7, habitat: { tundra: 2, highland: 0.5 }, seasons: [1, 0.5, 1, 1.8], herd: [1, 3], fantasy: true,
     produce: { item: 'wool', count: 40, days: 6, mode: 'gather', verb: '毛刈り' } },
+  // ---- 召喚獣（召喚士の魔法で現れ、時間で消える。src/sim/summon.ts） ----
+  { key: 'fairy', name: 'フェアリー', color: 0xf0b8f8, size: 0.24, moveSpeed: 1.4, body: 'bird', bodySize: 0.3, diet: 'herbivore', tameLevel: 99, meat: 0, mass: 1,
+    attack: { name: '妖精の粉', damage: 1, cooldown: 120, wound: 'bruise' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  { key: 'golem', name: 'ゴーレム', color: 0x9a8a78, size: 0.5, moveSpeed: 0.75, body: 'humanlike', bodySize: 2.4, diet: 'herbivore', tameLevel: 99, meat: 0, mass: 300,
+    attack: { name: '岩の拳', damage: 3, cooldown: 150, wound: 'bruise' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  { key: 'devil', name: 'デビル', color: 0x8a3a5a, size: 0.38, moveSpeed: 1.15, body: 'humanlike', bodySize: 1, diet: 'carnivore', tameLevel: 99, meat: 0, mass: 50,
+    attack: { name: '魔の爪', damage: 10, cooldown: 75, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  { key: 'dragon', name: 'ドラゴン', color: 0xd04a3a, size: 0.82, moveSpeed: 1.3, body: 'quadruped', bodySize: 3.5, diet: 'carnivore', tameLevel: 99, meat: 0, mass: 800,
+    attack: { name: '牙', damage: 28, cooldown: 90, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
 ];
+/** 野生・家畜になる動物（召喚獣をのぞく） */
+export const NATURAL_ANIMALS = ANIMALS.filter((a) => !a.summon);
 
 /** 季節ごとの野生の動物の数の目安（春・夏・秋・冬）。バイオームの fauna を掛ける */
 export const WILD_POP_BY_SEASON = [16, 20, 13, 5];

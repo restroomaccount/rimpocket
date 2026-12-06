@@ -40,8 +40,16 @@ function octile(w: World, a: number, b: number): number {
   return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
 }
 
+/** 仕事を探す者（住人・召喚獣）。予約は id で持つ */
+export interface Worker {
+  id: number;
+  x: number;
+  y: number;
+  path: number[];
+}
+
 /** 近い順に数件だけ経路を試し、到達できる最初の候補を仕事にする */
-function pickReachable(c: Colonist, w: World, cands: Candidate[], tries = 6): Job | null {
+function pickReachable(c: Worker, w: World, cands: Candidate[], tries = 6): Job | null {
   if (!cands.length) return null;
   const from = w.idx(c.x, c.y);
   cands.sort((a, b) => octile(w, from, a.i) - (a.bonus ?? 0) - (octile(w, from, b.i) - (b.bonus ?? 0)));
@@ -144,7 +152,7 @@ function findPlants(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
-function findMining(c: Colonist, w: World): Job | null {
+export function findMining(c: Worker, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const [i, t] of w.designations) {
     if (t !== 'mine' || w.isReserved(`tile:${i}`, c.id)) continue;
@@ -195,8 +203,10 @@ function findRefuel(c: Colonist, w: World): Job | null {
  * 置き先は 優先度の高い備蓄所 → 同じ種類の山 → 近い順
  */
 function findHauling(c: Colonist, w: World): Job | null {
-  const r = findRefuel(c, w);
-  if (r) return r;
+  return findRefuel(c, w) ?? findStoreHaul(c, w);
+}
+/** 備蓄所への運搬（よりよい備蓄所へ移す） */
+export function findStoreHaul(c: Worker, w: World): Job | null {
   const stores = [...w.zones.values()].filter((z) => z.kind === 'stockpile');
   if (!stores.length) return null;
   const free = (z: number) => !w.isReserved(`drop:${z}`, c.id);
@@ -321,7 +331,7 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
 }
 
 /** 掃除: コロニーゾーンの中の汚れ。近くの汚れは続けて片づける（colonist.ts） */
-function findCleaning(c: Colonist, w: World): Job | null {
+export function findCleaning(c: Worker, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const i of w.filth.keys()) {
     if (!w.inHome(i) || w.isReserved(`filth:${i}`, c.id) || !w.walkable(i)) continue;
@@ -387,7 +397,7 @@ function findAnimals(c: Colonist, w: World): Job | null {
     }
   }
   for (const a of w.animals) {
-    if (a.gone || w.isReserved(`animal:${a.id}`, c.id)) continue;
+    if (a.gone || a.summon || w.isReserved(`animal:${a.id}`, c.id)) continue;
     const i = w.idx(a.x, a.y);
     const d = ANIMAL_BY_KEY[a.def];
     if (!a.tame && a.tameWanted) {
@@ -437,7 +447,7 @@ export function dueTraining(w: World, a: Animal): TrainKey | null {
 
 /** ひまなときに近くの家畜をなでる */
 export function findPet(c: Colonist, w: World): Job | null {
-  const near = w.animals.filter((a) => a.tame && !a.gone && !a.downed && !a.asleep && Math.hypot(a.x - c.x, a.y - c.y) < 10 && !w.isReserved(`animal:${a.id}`, c.id));
+  const near = w.animals.filter((a) => a.tame && !a.gone && !a.summon && !a.downed && !a.asleep && Math.hypot(a.x - c.x, a.y - c.y) < 10 && !w.isReserved(`animal:${a.id}`, c.id));
   if (!near.length) return null;
   const a = w.rng.pick(near);
   const i = w.idx(a.x, a.y);

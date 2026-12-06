@@ -89,7 +89,7 @@ function WorkSummary({ game }: { game: Game }) {
 
 function Animals({ game }: { game: Game }) {
   const w = game.world;
-  const tame = w.animals.filter((a) => a.tame && !a.gone);
+  const tame = w.animals.filter((a) => a.tame && !a.gone && !a.summon);
   return (
     <>
       <h3>家畜 {tame.length}頭</h3>

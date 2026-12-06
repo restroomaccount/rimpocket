@@ -25,6 +25,7 @@ export const JOBS: JobDef[] = [
   { key: 'healer', name: '癒術士', mark: '癒', color: 0x3aa878, mana: 50, regen: 0.07, spells: { 1: 'heal', 12: 'medify', 18: 'healcircle', 28: 'regen' }, desc: '傷や病を癒す回復の使い手。味方を治し、支える魔法を覚える' },
   { key: 'druid', name: '自然術士', mark: '自', color: 0x7a9a32, mana: 55, regen: 0.07, spells: { 1: 'bumpsand', 5: 'growup', 15: 'improve', 22: 'gravity', 28: 'dryad' }, desc: '大地と植物の力を借りる者。土の壁・作物の成長・地面の改良・重力の場を操る' },
   { key: 'enchanter', name: '付与術士', mark: '付', color: 0xd88a2a, mana: 60, regen: 0.08, spells: { 1: 'power', 5: 'guard', 8: 'quick', 22: 'restless', 30: 'invincible' }, desc: '味方に力を授ける補助の使い手。攻撃・守り・素早さを高め、疲れ知らずや無敵を与える' },
+  { key: 'summoner', name: '召喚士', mark: '召', color: 0x8a5ad8, mana: 60, regen: 0.08, spells: { 1: 'summon', 10: 'summonFairy', 20: 'summonGolem', 40: 'summonDevil', 60: 'summonDragon' }, desc: '異界のものを呼び出す者。引き寄せの魔法と、時間で消える召喚獣（フェアリー・ゴーレム・デビル・ドラゴン）を呼ぶ魔法を覚える' },
   { key: 'mage', name: '魔導士', mark: '導', color: 0xc8486a, mana: 60, regen: 0.08, spells: { 1: 'ignite', 8: 'freeze', 16: 'lightning', 24: 'chain', 32: 'prism' }, desc: '火・氷・雷を操る属性魔法の使い手。攻撃の魔法を覚える' },
 ];
 /** マークの色（CSS） */
@@ -52,9 +53,9 @@ export const CAST_XP_PER_MANA = 50;
 export const SUSTAIN_XP_HOURS = 24;
 
 /** ジョブを授けるアイテム（使うとそのジョブに就く）。魔導士の書は作れず、取引と頼みごとのお礼でだけ手に入る */
-export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter' };
+export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter', summonbook: 'summoner' };
 /** ジョブの書（取引・頼みごとのお礼で手に入る） */
-export const JOB_BOOKS = ['magebook', 'healbook', 'naturebook', 'enchantbook'];
+export const JOB_BOOKS = ['magebook', 'healbook', 'naturebook', 'enchantbook', 'summonbook'];
 /** 襲撃者・訪問者がジョブを持つ確率と、そのレベルの範囲 */
 export const OUTSIDER_JOB_CHANCE = 0.02;
 export const OUTSIDER_JOB_LEVEL: [number, number] = [1, 15];

@@ -3,6 +3,7 @@ import { slowed, tryCombatSpell } from './spellcast';
 import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
 import { quickMove } from './enchant';
+import { GOLEM_TAUNT } from './summon';
 import { SLOW_MULT } from '../data/spells';
 import { genderFromSeed, rollLook } from './looks';
 import { Rng, hashString } from '../core/rng';
@@ -448,7 +449,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     }
     for (const a of w.animals) {
       if (!a.tame || a.downed || a.gone) continue;
-      const d = dist(a, e);
+      const d = dist(a, e) - (a.summon && a.def === 'golem' ? GOLEM_TAUNT : 0); // ゴーレムは囮（狙われやすい）
       if (d < bestD) (bestD = d), (best = a);
     }
     target = best ?? undefined;

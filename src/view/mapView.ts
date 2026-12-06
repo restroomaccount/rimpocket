@@ -1002,7 +1002,7 @@ export class MapView {
       const pic = sprite(T(`a:${a.def}`), TILE * d.size * 3.2);
       pic.anchor.set(0.5, 0.62);
       body.addChild(pic);
-      if (a.tame) body.addChild(new Text({ text: '♥', style: { fontSize: 9, fill: 0xff6a9a, stroke: { color: 0xffffff, width: 2 } }, resolution: 3, x: -TILE * 0.35, y: -TILE * 0.5 }));
+      if (a.tame && !a.summon) body.addChild(new Text({ text: '♥', style: { fontSize: 9, fill: 0xff6a9a, stroke: { color: 0xffffff, width: 2 } }, resolution: 3, x: -TILE * 0.35, y: -TILE * 0.5 }));
       // 狩猟・トドメ指定の印（赤い照準）
       if (a.huntWanted || a.finishWanted) {
         const mk = new Graphics().circle(0, 0, 5).stroke({ width: 1.6, color: 0xe0402a }).moveTo(-7, 0).lineTo(7, 0).moveTo(0, -7).lineTo(0, 7).stroke({ width: 1.2, color: 0xe0402a });
@@ -1010,8 +1010,8 @@ export class MapView {
         root.addChild(mk);
       }
       const label = new Text({
-        text: a.tame ? a.name : d.name,
-        style: { fontSize: 10, fill: a.tame ? 0xffe0ee : 0xffffff, stroke: { color: 0x000000, width: 3 } },
+        text: a.summon ? `✦${a.name}` : a.tame ? a.name : d.name,
+        style: { fontSize: 10, fill: a.summon ? 0xe0d0ff : a.tame ? 0xffe0ee : 0xffffff, stroke: { color: 0x000000, width: 3 } },
         resolution: 3,
       });
       label.anchor.set(0.5, 0);
@@ -1328,6 +1328,35 @@ export class MapView {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
         fx.circle(x1, y1, TILE * (0.7 - left * 0.3)).stroke({ width: 2, color: 0xc8e8ff, alpha: left });
         fx.circle(x2, y2, TILE * (0.3 + left * 0.4)).fill({ color: 0xc8e8ff, alpha: 0.35 * left }).stroke({ width: 2, color: 0xffffff, alpha: left });
+      } else if (f.kind === 'summon') {
+        // 召喚の魔法陣: 紫の二重の輪と星形が光って消える
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const rad = ((f.r ?? 0.5) + 0.4) * TILE;
+        fx.circle(x1, y1, rad).fill({ color: 0xb48cff, alpha: 0.2 * left }).stroke({ width: 2, color: 0xe0c8ff, alpha: 0.9 * left });
+        fx.circle(x1, y1, rad * 0.72).stroke({ width: 1.2, color: 0xc8a8ff, alpha: 0.8 * left });
+        const pts: number[] = [];
+        for (let k = 0; k < 5; k++) {
+          const ang = -Math.PI / 2 + (k * 4 * Math.PI) / 5 + (1 - left) * 1.2;
+          pts.push(x1 + Math.cos(ang) * rad * 0.72, y1 + Math.sin(ang) * rad * 0.72);
+        }
+        fx.poly(pts, true).stroke({ width: 1.2, color: 0xf0e0ff, alpha: 0.85 * left });
+        fx.moveTo(x1, y1).lineTo(x1, y1 - (1 - left) * TILE * 1.6).stroke({ width: 3, color: 0xffffff, alpha: 0.5 * left });
+      } else if (f.kind === 'pull') {
+        // 引き寄せ: 範囲に渦、そこから使う人へ流れる光
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 36));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.roundRect(x2 - half, y2 - half, half * 2, half * 2, TILE * 0.3).fill({ color: 0x9a7ae8, alpha: 0.2 * left }).stroke({ width: 2, color: 0xd8c8ff, alpha: 0.8 * left });
+        for (let k = 0; k < 3; k++) {
+          const t = ((1 - left) + k / 3) % 1;
+          fx.circle(x2 + (x1 - x2) * t, y2 + (y1 - y2) * t, TILE * 0.14).fill({ color: 0xe8dcff, alpha: 0.9 * left });
+        }
+      } else if (f.kind === 'breath') {
+        // 炎の息: 竜から相手へ広がる炎の帯
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        const wEnd = TILE * 1.2;
+        fx.poly([x1 + nx * 3, y1 + ny * 3, x2 + nx * wEnd, y2 + ny * wEnd, x2 - nx * wEnd, y2 - ny * wEnd, x1 - nx * 3, y1 - ny * 3], true).fill({ color: 0xff7a2a, alpha: 0.55 * left });
+        fx.poly([x1 + nx * 1.5, y1 + ny * 1.5, x2 + nx * wEnd * 0.5, y2 + ny * wEnd * 0.5, x2 - nx * wEnd * 0.5, y2 - ny * wEnd * 0.5, x1 - nx * 1.5, y1 - ny * 1.5], true).fill({ color: 0xffe070, alpha: 0.7 * left });
       } else if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'trap') fx.circle(x2, y2, 12).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'guard') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xff6a5a, alpha: 0.85 }).circle(x2, y2, 7).fill({ color: 0xffb0a0, alpha: 0.75 });

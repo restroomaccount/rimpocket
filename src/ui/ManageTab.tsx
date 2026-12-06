@@ -9,7 +9,7 @@ import { ITEMS, ITEM_BY_KEY, MEAL_TIER_NAME, STORE_CATEGORIES, packKey, storeCat
 import { RESEARCH, RESEARCH_BY_KEY } from '../data/research';
 import { DiplomacyTab } from './DiplomacyTab';
 import { CatLayout, useCat } from './CatLayout';
-import { ANIMALS, ANIMAL_BY_KEY, tameChance } from '../data/animals';
+import { NATURAL_ANIMALS as ANIMALS, ANIMAL_BY_KEY, tameChance } from '../data/animals';
 import { canHunt } from '../sim/jobs';
 import type { Animal } from '../sim/animals';
 import { animalStatus } from './animalStatus';

@@ -54,7 +54,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 38;
+export const SAVE_VERSION = 39;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -152,8 +152,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -1966,7 +1966,7 @@ export class World implements PathGrid {
       if (!a.health && def) a.health = healthFromFrac(def.body, def.bodySize, old.hp !== undefined ? old.hp / ({ piyo: 25, moongoat: 60, cloudsheep: 65, hare: 20, deer: 80 }[a.def] ?? 50) : 1);
       delete old.hp;
       // v27以前: 家畜の世話と調教（服従3・ほかは0、放牧地、眠気満タン）
-      if (a.tame && !a.train) initTame(a);
+      if (a.tame && !a.train && !a.summon) initTame(a);
     }
     if (d.research) w.research = d.research;
     // v11以前: 研究ポイントの単位を1/10に（研究コストを1/10にしたため）
@@ -2046,6 +2046,7 @@ export class World implements PathGrid {
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨
     }
     for (const c of w.colonists) for (const k of c.job?.reserve ?? []) w.reservations.set(k, c.id);
+    for (const a of w.animals) for (const k of a.summon?.job?.reserve ?? []) w.reservations.set(k, a.id); // v39〜 召喚獣の仕事
     if (d.version < 2) {
       const cx = Math.floor(w.width / 2), cy = Math.floor(w.height / 2);
       w.populatePlants(cx, cy);

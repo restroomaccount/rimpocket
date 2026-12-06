@@ -2786,7 +2786,7 @@ describe('野生の動物の出入り・動物の格闘', () => {
 
   it('どのバイオーム・季節にも出てくる動物がいて、すべての動物はどこかに住んでいる', () => {
     for (const b of BIOMES) for (let s = 0; s < 4; s++) expect(ANIMALS.some((d) => habitatWeight(d, b.key, s) > 0)).toBe(true);
-    for (const d of ANIMALS) expect(BIOMES.some((b) => (d.habitat[b.key] ?? 0) > 0)).toBe(true);
+    for (const d of ANIMALS.filter((a) => !a.summon)) expect(BIOMES.some((b) => (d.habitat[b.key] ?? 0) > 0)).toBe(true);
     expect(ANIMALS.length).toBeGreaterThanOrEqual(20);
   });
 
@@ -4986,5 +4986,172 @@ describe('魔法とジョブ（その5: 付与術士）', () => {
     expect(orderAwaken(c, w, i)).toBeNull();
     run(w, 1200);
     expect(c.magic?.jobs).toEqual(['enchanter']);
+  });
+});
+
+import { pullEffect, summonEffect } from '../src/data/spells';
+import { GOLEM_TAUNT, spawnSummons, summonsOf } from '../src/sim/summon';
+
+/** 召喚士 Lv60（全部の魔法）＋マナ満タン・自動オフ。住人はほかの仕事をしない */
+const archsummoner = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { summoner: { level: 60, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'summoner');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+const maxProf = (c: Colonist, key: string) => (c.magic!.spells[key].uses = SPELL_BY_KEY[key].profUses[9]);
+
+describe('魔法とジョブ（その6: 召喚士）', () => {
+  it('召喚士 Lv1/10/20/40/60 で覚える。Lv60で最大マナはドラゴンに足りる', () => {
+    const w = noTraits(World.create(501));
+    const c = w.colonists[0];
+    takeJob(c, w, 'summoner');
+    expect(Object.keys(c.magic!.spells)).toEqual(['summon']);
+    const { c: d } = archsummoner(502);
+    for (const k of ['summon', 'summonFairy', 'summonGolem', 'summonDevil', 'summonDragon']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(maxMana(d.magic)).toBeGreaterThanOrEqual(SPELL_BY_KEY.summonDragon.cost);
+  });
+
+  it('1回で呼ぶ数: 熟練度0は1体、熟練度10でフェアリー3・ゴーレム3・デビル2・ドラゴン1', () => {
+    expect(['fairy', 'golem', 'devil', 'dragon'].map((k) => summonEffect(k, 0).count)).toEqual([1, 1, 1, 1]);
+    expect(['fairy', 'golem', 'devil', 'dragon'].map((k) => summonEffect(k, 10).count)).toEqual([3, 3, 2, 1]);
+    const { w, c } = archsummoner(503);
+    openGround(w, c);
+    expect(castSpell(c, w, 'summonFairy', { x: c.x + 2, y: c.y })).toBe(true);
+    expect(summonsOf(w, c.id, 'fairy').length).toBe(1);
+    maxProf(c, 'summonGolem');
+    expect(castSpell(c, w, 'summonGolem', { x: c.x - 2, y: c.y })).toBe(true);
+    const golems = summonsOf(w, c.id, 'golem');
+    expect(golems.length).toBe(3);
+    // 熟練度が高いほど丈夫で、ダメージを受けにくい
+    expect(golems[0].health.size).toBeCloseTo(2.4 * summonEffect('golem', 10).size);
+    // 同時に出せる数の上限はない（待ち時間だけ）
+    c.magic!.spells.summonFairy.ready = 0;
+    c.magic!.mana = maxMana(c.magic);
+    expect(castSpell(c, w, 'summonFairy', { x: c.x + 2, y: c.y })).toBe(true);
+    expect(summonsOf(w, c.id, 'fairy').length).toBe(2);
+    // 歩けない場所には呼べない
+    w.map.tiles[w.idx(c.x + 3, c.y + 3)] = 6;
+    w.structureVersion++;
+    c.magic!.spells.summonDevil.ready = 0;
+    expect(castSpell(c, w, 'summonDevil', { x: c.x + 3, y: c.y + 3 })).toBe(false);
+  });
+
+  it('召喚獣は時間で消え、死体を残さない。食べない・資産に数えない・調教しない', () => {
+    const { w, c } = archsummoner(504);
+    openGround(w, c);
+    const before = colonyWealth(w).animals;
+    const [a] = spawnSummons(w, c, 'devil', 0, c.x + 2, c.y);
+    expect(a.tame).toBe(true);
+    expect(a.train).toBeUndefined();
+    expect(colonyWealth(w).animals).toBe(before);
+    const corpses = () => [...w.items.values()].filter((s) => ITEM_BY_KEY[s.def].group === 'corpse').length;
+    const n = corpses();
+    run(w, TICKS_PER_HOUR);
+    expect(a.food).toBe(1);
+    run(w, Math.round(summonEffect('devil', 0).hours * TICKS_PER_HOUR));
+    expect(w.animals.includes(a)).toBe(false);
+    expect(corpses()).toBe(n);
+    // 倒れても消える
+    const [b] = spawnSummons(w, c, 'fairy', 0, c.x + 2, c.y);
+    for (let k = 0; k < 30 && !b.gone; k++) (hurtAnimal(w, b, 30, undefined, 'cut'), run(w, 61));
+    expect(b.gone).toBe(true);
+    expect(corpses()).toBe(n);
+  });
+
+  it('サモン: 範囲の中の者（住人・敵・動物）を自分のそばへ引き寄せる', () => {
+    const { w, c } = archsummoner(505);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 6;
+    o.y = o.fromY = c.y;
+    const e = placeFoe(w, c.x + 6, c.y + 1);
+    expect(pullEffect(0).radius).toBe(1);
+    expect(castSpell(c, w, 'summon', { x: c.x + 6, y: c.y })).toBe(true);
+    expect(Math.max(Math.abs(o.x - c.x), Math.abs(o.y - c.y))).toBe(1);
+    expect(Math.max(Math.abs(e.x - c.x), Math.abs(e.y - c.y))).toBe(1);
+    expect(o.x !== e.x || o.y !== e.y).toBe(true);
+  });
+
+  it('フェアリーはコロニーゾーンの汚れを掃除し、ゴーレムは指定した岩を掘る', () => {
+    const { w, c } = archsummoner(506);
+    openGround(w, c);
+    const fi = w.idx(c.x + 3, c.y + 1);
+    w.homeArea[fi] = 1;
+    w.addFilth(fi, 'dirt', 2);
+    spawnSummons(w, c, 'fairy', 0, c.x, c.y);
+    const ri = w.idx(c.x - 3, c.y);
+    w.map.tiles[ri] = 6; // 岩山
+    w.structureVersion++;
+    w.designations.set(ri, 'mine');
+    spawnSummons(w, c, 'golem', 0, c.x, c.y);
+    run(w, 1500);
+    expect(w.filth.has(fi)).toBe(false);
+    run(w, 1500);
+    expect(w.map.tiles[ri]).not.toBe(6);
+    expect([...w.items.values()].some((s) => s.def === 'stone')).toBe(true);
+  });
+
+  it('ゴーレムは囮: 襲撃者は少し遠くのゴーレムを住人より先に狙う', () => {
+    const { w, c } = archsummoner(507);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 3, c.y);
+    const [g] = spawnSummons(w, c, 'golem', 0, c.x + 3, c.y + 4);
+    g.x = g.fromX = e.x;
+    g.y = g.fromY = e.y + 3 + GOLEM_TAUNT - 1;
+    run(w, 40);
+    expect(e.targetId).toBe(g.id);
+  });
+
+  it('デビルは召喚士に付き従って近くの敵と戦い、ドラゴンは炎の息で敵の群れを焼く', () => {
+    const { w, c } = archsummoner(508);
+    openGround(w, c);
+    const [dv] = spawnSummons(w, c, 'devil', 0, c.x - 4, c.y);
+    const e = placeFoe(w, c.x + 4, c.y);
+    run(w, 600);
+    expect(injSum(e.health) > 0 || e.state !== 'raid').toBe(true);
+    expect(dv.gone).toBeFalsy();
+    const { w: w2, c: c2 } = archsummoner(509);
+    openGround(w2, c2);
+    const foes = [placeFoe(w2, c2.x + 4, c2.y), placeFoe(w2, c2.x + 4, c2.y + 1), placeFoe(w2, c2.x + 5, c2.y)];
+    spawnSummons(w2, c2, 'dragon', 0, c2.x + 1, c2.y);
+    run(w2, 200);
+    expect(foes.filter((f) => f.health.injuries.some((i) => i.kind === 'burn')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('徴兵中はフェアリー・ゴーレムも仕事をやめて付き従う', () => {
+    const { w, c } = archsummoner(510);
+    openGround(w, c);
+    const [f] = spawnSummons(w, c, 'fairy', 0, c.x + 6, c.y + 6);
+    c.drafted = true;
+    run(w, 800);
+    expect(Math.max(Math.abs(f.x - c.x), Math.abs(f.y - c.y))).toBeLessThanOrEqual(3);
+  });
+
+  it('戦闘中は自動でデビルを呼ぶ（自分のデビルがいるうちは呼ばない）', () => {
+    const { w, c } = archsummoner(511);
+    openGround(w, c);
+    c.magic!.spells.summonDevil.auto = true;
+    const e = placeFoe(w, c.x + 6, c.y);
+    expect(tryCombatSpell(c, w, e)).toBe(true);
+    expect(c.magic!.cast?.key).toBe('summonDevil');
+    run(w, 400);
+    expect(summonsOf(w, c.id, 'devil').length).toBe(1);
+    c.magic!.spells.summonDevil.ready = 0;
+    expect(tryCombatSpell(c, w, e) && c.magic!.cast?.key === 'summonDevil').toBe(false);
+  });
+
+  it('召喚獣はセーブ・ロードで残る（仕事の予約も）', () => {
+    const { w, c } = archsummoner(512);
+    openGround(w, c);
+    const [a] = spawnSummons(w, c, 'golem', 3, c.x + 1, c.y);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    const a2 = b.animals.find((x) => x.id === a.id)!;
+    expect(a2.summon).toEqual(a.summon);
+    expect(a2.train).toBeUndefined();
   });
 });

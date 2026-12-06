@@ -15,6 +15,7 @@ import { statsOf } from './combat';
 import type { Colonist } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
+import { summonDealt, summonTaken, tickSummon, vanishSummon, type SummonState } from './summon';
 
 export interface Animal {
   id: number;
@@ -80,6 +81,8 @@ export interface Animal {
   asleep?: boolean;
   /** 使っている寝床・家畜のベッド */
   bedId?: number;
+  /** 召喚獣（召喚士の魔法で現れ、時間で消える。src/sim/summon.ts。SAVE_VERSION 39） */
+  summon?: SummonState;
 }
 
 /** 手なずけたときの家畜の設定（名前以外） */
@@ -170,7 +173,7 @@ function nearestTrough(w: World, a: Animal) {
   return best;
 }
 
-const TICKS_PER_TILE = 22;
+export const TICKS_PER_TILE = 22;
 const HEALTH_INTERVAL = 60;
 const STAY_DAYS = 1.5;
 
@@ -303,7 +306,8 @@ export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, ki
   const def = ANIMAL_BY_KEY[a.def];
   dmg *= guardMult(a); // ガード・インビンシブル
   if (dmg <= 0) return;
-  if (a.tame) {
+  if (a.summon) dmg = Math.max(1, Math.round(dmg * summonTaken(a)));
+  else if (a.tame) {
     dmg = Math.max(1, Math.round(dmg * combatTaken(trainLv(a, 'combat'))));
     a.asleep = false;
   }
@@ -350,8 +354,8 @@ export function isHostileAnimal(w: World, a: Animal): boolean {
   return !a.tame && !a.downed && !a.gone && (a.angryUntil ?? 0) > w.tick && w.colonists.some((c) => c.id === a.angryAt);
 }
 
-type Target = { kind: 'colonist'; u: Colonist } | { kind: 'enemy'; u: Enemy } | { kind: 'animal'; u: Animal };
-function findTarget(w: World, id: number): Target | null {
+export type Target = { kind: 'colonist'; u: Colonist } | { kind: 'enemy'; u: Enemy } | { kind: 'animal'; u: Animal };
+export function findTarget(w: World, id: number): Target | null {
   const c = w.colonists.find((c) => c.id === id);
   if (c) return c.downed || c.carriedBy ? null : { kind: 'colonist', u: c };
   const e = w.enemies.find((e) => e.id === id);
@@ -372,7 +376,7 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
     return;
   }
   const armor = atk.wound === 'burn' ? (st?.armor ?? 0) * 0.5 : st?.armor ?? 0;
-  const mult = a.tame ? combatDealt(trainLv(a, 'combat')) : 1;
+  const mult = a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1;
   const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
   t.u.emote = { text: `-${dmg}`, until: w.tick + 40 };
@@ -381,7 +385,7 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
 }
 
 /** 相手に近づいて、届けば攻撃する。相手がいなくなったら false */
-function chaseAndAttack(w: World, a: Animal, id: number): boolean {
+export function chaseAndAttack(w: World, a: Animal, id: number): boolean {
   const t = findTarget(w, id);
   if (!t) return false;
   const d = Math.max(Math.abs(t.u.x - a.x), Math.abs(t.u.y - a.y));
@@ -411,6 +415,7 @@ function findPrey(w: World, a: Animal): Animal | null {
 }
 
 export function downAnimal(w: World, a: Animal): void {
+  if (a.summon) return vanishSummon(w, a, `${a.name}は力尽きて消えてしまった`);
   if (a.downed) return;
   a.downed = true;
   a.asleep = false;
@@ -433,6 +438,7 @@ function fleeFrom(w: World, a: Animal, from: { x: number; y: number }): void {
   }
 }
 export function killAnimal(w: World, a: Animal, msg?: string): void {
+  if (a.summon) return vanishSummon(w, a, `${a.name}は力尽きて消えてしまった`);
   if (a.gone) return;
   const def = ANIMAL_BY_KEY[a.def];
   a.gone = true;
@@ -454,6 +460,7 @@ export function tameAnimal(w: World, a: Animal): void {
 export function tickAnimal(a: Animal, w: World): void {
   const def = ANIMAL_BY_KEY[a.def];
   if (a.emote && a.emote.until <= w.tick) a.emote = null;
+  if (a.summon) return tickSummon(a, w);
   a.food = Math.max(0, a.food - 1 / TICKS_PER_DAY);
   // 出血・傷の治り。血が尽きたら死ぬ。ダウンから回復したら起き上がる
   if (w.tick % HEALTH_INTERVAL === a.id % HEALTH_INTERVAL && (a.health.injuries.length || a.health.blood < 1)) {
