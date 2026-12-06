@@ -15,7 +15,7 @@ import type { World } from './world';
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
   uses: number;
-  /** 次に使える tick */
+  /** 次に使える tick（切り替え式: 次にオンにしたとき経験値・使用回数が入る tick） */
   ready: number;
   /** 自動で使う */
   auto: boolean;
@@ -253,8 +253,13 @@ export function toggleSpell(u: Mage, w: World | null, key: string, on: boolean):
       u.emote = { text: `${d.icon}${d.name}`, until: w.tick + 120 };
       w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 30, r: 0.6 });
     }
-    addJobXp(u, w, castXp(key));
-    countUse(u, w, key);
+    // 付け外しの連打で稼げないよう、経験値と使用回数はオンにして6時間に1回まで
+    const now = w?.tick ?? 0;
+    if (!w || s.ready <= now) {
+      s.ready = now + BOOST_USE_TICKS;
+      addJobXp(u, w, castXp(key));
+      countUse(u, w, key);
+    }
   }
   if (w) w.version++;
   return true;

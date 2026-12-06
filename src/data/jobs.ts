@@ -30,12 +30,14 @@ export const JOB_LEVEL_GROWTH = 0.02;
 export function jobXpToNext(level: number): number {
   return 800 + 200 * level;
 }
+/** スキル経験値のうちジョブに入る割合 */
+export const SKILL_TO_JOB_XP = 0.1;
 /** 魔法を使ったときのジョブ経験値: 固定 + 消費マナ×係数 */
-export const CAST_XP_BASE = 50;
-export const CAST_XP_PER_MANA = 10;
+export const CAST_XP_BASE = 500;
+export const CAST_XP_PER_MANA = 100;
 /**
  * 効果が続く魔法は、続く時間で経験値に倍率（この時間で×1）。
- * 集中持続: 使ったとき ×(持続時間÷24時間)。身体強化: オンにしたとき×1、オンのまま6時間ごとに ×(6÷24)
+ * 集中持続: 使ったとき ×(持続時間÷24時間)。身体強化: オンにしたとき×1（6時間に1回まで）、オンのまま6時間ごとに ×(6÷24)
  */
 export const SUSTAIN_XP_HOURS = 24;
 

@@ -29,7 +29,7 @@ export const SPELLS: SpellDef[] = [
   {
     key: 'boost', name: '身体強化', icon: '💪', cost: 0, kind: 'toggle', autoAllowed: false, autoDefault: false,
     profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
-    desc: 'オンの間、最大マナが減るかわりに体が強くなる（受けるダメージ減・近接ダメージ増・運べる量・移動速度）。オンにした回数と、オンのまま6時間ごとに1回と数える',
+    desc: 'オンの間、最大マナが減るかわりに体が強くなる（受けるダメージ減・近接ダメージ増・運べる量・移動速度）。オンにした回数（6時間に1回まで）と、オンのまま6時間ごとに1回と数える',
   },
   {
     key: 'clean', name: 'クリーニング', icon: '🫧', cost: 10, kind: 'cast', autoAllowed: true, autoDefault: false,

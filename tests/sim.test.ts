@@ -4184,6 +4184,14 @@ import { carryKg, orderAwaken } from '../src/sim/colonist';
 import { RECIPES } from '../src/data/recipes';
 
 
+/** 見習いの累計のジョブ経験値 */
+const totalJobXp = (c: Colonist) => {
+  const st = c.magic!.levels.apprentice;
+  let t = st.xp;
+  for (let l = 1; l < st.level; l++) t += jobXpToNext(l);
+  return t;
+};
+
 describe('魔法とジョブ', () => {
   it('はじめはジョブなし・マナ0。見習いに就くと Lv1 で集中持続を覚え、最大マナ30', () => {
     const w = World.create(21);
@@ -4228,11 +4236,16 @@ describe('魔法とジョブ', () => {
     expect(c.magic!.levels.apprentice.level).toBe(10);
     expect(c.magic!.spells.clean).toBeDefined();
     expect(maxMana(c.magic)).toBeCloseTo(30 * 1.18);
-    // スキルが最大でもジョブには入る
-    c.skills.mining.level = 20;
+    // スキル経験値の1割がジョブに入る（スキルが最大でも）
+    c.skills.mining.level = 5;
+    c.skills.mining.xp = 0;
     const xp = c.magic!.levels.apprentice.xp;
     gainXp(c, w, 'mining', 50);
-    expect(c.magic!.levels.apprentice.xp).toBeGreaterThan(xp);
+    expect(c.magic!.levels.apprentice.xp - xp).toBeCloseTo(c.skills.mining.xp * 0.1);
+    c.skills.mining.level = 20;
+    const xp2 = c.magic!.levels.apprentice.xp;
+    gainXp(c, w, 'mining', 50);
+    expect(c.magic!.levels.apprentice.xp).toBeGreaterThan(xp2);
   });
 
   it('ジョブを外しても魔法とレベルは残り、ジョブは2つまで', () => {
@@ -4256,10 +4269,10 @@ describe('魔法とジョブ', () => {
     const c = w.colonists[0];
     takeJob(c, w, 'apprentice');
     c.magic!.mana = 30;
-    const xp = c.magic!.levels.apprentice.xp;
+    const xp = totalJobXp(c);
     expect(castSpell(c, w, 'focus')).toBe(true);
     expect(c.magic!.mana).toBe(25);
-    expect(c.magic!.levels.apprentice.xp - xp).toBe(50 + 5 * 10); // 24時間 → ×1
+    expect(totalJobXp(c) - xp).toBe(500 + 5 * 100); // 24時間 → ×1
     expect(manaRegen(c.magic, w.tick)).toBeCloseTo(0.1);
     expect(cannotCast(c, w, 'focus')).toMatch(/あと/);
     expect(manaRegen(c.magic, w.tick + TICKS_PER_HOUR * 24 + 1)).toBeCloseTo(0.05);
@@ -4273,9 +4286,9 @@ describe('魔法とジョブ', () => {
     takeJob(c, w, 'apprentice');
     c.magic!.spells.focus.uses = 1e6;
     c.magic!.mana = 30;
-    const xp = c.magic!.levels.apprentice.xp;
+    const xp = totalJobXp(c);
     castSpell(c, w, 'focus');
-    expect(c.magic!.levels.apprentice.xp - xp).toBeCloseTo(100 * 54 / 24);
+    expect(totalJobXp(c) - xp).toBeCloseTo(1000 * 54 / 24);
   });
 
   it('集中持続は自動で使う', () => {
@@ -4314,6 +4327,11 @@ describe('魔法とジョブ', () => {
     expect(toggleSpell(c, w, 'boost', false)).toBe(true);
     expect(boostOf(c)).toBeNull();
     expect(c.magic!.spells.boost.uses).toBe(1);
+    // 付け外しを連打しても、経験値と使用回数は6時間に1回まで
+    const xp1 = c.magic!.levels.apprentice.xp;
+    for (let k = 0; k < 5; k++) toggleSpell(c, w, 'boost', true), toggleSpell(c, w, 'boost', false);
+    expect(c.magic!.spells.boost.uses).toBe(1);
+    expect(c.magic!.levels.apprentice.xp).toBe(xp1);
   });
 
   it('身体強化はオンのまま6時間ごとに使用回数+1', () => {
@@ -4322,11 +4340,11 @@ describe('魔法とジョブ', () => {
     takeJob(c, w, 'apprentice');
     addJobXp(c, w, 6000);
     toggleSpell(c, w, 'boost', true);
-    const xp0 = c.magic!.levels.apprentice.xp;
+    const xp0 = totalJobXp(c);
     run(w, TICKS_PER_HOUR * 6 + 120);
     expect(c.magic!.spells.boost.uses).toBe(2);
-    // 6時間続けた経験値 = 50 × 6/24（ほかはスキル経験値ぶん）
-    expect(c.magic!.levels.apprentice.xp - xp0).toBeGreaterThanOrEqual(12.5);
+    // 6時間続けた経験値 = 500 × 6/24（ほかはスキル経験値ぶん）
+    expect(totalJobXp(c) - xp0).toBeGreaterThanOrEqual(125);
   });
 
   it('クリーニング: マナ10で3×3の汚れを落とし、3時間は使えない', () => {

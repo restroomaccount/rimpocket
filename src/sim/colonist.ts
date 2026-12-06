@@ -1,5 +1,5 @@
 import { addJobXp, boostOf, cannotTakeJob, maxMana, takeJob, tickMagic } from './magic';
-import { JOB_BY_KEY, JOB_SEEDS } from '../data/jobs';
+import { JOB_BY_KEY, JOB_SEEDS, SKILL_TO_JOB_XP } from '../data/jobs';
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { isRaider, recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
@@ -134,7 +134,7 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
   if (s.day !== day) (s.day = day), (s.today = 0);
   let got = amount * passionMult(c, skill) * traitLearnMult(c);
   if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
-  if (c.magic) addJobXp(c, w, got); // ジョブにも同じだけ（スキルが最大でも入る）
+  if (c.magic) addJobXp(c, w, got * SKILL_TO_JOB_XP); // ジョブにも1割（スキルが最大でも入る）
   if (s.level >= MAX_SKILL) return;
   s.today = (s.today ?? 0) + got;
   s.xp += got;
