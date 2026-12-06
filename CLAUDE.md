@@ -24,6 +24,16 @@
 - 人型キャラ（住人・行商人・人型の敵）は `src/view/art/pawn.ts`（40×56、約2.2頭身のデフォルメ）。体は `src/view/art/body.ts` の素体（何も着ていない）に服の部品 `Apparel` を重ねて描く。装備の衣服（`src/data/apparel.ts`）→ 絵の部品は `src/view/art/dress.ts`、帽子などは `HEAD_ART`。防具は徴兵中だけ描く。衣服の見本は `npx vite-node scripts/apparel-catalog.ts <出力.html>`。見た目 `PawnLook`（`src/data/looks.ts`）は `rollLook`（`src/sim/looks.ts`、シードとIDのハッシュで乱数を消費しない）で決め、住人はセーブに持つ。テクスチャは見た目ごとに `charT` で必要になったときに作る。見本は デバッグ→見た目カタログ（衣服は デバッグ→衣服カタログ）、または `npx vite-node scripts/pawn-catalog.ts <出力.html>`。
 - 遠景ズーム（scale 0.5→0.38）でポーンは丸マーカーに切り替わる：入植者=青、敵=赤、その他=緑（`drawMarkers` in `src/view/mapView.ts`）。
 
+## ジョブ・魔法の追加手順
+計画と未決事項は `docs/jobs-plan.md`、今の仕様は `docs/TODO.md` の「魔法とジョブの仕様メモ」。1ジョブ＝1セッションが目安。始める前に jobs-plan の「疑問」をユーザーに確認する。
+1. `src/data/spells.ts`: `SPELLS` に定義（`target` self/pawn/tile/line・`castSec` 1〜10・`combat`・`autoAllowed/autoDefault`・`profUses`10段）、熟練度ごとの効果関数 `xxxEffect(p)`、`spellRange`・`spellRadius`・`spellCooldownTicks`・`spellEffectText` に分岐を足す。
+2. `src/data/jobs.ts`: `JOBS` にジョブ（`mark` 1文字・`color`・`mana`・`regen`・`spells: {Lv: key}`）。就くアイテムは `JOB_SEEDS` と `src/data/items.ts`・値打ち `ITEM_VALUE`（`factions.ts`）・絵 `ITEM_ART`（`src/view/art/svg.ts`）。
+3. 効果: 自分にかける魔法は `castSpell`（`src/sim/magic.ts`）、狙う魔法は `applySpell`（`src/sim/spellcast.ts`。ダメージは `spellHit`、敵の一覧は `foesOf`）。戦闘で自動使用するなら `AUTO_ORDER` と `tryCombatSpell`。
+4. 演出: `Effect.kind`（`src/sim/world.ts`）を足し、`mapView.ts` の「攻撃エフェクト」で描く。
+5. UI は `MagicPanel.tsx`（`SpellButton`・命令モードの `SpellBar`）が定義から自動で出る。新しい対象の種類を足したら `mapView.ts` の `handleTap`（`game.spellAim`）と `drawMagicOverlay` も。
+6. デバッグタブにジョブに就くボタン・アイテムを足す。テストは `tests/sim.test.ts` の「魔法とジョブ（その2）」にならう（`archmage` で全部の魔法を覚えた住人、`openGround` で更地、`placeFoe` で敵を置き、`castSpell` で詠唱なしに効果を確かめる）。
+7. セーブに新しい状態を足したら `SAVE_VERSION` を上げる。最後に jobs-plan の状態・TODO の仕様メモ・README を更新。
+
 ## 確認の手順
 ```
 npm test
