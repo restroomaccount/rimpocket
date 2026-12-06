@@ -112,6 +112,7 @@ export const THINGS: ThingDef[] = [
   },
   { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, paint: 'path', hp: 200 },
   // 魔法（バンプサンド）で作る土の壁。建てられない・時間で崩れる（Thing.expireAt）
+  { key: 'airwall', name: '見えない壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 300 },
   { key: 'earthwall', name: '土の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true, hp: 150 },
   // ベッドは 1×2。向き = 足の向く方向（0=下なら枕は上のマス）

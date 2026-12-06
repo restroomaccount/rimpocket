@@ -30,13 +30,13 @@ export function plantVigorMax(th: Thing): number {
   if (th.def === 'tree') return 60 * (th.mature ?? 1) + 10;
   return 25 * (th.mature ?? 1) + 5;
 }
-function isPlant(th: Thing): boolean {
+export function isPlant(th: Thing): boolean {
   const d = THING_BY_KEY[th.def];
   return !th.bp && (d.category === 'plant' || !!d.crop);
 }
 
 /** 土の壁を置けるマスか（歩ける地面・物も人もいない） */
-function wallFree(w: World, x: number, y: number): boolean {
+export function wallFree(w: World, x: number, y: number): boolean {
   if (!w.inBounds(x, y)) return false;
   const i = w.idx(x, y);
   if (!TERRAINS[w.map.tiles[i]].passable || w.mainAt(i) || w.fires.map.has(i)) return false;
@@ -155,14 +155,17 @@ export function tickNature(w: World): void {
   if (w.gravityZones.length) w.gravityZones = w.gravityZones.filter((z) => z.until > w.tick);
   if (w.tick % 600 !== 40) return;
   // 土の壁が崩れる（10秒ごとに見る）
-  let gone = 0;
+  let gone = 0, air = 0;
   for (const th of [...w.things.values()]) {
     if (th.expireAt === undefined || th.expireAt > w.tick) continue;
     w.removeThing(th.id);
-    w.effects.push({ x1: th.x, y1: th.y, x2: th.x, y2: th.y, kind: 'earth', until: w.tick + 40, r: 0.5 });
-    gone++;
+    const isAir = th.def === 'airwall';
+    w.effects.push({ x1: th.x, y1: th.y, x2: th.x, y2: th.y, kind: isAir ? 'time' : 'earth', until: w.tick + 40, r: 0.5 });
+    if (isAir) air++;
+    else gone++;
   }
   if (gone) w.onLog(`🧱 土の壁が${gone}マス崩れた`);
+  if (air) w.onLog(`⏳ 見えない壁が${air}マス消えた`);
 }
 
 /** ドライアディケーションがオンか */

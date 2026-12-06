@@ -36,7 +36,7 @@ export function powerCarry(u: Buffed): number {
 }
 /** 受けるダメージの倍率（ガード・インビンシブル） */
 export function guardMult(u: Buffed): number {
-  if (enchantP(u, 'invincible') !== undefined) return 0;
+  if (enchantP(u, 'invincible') !== undefined || u.buffs?.some((b) => b.key === 'stop')) return 0; // ストップ中は時間の外
   const p = enchantP(u, 'guard');
   return (p === undefined ? 1 : 1 - guardEffect(p).cut) * deathlessTaken(u); // デスレスナイトも重ねて効く
 }

@@ -48,13 +48,15 @@ import { tickHealing, type HealZone } from './healing';
 import { guardMult } from './enchant';
 import { dryadAbsorb, regrowVigor, tickNature, type GravityZone } from './nature';
 import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
+import { corpsePawn } from './revive';
+import { stopped } from './chrono';
 
 /** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
 export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 40;
+export const SAVE_VERSION = 41;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -152,8 +154,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -344,7 +346,7 @@ export class World implements PathGrid {
     if (corpseStage(k.rot) !== before) this.version++;
   }
   /** 死体を置く（name: 住人・敵の名前） */
-  dropCorpse(x: number, y: number, def: string, name?: string, rot = 0, who?: Pick<CorpseInfo, 'look' | 'species' | 'colonist'>): void {
+  dropCorpse(x: number, y: number, def: string, name?: string, rot = 0, who?: Pick<CorpseInfo, 'look' | 'species' | 'colonist' | 'pawn'>): void {
     if (!ITEM_BY_KEY[def]) return;
     const corpse: CorpseInfo = { rot, ...who };
     if (name) corpse.name = name;
@@ -761,13 +763,14 @@ export class World implements PathGrid {
       this.nextWildAt = this.tick + TICKS_PER_HOUR;
       tickWildlife(this);
     }
-    for (const c of this.colonists) tickColonist(c, this);
-    for (const a of this.animals) tickAnimal(a, this);
+    // ストップで時間が止まっている者は何もしない（飢えも出血も進まない）
+    for (const c of this.colonists) if (!c.buffs || !stopped(c)) tickColonist(c, this);
+    for (const a of this.animals) if (!a.buffs || !stopped(a)) tickAnimal(a, this);
     if (this.animals.some((a) => a.gone)) {
       this.animals = this.animals.filter((a) => !a.gone);
       this.version++;
     }
-    for (const e of this.enemies) tickEnemy(e, this);
+    for (const e of this.enemies) if (!e.buffs || !stopped(e)) tickEnemy(e, this);
     if (this.activeMagic.guard.length && this.tick % 10 === 0) this.fireGuards();
     for (const v of this.visitors) tickVisitor(v, this);
     if (this.visitors.some((v) => v.gone)) {
@@ -932,7 +935,7 @@ export class World implements PathGrid {
     releaseJob(c, this);
     for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
     this.colonists = this.colonists.filter((o) => o !== c);
-    this.dropCorpse(c.x, c.y, 'corpse_human', c.name, 0, { look: c.look, species: c.species, colonist: true });
+    this.dropCorpse(c.x, c.y, 'corpse_human', c.name, 0, { look: c.look, species: c.species, colonist: true, pawn: corpsePawn(c) });
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
     for (const a of this.animals) if (a.master === c.id) a.master = undefined;
     onColonistDied(c, this);
@@ -2105,7 +2108,7 @@ function dropStaleQuality(s: ItemStack): ItemStack {
 }
 
 /** 古いセーブや欠けた項目を補う（乱数を消費しないこと: ロード後の再現性のため） */
-function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; species: string; x: number; y: number }): Colonist {
+export function normalizeColonist(raw: Partial<Colonist> & { id: number; name: string; species: string; x: number; y: number }): Colonist {
   const c = {
     fromX: raw.x, fromY: raw.y, moveProgress: 1, stepTicks: 1, path: [],
     needs: { food: 0.8, rest: 0.8, mood: 0.6, hp: 100, joy: 0.7 },

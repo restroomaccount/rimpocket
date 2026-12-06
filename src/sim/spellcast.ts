@@ -21,6 +21,8 @@ import { applyEnchantSpell } from './enchant';
 import { applySummonSpell, summonSpotProblem, summonsOf } from './summon';
 import { applyNecroSpell, necroAutoRange, necroSpotProblem, tryNecroInCombat } from './necro';
 const NECRO_TARGETED = new Set(['initiation', 'curse', 'necroburst', 'spellseal']);
+import { applyChronoSpell, chronoSpotProblem, warpDestProblem } from './chrono';
+const CHRONO_SPELLS = new Set(['resurrect', 'airwall', 'warp', 'stop', 'accel', 'timeleap']);
 import { traitMagicMult } from './traits';
 import { snowable } from './weather';
 import type { World } from './world';
@@ -30,6 +32,9 @@ export interface SpellTarget {
   id?: number;
   x: number;
   y: number;
+  /** ワープの送り先 */
+  x2?: number;
+  y2?: number;
 }
 
 /** 詠唱のあいだに相手が動くぶんの射程の余裕 */
@@ -124,7 +129,11 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
   if (dist(u, t) > range) return '遠すぎます';
   if (!hasLOS(w, u, t) || blocksSight(w, w.idx(t.x, t.y))) return '見えません';
   if (key === 'blink' && !w.walkable(w.idx(t.x, t.y))) return '移れない場所です';
-  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y);
+  if (d.target === 'warp') {
+    if (t.x2 === undefined || t.y2 === undefined) return '送り先を指定してください';
+    return warpDestProblem(w, u, p, t.x2, t.y2);
+  }
+  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y) ?? chronoSpotProblem(w, u, key, t);
 }
 
 /** 狙う魔法の効果を出す（詠唱の終わり）。相手がいない・届かないなら false（マナは減らない） */
@@ -138,6 +147,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
   if (NECRO_TARGETED.has(key)) return applyNecroSpell(mage, w, key, p, t);
+  if (CHRONO_SPELLS.has(key)) return applyChronoSpell(mage, w, key, p, t);
   const fx = (kind: 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'magic', x1: number, y1: number, x2: number, y2: number, ticks: number, r?: number) =>
     w.effects.push({ x1, y1, x2, y2, kind, until: w.tick + ticks, r });
   switch (key) {
@@ -310,10 +320,10 @@ export function slowed(u: { slowUntil?: number }, tick: number): boolean {
 }
 
 /** 命令: 魔法を使う。射程の外なら近づき、届けば詠唱を始める。終わったら 'done' */
-export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; x: number; y: number }): 'done' | 'continue' {
+export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; x: number; y: number; x2?: number; y2?: number }): 'done' | 'continue' {
   if (cannotCast(u, w, o.key)) return 'done';
   const d = SPELL_BY_KEY[o.key];
-  let t: SpellTarget = { id: o.id, x: o.x, y: o.y };
+  let t: SpellTarget = { id: o.id, x: o.x, y: o.y, x2: o.x2, y2: o.y2 };
   if (d.target === 'pawn' || d.target === 'ally') {
     const f = d.target === 'pawn' ? foeById(w, u, o.id) : anyPawn(w, o.id);
     if (!f) return 'done';
@@ -325,7 +335,7 @@ export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; 
     beginCast(u, w, o.key, t);
     return 'done';
   }
-  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === '呼び出せない場所です' || why === 'けががありません' || why === '病気ではありません' || why === '死体がありません' || why === '死体かアンデッドがありません') return 'done';
+  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === '呼び出せない場所です' || why === 'けががありません' || why === '病気ではありません' || why === '死体がありません' || why === '死体かアンデッドがありません' || why === '生き返らせられる住人の死体がありません' || why === '送り先を指定してください' || why === 'マップの外へは送れません' || why === '送れない場所です') return 'done';
   // 近づく
   if (u.path.length) return 'continue';
   const goal = d.target === 'pawn' || d.target === 'ally' ? w.idx(t.x, t.y) : w.idx(o.x, o.y);

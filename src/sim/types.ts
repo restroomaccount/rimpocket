@@ -33,6 +33,8 @@ export interface CorpseInfo {
   species?: string;
   /** 住人の死体（アンデッドにすると気分が下がる） */
   colonist?: boolean;
+  /** 住人のデータ（生き返らせるとき使う。土台L、SAVE_VERSION 41〜。装備は死んだ場所に落ちるので持たない） */
+  pawn?: Colonist;
   /** 指示: 火葬 / 埋葬 */
   order?: 'cremate' | 'bury';
   /** 埋葬先のお墓（省略時は近くの空いたお墓） */
@@ -164,7 +166,7 @@ export interface Colonist {
     | { kind: 'move'; target: number }
     | { kind: 'attack'; id: number }
     /** 魔法を使う（相手 id か場所 x,y。射程の外なら近づく） */
-    | { kind: 'cast'; key: string; id?: number; x: number; y: number }
+    | { kind: 'cast'; key: string; id?: number; x: number; y: number; x2?: number; y2?: number }
     | null;
   /** 鈍足（フリーズ）が切れる tick */
   slowUntil?: number;

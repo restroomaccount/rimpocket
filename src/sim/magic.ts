@@ -59,6 +59,9 @@ export interface CastState {
   id?: number;
   x?: number;
   y?: number;
+  /** ワープの送り先 */
+  x2?: number;
+  y2?: number;
 }
 
 /** 魔法を持てる者（住人・襲撃者・訪問者） */
@@ -204,6 +207,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   if (!m || !s || !d) return '習得していません';
   if (m.cast) return '詠唱中';
   if (w && buffOf(u as Buffed, 'seal', w.tick)) return '魔法を封じられている';
+  if (w && buffOf(u as Buffed, 'stop', w.tick)) return '時間が止まっている';
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
   if (m.mana + 1e-6 < d.cost) return 'マナが足りません';
@@ -267,7 +271,7 @@ export function tickCast(u: Mage, w: World): void {
   const c = u.magic?.cast;
   if (!c || w.tick < c.until) return;
   delete u.magic!.cast;
-  const target = c.x !== undefined ? { id: c.id, x: c.x, y: c.y! } : undefined;
+  const target = c.x !== undefined ? { id: c.id, x: c.x, y: c.y!, x2: c.x2, y2: c.y2 } : undefined;
   if (!castSpell(u, w, c.key, target)) u.emote = { text: '魔法が外れた…', until: w.tick + 60 };
 }
 
@@ -415,6 +419,12 @@ export function normalizeMagic(m: MagicState | undefined): MagicState | undefine
   m.jobs ??= [];
   m.levels ??= {};
   m.spells ??= {};
-  for (const j of m.jobs) m.levels[j] ??= { level: 1, xp: 0 };
+  for (const j of m.jobs) {
+    m.levels[j] ??= { level: 1, xp: 0 };
+    // 後から足された魔法（例: 癒術士 Lv40 のリザレクション）を、レベルが届いていれば覚える
+    for (const [l, key] of Object.entries(JOB_BY_KEY[j]?.spells ?? {})) {
+      if (Number(l) <= m.levels[j].level && !m.spells[key] && SPELL_BY_KEY[key]) m.spells[key] = { uses: 0, ready: 0, auto: SPELL_BY_KEY[key].autoDefault };
+    }
+  }
   return m;
 }

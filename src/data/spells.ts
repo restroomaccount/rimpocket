@@ -12,9 +12,9 @@ export interface SpellDef {
   kind: 'cast' | 'toggle';
   /**
    * 対象: self = 自分・pawn = 敵1人・ally = 1人（味方でも敵でも動物でも。回復・補助）・
-   * tile = 場所（範囲の中心・移動先）・line = 方向（直線）
+   * tile = 場所（範囲の中心・移動先）・line = 方向（直線）・warp = 送る範囲の中心と送り先の2か所
    */
-  target: 'self' | 'pawn' | 'ally' | 'tile' | 'line';
+  target: 'self' | 'pawn' | 'ally' | 'tile' | 'line' | 'warp';
   /** 詠唱（秒）。熟練度1ごとに3%短くなる。詠唱中は動けない */
   castSec: number;
   /** 攻撃魔法（戦闘中の自動使用・敵だけに当たる） */
@@ -192,6 +192,37 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '竜を呼ぶ。とても強く硬い体と牙に加え、炎の息で敵の群れを焼き払う。召喚士に付き従って戦う。時間で消える。自動では、戦闘中に自分のドラゴンがいなければ呼ぶ',
   },
+  {
+    key: 'resurrect', name: 'リザレクション', icon: '👼', cost: 50, kind: 'cast', target: 'tile', castSec: 10, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '住人の死体（新鮮か腐ったもの）を生き返らせる。傷は消えるが、失った部位はそのまま。白骨・埋葬・火葬したものは戻らない',
+  },
+  // ---- 時空術士 ----
+  {
+    key: 'airwall', name: 'エアウォール', icon: '🫥', cost: 3, kind: 'cast', target: 'tile', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '狙った場所に、自分から見て横向きの見えない壁を作る（通れず、射線もさえぎる。消費マナは1マスごと）。壊せて、時間で消える',
+  },
+  {
+    key: 'warp', name: 'ワープ', icon: '🌀', cost: 20, kind: 'cast', target: 'warp', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '範囲の中の者と物（住人・家畜・敵・動物・落ちている物）を、別の場所へ送る（送る範囲と送り先を順にタップ）。マップの外へは送れない。時間が止まった者は動かない',
+  },
+  {
+    key: 'stop', name: 'ストップ', icon: '⏸', cost: 30, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '範囲の中の全員（味方も）の時間を止める。止まった者は動けず、魔法も使えないが、ダメージも受けない',
+  },
+  {
+    key: 'accel', name: 'アクセラレーション', icon: '⏩', cost: 40, kind: 'cast', target: 'tile', castSec: 6, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '範囲の時間を進める。人は年をとり、植物は育ち、落ちている食べ物は傷む',
+  },
+  {
+    key: 'timeleap', name: 'タイムリープ', icon: '⏪', cost: 60, kind: 'cast', target: 'tile', castSec: 8, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '範囲の時間を戻す。人は若返り、植物は若くなり、食べ物は新しくなる。熟練度5からは範囲の全員のけがと失った部位も戻り、熟練度10では住人の死体（白骨をのぞく）も生き返る',
+  },
   // ---- 闇魔導士 ----
   {
     key: 'initiation', name: 'イニシエーション', icon: '💀', cost: 15, kind: 'cast', target: 'tile', castSec: 5, autoAllowed: true, autoDefault: false,
@@ -346,6 +377,33 @@ export function summonEffect(key: string, p: number) {
       return { ...base, count: 1, hours: 2 + 0.2 * p, taken: 0.6 - 0.02 * p, breath: 12 + 1.2 * p, cd: (300 - 12 * p) * S };
   }
 }
+/** リザレクション: 射程・間隔（時間）・生き返ったときの血 */
+export function resurrectEffect(p: number) {
+  return { range: 3 + 0.2 * p, interval: 72 - 3.6 * p, blood: 0.5 + 0.05 * p };
+}
+/** エアウォール: 壁の長さ（マス）・消えるまでの秒数・射程・待ち（秒） */
+export function airwallEffect(p: number) {
+  return { length: 3 + Math.floor(p / 2), secs: 60 + 12 * p, range: 6 + 0.3 * p, cdSec: 15 - 0.7 * p };
+}
+/** ワープ: 送る範囲（半径。熟練度0は1マス）・射程（送る範囲と送り先の両方）・待ち（秒） */
+export function warpEffect(p: number) {
+  return { radius: p >= 8 ? 2 : p >= 4 ? 1 : 0, range: 8 + 0.4 * p, cdSec: 60 - 3 * p };
+}
+/** ストップ: 範囲（半径）・止まる秒数・射程・待ち（秒） */
+export function stopEffect(p: number) {
+  return { radius: p >= 6 ? 2 : 1, secs: 5 + 0.5 * p, range: 7 + 0.3 * p, cdSec: 60 - 3 * p };
+}
+/** アクセラレーション / タイムリープ: 範囲（半径）・進める/戻す年数・射程・間隔（時間）。タイムリープは熟練度5でけが、10で死を戻す */
+export function accelEffect(p: number) {
+  return { radius: p >= 5 ? 2 : 1, years: 1 + Math.floor(p / 5), range: 6 + 0.3 * p, interval: 24 - 1.2 * p };
+}
+export function leapEffect(p: number) {
+  return { ...accelEffect(p), interval: 48 - 2.4 * p, wounds: p >= 5, death: p >= 10 };
+}
+/** 1年ぶんの時間で進む/戻る植物の成長・食べ物の傷み（0..1） */
+export const YEAR_GROWTH = 0.5;
+export const YEAR_SPOIL = 0.5;
+
 /** 闇魔導士の魔法 */
 export const NECRO_SPELLS = ['initiation', 'curse', 'necroburst', 'spellseal', 'deathless'];
 /** 死体の状態ごとのアンデッドの強さ */
@@ -403,6 +461,12 @@ export function spellRange(key: string, p: number): number {
     case 'invincible': return invincibleEffect(p).range;
     case 'summon': return pullEffect(p).range;
     case 'initiation': return initiationEffect(p).range;
+    case 'resurrect': return resurrectEffect(p).range;
+    case 'airwall': return airwallEffect(p).range;
+    case 'warp': return warpEffect(p).range;
+    case 'stop': return stopEffect(p).range;
+    case 'accel': return accelEffect(p).range;
+    case 'timeleap': return leapEffect(p).range;
     case 'curse': return curseEffect(p).range;
     case 'necroburst': return burstEffect(p).range;
     case 'spellseal': return sealEffect(p).range;
@@ -422,6 +486,10 @@ export function spellRadius(key: string, p: number): number {
     case 'power': case 'guard': case 'quick': return auraEffect(p).radius;
     case 'summon': return pullEffect(p).radius;
     case 'curse': return curseEffect(p).radius;
+    case 'warp': return warpEffect(p).radius;
+    case 'stop': return stopEffect(p).radius;
+    case 'accel': return accelEffect(p).radius;
+    case 'timeleap': return leapEffect(p).radius;
     case 'necroburst': return burstEffect(p).radius;
   }
   return 0;
@@ -454,6 +522,12 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'invincible': return invincibleEffect(p).interval * H;
     case 'summon': return pullEffect(p).cdSec * S;
     case 'initiation': return initiationEffect(p).cdSec * S;
+    case 'resurrect': return resurrectEffect(p).interval * H;
+    case 'airwall': return airwallEffect(p).cdSec * S;
+    case 'warp': return warpEffect(p).cdSec * S;
+    case 'stop': return stopEffect(p).cdSec * S;
+    case 'accel': return accelEffect(p).interval * H;
+    case 'timeleap': return leapEffect(p).interval * H;
     case 'curse': return curseEffect(p).cdSec * S;
     case 'necroburst': return burstEffect(p).cdSec * S;
     case 'spellseal': return sealEffect(p).cdSec * S;
@@ -583,6 +657,27 @@ export function spellEffectText(key: string, p: number): string {
         : k === 'devil' ? `・攻撃×${r1(e.dmg)}・受けるダメージ×${r1(e.taken)}`
         : `・攻撃×${r1(e.dmg)}・炎の息${r1(e.breath)}・受けるダメージ×${r1(e.taken)}`;
       return `${e.count}体・${fmtH(e.hours)}で消える${extra}・射程${r1(e.range)}（${wait}・${cast}）`;
+    }
+    case 'resurrect': {
+      const e = resurrectEffect(p);
+      return `住人の死体を生き返らせる（血${Math.round(e.blood * 100)}%）・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'airwall': {
+      const e = airwallEffect(p);
+      return `長さ${e.length}マスの見えない壁（1マスにマナ${SPELL_BY_KEY.airwall.cost}）・${r1(e.secs)}秒で消える・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'warp': {
+      const e = warpEffect(p);
+      return `${area(e.radius)}の者と物を送る・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'stop': {
+      const e = stopEffect(p);
+      return `${area(e.radius)}の全員を${r1(e.secs)}秒止める・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'accel': case 'timeleap': {
+      const e = key === 'accel' ? accelEffect(p) : leapEffect(p);
+      const extra = key === 'accel' ? '' : p >= 10 ? '・けがと死も戻す' : p >= 5 ? '・けがも戻す' : '';
+      return `${area(e.radius)}の時間を${e.years}年${key === 'accel' ? '進める' : '戻す'}${extra}・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
     }
     case 'initiation': {
       const e = initiationEffect(p);

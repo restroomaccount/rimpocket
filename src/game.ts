@@ -64,7 +64,8 @@ export class Game {
   selection: Selection = null;
   tool: Tool | null = null;
   /** 魔法の狙いを選んでいる（命令モードの住人。マップをタップで相手・場所を決める） */
-  spellAim: { casterId: number; key: string } | null = null;
+  /** 魔法の狙い中（from: ワープの送る範囲。2回目のタップで送り先） */
+  spellAim: { casterId: number; key: string; from?: { x: number; y: number } } | null = null;
   /** コロニーゾーンを表示する（ふだんは見えない。塗る道具を選んでいる間も表示） */
   showHome = (() => {
     try {

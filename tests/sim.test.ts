@@ -5412,3 +5412,208 @@ describe('魔法とジョブ（その7: 闇魔導士）', () => {
     expect(u2.gone).toBeFalsy();
   });
 });
+
+import { warpEffect, stopEffect, airwallEffect, accelEffect, leapEffect, YEAR_GROWTH } from '../src/data/spells';
+import { stopped } from '../src/sim/chrono';
+import { normalizeMagic } from '../src/sim/magic';
+import { blocksSight } from '../src/sim/combat';
+import { targetProblem } from '../src/sim/spellcast';
+import { cropThingKey } from '../src/data/crops';
+
+/** 時空術士 Lv55（全部の魔法）＋癒術士 Lv40（リザレクション）。マナ満タン・ほかの住人は仕事をしない */
+const archchrono = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { chrono: { level: 55, xp: 0 }, healer: { level: 40, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'chrono');
+  takeJob(c, w, 'healer');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+/** 魔法の熟練度を p にする */
+const setProf = (c: Colonist, key: string, p: number) => {
+  c.magic!.spells[key].uses = p > 0 ? SPELL_BY_KEY[key].profUses[p - 1] : 0;
+};
+
+describe('魔法とジョブ（その8: 時空術士）', () => {
+  it('時空術士 Lv1/16/33/40/55、癒術士 Lv40 でリザレクションを覚える。古いセーブの癒術士もロードで覚える', () => {
+    const w = noTraits(World.create(701));
+    const c = w.colonists[0];
+    takeJob(c, w, 'chrono');
+    expect(Object.keys(c.magic!.spells)).toEqual(['airwall']);
+    const { c: d } = archchrono(702);
+    for (const k of ['airwall', 'warp', 'stop', 'accel', 'timeleap', 'resurrect']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(maxMana(d.magic)).toBeGreaterThanOrEqual(SPELL_BY_KEY.timeleap.cost);
+    const m = normalizeMagic({ mana: 10, jobs: ['healer'], levels: { healer: { level: 40, xp: 0 } }, spells: { heal: { uses: 0, ready: 0, auto: true } } })!;
+    expect(m.spells.resurrect).toBeDefined();
+  });
+
+  it('エアウォール: 通れず射線もさえぎる見えない壁。時間がたつと消える', () => {
+    const { w, c } = archchrono(703);
+    openGround(w, c);
+    expect(castSpell(c, w, 'airwall', { x: c.x + 2, y: c.y })).toBe(true);
+    const walls = [...w.things.values()].filter((t) => t.def === 'airwall');
+    expect(walls.length).toBe(airwallEffect(0).length);
+    const i = w.idx(c.x + 2, c.y);
+    expect(w.walkable(i)).toBe(false);
+    expect(blocksSight(w, i)).toBe(true);
+    expect(hasLOS(w, c, { x: c.x + 4, y: c.y })).toBe(false);
+    run(w, Math.round((airwallEffect(0).secs + 15) * 60));
+    expect([...w.things.values()].some((t) => t.def === 'airwall')).toBe(false);
+    expect(w.walkable(i)).toBe(true);
+  });
+
+  it('ワープ: 範囲の者と物を送り先へ。マップの外や見えない場所へは送れない', () => {
+    const { w, c } = archchrono(704);
+    openGround(w, c);
+    setProf(c, 'warp', 4);
+    expect(warpEffect(4).radius).toBe(1);
+    const e = placeFoe(w, c.x + 3, c.y);
+    w.items.delete(w.idx(c.x + 3, c.y + 1));
+    w.dropItem(c.x + 3, c.y + 1, 'wood', 7);
+    expect(castSpell(c, w, 'warp', { x: c.x + 3, y: c.y, x2: c.x - 3, y2: c.y })).toBe(true);
+    expect([e.x, e.y]).toEqual([c.x - 3, c.y]);
+    expect(w.items.get(w.idx(c.x - 3, c.y + 1))?.def).toBe('wood');
+    expect(w.items.get(w.idx(c.x + 3, c.y + 1))).toBeUndefined();
+    // マップの外へは送れない
+    refill(c);
+    expect(targetProblem(w, c, 'warp', { x: c.x - 3, y: c.y, x2: -1, y2: c.y })).toBe('マップの外へは送れません');
+    expect(castSpell(c, w, 'warp', { x: c.x - 3, y: c.y, x2: -1, y2: c.y })).toBe(false);
+    // 送り先を指定しないと使えない
+    expect(targetProblem(w, c, 'warp', { x: c.x - 3, y: c.y })).toBe('送り先を指定してください');
+  });
+
+  it('ストップ: 範囲の全員が止まり、ダメージを受けず、魔法も使えない。時間で切れる', () => {
+    const { w, c } = archchrono(705);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 4;
+    o.y = o.fromY = c.y + 1;
+    const age = o.age;
+    expect(castSpell(c, w, 'stop', { x: c.x + 4, y: c.y })).toBe(true);
+    expect(stopped(e)).toBe(true);
+    expect(stopped(o)).toBe(true);
+    expect(stopped(c)).toBe(false);
+    const before = injSum(e.health);
+    w.hurtEnemy(e, 20, 'cut');
+    expect(injSum(e.health)).toBe(before);
+    const food = o.needs.food;
+    const [ex, ey] = [e.x, e.y];
+    run(w, 120);
+    expect([e.x, e.y]).toEqual([ex, ey]);
+    expect(o.needs.food).toBe(food); // 時間が止まっていて、おなかもすかない
+    // 止まった者は時間の魔法も受けない
+    refill(c);
+    expect(castSpell(c, w, 'accel', { x: c.x + 4, y: c.y })).toBe(true);
+    expect(o.age).toBe(age);
+    // 止まった魔法使いは魔法を使えない
+    c.buffs = [{ key: 'stop', until: w.tick + 100, power: 0 }];
+    expect(cannotCast(c, w, 'airwall')).toBe('時間が止まっている');
+    c.buffs = [];
+    run(w, Math.round((stopEffect(0).secs + 2) * 60));
+    expect(stopped(e)).toBe(false);
+  });
+
+  it('アクセラレーション: 年をとらせ、作物を育て、食べ物を傷ませる', () => {
+    const { w, c } = archchrono(706);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 3;
+    o.y = o.fromY = c.y;
+    o.age = 30;
+    const crop = w.addThing(cropThingKey('potato'), c.x + 3, c.y + 1, { growth: 0.1 });
+    w.items.delete(w.idx(c.x + 2, c.y));
+    w.dropItem(c.x + 2, c.y, 'potato', 10);
+    expect(castSpell(c, w, 'accel', { x: c.x + 3, y: c.y })).toBe(true);
+    expect(o.age).toBe(31);
+    expect(crop.growth).toBeCloseTo(0.1 + YEAR_GROWTH);
+    expect(w.items.get(w.idx(c.x + 2, c.y))!.age).toBeCloseTo(0.5);
+    // 熟練度10なら3年。食べ物は腐ってなくなる
+    setProf(c, 'accel', 10);
+    refill(c);
+    expect(accelEffect(10).years).toBe(3);
+    expect(castSpell(c, w, 'accel', { x: c.x + 3, y: c.y })).toBe(true);
+    expect(o.age).toBe(34);
+    expect(crop.growth).toBe(1);
+    expect(w.items.get(w.idx(c.x + 2, c.y))).toBeUndefined();
+  });
+
+  it('タイムリープ: 若返り、熟練度5でけがと失った部位、熟練度10で住人の死体も戻す', () => {
+    const { w, c } = archchrono(707);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 3;
+    o.y = o.fromY = c.y;
+    o.age = 30;
+    w.hurtColonist(o, 6, 'cut', 'larm');
+    expect(castSpell(c, w, 'timeleap', { x: c.x + 3, y: c.y })).toBe(true);
+    expect(o.age).toBe(29);
+    expect(o.health.injuries.length).toBeGreaterThan(0); // 熟練度0ではけがは戻らない
+    setProf(c, 'timeleap', 5);
+    refill(c);
+    expect(leapEffect(5).wounds).toBe(true);
+    o.health.lost.lleg = 'lost';
+    expect(castSpell(c, w, 'timeleap', { x: c.x + 3, y: c.y })).toBe(true);
+    expect(o.health.injuries.length).toBe(0);
+    expect(o.health.lost.lleg).toBeUndefined();
+    // 年齢の下限
+    o.age = 16;
+    refill(c);
+    castSpell(c, w, 'timeleap', { x: c.x + 3, y: c.y });
+    expect(o.age).toBe(15);
+    // 熟練度10: 死体から生き返る
+    setProf(c, 'timeleap', 10);
+    refill(c);
+    const n = w.colonists.length;
+    const [ox, oy] = colonistCorpse(w, o);
+    expect(w.colonists.length).toBe(n - 1);
+    expect(castSpell(c, w, 'timeleap', { x: ox, y: oy })).toBe(true);
+    expect(w.colonists.length).toBe(n);
+    expect(w.colonists.some((x) => x.name === o.name)).toBe(true);
+  });
+
+  it('リザレクション: 住人の死体を生き返らせる（みんなの気分が上がる）。死体がなければ使えない', () => {
+    const { w, c } = archchrono(708);
+    openGround(w, c);
+    expect(castSpell(c, w, 'resurrect', { x: c.x + 2, y: c.y })).toBe(false);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    const name = o.name, look = o.look, skills = JSON.stringify(o.skills);
+    const [ox, oy] = colonistCorpse(w, o);
+    expect(c.thoughts.some((t) => t.key === 'colonistDied' || t.key === 'lostFriend')).toBe(true);
+    refill(c);
+    expect(castSpell(c, w, 'resurrect', { x: ox, y: oy })).toBe(true);
+    const r = w.colonists.find((x) => x.name === name)!;
+    expect(r).toBeDefined();
+    expect(r.look).toEqual(look);
+    expect(JSON.stringify(r.skills)).toBe(skills);
+    expect(r.downed).toBe(false);
+    expect(r.health.injuries.length).toBe(0);
+    expect(c.thoughts.some((t) => t.key === 'friendRevived')).toBe(true);
+    expect(c.thoughts.some((t) => t.key === 'colonistDied' || t.key === 'lostFriend')).toBe(false);
+    expect([...w.items.values()].some((s) => s.keep?.corpse?.name === name)).toBe(false);
+  });
+
+  it('住人の死体の中身はセーブ・ロードで残り、ロード後も生き返らせられる', () => {
+    const { w, c } = archchrono(709);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    const [ox, oy] = colonistCorpse(w, o);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.items.get(b.idx(ox, oy))?.keep?.corpse?.pawn?.name).toBe(o.name);
+    const c2 = b.colonists.find((x) => x.id === c.id)!;
+    c2.x = c2.fromX = ox - 1; // 持ち物が先に落ちて、死体は少し離れることがある
+    c2.y = c2.fromY = oy;
+    expect(targetProblem(b, c2, 'resurrect', { x: ox, y: oy })).toBe(null);
+    expect(cannotCast(c2, b, 'resurrect')).toBe(null);
+    expect(castSpell(c2, b, 'resurrect', { x: ox, y: oy })).toBe(true);
+    expect(b.colonists.some((x) => x.name === o.name)).toBe(true);
+    run(b, TICKS_PER_HOUR);
+  });
+});

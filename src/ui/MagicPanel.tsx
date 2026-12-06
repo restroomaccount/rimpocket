@@ -56,7 +56,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     <>
       {seeds.map((sd) => (
         <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
-          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
         </button>
       ))}
     </>
@@ -175,13 +175,14 @@ export function SpellBar({ game, c }: { game: Game; c: Colonist }) {
   const keys = Object.keys(m.spells).filter((k) => SPELL_BY_KEY[k] && (SPELL_BY_KEY[k].target !== 'self' || SPELL_BY_KEY[k].combat || k === 'hyper' || k === 'boost' || k === 'dryad'));
   if (!keys.length) return null;
   const aim = game.spellAim?.casterId === c.id ? SPELL_BY_KEY[game.spellAim.key] : null;
+  const from = game.spellAim?.from;
   return (
     <>
       <div class="btn-row" style={{ flexWrap: 'wrap' }}>
         <span class="small" style={{ color: MANA_COLOR, alignSelf: 'center' }}>マナ {Math.floor(m.mana)}/{Math.round(maxMana(m))}（ ）内は消費マナ</span>
         {keys.map((k) => <SpellButton game={game} c={c} k={k} short />)}
       </div>
-      {aim && <p class="small hint">{aim.target === 'pawn' ? '敵をタップ' : aim.target === 'ally' ? 'かける相手（住人・敵・動物）をタップ' : aim.target === 'line' ? '撃つ方向をタップ' : aim.key === 'blink' ? '移る場所をタップ' : aim.key === 'bumpsand' ? '壁の真ん中をタップ（自分から見て横向きにできる）' : '範囲の中心をタップ'}（射程の外なら近づいてから使う）</p>}
+      {aim && <p class="small hint">{aim.target === 'warp' ? (from ? '送り先をタップ（見えている場所だけ）' : '送る範囲の中心をタップ') : aim.target === 'pawn' ? '敵をタップ' : aim.target === 'ally' ? 'かける相手（住人・敵・動物）をタップ' : aim.target === 'line' ? '撃つ方向をタップ' : aim.key === 'blink' ? '移る場所をタップ' : aim.key === 'bumpsand' || aim.key === 'airwall' ? '壁の真ん中をタップ（自分から見て横向きにできる）' : aim.key === 'resurrect' ? '住人の死体をタップ' : '範囲の中心をタップ'}（射程の外なら近づいてから使う）</p>}
       {m.cast && <p class="small hint">詠唱中: {SPELL_BY_KEY[m.cast.key].icon}{SPELL_BY_KEY[m.cast.key].name}</p>}
     </>
   );

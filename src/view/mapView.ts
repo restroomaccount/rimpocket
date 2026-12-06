@@ -1076,7 +1076,12 @@ export class MapView {
       const c = world.colonists.find((x) => x.id === aim.casterId && x.drafted && !x.downed);
       const d = SPELL_BY_KEY[aim.key];
       if (c && d) {
-        if (d.target === 'pawn') {
+        if (d.target === 'warp') {
+          // ワープ: 1回目のタップで送る範囲、2回目で送り先
+          if (!world.inBounds(tx, ty)) game.pushNotice('⚠ マップの外へは送れません');
+          else if (!aim.from) game.spellAim = { ...aim, from: { x: tx, y: ty } };
+          else c.order = { kind: 'cast', key: aim.key, x: aim.from.x, y: aim.from.y, x2: tx, y2: ty };
+        } else if (d.target === 'pawn') {
           if (bestE && bestE.state === 'raid') c.order = { kind: 'cast', key: aim.key, id: bestE.id, x: bestE.x, y: bestE.y };
           else game.pushNotice('⚠ 敵をタップしてください');
         } else if (d.target === 'ally') {
@@ -1436,6 +1441,27 @@ export class MapView {
         // 不死身: 骨色の光が立ちのぼる
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 60));
         fx.ellipse(x1, y1 - TILE * 0.2, TILE * 0.6, TILE * (0.8 + (1 - left) * 0.4)).fill({ color: 0xf0e8d0, alpha: 0.3 * left }).stroke({ width: 2, color: 0xb48cff, alpha: 0.8 * left });
+      } else if (f.kind === 'time') {
+        // 時空: 時計の輪（目盛りと、回る針）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 60));
+        const half = ((f.r ?? 0.5) + 0.5) * TILE;
+        fx.circle(x1, y1, half).fill({ color: 0x5ad8f0, alpha: 0.12 * left }).stroke({ width: 2.5, color: 0x9ae8ff, alpha: 0.9 * left });
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2;
+          fx.moveTo(x1 + Math.cos(a) * half * 0.85, y1 + Math.sin(a) * half * 0.85).lineTo(x1 + Math.cos(a) * half, y1 + Math.sin(a) * half);
+        }
+        fx.stroke({ width: 1.5, color: 0xe0f8ff, alpha: 0.8 * left });
+        const ang = -Math.PI / 2 + (1 - left) * Math.PI * 4;
+        fx.moveTo(x1, y1).lineTo(x1 + Math.cos(ang) * half * 0.75, y1 + Math.sin(ang) * half * 0.75).stroke({ width: 2.5, color: 0xe0f8ff, alpha: left });
+        fx.moveTo(x1, y1).lineTo(x1 + Math.cos(ang / 12) * half * 0.45, y1 + Math.sin(ang / 12) * half * 0.45).stroke({ width: 3, color: 0xe0f8ff, alpha: left });
+      } else if (f.kind === 'warp') {
+        // ワープ: 送る範囲と送り先の門、つなぐ光
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const half = ((f.r ?? 0) + 0.5) * TILE;
+        for (const [cx, cy] of [[x1, y1], [x2, y2]]) {
+          fx.ellipse(cx, cy, half * (1.2 - left * 0.3), half * 0.6 * (1.2 - left * 0.3)).fill({ color: 0x2a6a98, alpha: 0.35 * left }).stroke({ width: 3, color: 0x5ad8f0, alpha: 0.95 * left });
+        }
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0x9ae8ff, alpha: 0.6 * left });
       } else if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'trap') fx.circle(x2, y2, 12).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'guard') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xff6a5a, alpha: 0.85 }).circle(x2, y2, 7).fill({ color: 0xffb0a0, alpha: 0.75 });
@@ -1568,6 +1594,12 @@ export class MapView {
       const [px, py] = this.colonistPos(ac);
       const r = spellRange(aim.key, profOf(ac.magic, aim.key));
       og.circle(px, py, r * TILE).fill({ color: 0xb48cff, alpha: 0.08 }).stroke({ width: lw * 1.5, color: 0xb48cff, alpha: 0.9 });
+      if (aim.from) {
+        // ワープ: 選んだ送る範囲
+        const half = (spellRadius(aim.key, profOf(ac.magic, aim.key)) + 0.5) * TILE;
+        const cx = (aim.from.x + 0.5) * TILE, cy = (aim.from.y + 0.5) * TILE;
+        og.rect(cx - half, cy - half, half * 2, half * 2).fill({ color: 0x5ad8f0, alpha: 0.15 }).stroke({ width: lw * 2, color: 0x5ad8f0, alpha: 0.95 });
+      }
     }
     for (const c of world.colonists) {
       const o = c.order;
@@ -1576,6 +1608,12 @@ export class MapView {
       const [tx, ty] = e ? this.colonistPos(e) : [(o.x + 0.5) * TILE, (o.y + 0.5) * TILE];
       const rad = (spellRadius(o.key, profOf(c.magic, o.key)) + 0.5) * TILE;
       og.circle(tx, ty, Math.max(TILE * 0.5, rad)).stroke({ width: lw * 1.5, color: 0xb48cff });
+      if (o.x2 !== undefined && o.y2 !== undefined) {
+        // ワープの送り先
+        const dx = (o.x2 + 0.5) * TILE, dy = (o.y2 + 0.5) * TILE;
+        og.moveTo(tx, ty).lineTo(dx, dy).stroke({ width: lw * 1.5, color: 0x5ad8f0, alpha: 0.8 });
+        og.circle(dx, dy, Math.max(TILE * 0.5, rad)).stroke({ width: lw * 1.5, color: 0x5ad8f0 });
+      }
     }
     // 詠唱中: 足元に、進みに合わせて伸びる輪
     const ring = (u: Colonist | Enemy) => {
@@ -1626,6 +1664,15 @@ export class MapView {
       const dots = u.buffs.filter((b) => ENCH[b.key] && b.until > world.tick);
       dots.forEach((b, k) => og.circle(px + (k - (dots.length - 1) / 2) * TILE * 0.2, py - TILE * 1.05, TILE * 0.075).fill({ color: ENCH[b.key] }).stroke({ width: lw, color: 0x2a1a10, alpha: 0.7 }));
       if (u.buffs.some((b) => b.key === 'invincible' && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.62).stroke({ width: lw * 2.5, color: 0xffd84a, alpha: 0.6 + 0.35 * Math.sin(t * 8) });
+      // ストップ: 時計の文字盤（青白い輪と止まった針）
+      if (u.buffs.some((b) => b.key === 'stop' && b.until > world.tick)) {
+        const cy = py - TILE * 0.25, r = TILE * 0.66;
+        og.circle(px, cy, r).fill({ color: 0x9ae8ff, alpha: 0.18 }).stroke({ width: lw * 2.5, color: 0x9ae8ff, alpha: 0.85 });
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2;
+          og.moveTo(px + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86).lineTo(px + Math.cos(a) * r, cy + Math.sin(a) * r).stroke({ width: lw * 1.2, color: 0xe0f8ff, alpha: 0.9 });
+        }
+      }
     };
     for (const c of world.colonists) enchMarks(c);
     for (const e of world.enemies) enchMarks(e);
