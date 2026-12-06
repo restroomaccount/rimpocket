@@ -25,7 +25,7 @@
 - 遠景ズーム（scale 0.5→0.38）でポーンは丸マーカーに切り替わる：入植者=青、敵=赤、その他=緑（`drawMarkers` in `src/view/mapView.ts`）。
 
 ## ジョブ・魔法の追加手順
-計画と未決事項は `docs/jobs-plan.md`、今の仕様は `docs/TODO.md` の「魔法とジョブの仕様メモ」。1ジョブ＝1セッションが目安。始める前に jobs-plan の「疑問」をユーザーに確認する。
+計画と未決事項は `docs/jobs-plan.md`、今の仕様は `docs/TODO.md` の「魔法とジョブの仕様メモ」。1ジョブ＝1セッションが目安。始める前に jobs-plan の「疑問」と、魔法の範囲・対象（住人だけか、家畜・捕虜・敵も含むか）をユーザーに確認し、オン/オフの魔法の代償（最大マナ・回復速度・両方）を提案する。
 1. `src/data/spells.ts`: `SPELLS` に定義（`target` self/pawn/tile/line・`castSec` 1〜10・`combat`・`autoAllowed/autoDefault`・`profUses`10段）、熟練度ごとの効果関数 `xxxEffect(p)`、`spellRange`・`spellRadius`・`spellCooldownTicks`・`spellEffectText` に分岐を足す。
 2. `src/data/jobs.ts`: `JOBS` にジョブ（`mark` 1文字・`color`・`mana`・`regen`・`spells: {Lv: key}`）。就くアイテムは `JOB_SEEDS` と `src/data/items.ts`・値打ち `ITEM_VALUE`（`factions.ts`）・絵 `ITEM_ART`（`src/view/art/svg.ts`）。
 3. 効果: 自分にかける魔法は `castSpell`（`src/sim/magic.ts`）、狙う魔法は `applySpell`（`src/sim/spellcast.ts`。ダメージは `spellHit`、敵の一覧は `foesOf`）。戦闘で自動使用するなら `AUTO_ORDER` と `tryCombatSpell`。
