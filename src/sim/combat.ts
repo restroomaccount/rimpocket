@@ -15,6 +15,7 @@ import { powerMult, quickCooldown, quickMove } from './enchant';
 import { hasTrait, traitMagicMult, traitMoveMult } from './traits';
 import { curseAcc, curseDmg, curseMove } from './necro';
 import { blastMove } from './blast';
+import { enhanceCd, imbueStrike } from './sword';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
 export type Unit = Colonist | Enemy;
@@ -69,7 +70,7 @@ export function statsOf(u: Unit): CombatStats {
       weaponName: wd.name,
       damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
       range: wd.range!,
-      cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u)),
+      cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1)),
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h) * curseAcc(u),
       armor: (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor,
       evasion: xd?.evasion ?? 0,
@@ -89,7 +90,7 @@ export function statsOf(u: Unit): CombatStats {
     ...atk,
     damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
     accuracy: atk.accuracy * curseAcc(u),
-    cooldown: Math.round(atk.cooldown * quickCooldown(u)),
+    cooldown: Math.round(atk.cooldown * quickCooldown(u) * (erole === 'melee' ? enhanceCd(u) : 1)),
     armor: u.armor ? GEAR_BY_KEY[u.armor].armor ?? 0 : 0,
     evasion: 0,
     moveMult: (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
@@ -178,6 +179,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
     const r = w.hurtEnemy(t, dmg, sa.wound);
     if (r.lost && !r.fatal) t.emote = { text: `-${dmg} ${partName(t.health, r.part)}`, until: w.tick + 120 };
   }
+  imbueStrike(w, a, t, sa); // エンチャント（魔剣士）
 }
 
 /** 住人・敵が動物を攻撃する（狩猟・反撃してきた動物との戦い）。小さい動物は少し当たりにくい */
@@ -193,6 +195,7 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
     return;
   }
   hurtAnimal(w, a, Math.max(1, Math.round(s.damage * (0.8 + w.rng.next() * 0.4))), u, s.wound);
+  imbueStrike(w, u, a, s); // エンチャント（魔剣士）
 }
 
 /** 守りの魔晶の一撃（魔法なので防具は半分だけ効く） */

@@ -1248,7 +1248,7 @@ export class MapView {
       tuckIn(s.body, bed);
       s.flag.visible = c.drafted;
       syncJobMarks(s, c.magic);
-      syncAura(s, boostOn(c.magic) && !c.asleep && !c.downed, now, s.body);
+      syncAura(s, (boostOn(c.magic) || !!c.magic?.spells.overdrive?.on) && !c.asleep && !c.downed, now, s.body); // 身体強化・超強化
       syncLeafAura(s, dryadOn(c.magic) && !c.downed, now, s.body);
       this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a, PAWN_TOP - 6);
       const em = c.emote?.text ?? '';
@@ -1280,7 +1280,7 @@ export class MapView {
       if (s.emote.text !== em) s.emote.text = em;
       this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a, s.pawn ? PAWN_TOP - 6 : undefined);
       syncJobMarks(s, e.magic);
-      syncAura(s, boostOn(e.magic) && !down, now, s.body);
+      syncAura(s, (boostOn(e.magic) || !!e.magic?.spells.overdrive?.on) && !down, now, s.body);
       syncLeafAura(s, dryadOn(e.magic) && !down, now, s.body);
       const ck = e.carry?.def ?? '';
       if (s.carry && s.carry.label !== ck) {
@@ -1466,6 +1466,27 @@ export class MapView {
           const ang = k * 0.5236 + f.x1, d = half * (0.3 + ph * 1.1);
           fx.circle(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d, TILE * (0.35 + ph * 0.4)).fill({ color: 0x5a4a40, alpha: 0.45 * left });
         }
+      } else if (f.kind === 'imbue') {
+        // エンチャント: 青紫の火花がはじける
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        fx.circle(x1, y1 - TILE * 0.2, TILE * (0.25 + 0.35 * (1 - left))).stroke({ width: 3, color: 0xa08aff, alpha: left });
+        for (let k = 0; k < 6; k++) {
+          const ang = k * 1.047 + f.x1, d = TILE * (0.2 + 0.5 * (1 - left));
+          fx.moveTo(x1 + Math.cos(ang) * d * 0.5, y1 - TILE * 0.2 + Math.sin(ang) * d * 0.5).lineTo(x1 + Math.cos(ang) * d, y1 - TILE * 0.2 + Math.sin(ang) * d).stroke({ width: 2, color: 0xe0d8ff, alpha: left });
+        }
+      } else if (f.kind === 'charge') {
+        // チャージアタック: 駆け抜けた軌跡（太い残像の帯）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: TILE * 0.55, color: 0x8ab8ff, alpha: 0.3 * left });
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xffffff, alpha: 0.8 * left });
+      } else if (f.kind === 'slash') {
+        // マナスラッシュ: 飛んでいく三日月の斬撃
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        const ph = 1 - left, ang = Math.atan2(y2 - y1, x2 - x1);
+        const cx = x1 + (x2 - x1) * ph, cy = y1 + (y2 - y1) * ph;
+        fx.moveTo(x1, y1).lineTo(cx, cy).stroke({ width: 2, color: 0xa0d0ff, alpha: 0.5 * left });
+        fx.arc(cx, cy, TILE * 0.6, ang - 1.1, ang + 1.1).stroke({ width: 5, color: 0x7ab8ff, alpha: 0.9 });
+        fx.arc(cx, cy, TILE * 0.6, ang - 0.9, ang + 0.9).stroke({ width: 2, color: 0xffffff, alpha: 0.95 });
       } else if (f.kind === 'starray') {
         // スターレイ: 空から落ちる光の柱と、着地点の星形の輝き
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 36));
@@ -1750,6 +1771,8 @@ export class MapView {
         og.ellipse(px, py + TILE * 0.3, TILE * 0.32, TILE * 0.11).stroke({ width: lw * 1.5, color: 0xffd0a0, alpha: 0.8 });
       }
       if (u.buffs.some((b) => (b.key === 'whisper' || b.key === 'chant') && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.55).stroke({ width: lw * 1.2, color: 0xff8a5a, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
+      // エンハンス: 足もとの青い速い輪
+      if (u.buffs.some((b) => b.key === 'enhance' && b.until > world.tick)) og.ellipse(px, py + TILE * 0.3, TILE * 0.42, TILE * 0.15).stroke({ width: lw * 1.8, color: 0x7ab8ff, alpha: 0.5 + 0.4 * Math.sin(t * 10 + u.id) });
       // 占い: 頭の左上に小さな星（右上はジョブの印）（良い結果 = 金・悪い結果 = 灰）
       const fo = u.buffs.find((b) => b.key === 'fortune' && b.until > world.tick);
       if (fo) og.star(px - TILE * 0.42, py - TILE * 0.9, 5, TILE * 0.2, TILE * 0.1).fill({ color: fo.kind === 'kyo' || fo.kind === 'daikyo' ? 0x8a8a98 : 0xffe070 }).stroke({ width: lw * 0.4, color: 0x5a4a20, alpha: 0.7 });

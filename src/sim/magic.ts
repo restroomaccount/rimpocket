@@ -9,7 +9,7 @@ import type { Rng } from '../core/rng';
 import {
   CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, OUTSIDER_DRUID_SHARE, OUTSIDER_ENCHANTER_SHARE, jobXpToNext,
 } from '../data/jobs';
-import { MAX_PROF, SPELL_BY_KEY, boostEffect, dryadEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
+import { BOOST_GUARD_MAX, MAX_PROF, SPELL_BY_KEY, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
 import { tryAutoHeal } from './healing';
@@ -19,6 +19,7 @@ import { buffOf, type Buffed } from './buffs';
 import { castDeathless } from './necro';
 import { castBlastSelf, chantCut } from './blast';
 import { castDistortion, tryAutoAstro } from './astro';
+import { castSwordSelf } from './sword';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -117,7 +118,8 @@ export function baseMaxMana(m: MagicState | undefined): number {
 export function maxMana(m: MagicState | undefined): number {
   if (!m) return 0;
   // オン/オフの魔法の代償（身体強化・ドライアディケーション）
-  const b = (boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0) + (m.spells.dryad?.on ? dryadEffect(profOf(m, 'dryad')).manaPenalty : 0);
+  const b = (boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0) + (m.spells.dryad?.on ? dryadEffect(profOf(m, 'dryad')).manaPenalty : 0)
+    + (m.spells.overdrive?.on ? overdriveEffect(profOf(m, 'overdrive')).manaPenalty : 0);
   return Math.max(0, baseMaxMana(m) - b);
 }
 /** マナ回復（1分あたり。集中持続を含む） */
@@ -126,15 +128,25 @@ export function manaRegen(m: MagicState | undefined, tick: number): number {
   let s = 0;
   for (const j of m.jobs) s += JOB_BY_KEY[j].regen * jobScale(m.levels[j]?.level ?? 1);
   if ((m.focusUntil ?? 0) > tick) s += m.focusBonus ?? 0;
+  // オン/オフの魔法の代償（エンチャント・超強化）
+  if (m.spells.imbue?.on) s *= 1 - imbueEffect(profOf(m, 'imbue')).regenCut;
+  if (m.spells.overdrive?.on) s *= 1 - overdriveEffect(profOf(m, 'overdrive')).regenCut;
   return s;
 }
 
 export function boostOn(m: MagicState | undefined): boolean {
   return !!m?.spells.boost?.on;
 }
-/** 身体強化の効果（オフなら null） */
-export function boostOf(u: { magic?: MagicState }): ReturnType<typeof boostEffect> | null {
-  return boostOn(u.magic) ? boostEffect(profOf(u.magic, 'boost')) : null;
+export interface BoostStats { guard: number; melee: number; carry: number; move: number }
+/** 身体強化と超強化（魔剣士）を合わせた効果（どちらもオフなら null）。受けるダメージ減は BOOST_GUARD_MAX まで */
+export function boostOf(u: { magic?: MagicState }): BoostStats | null {
+  const m = u.magic;
+  const b = boostOn(m) ? boostEffect(profOf(m, 'boost')) : null;
+  const o = m?.spells.overdrive?.on ? overdriveEffect(profOf(m, 'overdrive')) : null;
+  if (!b && !o) return null;
+  if (!o) return b;
+  if (!b) return o;
+  return { guard: Math.min(BOOST_GUARD_MAX, b.guard + o.guard), melee: b.melee + o.melee, carry: b.carry + o.carry, move: b.move + o.move };
 }
 
 // ---------- ジョブ ----------
@@ -306,6 +318,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castBlastSelf(u, w, key, p);
   } else if (key === 'deathless') {
     castDeathless(u, w, p);
+  } else if (key === 'enhance') {
+    castSwordSelf(u, w, key, p);
   } else if (key === 'distortion') {
     castDistortion(u, w, p);
   } else if (key === 'focus') {

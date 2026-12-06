@@ -5982,3 +5982,152 @@ describe('魔法とジョブ（その10: 占星術士）', () => {
     expect(SPELL_BY_KEY.meteor.autoAllowed).toBe(false);
   });
 });
+
+import { chargeEffect, enhanceEffect, imbueEffect, overdriveEffect, slashEffect, boostEffect, BOOST_GUARD_MAX } from '../src/data/spells';
+import { imbueStrike, tryBladeInCombat } from '../src/sim/sword';
+import { dist } from '../src/sim/combat';
+
+/** 魔剣士 Lv30（全部の魔法）。マナ満タン・ほかの住人は仕事をしない・素手 */
+const archsword = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { swordmage: { level: 30, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'swordmage');
+  c.magic.mana = maxMana(c.magic);
+  c.gear.weapon = null;
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その11: 魔剣士）', () => {
+  it('魔剣士 Lv1/5/12/20/30 で覚える。書は取引で手に入る', () => {
+    const w = noTraits(World.create(1001));
+    const c = w.colonists[0];
+    takeJob(c, w, 'swordmage');
+    expect(Object.keys(c.magic!.spells)).toEqual(['imbue']);
+    const { c: d } = archsword(1002);
+    for (const k of ['imbue', 'charge', 'enhance', 'manaslash', 'overdrive']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'swordbook')).toBe(true);
+  });
+
+  it('エンチャント: オンの間マナ回復が減り、近接攻撃でときどき魔法の追加ダメージ（射撃では出ない）', () => {
+    const { w, c } = archsword(1003);
+    openGround(w, c);
+    const regen = manaRegen(c.magic, w.tick);
+    const e = placeFoe(w, c.x + 1, c.y);
+    const s = statsOfUnit(c);
+    expect(imbueStrike(w, c, e, s)).toBe(false); // オフ
+    expect(castSpell(c, w, 'imbue')).toBe(true);
+    expect(c.magic!.spells.imbue.on).toBe(true);
+    expect(manaRegen(c.magic, w.tick)).toBeCloseTo(regen * (1 - imbueEffect(0).regenCut));
+    let n = 0;
+    for (let k = 0; k < 200; k++) {
+      e.health.injuries = [];
+      if (imbueStrike(w, c, e, s)) n++;
+    }
+    expect(n / 200).toBeGreaterThan(imbueEffect(0).chance - 0.1);
+    expect(n / 200).toBeLessThan(imbueEffect(0).chance + 0.1);
+    expect(imbueStrike(w, c, e, { ...s, role: 'ranged' })).toBe(false);
+  });
+
+  it('チャージアタック: 敵のとなりへ一瞬で移り、強い一撃。通り道の敵も斬る。味方は無傷', () => {
+    const { w, c } = archsword(1004);
+    openGround(w, c);
+    const [sx, sy] = [c.x, c.y];
+    const mid = placeFoe(w, sx + 2, sy);
+    const o = w.colonists[1];
+    o.x = o.fromX = sx + 3;
+    o.y = o.fromY = sy;
+    const e = placeFoe(w, sx + 4, sy);
+    expect(chargeEffect(0).range).toBeGreaterThanOrEqual(4);
+    expect(castSpell(c, w, 'charge', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(dist(c, e)).toBeLessThanOrEqual(1.5);
+    expect(c.x === o.x && c.y === o.y).toBe(false); // 味方のマスには止まらない
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    expect(injSum(mid.health)).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+  });
+
+  it('チャージアタック: 壁の手前で止まる', () => {
+    const { w, c } = archsword(1005);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    w.addThing('stove', c.x + 2, c.y); // 見通しは通すが歩けない家具
+    w.structureVersion++;
+    const sx = c.x;
+    expect(castSpell(c, w, 'charge', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(c.x).toBe(sx + 1);
+    expect(e.health.injuries.length).toBe(0);
+  });
+
+  it('エンハンス: 近接攻撃の間隔が短くなる（射撃は変わらない）', () => {
+    const { w, c } = archsword(1006);
+    openGround(w, c);
+    const cd = statsOfUnit(c).cooldown;
+    expect(castSpell(c, w, 'enhance')).toBe(true);
+    expect(statsOfUnit(c).cooldown).toBe(Math.round(cd * enhanceEffect(0).cd));
+    c.gear.weapon = { def: 'shortbow' } as never;
+    const bow = statsOfUnit(c).cooldown;
+    c.buffs = [];
+    expect(statsOfUnit(c).cooldown).toBe(bow);
+  });
+
+  it('マナスラッシュ: 直線上の敵すべてに当たり、味方は素通り、壁で止まる', () => {
+    const { w, c } = archsword(1007);
+    openGround(w, c);
+    const a = placeFoe(w, c.x + 2, c.y);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 3;
+    o.y = o.fromY = c.y;
+    const b = placeFoe(w, c.x + 4, c.y);
+    w.addThing('wall', c.x + 5, c.y);
+    const behind = placeFoe(w, c.x + 6, c.y);
+    expect(slashEffect(0).length).toBeGreaterThanOrEqual(5);
+    expect(castSpell(c, w, 'manaslash', { x: c.x + 6, y: c.y })).toBe(true);
+    expect(injSum(a.health)).toBeGreaterThan(0);
+    expect(injSum(b.health)).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+    expect(behind.health.injuries.length).toBe(0);
+  });
+
+  it('超強化: 最大マナと回復が減り、身体強化と重ねて効く（受けるダメージ減は上限まで）', () => {
+    const { w, c } = archsword(1008);
+    takeJob(c, w, 'apprentice');
+    c.magic!.levels.apprentice.level = 5;
+    c.magic!.spells.boost = { uses: 0, ready: 0, auto: false };
+    const max = maxMana(c.magic), regen = manaRegen(c.magic, w.tick);
+    const melee = statsOfUnit(c).damage, carry = carryKgOf(c);
+    expect(castSpell(c, w, 'overdrive')).toBe(true);
+    const o = overdriveEffect(0);
+    expect(maxMana(c.magic)).toBeCloseTo(max - o.manaPenalty);
+    expect(manaRegen(c.magic, w.tick)).toBeCloseTo(regen * (1 - o.regenCut));
+    expect(statsOfUnit(c).damage).toBeCloseTo(melee * (1 + o.melee));
+    expect(carryKgOf(c)).toBeGreaterThan(carry);
+    expect(castSpell(c, w, 'boost')).toBe(true);
+    const b = boostEffect(0);
+    expect(boostOf(c)!.melee).toBeCloseTo(b.melee + o.melee);
+    expect(boostOf(c)!.guard).toBeCloseTo(Math.min(BOOST_GUARD_MAX, b.guard + o.guard));
+    expect(statsOfUnit(c).damage).toBeCloseTo(melee * (1 + b.melee + o.melee));
+  });
+
+  it('戦闘中の自動使用: エンハンス → チャージアタック、離れていればマナスラッシュ', () => {
+    const { w, c } = archsword(1009);
+    openGround(w, c);
+    for (const k of ['charge', 'enhance', 'manaslash']) c.magic!.spells[k].auto = true;
+    const e = placeFoe(w, c.x + 4, c.y);
+    expect(tryBladeInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('enhance');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    expect(tryCombatSpell(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('charge');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    expect(dist(c, e)).toBeLessThanOrEqual(1.5);
+    // 遠い敵にはマナスラッシュ（チャージアタックは待ち時間）
+    const far = placeFoe(w, c.x, c.y + 5);
+    expect(tryCombatSpell(c, w, far)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('manaslash');
+  });
+});

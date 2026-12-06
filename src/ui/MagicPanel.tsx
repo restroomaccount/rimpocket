@@ -10,8 +10,8 @@ import { ITEM_BY_KEY } from '../data/items';
 
 const MANA_COLOR = '#7a6ae8';
 
-/** 爆裂魔導士の状態効果（囁き・詠唱・祈り・疲れ）の残り */
-const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🙏祈り', exhaust: '😵疲れ' };
+/** 自分にかけた状態効果（爆裂魔導士の囁き・詠唱・祈り・疲れ、魔剣士のエンハンス）の残り */
+const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🙏祈り', exhaust: '😵疲れ', enhance: '⚡エンハンス' };
 function BuffLine({ c, tick }: { c: Colonist; tick: number }) {
   const list = (c.buffs ?? []).filter((b) => BUFF_LABEL[b.key] && b.until > tick);
   if (!list.length) return null;
@@ -68,7 +68,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     <>
       {seeds.map((sd) => (
         <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
-          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : sd.def === 'swordbook' ? '🗡' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
         </button>
       ))}
     </>

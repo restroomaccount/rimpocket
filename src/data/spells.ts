@@ -275,6 +275,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '残りのマナをすべて使い、超長射程・超広範囲に極大の爆発を起こす（使ったマナが多いほど強い）。ダメージは敵だけだが、範囲の木・岩壁・建物・家具・床はすべて吹き飛ぶ。使ったあとはしばらくひどく疲れて、動きと作業が遅くなる',
   },
+  // ---- 魔剣士 ----
+  {
+    key: 'imbue', name: 'エンチャント', icon: '🗡', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、マナの回復が遅くなるかわりに、近接攻撃（素手も）が当たったとき、ときどき魔法の追加ダメージ（防具は半分だけ効く）が出る。オンにした回数（6時間に1回まで）と、オンのまま6時間ごとに1回と数える',
+  },
+  {
+    key: 'charge', name: 'チャージアタック', icon: '🏃', cost: 10, kind: 'cast', target: 'pawn', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '見えている敵へまっすぐ一瞬で駆け寄り、強い一撃（かならず当たる）。通り道にいた敵も斬る。壁や物があると手前で止まる。自動では、少し離れた敵に近接武器（素手も）で使う',
+  },
+  {
+    key: 'enhance', name: 'エンハンス', icon: '⚡', cost: 12, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、近接攻撃の間隔が短くなる。自動では、戦闘中にかかっていなければ使う',
+  },
+  {
+    key: 'manaslash', name: 'マナスラッシュ', icon: '🌙', cost: 8, kind: 'cast', target: 'line', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '魔力の斬撃を飛ばし、直線上の敵すべてを切る（防具は効く）。壁で止まり、味方は素通りする',
+  },
+  {
+    key: 'overdrive', name: '超強化', icon: '🔥', cost: 0, kind: 'toggle', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、最大マナとマナの回復が減るかわりに、身体強化よりさらに体が強くなる（受けるダメージ減・近接ダメージ増・運べる量・移動速度）。身体強化と重ねて効く',
+  },
   // ---- 占星術士 ----
   {
     key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
@@ -523,6 +549,33 @@ export function stellarEffect(p: number) {
 export function meteorEffect(p: number) {
   return { radius: 2 + Math.floor(p / 4), dmg: 70 + 7 * p, rock: 0.45 + 0.02 * p, ore: 0.15 + 0.01 * p, range: 18 + p, cdSec: 720 - 36 * p };
 }
+/** エンチャント: マナ回復の減り（割合）・発動する確率・追加ダメージ（与ダメに対する割合） */
+export function imbueEffect(p: number) {
+  return { regenCut: 0.3 - 0.02 * p, chance: 0.25 + 0.025 * p, ratio: 0.4 + 0.04 * p };
+}
+/** チャージアタック: 射程・一撃の倍率（近接の与ダメに対して）・通り道の敵への倍率・待ち（秒） */
+export function chargeEffect(p: number) {
+  return { range: 4 + 0.4 * p, mult: 1.5 + 0.1 * p, pass: 0.5 + 0.03 * p, cdSec: 15 - 0.7 * p };
+}
+/** チャージアタックで素手でも近接武器でもないときの与ダメ（射撃武器を持っているとき） */
+export const CHARGE_BASE_DAMAGE = 10;
+/** エンハンス: 続く秒数・近接攻撃の間隔の倍率・待ち（秒） */
+export function enhanceEffect(p: number) {
+  return { secs: 60 + 6 * p, cd: 0.75 - 0.02 * p, cdSec: 90 - 4 * p };
+}
+/** マナスラッシュ: ダメージ・直線の長さ・待ち（秒） */
+export function slashEffect(p: number) {
+  return { dmg: 15 + 1.5 * p, length: 5 + 0.3 * p, cdSec: 6 - 0.25 * p };
+}
+/** 超強化: 最大マナの減り・マナ回復の減り・受けるダメージ減・近接ダメージ増・運べる量・移動速度（身体強化に足す） */
+export function overdriveEffect(p: number) {
+  return { manaPenalty: 40 - 2.5 * p, regenCut: 0.3, guard: 0.15 + 0.015 * p, melee: 0.3 + 0.04 * p, carry: 15 + 3 * p, move: 0.1 + 0.02 * p };
+}
+/** 身体強化と超強化を重ねたときの、受けるダメージ減の上限 */
+export const BOOST_GUARD_MAX = 0.65;
+/** 魔剣士の魔法 */
+export const SWORD_SPELLS = ['imbue', 'charge', 'enhance', 'manaslash', 'overdrive'];
+
 /** 占星術士の魔法 */
 export const ASTRO_SPELLS = ['fortune', 'distortion', 'starray', 'stellar', 'meteor'];
 
@@ -595,6 +648,8 @@ export function spellRange(key: string, p: number): number {
     case 'bind': return bindEffect(p).range;
     case 'explosion': return explosionEffect(p).range;
     case 'fortune': return fortuneEffect(p).range;
+    case 'charge': return chargeEffect(p).range;
+    case 'manaslash': return slashEffect(p).length;
     case 'starray': return starrayEffect(p).range;
     case 'stellar': return stellarEffect(p).range;
     case 'meteor': return meteorEffect(p).range;
@@ -670,6 +725,9 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'bind': return bindEffect(p).cdSec * S;
     case 'explosion': return explosionEffect(p).cdSec * S;
     case 'fortune': return fortuneEffect(p).interval * H;
+    case 'charge': return chargeEffect(p).cdSec * S;
+    case 'enhance': return enhanceEffect(p).cdSec * S;
+    case 'manaslash': return slashEffect(p).cdSec * S;
     case 'distortion': return distortionEffect(p).cdDays * 24 * H;
     case 'starray': return starrayEffect(p).cdSec * S;
     case 'stellar': return stellarEffect(p).cdSec * S;
@@ -860,6 +918,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'explosion': {
       const e = explosionEffect(p);
       return `マナをすべて使い${area(e.radius)}に爆発（マナ100あたり${r1(e.dmg)}）・地形も建物も吹き飛ぶ・射程${r1(e.range)}・使ったあと${r1(e.tiredHours)}時間疲れる（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'imbue': {
+      const e = imbueEffect(p);
+      return `マナ回復−${Math.round(e.regenCut * 100)}%・近接攻撃の${Math.round(e.chance * 100)}%で与ダメの${Math.round(e.ratio * 100)}%の魔法の追加ダメージ（${cast}）`;
+    }
+    case 'charge': {
+      const e = chargeEffect(p);
+      return `${r1(e.range)}マス先の敵へ突進して与ダメ×${r1(e.mult)}・通り道の敵に×${r1(e.pass)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'enhance': {
+      const e = enhanceEffect(p);
+      return `${r1(e.secs)}秒間、近接攻撃の間隔×${r1(e.cd)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'manaslash': {
+      const e = slashEffect(p);
+      return `長さ${r1(e.length)}の直線の敵にダメージ${r1(e.dmg)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'overdrive': {
+      const e = overdriveEffect(p);
+      return `最大マナ−${r1(e.manaPenalty)}・マナ回復−${Math.round(e.regenCut * 100)}%・受けるダメージ−${Math.round(e.guard * 100)}%・近接+${Math.round(e.melee * 100)}%・運搬+${e.carry}kg・移動+${Math.round(e.move * 100)}%（身体強化に足す。${cast}）`;
     }
     case 'fortune': {
       const e = fortuneEffect(p);
