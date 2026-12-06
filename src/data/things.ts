@@ -265,10 +265,12 @@ export const THINGS: ThingDef[] = [
 export const WALL_BASE_WORK = 50;
 export const FLOOR_BASE_WORK = 20;
 export const MATERIAL_WORK: Record<string, number> = { wood: 2, stone: 6, iron: 8, manastone: 5, wool: 1 };
+/** 壁・扉・床の工数の倍率（RimWorld より手軽に） */
+export const STRUCTURE_WORK_MULT = 0.5;
 for (const t of THINGS) {
   if (t.work !== undefined || !t.cost || (t.category !== 'structure' && t.category !== 'floor')) continue;
   const base = t.category === 'floor' ? FLOOR_BASE_WORK : WALL_BASE_WORK;
-  t.work = base + Object.entries(t.cost).reduce((a, [k, n]) => a + n * (MATERIAL_WORK[k] ?? 3), 0);
+  t.work = Math.round((base + Object.entries(t.cost).reduce((a, [k, n]) => a + n * (MATERIAL_WORK[k] ?? 3), 0)) * STRUCTURE_WORK_MULT);
 }
 
 export const THING_BY_KEY = Object.fromEntries(THINGS.map((t) => [t.key, t])) as Record<string, ThingDef>;

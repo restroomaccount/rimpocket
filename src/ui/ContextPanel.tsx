@@ -329,7 +329,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       <h2>
         {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜${masterOf(w, a) ? `・主人 ${masterOf(w, a)!.name}` : ''}` : '野生'}・{DIET_NAME[d.diet]}{d.fantasy ? '・幻獣' : ''}</span>
       </h2>
-      <p class="small activity">{animalStatus(w, a)}</p>
+      {animalStatus(w, a) && <p class="small activity">{animalStatus(w, a)}</p>}
       <div class="btn-row">
         <button
           class={`btn small-btn ${game.followId === a.id ? 'on' : 'ghost'}`}

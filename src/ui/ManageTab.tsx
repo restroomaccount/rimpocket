@@ -75,7 +75,7 @@ function WildView({ game }: { game: Game }) {
               <span class="muted">　手なずけ Lv{d.tameLevel}{chance > 0 ? `（成功率 最大${Math.round(chance * 100)}%）` : ''}{d.revenge >= 0.5 ? '・⚠反撃しやすい' : ''}{d.predator ? '・捕食者' : ''}</span>
               {chance <= 0 && <span class="neg">（手なずけられる住人がいない）</span>}
             </h3>
-            <ul class="people">
+            <ul class="people wild">
               {list.map((a) => (
                 <li
                   onClick={() => {
@@ -85,7 +85,7 @@ function WildView({ game }: { game: Game }) {
                 >
                   <span class="wild-name">
                     <b>{ANIMAL_BY_KEY[a.def].name}</b>
-                    <span class="muted small">{animalStatus(w, a)}</span>
+                    {animalStatus(w, a) && <span class="muted small">{animalStatus(w, a)}</span>}
                   </span>
                   <span class="grow" />
                   {a.downed ? (
