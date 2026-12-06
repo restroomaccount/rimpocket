@@ -68,7 +68,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     <>
       {seeds.map((sd) => (
         <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
-          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
         </button>
       ))}
     </>
@@ -87,6 +87,9 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
       <h3>魔法</h3>
       <ManaBar m={m} tick={w.tick} />
       <BuffLine c={c} tick={w.tick} />
+      {m.spells.distortion && w.distortion && w.distortion.until > w.tick && (
+        <p class="small muted" style={{ margin: '0 0 4px' }}>🌌 ディストーション 残り{fmtHours((w.distortion.until - w.tick) / TICKS_PER_HOUR)}（良い出来事が起きやすい）</p>
+      )}
       {m.jobs.map((j) => {
         const st = m.levels[j];
         const pct = st.level >= MAX_JOB_LEVEL ? 100 : Math.floor((st.xp / jobXpToNext(st.level)) * 100);

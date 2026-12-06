@@ -275,6 +275,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '残りのマナをすべて使い、超長射程・超広範囲に極大の爆発を起こす（使ったマナが多いほど強い）。ダメージは敵だけだが、範囲の木・岩壁・建物・家具・床はすべて吹き飛ぶ。使ったあとはしばらくひどく疲れて、動きと作業が遅くなる',
   },
+  // ---- 占星術士 ----
+  {
+    key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '1人の運勢を占い、しばらく続く効果をかける（大吉・吉・恋愛運・金運・勝負運・健康運のどれか。ときどき凶・大凶）。熟練度が上がるほど悪い結果が出にくく、効果も強い。誰にでもかけられる。自動では、占いのかかっていない住人に使う',
+  },
+  {
+    key: 'distortion', name: 'ディストーション', icon: '🌌', cost: 30, kind: 'cast', target: 'self', castSec: 8, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '星の巡りをゆがめ、しばらくのあいだコロニーに良い出来事（行商人・荷車・流れ星・贈り物・旅人など）が起きやすく、悪い出来事（枯れ病・寒波・熱波）が起きにくくなる。使うと次の脅威も少し先に延びる。自動では、効いていなければ使う',
+  },
+  {
+    key: 'starray', name: 'スターレイ', icon: '✴', cost: 10, kind: 'cast', target: 'tile', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '空から光線を落とし、狙ったごく狭い場所の敵にやけどを負わせる。見えていない場所（壁の向こう）にも届く',
+  },
+  {
+    key: 'stellar', name: 'ステラタレット', icon: '🛰', cost: 25, kind: 'cast', target: 'tile', castSec: 5, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '星の砲台を置く。近くの敵をレーザーで自動で撃つ（かならず当たる）。時間がたつか、敵に壊されると消える。自動では、戦闘中に自分のそばに置く',
+  },
+  {
+    key: 'meteor', name: 'メテオ', icon: '☄', cost: 70, kind: 'cast', target: 'tile', castSec: 10, combat: true, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '遠くの範囲に隕石を降らせる。範囲の敵に大きなダメージ（味方は無傷）。範囲の建物・家具・床・木は押しつぶされ、あとに岩山と鉱脈（鉄・魔石）が残る。見えていない場所にも届く。射程がとても長い',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -459,6 +485,47 @@ export const EXHAUST_WORK = 0.5;
 /** 爆裂魔導士の魔法 */
 export const BLAST_SPELLS = ['whisper', 'pray', 'chant', 'bind', 'explosion'];
 
+/**
+ * 占いの結果。good = 良い結果。value(p) = 効果の量（大吉・大凶: 作業速度の上下・吉: 移動・恋愛運/凶: 気分・金運: 運べる量 kg・勝負運: 与ダメ・健康運: 傷の治りの倍率）
+ */
+export interface FortuneDef { key: string; name: string; icon: string; good: boolean; value: (p: number) => number; text: (v: number) => string }
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+export const FORTUNES: FortuneDef[] = [
+  { key: 'daikichi', name: '大吉', icon: '🌟', good: true, value: (p) => 0.15 + 0.015 * p, text: (v) => `作業速度+${pct(v)}` },
+  { key: 'kichi', name: '吉', icon: '🍀', good: true, value: (p) => 0.1 + 0.01 * p, text: (v) => `移動速度+${pct(v)}` },
+  { key: 'love', name: '恋愛運', icon: '💗', good: true, value: (p) => 0.06 + 0.006 * p, text: (v) => `気分+${Math.round(v * 100)}` },
+  { key: 'money', name: '金運', icon: '💰', good: true, value: (p) => 10 + p, text: (v) => `運べる量+${Math.round(v)}kg` },
+  { key: 'fight', name: '勝負運', icon: '⚔', good: true, value: (p) => 0.1 + 0.01 * p, text: (v) => `与えるダメージ+${pct(v)}` },
+  { key: 'health', name: '健康運', icon: '💚', good: true, value: (p) => 1.5 + 0.1 * p, text: (v) => `傷の治り×${Math.round(v * 10) / 10}` },
+  { key: 'kyo', name: '凶', icon: '🌧', good: false, value: () => -0.06, text: (v) => `気分${Math.round(v * 100)}` },
+  { key: 'daikyo', name: '大凶', icon: '🌩', good: false, value: () => -0.2, text: (v) => `作業速度−${pct(-v)}` },
+];
+export const FORTUNE_BY_KEY = Object.fromEntries(FORTUNES.map((f) => [f.key, f])) as Record<string, FortuneDef>;
+/** 悪い結果のうち大凶の割合 */
+export const DAIKYO_SHARE = 0.3;
+/** 占い: 続く時間・悪い結果の出る確率・射程・待ち（時間） */
+export function fortuneEffect(p: number) {
+  return { hours: 6 + 0.6 * p, bad: Math.max(0.02, 0.25 - 0.023 * p), range: 6 + 0.3 * p, interval: 2 - 0.1 * p };
+}
+/** ディストーション: 続く日数・良い出来事の重みの倍率・悪い出来事の重みの倍率・次の脅威を延ばす時間・待ち（日） */
+export function distortionEffect(p: number) {
+  return { days: 1 + 0.2 * p, good: 2 + 0.2 * p, bad: Math.max(0, 0.3 - 0.03 * p), delayHours: 12 + 2.4 * p, cdDays: 3 - 0.1 * p };
+}
+/** スターレイ: 範囲（半径）・ダメージ・射程・待ち（秒） */
+export function starrayEffect(p: number) {
+  return { radius: p >= 7 ? 1 : 0, dmg: 12 + 1.2 * p, range: 10 + 0.5 * p, cdSec: 8 - 0.3 * p };
+}
+/** ステラタレット: 続く秒数・耐久・1発のダメージ・撃てる距離・撃つ間隔（秒）・置ける距離・待ち（秒） */
+export function stellarEffect(p: number) {
+  return { secs: 90 + 12 * p, hp: 80 + 12 * p, dmg: 12 + p, reach: 7 + 0.3 * p, shotSec: 1.5 - 0.05 * p, range: 6 + 0.3 * p, cdSec: 90 - 4 * p };
+}
+/** メテオ: 範囲（半径）・ダメージ（中心。端は×0.6）・岩山になる割合・そのうち鉱脈の割合・射程・待ち（秒） */
+export function meteorEffect(p: number) {
+  return { radius: 2 + Math.floor(p / 4), dmg: 70 + 7 * p, rock: 0.45 + 0.02 * p, ore: 0.15 + 0.01 * p, range: 18 + p, cdSec: 720 - 36 * p };
+}
+/** 占星術士の魔法 */
+export const ASTRO_SPELLS = ['fortune', 'distortion', 'starray', 'stellar', 'meteor'];
+
 /** 闇魔導士の魔法 */
 export const NECRO_SPELLS = ['initiation', 'curse', 'necroburst', 'spellseal', 'deathless'];
 /** 死体の状態ごとのアンデッドの強さ */
@@ -527,6 +594,10 @@ export function spellRange(key: string, p: number): number {
     case 'spellseal': return sealEffect(p).range;
     case 'bind': return bindEffect(p).range;
     case 'explosion': return explosionEffect(p).range;
+    case 'fortune': return fortuneEffect(p).range;
+    case 'starray': return starrayEffect(p).range;
+    case 'stellar': return stellarEffect(p).range;
+    case 'meteor': return meteorEffect(p).range;
   }
   if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).range;
   return 0;
@@ -550,6 +621,8 @@ export function spellRadius(key: string, p: number): number {
     case 'necroburst': return burstEffect(p).radius;
     case 'bind': return bindEffect(p).radius;
     case 'explosion': return explosionEffect(p).radius;
+    case 'starray': return starrayEffect(p).radius;
+    case 'meteor': return meteorEffect(p).radius;
   }
   return 0;
 }
@@ -596,6 +669,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'chant': return chantEffect(p).cdSec * S;
     case 'bind': return bindEffect(p).cdSec * S;
     case 'explosion': return explosionEffect(p).cdSec * S;
+    case 'fortune': return fortuneEffect(p).interval * H;
+    case 'distortion': return distortionEffect(p).cdDays * 24 * H;
+    case 'starray': return starrayEffect(p).cdSec * S;
+    case 'stellar': return stellarEffect(p).cdSec * S;
+    case 'meteor': return meteorEffect(p).cdSec * S;
   }
   if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).cd;
   return 0;
@@ -782,6 +860,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'explosion': {
       const e = explosionEffect(p);
       return `マナをすべて使い${area(e.radius)}に爆発（マナ100あたり${r1(e.dmg)}）・地形も建物も吹き飛ぶ・射程${r1(e.range)}・使ったあと${r1(e.tiredHours)}時間疲れる（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'fortune': {
+      const e = fortuneEffect(p);
+      return `${fmtH(e.hours)}続く運勢（悪い結果${Math.round(e.bad * 100)}%）・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'distortion': {
+      const e = distortionEffect(p);
+      return `${r1(e.days)}日間、良い出来事×${r1(e.good)}・悪い出来事×${r1(e.bad)}・次の脅威を${r1(e.delayHours)}時間延ばす（間隔${r1(e.cdDays)}日・${cast}）`;
+    }
+    case 'starray': {
+      const e = starrayEffect(p);
+      return `${area(e.radius)}の敵にダメージ${r1(e.dmg)}・見えない所にも届く・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'stellar': {
+      const e = stellarEffect(p);
+      return `${r1(e.secs)}秒間・耐久${e.hp}の砲台（${r1(e.shotSec)}秒ごとにダメージ${r1(e.dmg)}・距離${r1(e.reach)}）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'meteor': {
+      const e = meteorEffect(p);
+      return `${area(e.radius)}に隕石（ダメージ${r1(e.dmg)}）・建物も押しつぶし岩山${Math.round(e.rock * 100)}%が残る・射程${r1(e.range)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

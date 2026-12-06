@@ -23,6 +23,10 @@ import { applyNecroSpell, necroAutoRange, necroSpotProblem, tryNecroInCombat } f
 const NECRO_TARGETED = new Set(['initiation', 'curse', 'necroburst', 'spellseal']);
 import { applyChronoSpell, chronoSpotProblem, warpDestProblem } from './chrono';
 import { applyBlastSpell, blastAutoRange, tryBlastInCombat, whisperMult } from './blast';
+import { applyAstroSpell, astroAutoRange, astroSpotProblem, tryAstroInCombat } from './astro';
+const ASTRO_TARGETED = new Set(['fortune', 'starray', 'stellar', 'meteor']);
+/** 視線の要らない魔法（空から落とす） */
+const NO_SIGHT = new Set(['starray', 'meteor']);
 const CHRONO_SPELLS = new Set(['resurrect', 'airwall', 'warp', 'stop', 'accel', 'timeleap']);
 import { traitMagicMult } from './traits';
 import { snowable } from './weather';
@@ -128,13 +132,13 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
   if (d.target === 'line') return t.x === u.x && t.y === u.y ? '方向を指定してください' : null;
   if (!w.inBounds(t.x, t.y)) return 'マップの外です';
   if (dist(u, t) > range) return '遠すぎます';
-  if (!hasLOS(w, u, t) || blocksSight(w, w.idx(t.x, t.y))) return '見えません';
+  if (!NO_SIGHT.has(key) && (!hasLOS(w, u, t) || blocksSight(w, w.idx(t.x, t.y)))) return '見えません';
   if (key === 'blink' && !w.walkable(w.idx(t.x, t.y))) return '移れない場所です';
   if (d.target === 'warp') {
     if (t.x2 === undefined || t.y2 === undefined) return '送り先を指定してください';
     return warpDestProblem(w, u, p, t.x2, t.y2);
   }
-  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y) ?? chronoSpotProblem(w, u, key, t);
+  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y) ?? chronoSpotProblem(w, u, key, t) ?? astroSpotProblem(w, key, t.x, t.y);
 }
 
 /** 狙う魔法の効果を出す（詠唱の終わり）。相手がいない・届かないなら false（マナは減らない） */
@@ -144,6 +148,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   const slack = tg === 'pawn' || tg === 'ally' ? RANGE_SLACK : 0;
   if (targetProblem(w, u, key, t, slack)) return false;
   if (ENCHANT_SPELLS.has(key)) return applyEnchantSpell(mage, w, key, p, t);
+  if (ASTRO_TARGETED.has(key)) return applyAstroSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -252,7 +257,7 @@ const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'freeze', 'ignite', 
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = Math.max(necroAutoRange(u), blastAutoRange(u));
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -270,6 +275,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (trySummonInCombat(u, w, foe)) return true;
   if (tryNecroInCombat(u, w, foe)) return true;
   if (tryBlastInCombat(u, w, foe)) return true;
+  if (tryAstroInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;
@@ -338,7 +344,7 @@ export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; 
     beginCast(u, w, o.key, t);
     return 'done';
   }
-  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === '呼び出せない場所です' || why === 'けががありません' || why === '病気ではありません' || why === '死体がありません' || why === '死体かアンデッドがありません' || why === '生き返らせられる住人の死体がありません' || why === '送り先を指定してください' || why === 'マップの外へは送れません' || why === '送れない場所です') return 'done';
+  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === '呼び出せない場所です' || why === 'けががありません' || why === '病気ではありません' || why === '死体がありません' || why === '死体かアンデッドがありません' || why === '生き返らせられる住人の死体がありません' || why === '送り先を指定してください' || why === 'マップの外へは送れません' || why === '送れない場所です' || why === '置けない場所です') return 'done';
   // 近づく
   if (u.path.length) return 'continue';
   const goal = d.target === 'pawn' || d.target === 'ally' ? w.idx(t.x, t.y) : w.idx(o.x, o.y);

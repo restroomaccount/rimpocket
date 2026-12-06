@@ -10,6 +10,8 @@ export interface Buff {
   power: number;
   /** 残りの量（祈りのシールドなど） */
   amt?: number;
+  /** 種類（占いの結果など） */
+  kind?: string;
 }
 
 export interface Buffed {

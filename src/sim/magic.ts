@@ -18,6 +18,7 @@ import { summonsOf } from './summon';
 import { buffOf, type Buffed } from './buffs';
 import { castDeathless } from './necro';
 import { castBlastSelf, chantCut } from './blast';
+import { castDistortion, tryAutoAstro } from './astro';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -305,6 +306,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castBlastSelf(u, w, key, p);
   } else if (key === 'deathless') {
     castDeathless(u, w, p);
+  } else if (key === 'distortion') {
+    castDistortion(u, w, p);
   } else if (key === 'focus') {
     const e = focusEffect(p);
     xpMult = e.hours / SUSTAIN_XP_HOURS; // 長く続くほど多く
@@ -396,6 +399,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   if (opts.support && tryAutoHeal(u, w)) return;
   // 付与術士の魔法（かかっていない味方がいれば）
   if (opts.support && tryAutoEnchant(u, w)) return;
+  // 占星術士の魔法（ディストーション・占い）
+  if (opts.support && tryAutoAstro(u, w)) return;
   // サモンフェアリー: 自分のフェアリーがいなければ呼ぶ（住人だけ）
   const fairy = m.spells.summonFairy;
   if (fairy?.auto && opts.support && 'needs' in u && !cannotCast(u, w, 'summonFairy') && !summonsOf(w, u.id, 'fairy').length && w.walkable(w.idx(u.x, u.y))) return void beginCast(u, w, 'summonFairy', { x: u.x, y: u.y });

@@ -1,4 +1,5 @@
 import { rollOutsiderMagic } from './magic';
+import { distortWeight } from './astro';
 import { TICKS_PER_DAY } from '../core/time';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { ITEM_BY_KEY } from '../data/items';
@@ -55,7 +56,11 @@ function mealsStored(w: World): number {
  * - misc: それ以外（恵み・ちょっとした困りごと）。1.5〜3.5日おきに重みで抽選
  */
 export type EventCat = 'threat' | 'misc';
-export type EventDef = { key: string; cat: EventCat; weight: (w: World) => number; fire: (w: World) => boolean };
+/**
+ * mood: 良い出来事（good）・悪い出来事（bad）。ディストーション（占星術士）が効いている間は重みが変わる（astro.ts の distortWeight）。
+ * どちらでもない出来事（頼みごと）と脅威は変わらない
+ */
+export type EventDef = { key: string; cat: EventCat; mood?: 'good' | 'bad'; weight: (w: World) => number; fire: (w: World) => boolean };
 
 export const EVENTS: EventDef[] = [
   // ---- 脅威 ----
@@ -67,18 +72,18 @@ export const EVENTS: EventDef[] = [
     return types.length > 0 && spawnRaid(w, w.rng.pick(types).key, undefined, points) > 0;
   } },
   // ---- その他 ----
-  { key: 'wanderer', cat: 'misc', weight: (w) => (w.colonists.length < 8 ? 2 : 0.3), fire: wanderer },
-  { key: 'trader', cat: 'misc', weight: (w) => (traderPresent(w) ? 0 : 2.5), fire: (w) => {
+  { key: 'wanderer', cat: 'misc', mood: 'good', weight: (w) => (w.colonists.length < 8 ? 2 : 0.3), fire: wanderer },
+  { key: 'trader', cat: 'misc', mood: 'good', weight: (w) => (traderPresent(w) ? 0 : 2.5), fire: (w) => {
     const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
     return fs.length > 0 && !!spawnTrader(w, w.rng.pick(fs).key);
   } },
-  { key: 'cargo', cat: 'misc', weight: () => 1.5, fire: cargo },
-  { key: 'meteor', cat: 'misc', weight: () => 1, fire: meteor },
-  { key: 'blight', cat: 'misc', weight: (w) => (cropCount(w) >= 6 ? 1 : 0), fire: blight },
-  { key: 'weather', cat: 'misc', weight: (w) => (w.weather ? 0 : 1), fire: weatherEvent },
+  { key: 'cargo', cat: 'misc', mood: 'good', weight: () => 1.5, fire: cargo },
+  { key: 'meteor', cat: 'misc', mood: 'good', weight: () => 1, fire: meteor },
+  { key: 'blight', cat: 'misc', mood: 'bad', weight: (w) => (cropCount(w) >= 6 ? 1 : 0), fire: blight },
+  { key: 'weather', cat: 'misc', mood: 'bad', weight: (w) => (w.weather ? 0 : 1), fire: weatherEvent },
   { key: 'request', cat: 'misc', weight: (w) => (w.tick > 5 * TICKS_PER_DAY ? 1 : 0), fire: request },
-  { key: 'allyGift', cat: 'misc', weight: (w) => (FACTIONS.some((f) => w.goodwill(f.key) >= 60 && !f.raids) ? 1 : 0), fire: allyGift },
-  { key: 'stray', cat: 'misc', weight: (w) => (w.animals.filter((a) => !a.tame && !!ANIMAL_BY_KEY[a.def].produce).length < 2 ? 0.6 : 0), fire: (w) => {
+  { key: 'allyGift', cat: 'misc', mood: 'good', weight: (w) => (FACTIONS.some((f) => w.goodwill(f.key) >= 60 && !f.raids) ? 1 : 0), fire: allyGift },
+  { key: 'stray', cat: 'misc', mood: 'good', weight: (w) => (w.animals.filter((a) => !a.tame && !!ANIMAL_BY_KEY[a.def].produce).length < 2 ? 0.6 : 0), fire: (w) => {
     const a = spawnStray(w);
     if (a) w.notice(`🐾 はぐれた${ANIMAL_BY_KEY[a.def].name}が拠点に近づいてきた`);
     return !!a;
@@ -96,11 +101,12 @@ export function tickEventState(w: World): void {
 
 /** 出来事をひとつ起こす。key を指定すればそれを、なければ cat の中から重みで抽選（起こせなければ引き直す） */
 export function fireRandomEvent(w: World, key?: string, cat: EventCat = 'misc'): boolean {
-  const list = key ? EVENTS.filter((e) => e.key === key) : EVENTS.filter((e) => e.cat === cat && e.weight(w) > 0);
+  const wt = (e: EventDef) => (key ? 1 : e.weight(w) * distortWeight(w, e.mood));
+  const list = key ? EVENTS.filter((e) => e.key === key) : EVENTS.filter((e) => e.cat === cat && wt(e) > 0);
   for (let tries = 0; tries < 4 && list.length; tries++) {
-    const total = list.reduce((s, e) => s + (key ? 1 : e.weight(w)), 0);
+    const total = list.reduce((s, e) => s + wt(e), 0);
     let r = w.rng.next() * total;
-    const ev = list.find((e) => (r -= key ? 1 : e.weight(w)) < 0) ?? list[list.length - 1];
+    const ev = list.find((e) => (r -= wt(e)) < 0) ?? list[list.length - 1];
     if (ev.fire(w)) return true;
     list.splice(list.indexOf(ev), 1);
   }

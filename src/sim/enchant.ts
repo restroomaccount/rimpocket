@@ -18,6 +18,7 @@ import { anyPawn, type HealPawn } from './healing';
 import { beginCast, cannotCast, profOf, type Mage } from './magic';
 import type { Colonist } from './types';
 import { deathlessTaken } from './necro';
+import { fortuneCarry, fortuneDmg, fortuneMove } from './astro';
 import type { World } from './world';
 
 /** 効いている付与の熟練度（なければ undefined。切れたものは毎秒掃除される） */
@@ -27,12 +28,12 @@ function enchantP(u: Buffed, key: string): number | undefined {
 /** 与ダメージの倍率（パワー） */
 export function powerMult(u: Buffed): number {
   const p = enchantP(u, 'power');
-  return p === undefined ? 1 : 1 + powerEffect(p).dmg;
+  return (p === undefined ? 1 : 1 + powerEffect(p).dmg) * fortuneDmg(u); // 占い（勝負運）も重ねて効く
 }
 /** 運搬の上乗せ（kg） */
 export function powerCarry(u: Buffed): number {
   const p = enchantP(u, 'power');
-  return p === undefined ? 0 : powerEffect(p).carry;
+  return (p === undefined ? 0 : powerEffect(p).carry) + fortuneCarry(u); // 占い（金運）
 }
 /** 受けるダメージの倍率（ガード・インビンシブル） */
 export function guardMult(u: Buffed): number {
@@ -43,7 +44,7 @@ export function guardMult(u: Buffed): number {
 /** 移動の倍率・攻撃の間隔の倍率（クイック） */
 export function quickMove(u: Buffed): number {
   const p = enchantP(u, 'quick');
-  return p === undefined ? 1 : 1 + quickEffect(p).move;
+  return (p === undefined ? 1 : 1 + quickEffect(p).move) * fortuneMove(u); // 占い（吉）
 }
 export function quickCooldown(u: Buffed): number {
   const p = enchantP(u, 'quick');

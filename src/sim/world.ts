@@ -51,13 +51,15 @@ import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 import { corpsePawn } from './revive';
 import { stopped } from './chrono';
 import { shieldAbsorb } from './blast';
+import { tickTurrets, type Distortion } from './astro';
+import { stellarEffect } from '../data/spells';
 
 /** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
 export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 41;
+export const SAVE_VERSION = 42;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -138,6 +140,8 @@ export interface SaveData {
   healZones?: HealZone[];
   /** 重力の場（v38〜） */
   gravityZones?: GravityZone[];
+  /** ディストーション（v42〜） */
+  distortion?: Distortion | null;
 }
 
 export interface FactionState {
@@ -155,8 +159,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -230,6 +234,8 @@ export class World implements PathGrid {
   healZones: HealZone[] = [];
   /** 重力の場（グラビティ） */
   gravityZones: GravityZone[] = [];
+  /** ディストーション（占星術士。良い出来事が起きやすい。src/sim/astro.ts） */
+  distortion: Distortion | null = null;
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
   // ---- 外交・イベント（M4b） ----
@@ -773,6 +779,7 @@ export class World implements PathGrid {
     }
     for (const e of this.enemies) if (!e.buffs || !stopped(e)) tickEnemy(e, this);
     if (this.activeMagic.guard.length && this.tick % 10 === 0) this.fireGuards();
+    tickTurrets(this);
     for (const v of this.visitors) tickVisitor(v, this);
     if (this.visitors.some((v) => v.gone)) {
       this.visitors = this.visitors.filter((v) => !v.gone);
@@ -1619,18 +1626,22 @@ export class World implements PathGrid {
   }
 
   // ---------- 耐久度 ----------
+  /** 耐久度の最大（ステラタレットは置いたときの熟練度で決まる） */
+  thingMaxHp(th: Thing): number {
+    return th.def === 'starturret' ? stellarEffect(th.p ?? 0).hp : maxHp(th.def);
+  }
   /** 今の耐久度（耐久度のない物は 0） */
   thingHp(th: Thing): number {
-    const m = maxHp(th.def);
+    const m = this.thingMaxHp(th);
     return th.hp === undefined ? m : Math.min(m, th.hp);
   }
   /** 傷ついているか（設計図は数えない） */
   isDamaged(th: Thing): boolean {
-    return !th.bp && th.hp !== undefined && th.hp < maxHp(th.def);
+    return !th.bp && th.hp !== undefined && th.hp < this.thingMaxHp(th);
   }
   /** 物を傷つける。0になったら壊れる（素材の1割を落とす）。壊れたら true */
   damageThing(th: Thing, dmg: number, by?: string): boolean {
-    const m = maxHp(th.def);
+    const m = this.thingMaxHp(th);
     if (!m || th.bp || !this.things.has(th.id)) return false;
     const before = this.thingHp(th);
     th.hp = Math.max(0, before - dmg);
@@ -1653,7 +1664,7 @@ export class World implements PathGrid {
   }
   /** 修理（耐久度を足す。満タンになったら true） */
   repairThing(th: Thing, amount: number): boolean {
-    const m = maxHp(th.def);
+    const m = this.thingMaxHp(th);
     const before = this.thingHp(th);
     const hp = Math.min(m, before + amount);
     if (Math.ceil(hp / 10) !== Math.ceil(before / 10)) this.version++;
@@ -1860,6 +1871,7 @@ export class World implements PathGrid {
       fires: [...this.fires.map.entries()].map(([i, f]) => [i, Math.round(f.size * 1000) / 1000, Math.round(f.burn ?? 0)]),
       healZones: this.healZones.length ? structuredClone(this.healZones) : undefined,
       gravityZones: this.gravityZones.length ? structuredClone(this.gravityZones) : undefined,
+      distortion: this.distortion && this.distortion.until > this.tick ? { ...this.distortion } : undefined,
     };
   }
 
@@ -2045,6 +2057,7 @@ export class World implements PathGrid {
     for (const [i, size, burn] of d.fires ?? []) if (i >= 0 && i < w.snow.length) w.fires.map.set(i, burn ? { size, burn } : { size });
     w.healZones = (d.healZones ?? []).filter((z) => z.until > w.tick); // v36以前はなし
     w.gravityZones = (d.gravityZones ?? []).filter((z) => z.until > w.tick); // v37以前はなし
+    w.distortion = d.distortion && d.distortion.until > w.tick ? { ...d.distortion } : null; // v41以前はなし
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

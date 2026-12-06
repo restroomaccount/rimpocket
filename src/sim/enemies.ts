@@ -5,6 +5,7 @@ import { gravityMult } from './nature';
 import { quickMove } from './enchant';
 import { curseMove, deathlessHeal } from './necro';
 import { blastMove } from './blast';
+import { turretNear } from './astro';
 import { GOLEM_TAUNT } from './summon';
 import { SLOW_MULT } from '../data/spells';
 import { genderFromSeed, rollLook } from './looks';
@@ -463,6 +464,23 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (target && e.magic && 'needs' in target && e.moveProgress >= 1 && w.tick % 10 === e.id % 10 && tryCombatSpell(e, w, target)) {
     e.path = [];
     return;
+  }
+  // 近くのステラタレット（狙う相手より近ければ）を先に壊す
+  const tur = turretNear(w, e, Math.min(8, target ? dist(target, e) : 8));
+  if (tur) {
+    if (inReach(w, e, tur, Math.max(1.5, s.range)) && e.moveProgress >= 1) {
+      e.path = [];
+      e.breachId = undefined;
+      if (e.cooldown <= 0) {
+        e.cooldown = s.cooldown;
+        w.effects.push({ x1: e.x, y1: e.y, x2: tur.x, y2: tur.y, kind: s.role, until: w.tick + 12 });
+        w.damageThing(tur, Math.max(1, Math.round(s.damage * (0.8 + w.rng.next() * 0.4))), e.name);
+      }
+      return;
+    }
+    if (step(e, w)) return;
+    const p = w.path(w.idx(e.x, e.y), w.idx(tur.x, tur.y), true, false);
+    if (p) return void (e.path = p.slice(0, 3));
   }
   if (target && inReach(w, e, target, s.range) && e.moveProgress >= 1) {
     e.path = [];

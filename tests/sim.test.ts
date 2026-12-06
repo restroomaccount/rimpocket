@@ -5762,3 +5762,223 @@ describe('魔法とジョブ（その9: 爆裂魔導士）', () => {
     expect(SPELL_BY_KEY.explosion.autoAllowed).toBe(false);
   });
 });
+
+import { distortionEffect, fortuneEffect, FORTUNE_BY_KEY, meteorEffect, starrayEffect, stellarEffect } from '../src/data/spells';
+import { distortWeight, fortuneMove, fortuneOf, fortuneWork, giveFortune, rollFortune, tickTurrets, tryAstroInCombat, turrets } from '../src/sim/astro';
+import { carryKg as carryKgOf } from '../src/sim/colonist';
+import { powerMult as powerMultOf } from '../src/sim/enchant';
+import { targetProblem as targetProblemOf } from '../src/sim/spellcast';
+
+/** 占星術士 Lv60（全部の魔法）。マナ満タン・ほかの住人は仕事をしない */
+const archastro = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { astrologer: { level: 60, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'astrologer');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その10: 占星術士）', () => {
+  it('占星術士 Lv1/8/15/30/60 で覚える。書は取引と頼みごとのお礼で手に入る', () => {
+    const w = noTraits(World.create(901));
+    const c = w.colonists[0];
+    takeJob(c, w, 'astrologer');
+    expect(Object.keys(c.magic!.spells)).toEqual(['fortune']);
+    const { c: d } = archastro(902);
+    for (const k of ['fortune', 'distortion', 'starray', 'stellar', 'meteor']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(maxMana(d.magic)).toBeGreaterThan(SPELL_BY_KEY.meteor.cost);
+    expect(STOCK_CHANCE.starbook).toBeGreaterThan(0);
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'starbook')).toBe(true);
+  });
+
+  it('占い: 誰にでもかけられ、結果ごとに作業・移動・運搬・与ダメ・気分・傷の治りが変わる', () => {
+    const { w, c } = archastro(903);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    expect(castSpell(c, w, 'fortune', { id: o.id, x: o.x, y: o.y })).toBe(true);
+    expect(fortuneOf(o)).toBeDefined();
+    // 結果ごとの効果
+    o.buffs = [];
+    const work = workSpeedOf(o, null), move = statsOfUnit(o).moveMult, carry = carryKgOf(o), dmg = powerMultOf(o);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.daikichi);
+    expect(fortuneWork(o)).toBeCloseTo(1.15);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.kichi);
+    expect(fortuneWork(o)).toBe(1);
+    expect(fortuneMove(o)).toBeCloseTo(1.1);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.money);
+    expect(carryKgOf(o)).toBeGreaterThan(carry);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.fight);
+    expect(powerMultOf(o)).toBeCloseTo(dmg * 1.1);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.love);
+    expect(activeThoughts(o, w).some((t) => t.label === '占い: 恋愛運' && t.mood > 0)).toBe(true);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.kyo);
+    expect(activeThoughts(o, w).some((t) => t.label === '占い: 凶' && t.mood < 0)).toBe(true);
+    expect(activeThoughts(o, w).some((t) => t.label === '占い: 恋愛運')).toBe(false);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.daikyo);
+    expect(workSpeedOf(o, null)).toBeCloseTo(work * 0.8);
+    giveFortune(w, o, 0, FORTUNE_BY_KEY.health);
+    expect(o.buffs!.some((b) => b.key === 'regen')).toBe(true);
+    expect(o.buffs!.filter((b) => b.key === 'fortune').length).toBe(1);
+    expect(statsOfUnit(o).moveMult).toBeCloseTo(move);
+    // 敵や動物にもかけられる
+    const e = placeFoe(w, c.x + 3, c.y);
+    for (const s of Object.values(c.magic!.spells)) s.ready = 0;
+    expect(castSpell(c, w, 'fortune', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(fortuneOf(e)).toBeDefined();
+    // 時間で切れる
+    run(w, Math.round((fortuneEffect(0).hours + 0.1) * TICKS_PER_HOUR));
+    expect(fortuneWork(o)).toBe(1);
+  });
+
+  it('占い: 熟練度が上がるほど悪い結果が出にくい', () => {
+    const w = World.create(904);
+    const bad = (p: number) => {
+      let n = 0;
+      for (let k = 0; k < 2000; k++) if (!rollFortune(w, p).good) n++;
+      return n / 2000;
+    };
+    const b0 = bad(0), b10 = bad(10);
+    expect(b0).toBeGreaterThan(0.18);
+    expect(b0).toBeLessThan(0.32);
+    expect(b10).toBeLessThan(0.05);
+  });
+
+  it('ディストーション: 良い出来事の重みが上がり、悪い出来事が下がる。次の脅威が延び、セーブに残る', () => {
+    const { w, c } = archastro(905);
+    const good = EVENTS.filter((e) => e.mood === 'good').map((e) => e.key);
+    const bad = EVENTS.filter((e) => e.mood === 'bad').map((e) => e.key);
+    expect(good).toEqual(expect.arrayContaining(['trader', 'cargo', 'meteor', 'allyGift', 'wanderer']));
+    expect(bad).toEqual(expect.arrayContaining(['blight', 'weather']));
+    expect(EVENTS.find((e) => e.key === 'raid')!.mood).toBeUndefined();
+    expect(distortWeight(w, 'good')).toBe(1);
+    const threat = w.nextThreatAt;
+    expect(castSpell(c, w, 'distortion')).toBe(true);
+    const e = distortionEffect(0);
+    expect(distortWeight(w, 'good')).toBeCloseTo(e.good);
+    expect(distortWeight(w, 'bad')).toBeCloseTo(e.bad);
+    expect(distortWeight(w, undefined)).toBe(1);
+    expect(w.nextThreatAt).toBe(threat + Math.round(e.delayHours * TICKS_PER_HOUR));
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(distortWeight(b, 'good')).toBeCloseTo(e.good);
+    w.tick += Math.round(e.days * TICKS_PER_DAY) + 1;
+    expect(distortWeight(w, 'good')).toBe(1);
+  });
+
+  it('スターレイ: 見えない場所（壁の向こう）の敵にも届く。敵だけに当たる', () => {
+    const { w, c } = archastro(906);
+    openGround(w, c);
+    const tx = c.x + 6, ty = c.y;
+    for (let dy = -2; dy <= 2; dy++) w.addThing('wall', c.x + 3, c.y + dy);
+    w.structureVersion++;
+    const e = placeFoe(w, tx, ty);
+    const o = w.colonists[1];
+    o.x = o.fromX = tx;
+    o.y = o.fromY = ty + 1;
+    expect(targetProblemOf(w, c, 'lightning', { id: e.id, x: tx, y: ty })).not.toBe(null);
+    expect(targetProblemOf(w, c, 'starray', { x: tx, y: ty })).toBe(null);
+    expect(starrayEffect(0).radius).toBe(0);
+    expect(castSpell(c, w, 'starray', { x: tx, y: ty })).toBe(true);
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+  });
+
+  it('ステラタレット: 置くと近くの敵を撃ち、時間で消える。壊されても消える', () => {
+    const { w, c } = archastro(907);
+    openGround(w, c);
+    expect(castSpell(c, w, 'stellar', { x: c.x + 1, y: c.y })).toBe(true);
+    const th = turrets(w)[0];
+    expect(th).toBeDefined();
+    expect(w.thingHp(th)).toBe(stellarEffect(0).hp);
+    // 置けない場所（壁のマス）
+    for (const s of Object.values(c.magic!.spells)) s.ready = 0;
+    expect(targetProblemOf(w, c, 'stellar', { x: c.x + 1, y: c.y })).not.toBe(null);
+    const e = placeFoe(w, c.x + 5, c.y);
+    e.leaveAt = w.tick + 100000;
+    for (let k = 0; k < 120; k++) {
+      w.tick++;
+      tickTurrets(w);
+    }
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    // 襲撃者はタレットを壊しに来る
+    w.damageThing(th, 1000);
+    expect(turrets(w).length).toBe(0);
+    // 時間で消える
+    for (const s of Object.values(c.magic!.spells)) s.ready = 0;
+    expect(castSpell(c, w, 'stellar', { x: c.x - 1, y: c.y })).toBe(true);
+    w.enemies = [];
+    run(w, Math.round((stellarEffect(0).secs + 12) * 60));
+    expect([...w.things.values()].some((t) => t.def === 'starturret')).toBe(false);
+  });
+
+  it('ステラタレット: 襲撃者は近くのタレットを先に壊そうとする', () => {
+    const { w, c } = archastro(908);
+    openGround(w, c);
+    expect(castSpell(c, w, 'stellar', { x: c.x + 3, y: c.y })).toBe(true);
+    const th = turrets(w)[0];
+    c.x = c.fromX = c.x - 6; // 住人は離れたところ
+    const e = placeFoe(w, th.x + 2, th.y);
+    e.leaveAt = w.tick + 100000;
+    e.weapon = 'club';
+    w.structureVersion++;
+    run(w, 600);
+    expect(!w.things.has(th.id) || w.thingHp(th) < stellarEffect(0).hp).toBe(true);
+  });
+
+  it('メテオ: 範囲の敵に大ダメージ（味方は無傷）。建物・木をつぶし、岩山と鉱脈が降り積もる。見えなくても届く', () => {
+    const { w, c } = archastro(909);
+    openGround(w, c, 10);
+    const tx = c.x + 7, ty = c.y;
+    const e = placeFoe(w, tx, ty);
+    const o = w.colonists[1];
+    o.x = o.fromX = tx + 1;
+    o.y = o.fromY = ty + 1;
+    w.addThing('wall', tx - 1, ty - 1);
+    w.addThing('tree', tx + 1, ty - 1);
+    const outside = w.addThing('wall', tx, ty + meteorEffect(0).radius + 2);
+    for (let dy = -2; dy <= 2; dy++) w.addThing('wall', c.x + 3, c.y + dy);
+    w.structureVersion++;
+    expect(targetProblemOf(w, c, 'meteor', { x: tx, y: ty })).toBe(null);
+    const rocksBefore = w.map.tiles.filter((t) => t === 6 || t === 8 || t === 10).length;
+    expect(castSpell(c, w, 'meteor', { x: tx, y: ty })).toBe(true);
+    expect(e.state === 'raid' ? injSum(e.health) : 1).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+    expect(w.mainAt(w.idx(tx - 1, ty - 1))).toBeUndefined();
+    expect(w.mainAt(w.idx(tx + 1, ty - 1))).toBeUndefined();
+    expect(w.things.has(outside.id)).toBe(true);
+    const rocksAfter = w.map.tiles.filter((t) => t === 6 || t === 8 || t === 10).length;
+    expect(rocksAfter).toBeGreaterThan(rocksBefore);
+    // 人のいるマスには積もらない
+    expect([6, 8, 10]).not.toContain(w.map.tiles[w.idx(o.x, o.y)]);
+    expect([6, 8, 10]).not.toContain(w.map.tiles[w.idx(c.x, c.y)]);
+    run(w, 60);
+  });
+
+  it('自動使用: 戦闘中はタレットとスターレイ、ふだんはディストーションと占い', () => {
+    const { w, c } = archastro(910);
+    openGround(w, c);
+    for (const k of ['fortune', 'distortion', 'starray', 'stellar']) c.magic!.spells[k].auto = true;
+    const e = placeFoe(w, c.x + 7, c.y);
+    expect(tryAstroInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('stellar');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    expect(turrets(w).length).toBe(1);
+    expect(tryAstroInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('starray');
+    delete c.magic!.cast;
+    w.enemies = [];
+    c.magic!.mana = maxMana(c.magic);
+    for (let k = 0; k < 120 && !c.magic!.cast; k++) run(w, 1);
+    expect(c.magic!.cast?.key).toBe('distortion');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    for (let k = 0; k < 120 && !c.magic!.cast; k++) run(w, 1);
+    expect(c.magic!.cast?.key).toBe('fortune');
+    expect(SPELL_BY_KEY.meteor.autoAllowed).toBe(false);
+  });
+});

@@ -114,6 +114,8 @@ export const THINGS: ThingDef[] = [
   // 魔法（バンプサンド）で作る土の壁。建てられない・時間で崩れる（Thing.expireAt）
   { key: 'airwall', name: '見えない壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 300 },
   { key: 'earthwall', name: '土の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
+  // 魔法（ステラタレット）で置く星の砲台。建てられない・時間で消える。耐久は熟練度で変わる（Thing.maxHp）
+  { key: 'starturret', name: 'ステラタレット', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true, hp: 150 },
   // ベッドは 1×2。向き = 足の向く方向（0=下なら枕は上のマス）
   { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 50, paint: 'single', size: [1, 2], rotatable: true, beauty: 1, quality: true },

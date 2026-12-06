@@ -16,6 +16,7 @@ import { summonerOf, summonHoursLeft, summonStats, summonStatus } from '../sim/s
 import { BREATH_RANGE, UNDEAD_STAGE_MULT } from '../data/spells';
 import { freeUndead, undeadStats, undeadStatus } from '../sim/necro';
 import { fmtHours } from '../sim/magic';
+import { fortuneOf } from '../sim/astro';
 import { canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
@@ -39,6 +40,17 @@ import { FACTION_BY_KEY, goodwillLabel, thingValue } from '../data/factions';
 import { quality } from '../data/quality';
 import { BEAUTY_TIERS, CLEAN_TIERS, FILTHS, IMPRESSIVE_TIERS, ROLE_NAME as ROOM_ROLE_NAME, SPACE_TIERS, WEALTH_TIERS, thingBeauty, tierLabel } from '../sim/roomStats';
 import type { Visitor } from '../sim/visitors';
+
+/** 占い（占星術士）の結果と残り */
+function FortuneLine({ c, w }: { c: Colonist; w: World }) {
+  const f = fortuneOf(c);
+  if (!f || f.buff.until <= w.tick) return null;
+  return (
+    <div class="small" style={{ marginTop: '4px' }}>
+      🔮 運勢: {f.def.icon}{f.def.name}（{f.def.text(f.v)}・残り{fmtHours((f.buff.until - w.tick) / TICKS_PER_HOUR)}）
+    </div>
+  );
+}
 
 function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
   const w = game.world;
@@ -609,6 +621,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
             );
           })}
           {activeThoughts(c, game.world).length === 0 && <div class="small muted">ふつう</div>}
+          <FortuneLine c={c} w={game.world} />
         </div>
       </div>
       <h3>

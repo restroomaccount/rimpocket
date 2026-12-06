@@ -18,7 +18,7 @@
 - 乱数はシード付き（`src/core/rng.ts`）で決定的。**ロード時の正規化や描画で RNG を消費しない**（相性など見た目用はハッシュで決める）。
 - 定義はデータ駆動で `src/data` に置く（地形・種族・アイテム・研究・勢力・バイオーム…）。
 - 仕事は段階ステートマシン＋予約（`src/sim/jobs.ts` で探し、`src/sim/colonist.ts` で実行）。
-- セーブ：IndexedDB の自動セーブ＋テキスト書き出し。形式を変えたら `src/sim/world.ts` の `SAVE_VERSION`（現在 41）を上げ、古いセーブの移行処理を load に書く。
+- セーブ：IndexedDB の自動セーブ＋テキスト書き出し。形式を変えたら `src/sim/world.ts` の `SAVE_VERSION`（現在 42）を上げ、古いセーブの移行処理を load に書く。
 - 通知：`world.notice()` → `game.pushNotice`。メッセージや操作が必要な表示（行商人・判断待ち・襲撃アラート）は**画面右下**にまとめる（`Notices` in `src/ui/App.tsx`）。
 - 見た目：SVG で描いた絵を起動時に 2倍解像度でテクスチャ化（`src/view/art/svg.ts`, `textures.ts`、`T(key)` で取得）。地形は 25×25 マスのチャンクに焼き込み、スプライトはテクスチャキーで差分更新、カリング有効。性能目標は iPhone 13 相当で 60fps。
 - 人型キャラ（住人・行商人・人型の敵）は `src/view/art/pawn.ts`（40×56、約2.2頭身のデフォルメ）。体は `src/view/art/body.ts` の素体（何も着ていない）に服の部品 `Apparel` を重ねて描く。装備の衣服（`src/data/apparel.ts`）→ 絵の部品は `src/view/art/dress.ts`、帽子などは `HEAD_ART`。防具は徴兵中だけ描く。衣服の見本は `npx vite-node scripts/apparel-catalog.ts <出力.html>`。見た目 `PawnLook`（`src/data/looks.ts`）は `rollLook`（`src/sim/looks.ts`、シードとIDのハッシュで乱数を消費しない）で決め、住人はセーブに持つ。テクスチャは見た目ごとに `charT` で必要になったときに作る。見本は デバッグ→見た目カタログ（衣服は デバッグ→衣服カタログ）、または `npx vite-node scripts/pawn-catalog.ts <出力.html>`。

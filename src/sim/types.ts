@@ -51,6 +51,8 @@ export interface Thing {
   mature?: number; // 自然に芽吹いた木・茂みの育ち具合 0..1（undefined = 育ちきっている）
   /** 魔法の構造物が消える tick（土の壁） */
   expireAt?: number;
+  /** 魔法の構造物を作ったときの熟練度（ステラタレットの強さ） */
+  p?: number;
   /** ドライアディケーションで植物が肩代わりできる残り（undefined = 満タン） */
   vigor?: number;
   ownerId?: number; // ベッドの持ち主

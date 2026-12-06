@@ -30,7 +30,7 @@ import { cursed, orderUndeadAttack, orderUndeadHold, sealed } from '../sim/necro
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf, statsOf } from '../sim/combat';
-import { DIRS, THING_BY_KEY, bedHead, footprint, maxHp } from '../data/things';
+import { DIRS, THING_BY_KEY, bedHead, footprint } from '../data/things';
 import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
 import { WeatherFx } from './weatherFx';
@@ -784,7 +784,7 @@ export class MapView {
     for (const th of w.things.values()) {
       if (th.bp && th.bp.progress > 0) m.rect(th.x * TILE + 3, th.y * TILE + TILE - 6, (TILE - 6) * th.bp.progress, 3).fill(0xffe066);
       // 傷ついた物の耐久度
-      if (w.isDamaged(th)) this.drawDurability(m, th.x, th.y, w.thingHp(th) / maxHp(th.def));
+      if (w.isDamaged(th)) this.drawDurability(m, th.x, th.y, w.thingHp(th) / w.thingMaxHp(th));
     }
     for (const [i, hp] of w.rockHp) {
       const [x, y] = w.xy(i);
@@ -1466,6 +1466,60 @@ export class MapView {
           const ang = k * 0.5236 + f.x1, d = half * (0.3 + ph * 1.1);
           fx.circle(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d, TILE * (0.35 + ph * 0.4)).fill({ color: 0x5a4a40, alpha: 0.45 * left });
         }
+      } else if (f.kind === 'starray') {
+        // スターレイ: 空から落ちる光の柱と、着地点の星形の輝き
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 36));
+        const half = ((f.r ?? 0) + 0.5) * TILE;
+        fx.rect(x1 - half * 0.6, y1 - TILE * 9, half * 1.2, TILE * 9).fill({ color: 0xbfd8ff, alpha: 0.35 * left });
+        fx.rect(x1 - half * 0.25, y1 - TILE * 9, half * 0.5, TILE * 9).fill({ color: 0xffffff, alpha: 0.75 * left });
+        fx.circle(x1, y1, half * (1.1 - 0.3 * left)).fill({ color: 0xd8e8ff, alpha: 0.45 * left }).stroke({ width: 3, color: 0xffffff, alpha: left });
+        for (let k = 0; k < 4; k++) {
+          const ang = k * (Math.PI / 2) + (1 - left);
+          fx.moveTo(x1, y1).lineTo(x1 + Math.cos(ang) * half * 1.6, y1 + Math.sin(ang) * half * 1.6).stroke({ width: 2, color: 0xfff6c0, alpha: left });
+        }
+      } else if (f.kind === 'laser') {
+        // ステラタレットのレーザー: 青白い細い光線
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 14));
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 4, color: 0x8ab0ff, alpha: 0.5 * left });
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.6, color: 0xffffff, alpha: left });
+        fx.circle(x2, y2, 5).fill({ color: 0xd0e0ff, alpha: 0.8 * left });
+      } else if (f.kind === 'meteor') {
+        // メテオ: 斜めに落ちてくる火の玉 → 着地の閃光と土けむり
+        const total = 100, el = total - (f.until - world.tick);
+        const half = ((f.r ?? 2) + 0.5) * TILE;
+        const fall = Math.min(1, el / 30);
+        if (fall < 1) {
+          const sx = x1 + TILE * 10 * (1 - fall), sy = y1 - TILE * 14 * (1 - fall);
+          fx.moveTo(sx, sy).lineTo(sx + TILE * 3, sy - TILE * 4).stroke({ width: TILE * 0.6, color: 0xff8a3a, alpha: 0.5 });
+          fx.circle(sx, sy, TILE * (0.5 + 0.6 * fall)).fill({ color: 0xffb060, alpha: 0.95 }).stroke({ width: 3, color: 0x8a3a1a });
+        } else {
+          const ph = Math.min(1, (el - 30) / 70), left = 1 - ph;
+          if (ph < 0.15) fx.circle(x1, y1, half * 1.2).fill({ color: 0xfff0c0, alpha: 0.8 * (1 - ph / 0.15) });
+          fx.circle(x1, y1, half * (0.5 + ph * 0.7)).fill({ color: 0xff7a2a, alpha: 0.35 * left }).stroke({ width: 6, color: 0x6a4a3a, alpha: 0.6 * left });
+          for (let k = 0; k < 10; k++) {
+            const ang = k * 0.628 + f.x1, d = half * (0.4 + ph * 0.9);
+            fx.circle(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d, TILE * (0.3 + ph * 0.4)).fill({ color: 0x7a6a5a, alpha: 0.45 * left });
+          }
+        }
+      } else if (f.kind === 'distortion') {
+        // ディストーション: ゆがむ星空の渦
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 90));
+        const R = (f.r ?? 3) * TILE;
+        fx.circle(x1, y1, R * (0.4 + 0.6 * (1 - left))).fill({ color: 0x2a2a70, alpha: 0.25 * left }).stroke({ width: 3, color: 0x9a8aff, alpha: 0.8 * left });
+        for (let k = 0; k < 8; k++) {
+          const ang = k * 0.785 + (1 - left) * 5, d = R * (0.3 + 0.08 * k) * (1.2 - left * 0.5);
+          fx.circle(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d, 3).fill({ color: 0xfff0a0, alpha: left });
+        }
+      } else if (f.kind === 'star') {
+        // 占い・タレットのきらめき（r < 0 は悪い結果: 灰色の雲）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const bad = (f.r ?? 1) < 0, R = Math.abs(f.r ?? 1) * TILE;
+        for (let k = 0; k < 6; k++) {
+          const ang = k * 1.047 + (1 - left) * 2, d = R * (0.3 + 0.7 * (1 - left));
+          const sx = x1 + Math.cos(ang) * d, sy = y1 - TILE * 0.4 + Math.sin(ang) * d;
+          if (bad) fx.circle(sx, sy, 4).fill({ color: 0x6a6a7a, alpha: 0.7 * left });
+          else fx.star(sx, sy, 4, 5, 2).fill({ color: 0xffe070, alpha: left });
+        }
       } else if (f.kind === 'bind') {
         // 念じる: 範囲に重なる鎖の輪
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
@@ -1696,6 +1750,9 @@ export class MapView {
         og.ellipse(px, py + TILE * 0.3, TILE * 0.32, TILE * 0.11).stroke({ width: lw * 1.5, color: 0xffd0a0, alpha: 0.8 });
       }
       if (u.buffs.some((b) => (b.key === 'whisper' || b.key === 'chant') && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.55).stroke({ width: lw * 1.2, color: 0xff8a5a, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
+      // 占い: 頭の左上に小さな星（右上はジョブの印）（良い結果 = 金・悪い結果 = 灰）
+      const fo = u.buffs.find((b) => b.key === 'fortune' && b.until > world.tick);
+      if (fo) og.star(px - TILE * 0.42, py - TILE * 0.9, 5, TILE * 0.2, TILE * 0.1).fill({ color: fo.kind === 'kyo' || fo.kind === 'daikyo' ? 0x8a8a98 : 0xffe070 }).stroke({ width: lw * 0.4, color: 0x5a4a20, alpha: 0.7 });
       // ストップ: 時計の文字盤（青白い輪と止まった針）
       if (u.buffs.some((b) => b.key === 'stop' && b.until > world.tick)) {
         const cy = py - TILE * 0.25, r = TILE * 0.66;
