@@ -85,7 +85,7 @@ export const TRAITS: TraitDef[] = [
   // ---- 単独の特性 ----
   { key: 'tough', name: '頑丈', weight: 0.8, conflicts: ['wimp'], desc: '受けるダメージ ×0.5' },
   { key: 'wimp', name: 'ひ弱', weight: 0.8, conflicts: ['tough', 'masochist'], desc: '痛みでダウンしやすい（ダウンする痛み 75 → 40）' },
-  { key: 'masochist', name: 'マゾヒスト', weight: 0.5, conflicts: ['wimp'], desc: '「けがが痛い」が良い思い（+6）になる' },
+  { key: 'masochist', name: 'マゾヒスト', weight: 0.5, conflicts: ['wimp'], desc: '痛みが良い思いになる' },
   { key: 'nimble', name: '身軽', weight: 0.8, desc: '近接攻撃を 15% 避ける' },
   { key: 'brawler', name: '格闘家', weight: 0.8, conflicts: ['carefulShooter', 'triggerHappy'], desc: '近接の命中 +15%。近接武器以外を持つと気分 −10' },
   { key: 'carefulShooter', name: '慎重な射手', weight: 0.8, conflicts: ['triggerHappy', 'brawler'], desc: '射撃の攻撃間隔 +25%、命中 +15%' },

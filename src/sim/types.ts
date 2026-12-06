@@ -86,6 +86,11 @@ export interface Job {
   work: number;
   reserve: string[];
   fails: number;
+  /** 作業・就寝前の軽い掃除: 今落としている汚れのマス（-1 = 済み） */
+  tidy?: number;
+  tidyWork?: number;
+  /** 軽い掃除で落とせる残りの厚み */
+  tidyLeft?: number;
 }
 
 export interface Needs {

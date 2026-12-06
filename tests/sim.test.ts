@@ -2121,6 +2121,43 @@ describe('部屋の評価', () => {
     expect(w.filth.has(w.idx(x + 2, y + 2))).toBe(false);
   });
 
+  it('寝る前にまわり5×5マスの同じ部屋の汚れを軽く掃除する（壁越しはしない）', () => {
+    const w = World.create(12);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx - 4, hy - 4, 4, 4);
+    const [x, y] = w.xy(at);
+    const bed = w.addThing('bed', x + 3, y + 1);
+    const c = w.colonists[0];
+    w.colonists = [c];
+    c.x = c.fromX = bed.x;
+    c.y = c.fromY = bed.y;
+    c.needs.rest = 0.1;
+    c.needs.food = 1;
+    const inside = w.idx(bed.x - 2, bed.y), outside = w.idx(bed.x + 2, bed.y); // 右は壁の向こう
+    w.addFilth(inside, 'blood');
+    w.addFilth(outside, 'dirt');
+    c.job = { kind: 'sleep', stage: 0, target: w.idx(bed.x, bed.y), targetId: bed.id, work: 0, reserve: [], fails: 0 };
+    w.step();
+    expect(c.asleep).toBe(false);
+    run(w, 300);
+    expect(w.filth.has(inside)).toBe(false);
+    expect(w.filth.has(outside)).toBe(true);
+    expect(c.asleep).toBe(true);
+  });
+
+  it('痛みの強さで心情が段階的に下がる', () => {
+    const w = World.create(14);
+    const c = w.colonists[0];
+    const mood = () => activeThoughts(c, w).find((t) => t.key === 'injured')?.mood ?? 0;
+    expect(mood()).toBe(0);
+    c.health.injuries.push({ part: 'torso', kind: 'cut', dmg: 8, tq: 1 } as never);
+    const light = mood();
+    c.health.injuries.push({ part: 'torso', kind: 'cut', dmg: 40, tq: 1 } as never);
+    const heavy = mood();
+    expect(light).toBeLessThan(0);
+    expect(heavy).toBeLessThan(light);
+  });
+
   it('土の上を歩いた住人が床に泥を持ち込む', () => {
     const w = World.create(13);
     const c = w.colonists[0];
@@ -2300,7 +2337,7 @@ describe('狩猟・死体・解体・弔い', () => {
     w.dropCorpse(x + 2, y + 2, 'corpse_deer');
     run(w, 6000);
     expect(corpses(w).length).toBe(0);
-    expect(w.countItem('meat')).toBeGreaterThan(20);
+    expect(w.countItem('meat')).toBeGreaterThan(50); // 角鹿 50 × 2倍 × スキル補正
   });
 
   it('腐った死体は解体しない・人の死体は目標数が0なら解体しない', () => {

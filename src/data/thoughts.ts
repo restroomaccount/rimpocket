@@ -53,7 +53,8 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'partner', label: '恋人がいる', mood: 0.06 },
   { key: 'friends', label: '友だちがいる', mood: 0.03 },
   { key: 'rival', label: 'いやなやつがいる', mood: -0.04 },
-  { key: 'injured', label: 'けがが痛い', mood: -0.06 },
+  // 痛み（強さで段階。painThought）
+  { key: 'injured', label: '痛い', mood: -0.06 },
   { key: 'foodPoison', label: '食中毒でぐったり', mood: -0.1 },
   { key: 'lostPart', label: '体の一部を失った', mood: -0.12, days: 8 },
   { key: 'gotProsthetic', label: '義肢で動けるようになった', mood: 0.06, days: 3 },
@@ -111,3 +112,15 @@ export function spaceThought(level: number, indoor: boolean): { label: string; m
 
 export const THOUGHT_BY_KEY = Object.fromEntries(THOUGHTS.map((t) => [t.key, t])) as Record<string, ThoughtDef>;
 export const BASE_MOOD = 0.5;
+
+/** 痛みの強さ → 思い（痛み5未満は何もない） */
+export const PAIN_THOUGHTS: [number, string, number][] = [
+  [60, '激痛', -0.18],
+  [40, 'ひどい痛み', -0.12],
+  [20, '痛い', -0.07],
+  [5, 'ちょっと痛い', -0.03],
+];
+export function painThought(pain: number): { label: string; mood: number } | undefined {
+  for (const [min, label, mood] of PAIN_THOUGHTS) if (pain >= min) return { label, mood };
+  return undefined;
+}

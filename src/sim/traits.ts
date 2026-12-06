@@ -143,7 +143,7 @@ export function applyTraitThoughts(c: Colonist, list: MoodLine[], ctx: TraitCtx 
     if (has('bodyPurist') && k === 'gotProsthetic') continue;
     let mood = t.mood;
     let label = t.label;
-    if (has('masochist') && k === 'injured') (mood = 0.06), (label = 'けがが痛い（心地いい）');
+    if (has('masochist') && k === 'injured') (mood = Math.abs(mood) * 0.8), (label = `${label}（心地いい）`);
     if (has('bloodlust') && k === 'victory') mood *= 1.5;
     if (has('gourmand') && k === 'meal' && mood > 0) mood *= 1.5;
     if (has('animalLover') && k === 'petted') mood *= 2;

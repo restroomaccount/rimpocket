@@ -7,7 +7,7 @@ import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, cropThingKey, cropYieldMult, 
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
 import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelOf, joyOf } from '../data/things';
 import type { Thing } from './types';
-import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
+import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, painThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
 import { applyTraitThoughts, hasTrait, traitHungerMult, traitLearnMult, traitMagicMult, traitPoisonMult, traitRestMult, traitWorkMult } from './traits';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext, DAILY_XP_SOFTCAP, OVER_CAP_MULT, type ScheduleKind, type SkillKey } from '../data/work';
@@ -80,7 +80,8 @@ export function activeThoughts(c: Colonist, w?: World): ActiveThought[] {
   if (c.needs.joy < 0.15) add('bored');
   else if (c.needs.joy < 0.35) add('lowJoy');
   else if (c.needs.joy > 0.85) add('joyful');
-  if (c.needs.hp < 50 && !c.downed) add('injured');
+  const pt = painThought(pain(c.health));
+  if (pt) list.push({ key: 'injured', ...pt });
   if (c.poisonUntil) add('foodPoison');
   if (c.partner) add('partner');
   if (wearsFancy(c)) add('fancyClothes');
@@ -683,6 +684,7 @@ function goto(c: Colonist, w: World, job: Job, target: number, adjacent: boolean
 
 /** 作業を進める。speedSkill: 速さに効くスキル（芸術の彫刻は経験値だけでスキルは速さに効かない） */
 function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null, speedSkill: SkillKey | null = skill): boolean {
+  if (job.kind !== 'clean' && skill !== 'medicine' && tidyUp(c, w, job)) return false;
   job.work += workSpeed(c, speedSkill);
   if (skill) gainXp(c, w, skill, WORK_XP[skill] ?? 0.1);
   return job.work >= amount;
@@ -804,6 +806,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           if (!g) return 'continue';
         }
         job.stage = 1;
+      }
+      if (job.stage === 1) {
+        if (tidyUp(c, w, job)) return 'continue';
+        job.stage = 2;
         c.asleep = true;
       }
       const inBed = !!job.targetId && w.mainAt(w.idx(c.x, c.y))?.id === job.targetId;
@@ -991,11 +997,12 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         th.craft.progress = job.work / need;
         return 'continue';
       }
-      // 解体: 死体からお肉（料理スキルで量が増える。Lv0 75%・Lv10 100%・Lv20 125%）
+      // 解体: 死体からお肉（料理スキルで量が増える。Lv0 75%・Lv10 100%・Lv20 125%）。まわりに血のあとが0〜2個
       if (r.butcher) {
         const cd = th.craft.corpse ? ITEM_BY_KEY[th.craft.corpse.def].corpse : undefined;
         th.craft = undefined;
-        if (cd) w.dropItem(th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * (0.75 + c.skills.cooking.level * 0.025))));
+        if (cd) w.dropItem(th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * BUTCHER_MEAT_MULT * (0.75 + c.skills.cooking.level * 0.025))));
+        butcherBlood(c, w);
         emote(c, w, '♪');
         return 'done';
       }
@@ -1633,6 +1640,76 @@ function fireReaction(c: Colonist, w: World): void {
   emote(c, w, '火事！');
 }
 
+/** 解体のお肉の倍率 */
+export const BUTCHER_MEAT_MULT = 2;
+
+/** 解体の血しぶき: 作業している住人のまわり（3×3、同じ部屋・歩けるマス）に0〜2個 */
+function butcherBlood(c: Colonist, w: World): void {
+  const n = w.rng.int(3);
+  const here = w.idx(c.x, c.y);
+  const room = w.roomAt(here);
+  for (let k = 0; k < n; k++) {
+    for (let t = 0; t < 4; t++) {
+      const x = c.x + w.rng.int(3) - 1, y = c.y + w.rng.int(3) - 1;
+      if (!w.inBounds(x, y)) continue;
+      const i = w.idx(x, y);
+      if (!w.walkable(i) || w.roomAt(i) !== room) continue;
+      w.addFilth(i, 'blood');
+      break;
+    }
+  }
+}
+
+/** 軽い掃除の範囲（自分を中心に5×5マス）と、1回で落とす厚みの上限 */
+export const TIDY_RANGE = 2;
+export const TIDY_MAX = 6;
+
+/**
+ * 作業・就寝の前の軽い掃除: その場から、自分を中心に5×5マスの汚れを落とす。
+ * 屋内で、自分と同じ部屋の汚れだけ（壁越しは無効）。掃除を無効にしている住人はしない。続けるなら true
+ */
+export function tidyUp(c: Colonist, w: World, job: Job): boolean {
+  if (job.tidy === -1) return false;
+  if (job.tidy === undefined || !w.filth.has(job.tidy)) {
+    const t = job.tidyLeft === 0 ? -1 : tidyTarget(c, w);
+    if (t < 0) {
+      job.tidy = -1;
+      delete job.tidyWork;
+      delete job.tidyLeft;
+      return false;
+    }
+    job.tidy = t;
+    job.tidyWork = 0;
+    job.tidyLeft ??= TIDY_MAX;
+  }
+  const f = w.filth.get(job.tidy)!;
+  job.tidyWork = (job.tidyWork ?? 0) + workSpeed(c, null);
+  if (job.tidyWork < FILTHS[f.kind].cleanTicks) return true;
+  job.tidyWork = 0;
+  job.tidyLeft = (job.tidyLeft ?? TIDY_MAX) - 1;
+  if (w.cleanFilth(job.tidy)) job.tidy = undefined;
+  return true;
+}
+
+function tidyTarget(c: Colonist, w: World): number {
+  if (!c.priorities.cleaning) return -1;
+  const here = w.idx(c.x, c.y);
+  const room = w.roomAt(here);
+  if (!room) return -1;
+  let best = -1, bd = Infinity;
+  for (let dy = -TIDY_RANGE; dy <= TIDY_RANGE; dy++) {
+    for (let dx = -TIDY_RANGE; dx <= TIDY_RANGE; dx++) {
+      const x = c.x + dx, y = c.y + dy;
+      if (!w.inBounds(x, y)) continue;
+      const i = w.idx(x, y);
+      if (!w.filth.has(i) || w.roomAt(i) !== room || w.isReserved(`filth:${i}`, c.id)) continue;
+      const d = Math.abs(dx) + Math.abs(dy);
+      if (d < bd) (bd = d), (best = i);
+    }
+  }
+  return best;
+}
+
 /** 掃除の続き: 近くの同じ部屋の汚れへ（予約を付け替える） */
 function nextFilth(c: Colonist, w: World, job: Job): boolean {
   if (++job.count! > 12 || c.needs.food < 0.25 || c.needs.rest < 0.2) return false;
@@ -1676,6 +1753,7 @@ export function activityLabel(c: Colonist, w?: World): string {
   if (c.downed) return c.carriedBy ? '運ばれている' : c.tended ? (c.bedId ? 'ベッドで療養中' : '手当て済み・療養中') : bleedRate(c.health) > 0 ? 'ダウン（出血中）' : 'ダウン（手当て待ち）';
   if (c.drafted) return c.order?.kind === 'attack' ? '命令: 攻撃' : c.order?.kind === 'move' ? '命令: 移動' : '命令モード待機';
   if (!c.job) return 'ひと休み';
+  if ((c.job.tidy ?? -1) >= 0) return '軽くお掃除中';
   const base = { wander: 'おさんぽ中', clean: '掃除中', idle: 'ぼーっとしている', eat: '食事中', sleep: c.asleep ? '睡眠中' : '寝床へ移動',
     cut: '伐採中', harvest: '収穫中', mine: '採掘中', build: '建設中', deliver: '資材運び中',
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
