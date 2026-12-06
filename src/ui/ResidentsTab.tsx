@@ -1,3 +1,6 @@
+import { JobMarks, ManaBar, ProfLabel, SpellControls } from './MagicPanel';
+import { JOB_BY_KEY } from '../data/jobs';
+import { SPELL_BY_KEY } from '../data/spells';
 import type { Game } from '../game';
 import { SPECIES_BY_KEY } from '../data/species';
 import { WORK_TYPES } from '../data/work';
@@ -17,6 +20,7 @@ export function ResidentsTab({ game }: { game: Game }) {
     { key: 'colonists', name: '住人' },
     { key: 'work', name: '仕事' },
     { key: 'schedule', name: '生活リズム' },
+    { key: 'magic', name: '魔法' },
     { key: 'animals', name: '家畜' },
   ];
   return (
@@ -24,6 +28,7 @@ export function ResidentsTab({ game }: { game: Game }) {
       {cat === 'colonists' && <Colonists game={game} />}
       {cat === 'work' && <WorkSummary game={game} />}
       {cat === 'schedule' && <ScheduleGrid game={game} />}
+      {cat === 'magic' && <MagicList game={game} />}
       {cat === 'animals' && <Animals game={game} />}
     </CatLayout>
   );
@@ -44,6 +49,7 @@ function Colonists({ game }: { game: Game }) {
           >
             <span class="dot" style={{ background: moodColor(c.needs.mood) }} />
             <b>{c.name}</b>
+            <JobMarks m={c.magic} />
             <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
             <span class="grow" />
             <span class="small">{c.emote ? `${c.emote.text} ` : ''}{activityLabel(c, w)}</span>
@@ -139,6 +145,43 @@ function Animals({ game }: { game: Game }) {
         })}
       </ul>
       {tame.length > 0 && <p class="muted small">調教の項目をタップでオン（色つき）/オフ。数字は今の段階（0〜5）。1回ごとに餌を使います</p>}
+    </>
+  );
+}
+
+/** 魔法: ジョブを持つ住人のマナ・ジョブ・魔法をまとめて見て操作する */
+function MagicList({ game }: { game: Game }) {
+  const w = game.world;
+  const mages = w.colonists.filter((c) => c.magic && (c.magic.jobs.length || Object.keys(c.magic.spells).length));
+  const others = w.colonists.filter((c) => !mages.includes(c));
+  return (
+    <>
+      <h3>魔法 {mages.length}人</h3>
+      {!mages.length && <p class="small muted">まだ魔法を使える住人がいません。研究「魔力の目覚め」で目覚めの種を作り、住人パネルの魔法の欄から使いましょう</p>}
+      {mages.map((c) => {
+        const m = c.magic!;
+        const spells = Object.keys(m.spells).filter((k) => SPELL_BY_KEY[k]);
+        return (
+          <div class="magic-row">
+            <div class="small" style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }} onClick={() => (game.focus.emit({ x: c.x, y: c.y }), game.select({ kind: 'colonist', id: c.id }))}>
+              <b>{c.name}</b>
+              <JobMarks m={m} />
+              <span class="muted">{m.jobs.map((j) => `${JOB_BY_KEY[j].name}Lv${m.levels[j]?.level ?? 1}`).join('・') || 'ジョブなし'}</span>
+            </div>
+            <ManaBar m={m} tick={w.tick} />
+            <div class="spells">
+              {spells.map((k) => (
+                <div class="small" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <span>{SPELL_BY_KEY[k].icon}{SPELL_BY_KEY[k].name}</span>
+                  <ProfLabel m={m} k={k} />
+                  <SpellControls game={game} c={c} k={k} />
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {others.length > 0 && <p class="small muted">ジョブなし: {others.map((c) => c.name).join('・')}</p>}
     </>
   );
 }

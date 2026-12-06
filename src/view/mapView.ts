@@ -1,3 +1,5 @@
+import { syncAura, syncJobMarks } from './magicMarks';
+import { boostOn } from '../sim/magic';
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
@@ -175,6 +177,10 @@ interface ColonistSprite {
   hp: Graphics;
   flag: Text;
   dir: Dir;
+  label: Text;
+  marks?: Container;
+  markSig?: string;
+  aura?: Graphics;
 }
 
 /** キャラの向き：0 正面 / b 後ろ / s 横（右向きの絵。左は反転） */
@@ -201,6 +207,10 @@ interface EnemySprite {
   dir: Dir;
   /** 奪った物（襲撃者） */
   carry?: Graphics;
+  label: Text;
+  marks?: Container;
+  markSig?: string;
+  aura?: Graphics;
 }
 
 /** マップ描画。world を読むだけ（カメラ・塗りプレビューのみ自前の状態） */
@@ -925,7 +935,7 @@ export class MapView {
     emote.y = PAWN_TOP - 2;
     root.addChild(body, carry, label, hp, flag, emote);
     this.units.addChild(root);
-    return { root, body, pawn, carry, emote, hp, flag, dir: '0' };
+    return { root, body, pawn, carry, emote, hp, flag, dir: '0', label };
   }
 
   private makeEnemySprite(e: Enemy): EnemySprite {
@@ -951,7 +961,7 @@ export class MapView {
     const carry = new Graphics();
     root.addChild(body, carry, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic, key, pawn, emote, hp, tag, dir: '0', carry };
+    return { root, body, pic, key, pawn, emote, hp, tag, dir: '0', carry, label: tag };
   }
 
   private makeVisitorSprite(v: Visitor): EnemySprite {
@@ -966,7 +976,7 @@ export class MapView {
     const hp = new Graphics();
     root.addChild(body, tag, hp, emote);
     this.units.addChild(root);
-    return { root, body, pic: pawn.pic, key: '', pawn, emote, hp, tag, dir: '0' };
+    return { root, body, pic: pawn.pic, key: '', pawn, emote, hp, tag, dir: '0', label: tag };
   }
 
   private drawHp(g: Graphics, hp: number, max: number, color: number, y = -TILE * 0.62): void {
@@ -1127,6 +1137,7 @@ export class MapView {
     this.drawHome();
     this.updateDoors();
 
+    const now = performance.now() / 1000;
     for (const c of world.colonists) {
       let s = this.sprites.get(c.id);
       if (!s) this.sprites.set(c.id, (s = this.makeSprite(c)));
@@ -1160,6 +1171,8 @@ export class MapView {
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
       tuckIn(s.body, bed);
       s.flag.visible = c.drafted;
+      syncJobMarks(s, c.magic);
+      syncAura(s, boostOn(c.magic) && !c.asleep && !c.downed, now, s.body);
       this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a, PAWN_TOP - 6);
       const em = c.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
@@ -1189,6 +1202,8 @@ export class MapView {
       const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : e.finishWanted ? 'トドメ指定' : '');
       if (s.emote.text !== em) s.emote.text = em;
       this.drawHp(s.hp, hpOf(e), maxHpOf(e), 0xe0503a, s.pawn ? PAWN_TOP - 6 : undefined);
+      syncJobMarks(s, e.magic);
+      syncAura(s, boostOn(e.magic) && !down, now, s.body);
       const ck = e.carry?.def ?? '';
       if (s.carry && s.carry.label !== ck) {
         s.carry.label = ck;
@@ -1207,6 +1222,7 @@ export class MapView {
       s.root.position.set(px, py);
       face(s, v);
       setPawnPose(s.pawn!, s.dir);
+      syncJobMarks(s, v.magic);
       const em = v.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
     }

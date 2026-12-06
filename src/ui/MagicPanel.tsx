@@ -1,10 +1,10 @@
 import type { Game } from '../game';
 import type { Colonist } from '../sim/types';
-import { JOB_BY_KEY, JOB_SEEDS, MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
+import { JOB_BY_KEY, JOB_SEEDS, jobCss, MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
 import { MAX_PROF, SPELL_BY_KEY, spellEffectText } from '../data/spells';
 import { Bar } from './Bar';
 import { TICKS_PER_HOUR } from '../core/time';
-import { boostOn, cannotCast, cannotTakeJob, fmtHours, castSpell, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
+import { cannotCast, cannotTakeJob, fmtHours, castSpell, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
 import { orderAwaken } from '../sim/colonist';
 import { ITEM_BY_KEY } from '../data/items';
 
@@ -71,7 +71,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
         const pct = st.level >= MAX_JOB_LEVEL ? 100 : Math.floor((st.xp / jobXpToNext(st.level)) * 100);
         return (
           <div class="small" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span>ジョブ「<b>{JOB_BY_KEY[j].name}</b>」 Lv{st.level}</span>
+            <span><span class="jobmark" style={{ background: jobCss(j) }}>{JOB_BY_KEY[j].mark}</span> ジョブ「<b>{JOB_BY_KEY[j].name}</b>」 Lv{st.level}</span>
             <span class="muted">（次のLvまで {pct}%）</span>
             <button
               class="btn small-btn ghost"
@@ -88,40 +88,64 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
       })}
       {!m.jobs.length && <p class="small muted">ジョブなし（マナは回復しません）</p>}
       {seedBtn && <div class="btn-row">{seedBtn}</div>}
-      {spells.map((k) => {
-        const d = SPELL_BY_KEY[k];
-        const s = m.spells[k];
-        const p = profOf(m, k);
-        const next = nextProfUses(m, k);
-        const why = cannotCast(c, w, k);
-        const on = d.kind === 'toggle' && boostOn(m) && k === 'boost' ? true : !!s.on;
-        return (
-          <div class="spell" style={{ borderTop: '1px solid #0001', padding: '4px 0' }}>
-            <div class="small" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-              <span>{d.icon} <b>{d.name}</b></span>
-              <span class="muted">熟練度{p}{p < MAX_PROF ? `（${s.uses}/${next}回）` : '（最大）'}</span>
-              <span style={{ marginLeft: 'auto', display: 'flex', gap: '4px', alignItems: 'center' }}>
-                {d.autoAllowed && (
-                  <label class="small" style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                    <input type="checkbox" checked={s.auto} onChange={(ev) => ((s.auto = (ev.target as HTMLInputElement).checked), game.changed.emit())} />自動
-                  </label>
-                )}
-                {d.kind === 'toggle' ? (
-                  <button class={`btn small-btn ${on ? 'on' : ''}`} disabled={c.downed} onClick={() => (castSpell(c, w, k), game.changed.emit())}>{on ? 'オン' : 'オフ'}</button>
-                ) : (
-                  <button class="btn small-btn" disabled={!!why || c.downed} onClick={() => (castSpell(c, w, k), game.changed.emit())}>
-                    {why ? why : `使う（マナ${d.cost}）`}
-                  </button>
-                )}
-              </span>
-            </div>
-            <div class="small muted">{spellEffectText(k, p)}</div>
+      {spells.map((k) => (
+        <div class="spell" style={{ borderTop: '1px solid #0001', padding: '4px 0' }}>
+          <div class="small" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <span>{SPELL_BY_KEY[k].icon} <b>{SPELL_BY_KEY[k].name}</b></span>
+            <ProfLabel m={m} k={k} />
+            <SpellControls game={game} c={c} k={k} />
           </div>
-        );
-      })}
+          <div class="small muted">{spellEffectText(k, profOf(m, k))}</div>
+        </div>
+      ))}
     </>
   );
 }
+
+/** 熟練度の表示 */
+export function ProfLabel({ m, k }: { m: MagicState; k: string }) {
+  const p = profOf(m, k);
+  return <span class="muted">熟練度{p}{p < MAX_PROF ? `（${m.spells[k].uses}/${nextProfUses(m, k)}回）` : '（最大）'}</span>;
+}
+
+/** 魔法の操作（自動のチェック・使う/オンオフのボタン） */
+export function SpellControls({ game, c, k }: { game: Game; c: Colonist; k: string }) {
+  const w = game.world;
+  const m = c.magic!;
+  const d = SPELL_BY_KEY[k];
+  const s = m.spells[k];
+  const why = cannotCast(c, w, k);
+  return (
+    <span style={{ marginLeft: 'auto', display: 'flex', gap: '4px', alignItems: 'center' }}>
+      {d.autoAllowed && (
+        <label class="small" style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+          <input type="checkbox" checked={s.auto} onChange={(ev) => ((s.auto = (ev.target as HTMLInputElement).checked), game.changed.emit())} />自動
+        </label>
+      )}
+      {d.kind === 'toggle' ? (
+        <button class={`btn small-btn ${s.on ? 'on' : ''}`} disabled={c.downed} onClick={() => (castSpell(c, w, k), game.changed.emit())}>{s.on ? 'オン' : 'オフ'}</button>
+      ) : (
+        <button class="btn small-btn" disabled={!!why || c.downed} onClick={() => (castSpell(c, w, k), game.changed.emit())}>
+          {why ? why : `使う（マナ${d.cost}）`}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** ジョブのマーク（装飾付きの1文字） */
+export function JobMarks({ m }: { m?: MagicState }) {
+  if (!m?.jobs.length) return null;
+  return (
+    <>
+      {m.jobs.map((j) => (
+        <span class="jobmark" style={{ background: jobCss(j) }} title={`${JOB_BY_KEY[j].name} Lv${m.levels[j]?.level ?? 1}`}>{JOB_BY_KEY[j].mark}</span>
+      ))}
+    </>
+  );
+}
+
+export { ManaBar };
 
 /** 襲撃者・訪問者のジョブ（表示だけ） */
 export function MagicSummary({ m }: { m?: MagicState }) {

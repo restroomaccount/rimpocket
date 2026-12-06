@@ -1,3 +1,4 @@
+import { JobMarks } from './MagicPanel';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SKY_BY_KEY } from '../data/weather';
 import type { Game } from '../game';
@@ -53,6 +54,7 @@ function ColonistBar({ game }: { game: Game }) {
           >
             <i style={{ background: moodColor(c.needs.mood) }} />
             {c.name}
+            <JobMarks m={c.magic} />
             {st && <small>{st}</small>}
             {game.followId === c.id && <small>📍</small>}
           </button>

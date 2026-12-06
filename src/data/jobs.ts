@@ -7,6 +7,10 @@
 export interface JobDef {
   key: string;
   name: string;
+  /** 識別用の1文字（マップ・住人のチップに装飾付きで出す） */
+  mark: string;
+  /** マークの色 */
+  color: number;
   /** 最大マナ（Lv1） */
   mana: number;
   /** マナ回復（Lv1、1分あたり） */
@@ -17,8 +21,10 @@ export interface JobDef {
 }
 
 export const JOBS: JobDef[] = [
-  { key: 'apprentice', name: '見習い', mana: 30, regen: 0.05, spells: { 1: 'focus', 5: 'boost', 10: 'clean' }, desc: '魔法に目覚めたばかりの者。小さな魔法をいくつか覚える' },
+  { key: 'apprentice', name: '見習い', mark: '見', color: 0x4a9ad8, mana: 30, regen: 0.05, spells: { 1: 'focus', 5: 'boost', 10: 'clean' }, desc: '魔法に目覚めたばかりの者。小さな魔法をいくつか覚える' },
 ];
+/** マークの色（CSS） */
+export const jobCss = (key: string): string => `#${(JOB_BY_KEY[key]?.color ?? 0x888888).toString(16).padStart(6, '0')}`;
 export const JOB_BY_KEY = Object.fromEntries(JOBS.map((j) => [j.key, j])) as Record<string, JobDef>;
 
 /** 持てるジョブの数 */
