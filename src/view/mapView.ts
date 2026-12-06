@@ -1475,6 +1475,18 @@ export class MapView {
     for (const c of world.colonists) regenRing(c);
     for (const e of world.enemies) regenRing(e);
     for (const a of world.animals) regenRing(a);
+    // 付与術士の効果: 頭の上の小さな色の点（パワー=赤・ガード=青・クイック=黄・レストレス=紫）、無敵は金の輪
+    const ENCH: Record<string, number> = { power: 0xff6a5a, guard: 0x5aa8ff, quick: 0xffe05a, restless: 0xc08aff };
+    const enchMarks = (u: Colonist | Enemy | Animal) => {
+      if (!u.buffs?.length) return;
+      const [px, py] = this.colonistPos(u);
+      const dots = u.buffs.filter((b) => ENCH[b.key] && b.until > world.tick);
+      dots.forEach((b, k) => og.circle(px + (k - (dots.length - 1) / 2) * TILE * 0.2, py - TILE * 1.05, TILE * 0.075).fill({ color: ENCH[b.key] }).stroke({ width: lw, color: 0x2a1a10, alpha: 0.7 }));
+      if (u.buffs.some((b) => b.key === 'invincible' && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.62).stroke({ width: lw * 2.5, color: 0xffd84a, alpha: 0.6 + 0.35 * Math.sin(t * 8) });
+    };
+    for (const c of world.colonists) enchMarks(c);
+    for (const e of world.enemies) enchMarks(e);
+    for (const a of world.animals) enchMarks(a);
   }
 
   /** 向きの矢印（マス (x,y) の、向いている側の縁に） */

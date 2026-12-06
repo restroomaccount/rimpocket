@@ -4886,3 +4886,105 @@ describe('魔法とジョブ（その4: 自然術士）', () => {
     expect(c.magic?.jobs).toEqual(['druid']);
   });
 });
+
+import { auraEffect, guardEffect, invincibleEffect, powerEffect, quickEffect } from '../src/data/spells';
+import { tryAutoEnchant } from '../src/sim/enchant';
+
+/** 付与術士 Lv40（全部の魔法）＋マナ満タン・自動オフ */
+const archenchanter = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { enchanter: { level: 40, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'enchanter');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その5: 付与術士）', () => {
+  it('付与術士 Lv1/5/8/22/30 で覚え、どれも初期で自動オン', () => {
+    const w = noTraits(World.create(401));
+    const c = w.colonists[0];
+    takeJob(c, w, 'enchanter');
+    expect(Object.keys(c.magic!.spells)).toEqual(['power']);
+    expect(c.magic!.spells.power.auto).toBe(true);
+    const { c: d } = archenchanter(402);
+    for (const k of ['power', 'guard', 'quick', 'restless', 'invincible']) expect(d.magic!.spells[k]).toBeDefined();
+  });
+
+  it('パワー・クイック: 範囲の味方の与ダメージ・運搬・移動・攻撃速度が上がり、時間で切れる。範囲の外と敵にはかからない', () => {
+    const { w, c } = archenchanter(403);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 1;
+    o.y = o.fromY = c.y;
+    const far = w.colonists[2];
+    const e = placeFoe(w, c.x, c.y + 1);
+    const dmg = statsOf(o).damage, kg = carryKg(o), mv = statsOf(o).moveMult, cd = statsOf(o).cooldown;
+    expect(castSpell(c, w, 'power', { x: c.x, y: c.y })).toBe(true);
+    expect(castSpell(c, w, 'quick', { x: c.x, y: c.y })).toBe(true);
+    expect(statsOf(o).damage).toBeCloseTo(dmg * (1 + powerEffect(0).dmg));
+    expect(carryKg(o)).toBeGreaterThan(kg + powerEffect(0).carry * 0.5);
+    expect(statsOf(o).moveMult).toBeCloseTo(mv * (1 + quickEffect(0).move));
+    expect(statsOf(o).cooldown).toBeLessThan(cd);
+    expect(far.buffs).toBeUndefined();
+    expect(e.buffs).toBeUndefined();
+    run(w, Math.round(auraEffect(0).hours * TICKS_PER_HOUR) + 120);
+    expect(o.buffs ?? []).toEqual([]);
+  });
+
+  it('ガード: 受けるダメージが減り、身体強化と重ねて効く。インビンシブル中はダメージを受けない', () => {
+    const { w, c } = archenchanter(404);
+    castSpell(c, w, 'guard', { x: c.x, y: c.y });
+    w.hurtColonist(c, 10, 'bruise', 'torso');
+    expect(injSum(c.health)).toBeCloseTo(10 * (1 - guardEffect(0).cut));
+    const before = injSum(c.health);
+    expect(castSpell(c, w, 'invincible', { id: c.id, x: c.x, y: c.y })).toBe(true);
+    w.hurtColonist(c, 50, 'cut', 'torso');
+    expect(injSum(c.health)).toBeCloseTo(before);
+    run(w, Math.round(invincibleEffect(0).secs * 60) + 120);
+    w.hurtColonist(c, 5, 'cut', 'larm');
+    expect(injSum(c.health)).toBeGreaterThan(before + 3);
+  });
+
+  it('レストレス: 睡眠・娯楽・食事が減らない。敵にもかけられる', () => {
+    const { w, c } = archenchanter(405);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 1;
+    o.y = o.fromY = c.y;
+    expect(castSpell(c, w, 'restless', { id: o.id, x: o.x, y: o.y })).toBe(true);
+    const n = { ...o.needs };
+    run(w, 1500);
+    expect(o.needs.food).toBeCloseTo(n.food);
+    expect(o.needs.rest).toBeGreaterThanOrEqual(n.rest - 1e-9);
+    const e = placeFoe(w, c.x + 2, c.y);
+    c.magic!.spells.restless.ready = 0;
+    expect(castSpell(c, w, 'restless', { id: e.id, x: e.x, y: e.y })).toBe(true);
+  });
+
+  it('自動使用: かかっていない味方がいれば使う。インビンシブルは敵が近いときだけ', () => {
+    const { w, c } = archenchanter(406);
+    openGround(w, c);
+    c.magic!.spells.invincible.auto = true;
+    expect(tryAutoEnchant(c, w)).toBe(false); // 敵がいない
+    c.magic!.spells.guard.auto = true;
+    expect(tryAutoEnchant(c, w)).toBe(true);
+    expect(c.magic!.cast?.key).toBe('guard');
+    cancelCast(c);
+    placeFoe(w, c.x + 3, c.y);
+    expect(tryAutoEnchant(c, w)).toBe(true);
+    expect(c.magic!.cast?.key).toBe('invincible');
+  });
+
+  it('付与術士の書: 使うと付与術士に就く', () => {
+    expect(FACTIONS_BY_KEY.guild.stock!.some(([d]) => d === 'enchantbook')).toBe(true);
+    const w = World.create(407);
+    const c = w.colonists[0];
+    w.dropItem(c.x + 1, c.y, 'enchantbook', 1);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'enchantbook')![0];
+    expect(orderAwaken(c, w, i)).toBeNull();
+    run(w, 1200);
+    expect(c.magic?.jobs).toEqual(['enchanter']);
+  });
+});

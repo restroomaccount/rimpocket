@@ -137,7 +137,7 @@ export function tickHealing(w: World): void {
       }
     }
   }
-  if (w.tick % 600 === 20) for (const u of [...w.colonists, ...w.enemies, ...w.animals] as HealPawn[]) pruneBuffs(u, w.tick);
+  for (const u of [...w.colonists, ...w.enemies, ...w.animals] as HealPawn[]) pruneBuffs(u, w.tick);
 }
 
 /** 自動のヒールを使う相手か（ダウン・出血中・重いけが） */

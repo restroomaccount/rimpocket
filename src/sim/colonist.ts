@@ -1,6 +1,7 @@
 import { addJobXp, boostOf, cancelCast, cannotTakeJob, maxMana, takeJob, tickCast, tickMagic } from './magic';
 import { buffPower } from './buffs';
 import { gravityMult } from './nature';
+import { powerCarry, restless } from './enchant';
 import { autoSpellRange, slowed, stepCastOrder, tryCombatSpell } from './spellcast';
 import { SLOW_MULT, SPELL_BY_KEY } from '../data/spells';
 import { JOB_BY_KEY, JOB_SEEDS, SKILL_TO_JOB_XP } from '../data/jobs';
@@ -587,9 +588,10 @@ function updateNeeds(c: Colonist, w: World): void {
   }
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
   if (w.tick % SENSE_INTERVAL === c.id % SENSE_INTERVAL && !c.asleep) senseSurroundings(c, w);
-  n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1) * traitHungerMult(c));
-  if (!c.asleep) n.rest = Math.max(0, n.rest - REST_DRAIN);
-  if (!c.asleep && c.job?.kind !== 'relax') n.joy = Math.max(0, n.joy - JOY_DRAIN);
+  const keep = restless(c); // レストレス: 睡眠・娯楽・食事が減らない
+  if (!keep) n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1) * traitHungerMult(c));
+  if (!c.asleep && !keep) n.rest = Math.max(0, n.rest - REST_DRAIN);
+  if (!c.asleep && !keep && c.job?.kind !== 'relax') n.joy = Math.max(0, n.joy - JOY_DRAIN);
   const target = moodTarget(c, w);
   n.mood += Math.sign(target - n.mood) * Math.min(Math.abs(target - n.mood), MOOD_RATE);
 
@@ -1285,7 +1287,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : '🌱', 200);
+        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : '🌱', 200);
       }
       // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
       job.work++;
@@ -1621,7 +1623,7 @@ function shootAnimal(c: Colonist, w: World, a: Animal): void {
 
 /** 住人が一度に運べる重さ（腕を痛めていると減る） */
 export function carryKg(c: Colonist): number {
-  return Math.round((CARRY_KG + (boostOf(c)?.carry ?? 0)) * armMult(c.health) * 10) / 10;
+  return Math.round((CARRY_KG + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * armMult(c.health) * 10) / 10;
 }
 /** その品物を一度に運べる個数 */
 function canCarry(c: Colonist, def: string): number {

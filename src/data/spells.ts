@@ -140,6 +140,32 @@ export const SPELLS: SpellDef[] = [
     profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
     desc: 'オンの間、最大マナが減るかわりに、受けるダメージをまわりの木・植物が肩代わりする（植物は力が尽きると枯れる。野生の木・茂みから先に使い、作物は最後）',
   },
+  // ---- 付与術士 ----
+  {
+    key: 'power', name: 'パワー', icon: '⚔', cost: 12, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲の味方（住人・家畜）に、しばらく与えるダメージ増加と運搬量アップをかける。自動では、かかっていない味方がいればいつでも使う',
+  },
+  {
+    key: 'guard', name: 'ガード', icon: '🛡', cost: 12, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲の味方に、しばらく受けるダメージ減少をかける（身体強化と重ねて効く）',
+  },
+  {
+    key: 'quick', name: 'クイック', icon: '💨', cost: 14, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲の味方に、しばらく移動速度と攻撃速度の上昇をかける',
+  },
+  {
+    key: 'restless', name: 'レストレス', icon: '☕', cost: 15, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '1人に、しばらく睡眠・娯楽・食事が減らなくなる効果をかける（誰にでも）',
+  },
+  {
+    key: 'invincible', name: 'インビンシブル', icon: '🌟', cost: 25, kind: 'cast', target: 'ally', castSec: 2, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '1人を短いあいだ無敵にする（ダメージを受けない。誰にでも）。自動では、近くに敵がいる味方に使う',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -220,6 +246,29 @@ export function gravityEffect(p: number) {
 export function dryadEffect(p: number) {
   return { manaPenalty: 25 - 1.5 * p, radius: 4 + Math.floor(p / 5), absorb: 0.6 + 0.04 * p };
 }
+/** 付与術士の範囲の魔法（パワー・ガード・クイック）に共通: 範囲（半径）・続く時間・射程・間隔（時間） */
+export function auraEffect(p: number) {
+  return { radius: p >= 8 ? 4 : p >= 4 ? 3 : 2, hours: 2 + 0.2 * p, range: 6 + 0.3 * p, interval: 3 - 0.15 * p };
+}
+/** パワー: 与ダメージ・運搬（kg） / ガード: 受けるダメージの減り / クイック: 移動・攻撃の間隔の減り */
+export function powerEffect(p: number) {
+  return { dmg: 0.15 + 0.02 * p, carry: 10 + 2 * p };
+}
+export function guardEffect(p: number) {
+  return { cut: 0.15 + 0.02 * p };
+}
+export function quickEffect(p: number) {
+  return { move: 0.15 + 0.02 * p, atk: 0.15 + 0.015 * p };
+}
+/** レストレス: 続く時間・射程・間隔（時間） */
+export function restlessEffect(p: number) {
+  return { hours: 4 + 0.4 * p, range: 5 + 0.3 * p, interval: 12 - 0.6 * p };
+}
+/** インビンシブル: 続く秒数・射程・間隔（時間） */
+export function invincibleEffect(p: number) {
+  return { secs: 5 + 0.5 * p, range: 6 + 0.3 * p, interval: 6 - 0.3 * p };
+}
+export const AURA_SPELLS = ['power', 'guard', 'quick'];
 /** 鈍足のあいだの移動速度 */
 export const SLOW_MULT = 0.6;
 
@@ -241,6 +290,9 @@ export function spellRange(key: string, p: number): number {
     case 'growup': return growEffect(p).range;
     case 'improve': return improveEffect(p).range;
     case 'gravity': return gravityEffect(p).range;
+    case 'power': case 'guard': case 'quick': return auraEffect(p).range;
+    case 'restless': return restlessEffect(p).range;
+    case 'invincible': return invincibleEffect(p).range;
   }
   return 0;
 }
@@ -253,6 +305,7 @@ export function spellRadius(key: string, p: number): number {
     case 'growup': return growEffect(p).radius;
     case 'improve': return improveEffect(p).radius;
     case 'gravity': return gravityEffect(p).radius;
+    case 'power': case 'guard': case 'quick': return auraEffect(p).radius;
   }
   return 0;
 }
@@ -279,6 +332,9 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'growup': return growEffect(p).interval * H;
     case 'improve': return improveEffect(p).interval * H;
     case 'gravity': return gravityEffect(p).cdSec * S;
+    case 'power': case 'guard': case 'quick': return auraEffect(p).interval * H;
+    case 'restless': return restlessEffect(p).interval * H;
+    case 'invincible': return invincibleEffect(p).interval * H;
   }
   return 0;
 }
@@ -373,6 +429,21 @@ export function spellEffectText(key: string, p: number): string {
     case 'gravity': {
       const e = gravityEffect(p);
       return `${area(e.radius)}に${r1(e.secs)}秒、移動×${r1(e.mult)}（全員）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'power': case 'guard': case 'quick': {
+      const a = auraEffect(p);
+      const what = key === 'power' ? `与ダメージ+${Math.round(powerEffect(p).dmg * 100)}%・運搬+${powerEffect(p).carry}kg`
+        : key === 'guard' ? `受けるダメージ−${Math.round(guardEffect(p).cut * 100)}%`
+        : `移動+${Math.round(quickEffect(p).move * 100)}%・攻撃速度+${Math.round(quickEffect(p).atk * 100)}%`;
+      return `${area(a.radius)}の味方に${fmtH(a.hours)}、${what}・射程${r1(a.range)}（間隔${fmtH(a.interval)}・${cast}）`;
+    }
+    case 'restless': {
+      const e = restlessEffect(p);
+      return `${fmtH(e.hours)}、睡眠・娯楽・食事が減らない・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'invincible': {
+      const e = invincibleEffect(p);
+      return `${r1(e.secs)}秒間、無敵・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

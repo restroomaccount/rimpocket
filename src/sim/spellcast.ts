@@ -16,6 +16,8 @@ import { allyProblem, anyPawn, applyHealSpell } from './healing';
 import { applyNatureSpell } from './nature';
 
 const NATURE_SPELLS = new Set(['bumpsand', 'growup', 'improve', 'gravity']);
+const ENCHANT_SPELLS = new Set(['power', 'guard', 'quick', 'restless', 'invincible']);
+import { applyEnchantSpell } from './enchant';
 import { traitMagicMult } from './traits';
 import { snowable } from './weather';
 import type { World } from './world';
@@ -128,6 +130,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   const tg = SPELL_BY_KEY[key].target;
   const slack = tg === 'pawn' || tg === 'ally' ? RANGE_SLACK : 0;
   if (targetProblem(w, u, key, t, slack)) return false;
+  if (ENCHANT_SPELLS.has(key)) return applyEnchantSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   const fx = (kind: 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'magic', x1: number, y1: number, x2: number, y2: number, ticks: number, r?: number) =>

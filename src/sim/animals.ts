@@ -5,6 +5,7 @@ import {
 } from '../data/animals';
 import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
+import { guardMult, quickMove } from './enchant';
 import { healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
 import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
@@ -300,6 +301,8 @@ export type Attacker = { id: number; x: number; y: number };
  */
 export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, kind: WoundKind = 'cut'): void {
   const def = ANIMAL_BY_KEY[a.def];
+  dmg *= guardMult(a); // ガード・インビンシブル
+  if (dmg <= 0) return;
   if (a.tame) {
     dmg = Math.max(1, Math.round(dmg * combatTaken(trainLv(a, 'combat'))));
     a.asleep = false;
@@ -490,7 +493,7 @@ export function tickAnimal(a: Animal, w: World): void {
     a.heldBy = 0;
   }
   if (a.moveProgress < 1) {
-    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y)) / a.stepTicks);
+    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * quickMove(a)) / a.stepTicks);
     return;
   }
   // 戦い・捕食（反撃・家畜の防衛・狩り）

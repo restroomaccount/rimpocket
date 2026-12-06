@@ -45,6 +45,7 @@ import { BIOME_BY_KEY, DEFAULT_BIOME } from '../data/biomes';
 import { SKY_BY_KEY, SNOW_DEEP, SNOW_SPEED, SNOW_THIN, snowLevel } from '../data/weather';
 import { FIRE_STEP, FireState, tickFires } from './fire';
 import { tickHealing, type HealZone } from './healing';
+import { guardMult } from './enchant';
 import { dryadAbsorb, regrowVigor, tickNature, type GravityZone } from './nature';
 import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 
@@ -863,7 +864,7 @@ export class World implements PathGrid {
   }
   /** 住人にけがを負わせる（部位は省略でランダム）。部位を失う・致命傷・ダウンの処理もここで */
   hurtColonist(c: Colonist, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
-    dmg = dryadAbsorb(this, c, dmg); // ドライアディケーション（植物が肩代わり）
+    dmg = dryadAbsorb(this, c, dmg * guardMult(c)); // ガード・インビンシブル → ドライアディケーション（植物が肩代わり）
     if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= traitDamageTakenMult(c); // 頑丈
     dmg *= 1 - (boostOf(c)?.guard ?? 0); // 身体強化
@@ -881,7 +882,7 @@ export class World implements PathGrid {
   }
   /** 敵に怪我を負わせる。急所が壊れたら死に、痛み・出血がひどければダウン */
   hurtEnemy(e: Enemy, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
-    dmg = dryadAbsorb(this, e, dmg); // ドライアディケーション
+    dmg = dryadAbsorb(this, e, dmg * guardMult(e)); // ガード・インビンシブル → ドライアディケーション
     if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= 1 - (boostOf(e)?.guard ?? 0); // 身体強化
     const r = injureHealth(e.health, part ?? pickPart(e.health, this.rng.next()), kind, dmg);

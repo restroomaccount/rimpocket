@@ -11,6 +11,7 @@ import { SKY_BY_KEY } from '../data/weather';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import { boostOf } from './magic';
+import { powerMult, quickCooldown, quickMove } from './enchant';
 import { hasTrait, traitMagicMult, traitMoveMult } from './traits';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
@@ -64,29 +65,31 @@ export function statsOf(u: Unit): CombatStats {
     return {
       role,
       weaponName: wd.name,
-      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1),
+      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * powerMult(u),
       range: wd.range!,
-      cooldown: Math.round(wd.cooldown! * tCd),
+      cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u)),
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h),
       armor: (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor,
       evasion: xd?.evasion ?? 0,
-      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)),
+      moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)) * quickMove(u),
       wound: woundOf(role, wq?.def ?? 'fists'),
     };
   }
   const d = ENEMY_BY_KEY[u.def];
   const wd = u.weapon ? GEAR_BY_KEY[u.weapon] : null;
-  const atk = wd ? { damage: wd.damage!, range: wd.range!, cooldown: wd.cooldown!, accuracy: wd.accuracy! * 0.85 } : d.attack!;
+  // 武器も素の攻撃もない人型（武器を落とした襲撃者など）は素手
+  const atk = wd ? { damage: wd.damage!, range: wd.range!, cooldown: wd.cooldown!, accuracy: wd.accuracy! * 0.85 } : d.attack ?? { damage: FISTS.damage!, range: FISTS.range!, cooldown: FISTS.cooldown!, accuracy: FISTS.accuracy! * 0.85 };
   const boost = boostOf(u);
   const erole = wd?.role ?? 'melee';
   return {
     role: erole,
     weaponName: wd?.name ?? 'きば・体当たり',
     ...atk,
-    damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1),
+    damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1) * powerMult(u),
+    cooldown: Math.round(atk.cooldown * quickCooldown(u)),
     armor: u.armor ? GEAR_BY_KEY[u.armor].armor ?? 0 : 0,
     evasion: 0,
-    moveMult: 1 + (boost?.move ?? 0),
+    moveMult: (1 + (boost?.move ?? 0)) * quickMove(u),
     wound: woundOf(wd?.role ?? 'melee', u.weapon, u.def),
   };
 }
