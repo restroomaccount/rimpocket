@@ -26,6 +26,7 @@ import { ANIMAL_BY_KEY } from '../data/animals';
 import { isHostileAnimal, type Animal } from '../sim/animals';
 import type { Enemy } from '../sim/enemies';
 import { buffOf } from '../sim/buffs';
+import { cursed, orderUndeadAttack, orderUndeadHold, sealed } from '../sim/necro';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf, statsOf } from '../sim/combat';
@@ -256,7 +257,7 @@ export class MapView {
   private enemySprites = new Map<number, EnemySprite>();
   private visitorSprites = new Map<number, EnemySprite>();
   private fx = new Graphics();
-  private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean; hunt: boolean }>();
+  private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean; hunt: boolean; pawn?: PawnPic }>();
   private overlay = new Graphics();
   /** 配置前プレビューの絵 */
   private ghost = new Sprite();
@@ -999,9 +1000,21 @@ export class MapView {
       const d = ANIMAL_BY_KEY[a.def];
       const root = new Container();
       const body = new Container();
-      const pic = sprite(T(`a:${a.def}`), TILE * d.size * 3.2);
-      pic.anchor.set(0.5, 0.62);
-      body.addChild(pic);
+      const ud = a.summon?.undead;
+      let pawn: PawnPic | undefined;
+      if (ud?.look && a.def === 'undead') {
+        // 人のアンデッド: 元の見た目を青白く（ぼろの服）
+        pawn = newPawnPic({ look: ud.look, species: ud.species ?? 'inu', outfit: '#5a5a4e' });
+        setPawnPose(pawn, '0');
+        pawn.pic.tint = ud.stage === 'rotten' ? 0x9ab888 : 0xb8d0b0;
+        body.addChild(pawn.pic);
+      } else {
+        const pic = sprite(T(`a:${a.def}`), TILE * d.size * 3.2);
+        pic.anchor.set(0.5, 0.62);
+        // 動物のアンデッドはくすんだ緑、白骨は灰色がかった色
+        if (ud && a.def !== 'skeleton') pic.tint = ud.stage === 'bones' ? 0xb8b0a0 : 0x9ab88a;
+        body.addChild(pic);
+      }
       if (a.tame && !a.summon) body.addChild(new Text({ text: '♥', style: { fontSize: 9, fill: 0xff6a9a, stroke: { color: 0xffffff, width: 2 } }, resolution: 3, x: -TILE * 0.35, y: -TILE * 0.5 }));
       // 狩猟・トドメ指定の印（赤い照準）
       if (a.huntWanted || a.finishWanted) {
@@ -1010,16 +1023,16 @@ export class MapView {
         root.addChild(mk);
       }
       const label = new Text({
-        text: a.summon ? `✦${a.name}` : a.tame ? a.name : d.name,
-        style: { fontSize: 10, fill: a.summon ? 0xe0d0ff : a.tame ? 0xffe0ee : 0xffffff, stroke: { color: 0x000000, width: 3 } },
+        text: ud ? `💀${a.name}` : a.summon ? `✦${a.name}` : a.tame ? a.name : d.name,
+        style: { fontSize: 10, fill: ud ? 0xc8e0b8 : a.summon ? 0xe0d0ff : a.tame ? 0xffe0ee : 0xffffff, stroke: { color: 0x000000, width: 3 } },
         resolution: 3,
       });
       label.anchor.set(0.5, 0);
-      label.y = TILE * d.size * 1.3 + 2;
+      label.y = pawn ? TILE * 0.42 : TILE * d.size * 1.3 + 2;
       label.alpha = 0.9;
       root.addChild(body, label);
       this.units.addChildAt(root, 0);
-      s = { root, body, label, tame: a.tame, hunt: !!(a.huntWanted || a.finishWanted) };
+      s = { root, body, label, tame: a.tame, hunt: !!(a.huntWanted || a.finishWanted), pawn };
       this.animalSprites.set(a.id, s);
     }
     return s;
@@ -1083,8 +1096,34 @@ export class MapView {
       game.changed.emit();
       return;
     }
-    // 命令モードの住人を選んでいるとき: 敵・動物タップ=攻撃、地面タップ=移動
     const sel = game.selection;
+    // アンデッドを選んでいるとき（常に命令モード）: 敵・怒っている動物をタップ=攻撃、地面タップ=そこで待機
+    const und = sel?.kind === 'animal' ? world.animals.find((a) => a.id === sel.id && !a.gone && a.summon?.undead) : undefined;
+    if (und) {
+      let foe: { id: number } | undefined = bestE && bestE.state === 'raid' ? bestE : undefined;
+      if (!foe) {
+        let pd = hitR;
+        for (const a of world.animals) {
+          if (a.tame || a.downed || a.gone) continue;
+          const [ax, ay] = this.colonistPos(a);
+          const d = Math.hypot(ax - wx, ay - wy);
+          if (d < pd) (foe = a), (pd = d);
+        }
+      }
+      if (foe) {
+        orderUndeadAttack(und, foe.id);
+        game.changed.emit();
+        return;
+      }
+      const onPawn = [...world.colonists, ...world.animals].some((u) => u !== und && !(u as Animal).gone && Math.hypot(this.colonistPos(u)[0] - wx, this.colonistPos(u)[1] - wy) < hitR);
+      if (!onPawn && world.inBounds(tx, ty) && world.walkable(world.idx(tx, ty))) {
+        orderUndeadHold(world, und, tx, ty);
+        this.moveMark = { x: tx, y: ty, until: performance.now() + 600 };
+        game.changed.emit();
+        return;
+      }
+    }
+    // 命令モードの住人を選んでいるとき: 敵・動物タップ=攻撃、地面タップ=移動
     const drafted = sel?.kind === 'colonist' ? world.colonists.find((c) => c.id === sel.id && c.drafted) : undefined;
     if (drafted) {
       let prey: Animal | undefined, pd = hitR;
@@ -1357,6 +1396,46 @@ export class MapView {
         const wEnd = TILE * 1.2;
         fx.poly([x1 + nx * 3, y1 + ny * 3, x2 + nx * wEnd, y2 + ny * wEnd, x2 - nx * wEnd, y2 - ny * wEnd, x1 - nx * 3, y1 - ny * 3], true).fill({ color: 0xff7a2a, alpha: 0.55 * left });
         fx.poly([x1 + nx * 1.5, y1 + ny * 1.5, x2 + nx * wEnd * 0.5, y2 + ny * wEnd * 0.5, x2 - nx * wEnd * 0.5, y2 - ny * wEnd * 0.5, x1 - nx * 1.5, y1 - ny * 1.5], true).fill({ color: 0xffe070, alpha: 0.7 * left });
+      } else if (f.kind === 'necro') {
+        // 死体が起きる / アンデッドが崩れる: 地面から立ちのぼる紫と緑の闇
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 60));
+        const rad = ((f.r ?? 0.5) + 0.4) * TILE;
+        fx.ellipse(x1, y1 + TILE * 0.2, rad, rad * 0.45).fill({ color: 0x3a1a4a, alpha: 0.5 * left }).stroke({ width: 2, color: 0x9a6ad8, alpha: 0.9 * left });
+        for (let k = 0; k < 5; k++) {
+          const ox = (k - 2) * rad * 0.35, rise = (1 - left) * TILE * (1 + (k % 2) * 0.6);
+          fx.circle(x1 + ox, y1 - rise, TILE * (0.1 + 0.04 * (k % 3))).fill({ color: k % 2 ? 0x8ad870 : 0xb48cff, alpha: 0.8 * left });
+        }
+      } else if (f.kind === 'curse') {
+        // 呪い: 紫の範囲にクモの巣
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.3).fill({ color: 0x5a2a7a, alpha: 0.28 * left }).stroke({ width: 2, color: 0xc890ff, alpha: 0.85 * left });
+        for (let k = 0; k < 8; k++) {
+          const ang = (k * Math.PI) / 4;
+          fx.moveTo(x1, y1).lineTo(x1 + Math.cos(ang) * half * 0.9, y1 + Math.sin(ang) * half * 0.9);
+        }
+        fx.stroke({ width: 1, color: 0xe0c8ff, alpha: 0.7 * left });
+        fx.circle(x1, y1, half * 0.35).circle(x1, y1, half * 0.7).stroke({ width: 1, color: 0xe0c8ff, alpha: 0.6 * left });
+      } else if (f.kind === 'burst') {
+        // 屍の爆発: 暗い紫の爆風と緑の飛沫
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.circle(x1, y1, half * (1.1 - left * 0.4)).fill({ color: 0x4a1a5a, alpha: 0.45 * left }).stroke({ width: 3, color: 0xb070ff, alpha: 0.9 * left });
+        fx.circle(x1, y1, half * (0.6 - left * 0.3)).fill({ color: 0xa8e070, alpha: 0.5 * left });
+        for (let k = 0; k < 8; k++) {
+          const ang = k * 0.785 + f.x1, d = half * (1.2 - left * 0.6);
+          fx.circle(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d, TILE * 0.09).fill({ color: 0x8ad870, alpha: left });
+        }
+      } else if (f.kind === 'seal') {
+        // 魔法封じ: 相手に重なる錠前の輪
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const r = TILE * (0.5 + 0.3 * left);
+        fx.circle(x1, y1, r).stroke({ width: 2.5, color: 0x8a7ab0, alpha: left });
+        fx.moveTo(x1 - r * 0.7, y1 - r * 0.7).lineTo(x1 + r * 0.7, y1 + r * 0.7).stroke({ width: 2.5, color: 0x8a7ab0, alpha: left });
+      } else if (f.kind === 'deathless') {
+        // 不死身: 骨色の光が立ちのぼる
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 60));
+        fx.ellipse(x1, y1 - TILE * 0.2, TILE * 0.6, TILE * (0.8 + (1 - left) * 0.4)).fill({ color: 0xf0e8d0, alpha: 0.3 * left }).stroke({ width: 2, color: 0xb48cff, alpha: 0.8 * left });
       } else if (f.kind === 'melee') fx.moveTo(x2 - 8, y2 - 8).lineTo(x2 + 8, y2 + 8).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'trap') fx.circle(x2, y2, 12).stroke({ width: 3, color: 0xffffff, alpha: 0.9 });
       else if (f.kind === 'guard') fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xff6a5a, alpha: 0.85 }).circle(x2, y2, 7).fill({ color: 0xffb0a0, alpha: 0.75 });
@@ -1370,6 +1449,7 @@ export class MapView {
       const s = this.animalSprite(a);
       const [px, py] = this.colonistPos(a);
       s.root.position.set(px, py);
+      if (s.pawn) setPawnPose(s.pawn, '0'); // 人のアンデッド（テクスチャは必要になったときに作られる）
       s.body.scale.x = a.x < a.fromX ? -1 : a.x > a.fromX ? 1 : s.body.scale.x;
       // 倒れている動物は横倒し・半透明
       s.body.rotation = a.downed ? Math.PI / 2 : 0;
@@ -1423,6 +1503,7 @@ export class MapView {
       }
     }
     this.drawMagicOverlay(og, lw);
+    this.drawNecroOverlay(og, lw);
     // 命令モード: 移動先と攻撃対象を表示
     for (const c of world.colonists) {
       if (!c.drafted) continue;
@@ -1443,6 +1524,39 @@ export class MapView {
     }
     this.drawBuildPreview(og, lw);
     this.drawRaidPointers(w, h);
+  }
+
+  /** 闇魔導士: 選んだアンデッドの命令（待機の場所・攻撃の相手）、呪い・魔法封じ・不死身の印 */
+  private drawNecroOverlay(og: Graphics, lw: number): void {
+    const world = this.game.world;
+    const sel = this.game.selection;
+    const und = sel?.kind === 'animal' ? world.animals.find((a) => a.id === sel.id && a.summon?.undead) : undefined;
+    const ud = und?.summon?.undead;
+    if (und && ud) {
+      const [ux, uy] = this.colonistPos(und);
+      if (ud.hold !== undefined) {
+        const [hx, hy] = world.xy(ud.hold);
+        og.moveTo(ux, uy).lineTo((hx + 0.5) * TILE, (hy + 0.5) * TILE).stroke({ width: lw, color: 0x7cf29a, alpha: 0.6 });
+        og.circle((hx + 0.5) * TILE, (hy + 0.5) * TILE, TILE * 0.25).stroke({ width: lw * 1.5, color: 0x7cf29a });
+      }
+      const t = ud.attack !== undefined ? world.enemies.find((e) => e.id === ud.attack) ?? world.animals.find((a) => a.id === ud.attack) : undefined;
+      if (t) {
+        const [ex, ey] = this.colonistPos(t);
+        og.moveTo(ux, uy).lineTo(ex, ey).stroke({ width: lw, color: 0xff5a4a, alpha: 0.6 });
+        og.circle(ex, ey, TILE * 0.5).stroke({ width: lw * 1.5, color: 0xff5a4a });
+      }
+    }
+    const t = this.game.world.tick;
+    const mark = (u: Colonist | Enemy | Animal) => {
+      if (!u.buffs) return;
+      const [px, py] = this.colonistPos(u);
+      if (cursed(u)) og.circle(px, py - TILE * 0.2, TILE * 0.55).stroke({ width: lw * 1.4, color: 0xb070ff, alpha: 0.55 + 0.25 * Math.sin(t / 12) });
+      if (sealed(u)) og.circle(px, py - TILE * 1.1, TILE * 0.16).fill({ color: 0x5a4a7a, alpha: 0.9 }).stroke({ width: lw, color: 0xe0d8ff });
+      if (buffOf(u, 'deathless', t)) og.ellipse(px, py - TILE * 0.3, TILE * 0.55, TILE * 0.85).stroke({ width: lw * 1.6, color: 0xf0e8d0, alpha: 0.6 + 0.3 * Math.sin(t / 8) });
+    };
+    for (const e of world.enemies) if (!e.gone) mark(e);
+    for (const c of world.colonists) mark(c);
+    for (const a of world.animals) if (!a.gone) mark(a);
   }
 
   /** 魔法: 狙いを選んでいる住人の射程、魔法の命令の行き先、詠唱中の輪 */

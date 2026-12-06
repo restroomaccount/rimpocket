@@ -54,7 +54,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 40;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -152,8 +152,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -344,9 +344,9 @@ export class World implements PathGrid {
     if (corpseStage(k.rot) !== before) this.version++;
   }
   /** 死体を置く（name: 住人・敵の名前） */
-  dropCorpse(x: number, y: number, def: string, name?: string, rot = 0): void {
+  dropCorpse(x: number, y: number, def: string, name?: string, rot = 0, who?: Pick<CorpseInfo, 'look' | 'species' | 'colonist'>): void {
     if (!ITEM_BY_KEY[def]) return;
-    const corpse: CorpseInfo = { rot };
+    const corpse: CorpseInfo = { rot, ...who };
     if (name) corpse.name = name;
     this.dropItem(x, y, def, 1, 0, 0, { corpse });
   }
@@ -932,7 +932,7 @@ export class World implements PathGrid {
     releaseJob(c, this);
     for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
     this.colonists = this.colonists.filter((o) => o !== c);
-    this.dropCorpse(c.x, c.y, 'corpse_human', c.name);
+    this.dropCorpse(c.x, c.y, 'corpse_human', c.name, 0, { look: c.look, species: c.species, colonist: true });
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
     for (const a of this.animals) if (a.master === c.id) a.master = undefined;
     onColonistDied(c, this);

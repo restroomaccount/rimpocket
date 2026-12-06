@@ -17,6 +17,7 @@ import { isRaider, type Enemy } from './enemies';
 import { anyPawn, type HealPawn } from './healing';
 import { beginCast, cannotCast, profOf, type Mage } from './magic';
 import type { Colonist } from './types';
+import { deathlessTaken } from './necro';
 import type { World } from './world';
 
 /** 効いている付与の熟練度（なければ undefined。切れたものは毎秒掃除される） */
@@ -37,7 +38,7 @@ export function powerCarry(u: Buffed): number {
 export function guardMult(u: Buffed): number {
   if (enchantP(u, 'invincible') !== undefined) return 0;
   const p = enchantP(u, 'guard');
-  return p === undefined ? 1 : 1 - guardEffect(p).cut;
+  return (p === undefined ? 1 : 1 - guardEffect(p).cut) * deathlessTaken(u); // デスレスナイトも重ねて効く
 }
 /** 移動の倍率・攻撃の間隔の倍率（クイック） */
 export function quickMove(u: Buffed): number {

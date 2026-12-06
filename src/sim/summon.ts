@@ -22,6 +22,7 @@ import { findCleaning, findMining, findStoreHaul, type Worker } from './jobs';
 import type { Mage } from './magic';
 import type { SpellTarget } from './spellcast';
 import type { Colonist, ItemStack, Job } from './types';
+import { deathlessHeal, undeadCombat, undeadStats, type UndeadState } from './necro';
 import type { World } from './world';
 
 /** 召喚獣の状態（Animal.summon。セーブに入る） */
@@ -40,6 +41,8 @@ export interface SummonState {
   carry?: ItemStack;
   /** 炎の息の待ち（ドラゴン） */
   breath?: number;
+  /** アンデッド（闇魔導士のイニシエーション。src/sim/necro.ts）。時間では消えない（until は使わない） */
+  undead?: UndeadState;
 }
 
 /** ゴーレムが襲撃者の狙いを引きつける強さ（距離をこのマスぶん近く見せる） */
@@ -54,15 +57,15 @@ export const isSummon = (a: Animal): boolean => !!a.summon;
 /** 召喚獣の強さ */
 export const summonStats = (a: Animal) => summonEffect(a.def, a.summon?.p ?? 0);
 /** 召喚獣の与えるダメージの倍率・受けるダメージの倍率 */
-export const summonDealt = (a: Animal) => summonStats(a).dmg;
-export const summonTaken = (a: Animal) => summonStats(a).taken;
+export const summonDealt = (a: Animal) => (a.summon?.undead ? undeadStats(a).dmg : summonStats(a).dmg);
+export const summonTaken = (a: Animal) => (a.summon?.undead ? undeadStats(a).taken : summonStats(a).taken);
 /** 呼んだ住人 */
 export function summonerOf(w: World, a: Animal): Colonist | undefined {
   return a.summon ? w.colonists.find((c) => c.id === a.summon!.by) : undefined;
 }
 /** 住人が呼んだ、まだいる召喚獣 */
 export function summonsOf(w: World, cid: number, def?: string): Animal[] {
-  return w.animals.filter((a) => !a.gone && a.summon?.by === cid && (!def || a.def === def));
+  return w.animals.filter((a) => !a.gone && a.summon?.by === cid && !a.summon.undead && (!def || a.def === def));
 }
 
 // ---------------------------------------------------------------------------
@@ -178,7 +181,9 @@ export function vanishSummon(w: World, a: Animal, msg: string): void {
   s.carry = undefined;
   releaseSummonJob(w, a);
   a.gone = true;
-  w.effects.push({ x1: a.x, y1: a.y, x2: a.x, y2: a.y, kind: 'summon', until: w.tick + 30, r: ANIMAL_BY_KEY[a.def].size * 1.2 });
+  w.effects.push({ x1: a.x, y1: a.y, x2: a.x, y2: a.y, kind: s.undead ? 'necro' : 'summon', until: w.tick + 30, r: ANIMAL_BY_KEY[a.def].size * 1.2 });
+  // アンデッドは崩れて土に還る（死体は残らない）
+  if (s.undead && (!msg || msg.endsWith('力尽きて消えてしまった'))) msg = `${a.name}は崩れて土に還った`;
   w.onLog(msg);
   w.version++;
 }
@@ -193,9 +198,19 @@ function releaseSummonJob(w: World, a: Animal): void {
 export function tickSummon(a: Animal, w: World): void {
   const s = a.summon!;
   const name = a.name;
-  if (w.tick >= s.until) return vanishSummon(w, a, `${name}は時間が来て還っていった`);
-  if (w.tick % 60 === a.id % 60 && (a.health.injuries.length || a.health.blood < 1)) {
-    if (tickHealth(a.health, 60, buffPower(a, 'regen', w.tick, 1)) === 'bled' || healthDown(a.health)) return vanishSummon(w, a, `${name}は力尽きて消えてしまった`);
+  if (s.undead) {
+    // アンデッド: 時間では消えない。血は流れず、傷はある程度自然に治る
+    if (w.tick % 60 === a.id % 60) {
+      a.health.blood = 1;
+      if (a.health.injuries.length) tickHealth(a.health, 60, undeadStats(a).heal * buffPower(a, 'regen', w.tick, 1) * deathlessHeal(a));
+      a.health.blood = 1;
+      if (healthDown(a.health)) return vanishSummon(w, a, '');
+    }
+  } else {
+    if (w.tick >= s.until) return vanishSummon(w, a, `${name}は時間が来て還っていった`);
+    if (w.tick % 60 === a.id % 60 && (a.health.injuries.length || a.health.blood < 1)) {
+      if (tickHealth(a.health, 60, buffPower(a, 'regen', w.tick, 1) * deathlessHeal(a)) === 'bled' || healthDown(a.health)) return vanishSummon(w, a, `${name}は力尽きて消えてしまった`);
+    }
   }
   if (a.downed) return vanishSummon(w, a, `${name}は力尽きて消えてしまった`);
   if (a.cooldown) a.cooldown--;
@@ -204,7 +219,7 @@ export function tickSummon(a: Animal, w: World): void {
     a.moveProgress = Math.min(1, a.moveProgress + (ANIMAL_BY_KEY[a.def].moveSpeed * gravityMult(w, a.x, a.y) * quickMove(a)) / a.stepTicks);
     return;
   }
-  const fighting = summonCombat(w, a);
+  const fighting = s.undead ? undeadCombat(w, a) : summonCombat(w, a);
   if (a.path.length) {
     const next = a.path[0];
     if (!w.canStep(next, true)) {
@@ -222,6 +237,7 @@ export function tickSummon(a: Animal, w: World): void {
     return;
   }
   if (fighting) return;
+  if (s.undead) return idleNear(w, a);
   if (isWorker(a) && summonWork(w, a)) return;
   idleNear(w, a);
 }

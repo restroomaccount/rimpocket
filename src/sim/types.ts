@@ -28,6 +28,11 @@ export interface CorpseInfo {
   name?: string;
   /** 死んでからの日数（0℃以下では進まない）。2日で腐敗、15日で白骨 */
   rot: number;
+  /** 人の死体の見た目と種族（アンデッドにしたとき使う。SAVE_VERSION 40〜。ないときは名前から決める） */
+  look?: PawnLook;
+  species?: string;
+  /** 住人の死体（アンデッドにすると気分が下がる） */
+  colonist?: boolean;
   /** 指示: 火葬 / 埋葬 */
   order?: 'cremate' | 'bury';
   /** 埋葬先のお墓（省略時は近くの空いたお墓） */

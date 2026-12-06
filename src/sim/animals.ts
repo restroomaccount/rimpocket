@@ -16,6 +16,7 @@ import type { Colonist } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
 import { summonDealt, summonTaken, tickSummon, vanishSummon, type SummonState } from './summon';
+import { curseAcc, curseDmg, curseMove, deathlessHeal } from './necro';
 
 export interface Animal {
   id: number;
@@ -371,12 +372,12 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
   a.cooldown = atk.cooldown;
   w.effects.push({ x1: a.x, y1: a.y, x2: t.u.x, y2: t.u.y, kind: 'melee', until: w.tick + 14 });
   const st = t.kind === 'animal' ? null : statsOf(t.u);
-  if (w.rng.next() > 0.8 * (1 - (st?.evasion ?? 0))) {
+  if (w.rng.next() > 0.8 * curseAcc(a) * (1 - (st?.evasion ?? 0))) {
     t.u.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }
   const armor = atk.wound === 'burn' ? (st?.armor ?? 0) * 0.5 : st?.armor ?? 0;
-  const mult = a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1;
+  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a);
   const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
   t.u.emote = { text: `-${dmg}`, until: w.tick + 40 };
@@ -464,7 +465,7 @@ export function tickAnimal(a: Animal, w: World): void {
   a.food = Math.max(0, a.food - 1 / TICKS_PER_DAY);
   // 出血・傷の治り。血が尽きたら死ぬ。ダウンから回復したら起き上がる
   if (w.tick % HEALTH_INTERVAL === a.id % HEALTH_INTERVAL && (a.health.injuries.length || a.health.blood < 1)) {
-    if (tickHealth(a.health, HEALTH_INTERVAL, (a.asleep ? (onAnimalBed(w, a) === 'bed' ? 1.6 : 1.1) : 1) * buffPower(a, 'regen', w.tick, 1)) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
+    if (tickHealth(a.health, HEALTH_INTERVAL, (a.asleep ? (onAnimalBed(w, a) === 'bed' ? 1.6 : 1.1) : 1) * buffPower(a, 'regen', w.tick, 1) * deathlessHeal(a)) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
     if (!a.downed && healthDown(a.health)) downAnimal(w, a);
     else if (a.downed && healthCanGetUp(a.health)) {
       a.downed = false;
@@ -500,7 +501,7 @@ export function tickAnimal(a: Animal, w: World): void {
     a.heldBy = 0;
   }
   if (a.moveProgress < 1) {
-    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * quickMove(a)) / a.stepTicks);
+    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * quickMove(a) * curseMove(a)) / a.stepTicks);
     return;
   }
   // 戦い・捕食（反撃・家畜の防衛・狩り）

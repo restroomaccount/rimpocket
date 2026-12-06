@@ -192,6 +192,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '竜を呼ぶ。とても強く硬い体と牙に加え、炎の息で敵の群れを焼き払う。召喚士に付き従って戦う。時間で消える。自動では、戦闘中に自分のドラゴンがいなければ呼ぶ',
   },
+  // ---- 闇魔導士 ----
+  {
+    key: 'initiation', name: 'イニシエーション', icon: '💀', cost: 15, kind: 'cast', target: 'tile', castSec: 5, autoAllowed: true, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '死体（人・動物・魔物）をアンデッドにして使役する。アンデッドは時間では消えず、ダウンすると崩れて消える。腐った死体は少し弱く、白骨はスケルトンになってもっと弱い。同時に動かせる数には上限があり、超えると古いものから崩れる。住人の死体を使うと、みんなの気分が下がる。自動では、戦闘中に近くの（住人以外の）死体を起こす',
+  },
+  {
+    key: 'curse', name: 'カース', icon: '🕸', cost: 12, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲の敵（襲撃者と、怒っている動物）を呪い、しばらく移動・攻撃・命中を下げる',
+  },
+  {
+    key: 'necroburst', name: 'ネクロバースト', icon: '💥', cost: 10, kind: 'cast', target: 'tile', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '死体か自分のアンデッドを爆発させ、まわりの敵にダメージ（死体は消える。アンデッドなら威力1.5倍）。自動では、敵のそばにある（住人以外の）死体だけを使う',
+  },
+  {
+    key: 'spellseal', name: 'スペルシール', icon: '🔇', cost: 10, kind: 'cast', target: 'pawn', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '敵1人の魔法をしばらく封じる（詠唱中なら止まる）。自動では、魔法を使える敵に使う',
+  },
+  {
+    key: 'deathless', name: 'デスレスナイト', icon: '🦴', cost: 30, kind: 'cast', target: 'self', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '短いあいだ、受けるダメージが大きく減り、傷がみるみる治る。自動では、近くに敵がいて傷を負っているときに使う',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -320,6 +346,33 @@ export function summonEffect(key: string, p: number) {
       return { ...base, count: 1, hours: 2 + 0.2 * p, taken: 0.6 - 0.02 * p, breath: 12 + 1.2 * p, cd: (300 - 12 * p) * S };
   }
 }
+/** 闇魔導士の魔法 */
+export const NECRO_SPELLS = ['initiation', 'curse', 'necroburst', 'spellseal', 'deathless'];
+/** 死体の状態ごとのアンデッドの強さ */
+export const UNDEAD_STAGE_MULT = { fresh: 1, rotten: 0.8, bones: 0.6 } as const;
+/**
+ * イニシエーション（熟練度0→10）: max = 同時に動かせる数・range = 射程・cdSec = 待ち（秒）・
+ * dmg / size = 攻撃と体の丈夫さの倍率（死体の状態の倍率をかける前）・taken = 受けるダメージの倍率・heal = 傷の治る速さの倍率
+ */
+export function initiationEffect(p: number) {
+  return { max: 1 + Math.floor(p * 0.4), range: 5 + 0.3 * p, cdSec: 30 - 1.5 * p, dmg: 1 + 0.05 * p, size: 1 + 0.05 * p, taken: 0.9 - 0.02 * p, heal: 3 + 0.3 * p };
+}
+/** カース: 範囲（半径）・続く秒数・移動/攻撃/命中の下がり・射程・待ち（秒） */
+export function curseEffect(p: number) {
+  return { radius: p >= 6 ? 2 : 1, secs: 20 + 2 * p, move: 0.25 + 0.02 * p, dmg: 0.25 + 0.02 * p, acc: 0.15 + 0.015 * p, range: 7 + 0.3 * p, cdSec: 25 - 1.2 * p };
+}
+/** ネクロバースト: 範囲（半径）・ダメージ・アンデッドを使ったときの倍率・射程・待ち（秒） */
+export function burstEffect(p: number) {
+  return { radius: p >= 5 ? 2 : 1, dmg: 18 + 2 * p, undead: 1.5, range: 7 + 0.3 * p, cdSec: 12 - 0.6 * p };
+}
+/** スペルシール: 続く秒数・射程・待ち（秒） */
+export function sealEffect(p: number) {
+  return { secs: 15 + 2 * p, range: 7 + 0.3 * p, cdSec: 40 - 2 * p };
+}
+/** デスレスナイト: 続く秒数・受けるダメージの減り・傷の治る速さの倍率・待ち（秒） */
+export function deathlessEffect(p: number) {
+  return { secs: 20 + 2 * p, cut: 0.4 + 0.03 * p, heal: 30 + 5 * p, cdSec: 180 - 9 * p };
+}
 /** ドラゴンの炎の息: 届く距離・間隔（tick）・範囲（半径） */
 export const BREATH_RANGE = 5;
 export const BREATH_RADIUS = 1;
@@ -349,6 +402,10 @@ export function spellRange(key: string, p: number): number {
     case 'restless': return restlessEffect(p).range;
     case 'invincible': return invincibleEffect(p).range;
     case 'summon': return pullEffect(p).range;
+    case 'initiation': return initiationEffect(p).range;
+    case 'curse': return curseEffect(p).range;
+    case 'necroburst': return burstEffect(p).range;
+    case 'spellseal': return sealEffect(p).range;
   }
   if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).range;
   return 0;
@@ -364,6 +421,8 @@ export function spellRadius(key: string, p: number): number {
     case 'gravity': return gravityEffect(p).radius;
     case 'power': case 'guard': case 'quick': return auraEffect(p).radius;
     case 'summon': return pullEffect(p).radius;
+    case 'curse': return curseEffect(p).radius;
+    case 'necroburst': return burstEffect(p).radius;
   }
   return 0;
 }
@@ -394,6 +453,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'restless': return restlessEffect(p).interval * H;
     case 'invincible': return invincibleEffect(p).interval * H;
     case 'summon': return pullEffect(p).cdSec * S;
+    case 'initiation': return initiationEffect(p).cdSec * S;
+    case 'curse': return curseEffect(p).cdSec * S;
+    case 'necroburst': return burstEffect(p).cdSec * S;
+    case 'spellseal': return sealEffect(p).cdSec * S;
+    case 'deathless': return deathlessEffect(p).cdSec * S;
   }
   if (SUMMON_SPELLS[key]) return summonEffect(SUMMON_SPELLS[key], p).cd;
   return 0;
@@ -519,6 +583,26 @@ export function spellEffectText(key: string, p: number): string {
         : k === 'devil' ? `・攻撃×${r1(e.dmg)}・受けるダメージ×${r1(e.taken)}`
         : `・攻撃×${r1(e.dmg)}・炎の息${r1(e.breath)}・受けるダメージ×${r1(e.taken)}`;
       return `${e.count}体・${fmtH(e.hours)}で消える${extra}・射程${r1(e.range)}（${wait}・${cast}）`;
+    }
+    case 'initiation': {
+      const e = initiationEffect(p);
+      return `死体をアンデッドに（同時に${e.max}体まで）・攻撃×${r1(e.dmg)}・体×${r1(e.size)}・受けるダメージ×${r1(e.taken)}・傷の治り×${r1(e.heal)}・射程${r1(e.range)}（腐乱×${UNDEAD_STAGE_MULT.rotten}・白骨×${UNDEAD_STAGE_MULT.bones}。待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'curse': {
+      const e = curseEffect(p);
+      return `${area(e.radius)}の敵に${r1(e.secs)}秒、移動−${Math.round(e.move * 100)}%・攻撃−${Math.round(e.dmg * 100)}%・命中−${Math.round(e.acc * 100)}%・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'necroburst': {
+      const e = burstEffect(p);
+      return `死体かアンデッドを爆発させ${area(e.radius)}の敵に${r1(e.dmg)}（アンデッドなら×${e.undead}）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'spellseal': {
+      const e = sealEffect(p);
+      return `敵1人の魔法を${r1(e.secs)}秒封じる・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'deathless': {
+      const e = deathlessEffect(p);
+      return `${r1(e.secs)}秒間、受けるダメージ−${Math.round(e.cut * 100)}%・傷の治り×${r1(e.heal)}（待ち${r1(e.cdSec)}秒・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

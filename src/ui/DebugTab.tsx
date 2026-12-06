@@ -209,6 +209,7 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'druid')), '自然術士に就かせました')}>自然術士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'enchanter')), '付与術士に就かせました')}>付与術士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'summoner')), '召喚士に就かせました')}>召喚士に就く</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'necromancer')), '闇魔導士に就かせました')}>闇魔導士に就く</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
@@ -220,6 +221,19 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => give({ naturebook: 1 }, '自然術士の書')}>自然術士の書</button>
         <button class="tool" onClick={() => give({ enchantbook: 1 }, '付与術士の書')}>付与術士の書</button>
         <button class="tool" onClick={() => give({ summonbook: 1 }, '召喚士の書')}>召喚士の書</button>
+        <button class="tool" onClick={() => give({ darkbook: 1 }, '闇魔導士の書')}>闇魔導士の書</button>
+        <button
+          class="tool"
+          onClick={act(() => {
+            const [x, y] = anchor();
+            w.dropCorpse(x + 2, y, 'corpse_human', '名もなき盗賊');
+            w.dropCorpse(x + 2, y + 1, 'corpse_human', '古びた骸', 20);
+            w.dropCorpse(x + 3, y, 'corpse_graywolf');
+            w.dropCorpse(x + 3, y + 1, 'corpse_ogre');
+          }, '死体を4つ置きました（人・白骨・狼・大鬼）')}
+        >
+          死体4つ
+        </button>
         <button
           class="tool"
           onClick={act(() => {

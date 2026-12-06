@@ -39,6 +39,7 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'rescued', label: '助けてもらった', mood: 0.05, days: 2 },
   // 人間関係・イベント（M4b）
   { key: 'colonistDied', label: '仲間が亡くなった', mood: -0.08, days: 3 },
+  { key: 'defiledFriend', label: '仲間の亡骸がアンデッドに…', mood: -0.12, days: 4 },
   { key: 'lostPartner', label: '恋人を失った…', mood: -0.3, days: 8 },
   { key: 'insulted', label: '悪口を言われた', mood: -0.06, days: 1 },
   { key: 'deepTalk', label: 'じっくり話せた', mood: 0.04, days: 1 },

@@ -3,6 +3,7 @@ import { slowed, tryCombatSpell } from './spellcast';
 import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
 import { quickMove } from './enchant';
+import { curseMove, deathlessHeal } from './necro';
 import { GOLEM_TAUNT } from './summon';
 import { SLOW_MULT } from '../data/spells';
 import { genderFromSeed, rollLook } from './looks';
@@ -32,7 +33,9 @@ import { easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } fro
 /** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
 export function enemyCorpse(w: World, e: Enemy): void {
   const d = ENEMY_BY_KEY[e.def];
-  w.dropCorpse(e.x, e.y, d.humanoid ? 'corpse_human' : corpseKey(e.def), d.humanoid ? e.name : undefined);
+  if (!d.humanoid) return w.dropCorpse(e.x, e.y, corpseKey(e.def));
+  const species = e.species ?? 'inu';
+  w.dropCorpse(e.x, e.y, 'corpse_human', e.name, 0, { look: rollLook(w.seed, e.id, species, genderFromSeed(w.seed, e.id)), species });
 }
 
 export type EnemyState = 'raid' | 'downed' | 'flee' | 'prisoner';
@@ -237,7 +240,7 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
 
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
-    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e)) / e.stepTicks);
+    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e) * curseMove(e)) / e.stepTicks);
     return true;
   }
   if (!e.path.length) return false;
@@ -375,7 +378,7 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (e.emote && e.emote.until <= w.tick) e.emote = null;
   // 出血・傷の治り（手当てされた捕虜はよく治る）
   if (w.tick % HEALTH_INTERVAL === e.id % HEALTH_INTERVAL && (e.health.injuries.length || e.health.blood < 1)) {
-    const rate = (e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5) * buffPower(e, 'regen', w.tick, 1);
+    const rate = (e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5) * buffPower(e, 'regen', w.tick, 1) * deathlessHeal(e);
     if (tickHealth(e.health, HEALTH_INTERVAL, rate) === 'bled') return w.killEnemy(e, `${e.name}は血を流しすぎて力尽きた…`);
     if (e.state === 'raid' || e.state === 'flee') {
       if (healthDown(e.health)) return w.downEnemy(e);

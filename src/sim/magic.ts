@@ -15,6 +15,8 @@ import { applySpell, type SpellTarget } from './spellcast';
 import { tryAutoHeal } from './healing';
 import { tryAutoEnchant } from './enchant';
 import { summonsOf } from './summon';
+import { buffOf, type Buffed } from './buffs';
+import { castDeathless } from './necro';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -201,6 +203,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   const d = SPELL_BY_KEY[key];
   if (!m || !s || !d) return '習得していません';
   if (m.cast) return '詠唱中';
+  if (w && buffOf(u as Buffed, 'seal', w.tick)) return '魔法を封じられている';
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
   if (m.mana + 1e-6 < d.cost) return 'マナが足りません';
@@ -287,6 +290,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     m.hyperUntil = w.tick + Math.round(e.hours * TICKS_PER_HOUR);
     m.hyperCut = e.cut;
     w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 40, r: 0.8 });
+  } else if (key === 'deathless') {
+    castDeathless(u, w, p);
   } else if (key === 'focus') {
     const e = focusEffect(p);
     xpMult = e.hours / SUSTAIN_XP_HOURS; // 長く続くほど多く

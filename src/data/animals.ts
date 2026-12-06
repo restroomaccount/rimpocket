@@ -114,7 +114,18 @@ export const ANIMALS: AnimalDef[] = [
     attack: { name: '魔の爪', damage: 10, cooldown: 75, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
   { key: 'dragon', name: 'ドラゴン', color: 0xd04a3a, size: 0.82, moveSpeed: 1.3, body: 'quadruped', bodySize: 3.5, diet: 'carnivore', tameLevel: 99, meat: 0, mass: 800,
     attack: { name: '牙', damage: 28, cooldown: 90, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  // ---- アンデッド（闇魔導士のイニシエーションで死体から起きる。src/sim/necro.ts）。死体が動物ならその動物の定義を使う ----
+  { key: 'undead', name: 'アンデッド', color: 0x8aa078, size: 0.38, moveSpeed: 0.85, body: 'humanlike', bodySize: 1, diet: 'carnivore', tameLevel: 99, meat: 0, mass: 60,
+    attack: { name: '腐った爪', damage: 9, cooldown: 80, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  { key: 'skeleton', name: 'スケルトン', color: 0xe8e0cc, size: 0.38, moveSpeed: 1, body: 'humanlike', bodySize: 1, diet: 'carnivore', tameLevel: 99, meat: 0, mass: 20,
+    attack: { name: '骨の拳', damage: 9, cooldown: 80, wound: 'bruise' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  { key: 'deadwolf', name: '牙狼', color: 0x7a7480, size: 0.4, moveSpeed: 1.3, body: 'quadruped', bodySize: 0.9, diet: 'carnivore', tameLevel: 99, meat: 0, mass: 35,
+    attack: { name: 'きば', damage: 8, cooldown: 70, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  { key: 'deadogre', name: '大鬼', color: 0x9a5a4a, size: 0.55, moveSpeed: 0.7, body: 'humanlike', bodySize: 2.4, diet: 'carnivore', tameLevel: 99, meat: 0, mass: 150,
+    attack: { name: '棍棒', damage: 18, cooldown: 130, wound: 'bruise' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
 ];
+/** 魔物の死体 → アンデッドにしたときの定義 */
+export const MONSTER_UNDEAD: Record<string, string> = { wolf: 'deadwolf', ogre: 'deadogre' };
 /** 野生・家畜になる動物（召喚獣をのぞく） */
 export const NATURAL_ANIMALS = ANIMALS.filter((a) => !a.summon);
 

@@ -13,7 +13,8 @@ import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/r
 import { GRAVE_DAYS } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
 import { summonerOf, summonHoursLeft, summonStats, summonStatus } from '../sim/summon';
-import { BREATH_RANGE } from '../data/spells';
+import { BREATH_RANGE, UNDEAD_STAGE_MULT } from '../data/spells';
+import { freeUndead, undeadStats, undeadStatus } from '../sim/necro';
 import { fmtHours } from '../sim/magic';
 import { canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
@@ -365,9 +366,53 @@ function SummonInfo({ game, a }: { game: Game; a: Animal }) {
   );
 }
 
+/** アンデッド（起こした闇魔導士・元の死体・強さ・命令） */
+function UndeadInfo({ game, a }: { game: Game; a: Animal }) {
+  const d = ANIMAL_BY_KEY[a.def];
+  const w = game.world;
+  const u = a.summon!.undead!;
+  const m = summonerOf(w, a);
+  const st = undeadStats(a);
+  const stage = u.stage === 'fresh' ? '新鮮な死体' : u.stage === 'rotten' ? '腐った死体' : '白骨';
+  const ordered = u.hold !== undefined || u.attack !== undefined;
+  return (
+    <>
+      <h2>
+        💀{a.name} <span class="muted small">{d.name}・{m ? `${m.name}が使役` : '主なし'}・熟練度{a.summon!.p}</span>
+      </h2>
+      <p class="small activity">{undeadStatus(w, a)}</p>
+      <div class="btn-row">
+        <button class={`btn small-btn ${ordered ? '' : 'on'}`} disabled={!ordered} onClick={() => (freeUndead(a), game.changed.emit())}>
+          🦴付き従う
+        </button>
+        <button
+          class={`btn small-btn ${game.followId === a.id ? 'on' : 'ghost'}`}
+          onClick={() => ((game.followId = game.followId === a.id ? 0 : a.id), game.changed.emit())}
+        >
+          {game.followId === a.id ? '📍追従中' : '📍追従'}
+        </button>
+      </div>
+      <div class="bars">
+        <Bar label="体力" value={hpPct(a.health) / 100} color="#8ab070" />
+      </div>
+      <p class="muted small">
+        常に命令モード: 選んだまま敵をタップで攻撃、地面をタップでそこで待機。命令がなければ闇魔導士に付き従い、近くの敵と戦う
+        <br />
+        元: {u.orig ? `${u.orig}の` : ''}{stage}（強さ×{UNDEAD_STAGE_MULT[u.stage]}）{u.colonist ? '・住人の亡骸' : ''}
+        <br />
+        格闘：{d.attack.name} {Math.round(d.attack.damage * st.dmg * 10) / 10}・受けるダメージ×{Math.round(st.taken * 100) / 100}・傷の治り×{Math.round(st.heal * 10) / 10}
+        <br />
+        時間では消えない。食べない・眠らない・血を流さない・資産に数えない。ダウンすると崩れて消える（死体は残らない）
+      </p>
+      <HealthView h={a.health} kind={a.def} />
+    </>
+  );
+}
+
 function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   const d = ANIMAL_BY_KEY[a.def];
   const w = game.world;
+  if (a.summon?.undead) return <UndeadInfo game={game} a={a} />;
   if (a.summon) return <SummonInfo game={game} a={a} />;
   const hunters = w.colonists.filter((c) => canHunt(c) && c.priorities.hunting > 0).length;
   // 手なずけ: いちばん動物スキルの高い住人での成功率

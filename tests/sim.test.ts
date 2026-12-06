@@ -5155,3 +5155,260 @@ describe('魔法とジョブ（その6: 召喚士）', () => {
     expect(a2.train).toBeUndefined();
   });
 });
+
+import { curseEffect, deathlessEffect, initiationEffect, burstEffect } from '../src/data/spells';
+import { freeUndead, orderUndeadAttack, orderUndeadHold, undeadOf } from '../src/sim/necro';
+
+/** 闇魔導士 Lv35（全部の魔法）＋マナ満タン・自動オフ。住人はほかの仕事をしない */
+const archnecro = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { necromancer: { level: 35, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'necromancer');
+  c.magic.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+const refill = (c: Colonist) => {
+  c.magic!.mana = maxMana(c.magic);
+  for (const s of Object.values(c.magic!.spells)) s.ready = 0;
+};
+/** 敵を倒して死体を置く（武器は持たせない。そのマスを返す） */
+const foeCorpse = (w: World, x: number, y: number) => {
+  const e = placeFoe(w, x, y);
+  e.weapon = null;
+  w.items.delete(w.idx(x, y)); // 置いてあった物をどける
+  w.killEnemy(e);
+  expect(w.items.get(w.idx(x, y))?.def).toBe('corpse_human');
+  return w.idx(x, y);
+};
+/** 住人を死なせて、死体のあるマス（持ち物が先に落ちるので、となりのこともある） */
+const colonistCorpse = (w: World, o: Colonist): [number, number] => {
+  w.killColonist(o);
+  const i = [...w.items.entries()].find(([, st]) => st.keep?.corpse?.name === o.name)![0];
+  return w.xy(i);
+};
+
+describe('魔法とジョブ（その7: 闇魔導士）', () => {
+  it('闇魔導士 Lv1/5/15/22/35 で覚える', () => {
+    const w = noTraits(World.create(601));
+    const c = w.colonists[0];
+    takeJob(c, w, 'necromancer');
+    expect(Object.keys(c.magic!.spells)).toEqual(['initiation']);
+    const { c: d } = archnecro(602);
+    for (const k of ['initiation', 'curse', 'necroburst', 'spellseal', 'deathless']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(maxMana(d.magic)).toBeGreaterThanOrEqual(SPELL_BY_KEY.deathless.cost);
+  });
+
+  it('イニシエーション: 襲撃者の死体が元の見た目のアンデッドになる。死体は消え、資産に数えない', () => {
+    const { w, c } = archnecro(603);
+    openGround(w, c);
+    const before = colonyWealth(w).animals;
+    const i = foeCorpse(w, c.x + 3, c.y);
+    const corpse = w.items.get(i)!;
+    expect(corpse.keep?.corpse?.look).toBeDefined();
+    expect(castSpell(c, w, 'initiation', { x: c.x + 3, y: c.y })).toBe(true);
+    expect(w.items.get(i)).toBeUndefined();
+    const [u] = undeadOf(w, c.id);
+    expect(u.def).toBe('undead');
+    expect(u.summon!.undead!.look).toEqual(corpse.keep!.corpse!.look);
+    expect(u.tame).toBe(true);
+    expect(colonyWealth(w).animals).toBe(before);
+    // 死体のないところには使えない
+    refill(c);
+    expect(castSpell(c, w, 'initiation', { x: c.x - 4, y: c.y })).toBe(false);
+  });
+
+  it('腐った死体は弱く、白骨はスケルトン。動物・魔物の死体はその動物のアンデッド', () => {
+    const { w, c } = archnecro(604);
+    openGround(w, c);
+    const sizeOf = (rot: number) => {
+      w.dropCorpse(c.x + 2, c.y, 'corpse_human', 'テスト', rot);
+      refill(c);
+      expect(castSpell(c, w, 'initiation', { x: c.x + 2, y: c.y })).toBe(true);
+      const list = undeadOf(w, c.id);
+      return list[list.length - 1];
+    };
+    c.magic!.spells.initiation.uses = SPELL_BY_KEY.initiation.profUses[9]; // 上限5体
+    const fresh = sizeOf(0), rotten = sizeOf(5), bones = sizeOf(20);
+    expect(rotten.health.size!).toBeLessThan(fresh.health.size ?? 1);
+    expect(bones.def).toBe('skeleton');
+    expect(bones.health.size!).toBeLessThan(rotten.health.size!);
+    w.dropCorpse(c.x - 2, c.y, 'corpse_graywolf');
+    refill(c);
+    expect(castSpell(c, w, 'initiation', { x: c.x - 2, y: c.y })).toBe(true);
+    w.dropCorpse(c.x, c.y + 2, 'corpse_wolf');
+    refill(c);
+    expect(castSpell(c, w, 'initiation', { x: c.x, y: c.y + 2 })).toBe(true);
+    expect(undeadOf(w, c.id).map((a) => a.def).slice(-2)).toEqual(['graywolf', 'deadwolf']);
+  });
+
+  it('同時に動かせる数は熟練度で決まり、超えると古いものから崩れる', () => {
+    expect(initiationEffect(0).max).toBe(1);
+    expect(initiationEffect(10).max).toBe(5);
+    const { w, c } = archnecro(605);
+    openGround(w, c);
+    foeCorpse(w, c.x + 2, c.y);
+    foeCorpse(w, c.x - 2, c.y);
+    expect(castSpell(c, w, 'initiation', { x: c.x + 2, y: c.y })).toBe(true);
+    const first = undeadOf(w, c.id)[0];
+    refill(c);
+    expect(castSpell(c, w, 'initiation', { x: c.x - 2, y: c.y })).toBe(true);
+    expect(first.gone).toBe(true);
+    expect(undeadOf(w, c.id).length).toBe(1);
+  });
+
+  it('住人の死体をアンデッドにすると、みんなの気分が下がる', () => {
+    const { w, c } = archnecro(606);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    const [ox, oy] = colonistCorpse(w, o);
+    expect(w.items.get(w.idx(ox, oy))?.keep?.corpse?.colonist).toBe(true);
+    expect(castSpell(c, w, 'initiation', { x: ox, y: oy })).toBe(true);
+    expect(c.thoughts.some((t) => t.key === 'defiledFriend')).toBe(true);
+    expect(undeadOf(w, c.id)[0].summon!.undead!.look).toEqual(o.look);
+  });
+
+  it('アンデッドは時間では消えず、ダウンすると崩れて消える（死体は残らない）。傷は自然に治る', () => {
+    const { w, c } = archnecro(607);
+    openGround(w, c);
+    foeCorpse(w, c.x + 2, c.y);
+    castSpell(c, w, 'initiation', { x: c.x + 2, y: c.y });
+    const [u] = undeadOf(w, c.id);
+    hurtAnimal(w, u, 8, undefined, 'cut');
+    const hurt = injSum(u.health);
+    run(w, TICKS_PER_HOUR * 3);
+    expect(u.gone).toBeFalsy();
+    expect(injSum(u.health)).toBeLessThan(hurt);
+    expect(u.health.blood).toBe(1);
+    const corpses = () => [...w.items.values()].filter((s) => ITEM_BY_KEY[s.def].group === 'corpse').length;
+    const n = corpses();
+    for (let k = 0; k < 30 && !u.gone; k++) hurtAnimal(w, u, 30, undefined, 'cut');
+    expect(u.gone).toBe(true);
+    expect(corpses()).toBe(n);
+  });
+
+  it('命令: 地面をタップでそこで待機、敵をタップで攻撃。解除すると闇魔導士に付き従う', () => {
+    const { w, c } = archnecro(608);
+    openGround(w, c);
+    foeCorpse(w, c.x + 1, c.y);
+    castSpell(c, w, 'initiation', { x: c.x + 1, y: c.y });
+    const [u] = undeadOf(w, c.id);
+    orderUndeadHold(w, u, c.x - 5, c.y + 3);
+    run(w, 900);
+    expect([u.x, u.y]).toEqual([c.x - 5, c.y + 3]);
+    const e = placeFoe(w, c.x + 6, c.y - 4); // 待機の場所から遠い敵: 命令がなければ相手にしない
+    run(w, 60);
+    expect(injSum(e.health)).toBe(0);
+    orderUndeadAttack(u, e.id);
+    run(w, 900);
+    expect(injSum(e.health) > 0 || e.state !== 'raid').toBe(true);
+    freeUndead(u);
+    w.enemies = [];
+    run(w, 900);
+    expect(Math.max(Math.abs(u.x - c.x), Math.abs(u.y - c.y))).toBeLessThanOrEqual(3);
+  });
+
+  it('カース: 範囲の敵の移動・攻撃・命中が下がる（味方にはかからない）', () => {
+    const { w, c } = archnecro(609);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    const ally = w.colonists[1];
+    ally.x = ally.fromX = c.x + 4;
+    ally.y = ally.fromY = c.y + 1;
+    const s0 = statsOf(e), a0 = statsOf(ally);
+    expect(castSpell(c, w, 'curse', { x: c.x + 4, y: c.y })).toBe(true);
+    const s1 = statsOf(e), k = curseEffect(profOf(c.magic, 'curse'));
+    expect(s1.damage).toBeCloseTo(s0.damage * (1 - k.dmg));
+    expect(s1.accuracy).toBeCloseTo(s0.accuracy * (1 - k.acc));
+    expect(s1.moveMult).toBeCloseTo(s0.moveMult * (1 - k.move));
+    expect(statsOf(ally)).toEqual(a0);
+    run(w, Math.round(k.secs * 60) + 120);
+    expect(e.buffs?.some((b) => b.key === 'curse')).toBeFalsy();
+  });
+
+  it('ネクロバースト: 死体を爆発させて範囲の敵にダメージ。アンデッドを使うと威力が上がって消える', () => {
+    const { w, c } = archnecro(610);
+    openGround(w, c);
+    const i = foeCorpse(w, c.x + 4, c.y);
+    const e = placeFoe(w, c.x + 5, c.y);
+    const ally = w.colonists[1];
+    ally.x = ally.fromX = c.x + 4;
+    ally.y = ally.fromY = c.y + 1;
+    expect(castSpell(c, w, 'necroburst', { x: c.x + 4, y: c.y })).toBe(true);
+    expect(w.items.get(i)).toBeUndefined();
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    expect(injSum(ally.health)).toBe(0);
+    // アンデッド
+    foeCorpse(w, c.x - 3, c.y);
+    refill(c);
+    castSpell(c, w, 'initiation', { x: c.x - 3, y: c.y });
+    const [u] = undeadOf(w, c.id);
+    refill(c);
+    expect(castSpell(c, w, 'necroburst', { x: u.x, y: u.y })).toBe(true);
+    expect(u.gone).toBe(true);
+    expect(burstEffect(0).undead).toBeGreaterThan(1);
+    // 何もない場所には使えない
+    refill(c);
+    expect(castSpell(c, w, 'necroburst', { x: c.x, y: c.y - 5 })).toBe(false);
+  });
+
+  it('スペルシール: 敵の魔法を封じ、詠唱を止める', () => {
+    const { w, c } = archnecro(611);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    takeJob(e, w, 'mage');
+    e.magic!.mana = 100;
+    e.magic!.spells.ignite = { uses: 0, ready: 0, auto: true };
+    expect(beginCast(e, w, 'ignite', { x: c.x, y: c.y })).toBe(true);
+    expect(castSpell(c, w, 'spellseal', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(e.magic!.cast).toBeUndefined();
+    expect(cannotCast(e, w, 'ignite')).toBe('魔法を封じられている');
+  });
+
+  it('デスレスナイト: 受けるダメージが減り、傷がみるみる治る', () => {
+    const { w, c } = archnecro(612);
+    openGround(w, c);
+    const o = w.colonists[1];
+    w.hurtColonist(o, 10, 'cut', 'torso');
+    expect(castSpell(c, w, 'deathless')).toBe(true);
+    w.hurtColonist(c, 10, 'cut', 'torso');
+    const k = deathlessEffect(profOf(c.magic, 'deathless'));
+    expect(injSum(c.health)).toBeCloseTo(10 * (1 - k.cut), 0);
+    run(w, TICKS_PER_HOUR);
+    expect(injSum(c.health)).toBeLessThan(injSum(o.health));
+  });
+
+  it('戦闘中の自動使用: 住人以外の死体をアンデッドに起こす（住人の死体は使わない）', () => {
+    const { w, c } = archnecro(613);
+    openGround(w, c);
+    c.magic!.spells.initiation.auto = true;
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 1;
+    o.y = o.fromY = c.y;
+    colonistCorpse(w, o);
+    const e = placeFoe(w, c.x + 6, c.y);
+    expect(tryCombatSpell(c, w, e)).toBe(false);
+    foeCorpse(w, c.x + 3, c.y + 1);
+    expect(tryCombatSpell(c, w, e)).toBe(true);
+    expect(c.magic!.cast?.key).toBe('initiation');
+    expect([c.magic!.cast?.x, c.magic!.cast?.y]).toEqual([c.x + 3, c.y + 1]);
+  });
+
+  it('アンデッドはセーブ・ロードで残る', () => {
+    const { w, c } = archnecro(614);
+    openGround(w, c);
+    foeCorpse(w, c.x + 2, c.y);
+    castSpell(c, w, 'initiation', { x: c.x + 2, y: c.y });
+    const [u] = undeadOf(w, c.id);
+    orderUndeadHold(w, u, c.x, c.y + 3);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    const u2 = b.animals.find((x) => x.id === u.id)!;
+    expect(u2.summon).toEqual(u.summon);
+    run(b, TICKS_PER_HOUR);
+    expect(u2.gone).toBeFalsy();
+  });
+});

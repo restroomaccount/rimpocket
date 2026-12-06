@@ -1,5 +1,6 @@
 import { addJobXp, boostOf, cancelCast, cannotTakeJob, maxMana, takeJob, tickCast, tickMagic } from './magic';
 import { buffPower } from './buffs';
+import { deathlessHeal } from './necro';
 import { gravityMult } from './nature';
 import { powerCarry, restless } from './enchant';
 import { autoSpellRange, slowed, stepCastOrder, tryCombatSpell } from './spellcast';
@@ -370,7 +371,7 @@ function tickDowned(c: Colonist, w: World): void {
 function healRate(c: Colonist, w: World): number {
   const bedId = c.downed ? c.bedId : c.asleep && c.job?.kind === 'sleep' ? c.job.targetId : 0;
   const inBed = !!bedId && w.mainAt(w.idx(c.x, c.y))?.id === bedId;
-  const regen = buffPower(c, 'regen', w.tick, 1); // リジェネレート
+  const regen = buffPower(c, 'regen', w.tick, 1) * deathlessHeal(c); // リジェネレート・デスレスナイト
   if (!inBed) return (c.asleep || c.downed ? 1.1 : 1) * regen;
   return (w.nearMagic('heal', c.x, c.y) ? 2 : 1.6) * regen;
 }
@@ -1287,7 +1288,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : job.def === 'summonbook' ? '📓' : '🌱', 200);
+        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : job.def === 'summonbook' ? '📓' : job.def === 'darkbook' ? '📔' : '🌱', 200);
       }
       // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
       job.work++;
