@@ -301,6 +301,32 @@ export const SPELLS: SpellDef[] = [
     profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
     desc: 'オンの間、最大マナとマナの回復が減るかわりに、身体強化よりさらに体が強くなる（受けるダメージ減・近接ダメージ増・運べる量・移動速度）。身体強化と重ねて効く',
   },
+  // ---- 魔導重装 ----
+  {
+    key: 'shell', name: 'シェル', icon: '🐚', cost: 10, kind: 'cast', target: 'self', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '自分を魔力の殻で包み、しばらくのあいだ受けるダメージを先に吸い取る（祈りのシールドと同じもの。かけ直すと張り替える）。自動では、戦闘中にかかっていなければ使う',
+  },
+  {
+    key: 'armored', name: 'アームド', icon: '🛡', cost: 0, kind: 'toggle', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、最大マナが減るかわりに、魔力の装甲で受けるダメージが減る。ほかの守り（ガード・身体強化など）と重ねて効く',
+  },
+  {
+    key: 'fortress', name: 'フォートレス', icon: '🏯', cost: 20, kind: 'cast', target: 'line', castSec: 2, combat: true, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '自分のまわり8マスにマナの壁を立てて立てこもる。タップした方向の1マスだけ空けておく（そこから出入りし、近接で戦える）。壁は射線もさえぎり、時間か耐久が0で消える。人や物のあるマスには立たない',
+  },
+  {
+    key: 'cannon', name: 'ヘビーキャノン', icon: '💣', cost: 35, kind: 'cast', target: 'line', castSec: 4, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '幅3マスの直線に魔力の砲撃を撃ち、敵に大きなダメージ（防具は半分だけ効く）。壁や物も止まらずに貫いて壊す（味方の建物も）。味方は無傷。待ち時間がとても長い。自動では、壁を壊さないときだけ使う',
+  },
+  {
+    key: 'autorepair', name: 'オートリペア', icon: '🔧', cost: 15, kind: 'cast', target: 'self', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、自分の傷が治る速さが上がる。自動では、けがをしていてかかっていなければ使う',
+  },
   // ---- 占星術士 ----
   {
     key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
@@ -571,6 +597,28 @@ export function slashEffect(p: number) {
 export function overdriveEffect(p: number) {
   return { manaPenalty: 40 - 2.5 * p, regenCut: 0.3, guard: 0.15 + 0.015 * p, melee: 0.3 + 0.04 * p, carry: 15 + 3 * p, move: 0.1 + 0.02 * p };
 }
+/** シェル: シールドの量・続く秒数・待ち（秒） */
+export function shellEffect(p: number) {
+  return { shield: 25 + 5 * p, secs: 40 + 4 * p, cdSec: 60 - 3 * p };
+}
+/** アームド: 最大マナの減り・受けるダメージの減り（割合） */
+export function armoredEffect(p: number) {
+  return { manaPenalty: 35 - 2.5 * p, cut: 0.2 + 0.025 * p };
+}
+/** フォートレス: 壁の続く秒数・1マスの耐久・待ち（秒）。range は空ける向きを示す線の長さ */
+export function fortressEffect(p: number) {
+  return { secs: 30 + 4 * p, hp: 150 + 25 * p, range: 2, cdSec: 60 - 3 * p };
+}
+/** ヘビーキャノン: ダメージ・直線の長さ（幅3）・建物へのダメージ・待ち（秒） */
+export function cannonEffect(p: number) {
+  return { dmg: 45 + 5 * p, length: 10 + 0.6 * p, thingDmg: 120 + 15 * p, cdSec: 240 - 12 * p };
+}
+/** オートリペア: 続く時間（時間）・傷の治る速さの倍率・待ち（時間） */
+export function autorepairEffect(p: number) {
+  return { hours: 4 + 0.4 * p, heal: 3 + 0.4 * p, cdHours: 8 - 0.4 * p };
+}
+/** 魔導重装の魔法 */
+export const HEAVY_SPELLS = ['shell', 'armored', 'fortress', 'cannon', 'autorepair'];
 /** 魔剣士の魔法 */
 export const SWORD_SPELLS = ['imbue', 'charge', 'enhance', 'manaslash', 'overdrive'];
 
@@ -648,6 +696,8 @@ export function spellRange(key: string, p: number): number {
     case 'fortune': return fortuneEffect(p).range;
     case 'charge': return chargeEffect(p).range;
     case 'manaslash': return slashEffect(p).length;
+    case 'fortress': return fortressEffect(p).range;
+    case 'cannon': return cannonEffect(p).length;
     case 'starray': return starrayEffect(p).range;
     case 'stellar': return stellarEffect(p).range;
     case 'meteor': return meteorEffect(p).range;
@@ -726,6 +776,10 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'charge': return chargeEffect(p).cdSec * S;
     case 'enhance': return enhanceEffect(p).cdSec * S;
     case 'manaslash': return slashEffect(p).cdSec * S;
+    case 'shell': return shellEffect(p).cdSec * S;
+    case 'fortress': return fortressEffect(p).cdSec * S;
+    case 'cannon': return cannonEffect(p).cdSec * S;
+    case 'autorepair': return autorepairEffect(p).cdHours * H;
     case 'distortion': return distortionEffect(p).cdDays * 24 * H;
     case 'starray': return starrayEffect(p).cdSec * S;
     case 'stellar': return stellarEffect(p).cdSec * S;
@@ -936,6 +990,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'overdrive': {
       const e = overdriveEffect(p);
       return `最大マナ−${r1(e.manaPenalty)}・マナ回復−${Math.round(e.regenCut * 100)}%・受けるダメージ−${Math.round(e.guard * 100)}%・近接+${Math.round(e.melee * 100)}%・運搬+${e.carry}kg・移動+${Math.round(e.move * 100)}%（身体強化に足す。${cast}）`;
+    }
+    case 'shell': {
+      const e = shellEffect(p);
+      return `${r1(e.secs)}秒間、ダメージを${e.shield}まで吸い取る殻（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'armored': {
+      const e = armoredEffect(p);
+      return `最大マナ−${r1(e.manaPenalty)}・受けるダメージ−${Math.round(e.cut * 100)}%（${cast}）`;
+    }
+    case 'fortress': {
+      const e = fortressEffect(p);
+      return `まわり7マスに耐久${e.hp}のマナの壁・${r1(e.secs)}秒で消える（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'cannon': {
+      const e = cannonEffect(p);
+      return `幅3・長さ${r1(e.length)}の直線の敵にダメージ${r1(e.dmg)}・壁や物に${e.thingDmg}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'autorepair': {
+      const e = autorepairEffect(p);
+      return `${fmtH(e.hours)}、傷の治る速さ×${r1(e.heal)}（間隔${fmtH(e.cdHours)}・${cast}）`;
     }
     case 'fortune': {
       const e = fortuneEffect(p);

@@ -1479,6 +1479,15 @@ export class MapView {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
         fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: TILE * 0.55, color: 0x8ab8ff, alpha: 0.3 * left });
         fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xffffff, alpha: 0.8 * left });
+      } else if (f.kind === 'cannon') {
+        // ヘビーキャノン: 幅3マスの太い光の砲撃（外側から細くなって消える）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 45));
+        const ph = Math.min(1, (1 - left) * 4); // 最初の1/4で先端が伸びる
+        const ex = x1 + (x2 - x1) * ph, ey = y1 + (y2 - y1) * ph;
+        fx.moveTo(x1, y1).lineTo(ex, ey).stroke({ width: TILE * 3 * (0.6 + 0.4 * left), color: 0x6a8ad8, alpha: 0.35 * left });
+        fx.moveTo(x1, y1).lineTo(ex, ey).stroke({ width: TILE * 1.6 * left, color: 0xb8d0ff, alpha: 0.7 * left });
+        fx.moveTo(x1, y1).lineTo(ex, ey).stroke({ width: TILE * 0.5 * left + 2, color: 0xffffff, alpha: 0.95 * left });
+        fx.circle(x1, y1, TILE * 0.9 * left).fill({ color: 0xffffff, alpha: 0.6 * left });
       } else if (f.kind === 'slash') {
         // マナスラッシュ: 飛んでいく三日月の斬撃
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
@@ -1759,6 +1768,11 @@ export class MapView {
     // 付与術士の効果: 頭の上の小さな色の点（パワー=赤・ガード=青・クイック=黄・レストレス=紫）、無敵は金の輪
     const ENCH: Record<string, number> = { power: 0xff6a5a, guard: 0x5aa8ff, quick: 0xffe05a, restless: 0xc08aff };
     const enchMarks = (u: Colonist | Enemy | Animal) => {
+      // アームド: 鋼色の六角形の装甲（オン/オフなので状態効果の外）
+      if ('magic' in u && u.magic?.spells.armored?.on && !(u as Colonist).downed) {
+        const [ax, ay] = this.colonistPos(u);
+        og.regularPoly(ax, ay - TILE * 0.25, TILE * 0.66, 6, Math.PI / 6).fill({ color: 0xa8c0e0, alpha: 0.1 }).stroke({ width: lw * 2.2, color: 0x8aa0c0, alpha: 0.8 });
+      }
       if (!u.buffs?.length) return;
       const [px, py] = this.colonistPos(u);
       const dots = u.buffs.filter((b) => ENCH[b.key] && b.until > world.tick);
@@ -1773,6 +1787,13 @@ export class MapView {
       if (u.buffs.some((b) => (b.key === 'whisper' || b.key === 'chant') && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.55).stroke({ width: lw * 1.2, color: 0xff8a5a, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
       // エンハンス: 足もとの青い速い輪
       if (u.buffs.some((b) => b.key === 'enhance' && b.until > world.tick)) og.ellipse(px, py + TILE * 0.3, TILE * 0.42, TILE * 0.15).stroke({ width: lw * 1.8, color: 0x7ab8ff, alpha: 0.5 + 0.4 * Math.sin(t * 10 + u.id) });
+      // オートリペア: 足もとのゆっくり脈打つ緑の輪と、小さな＋
+      if (u.buffs.some((b) => b.key === 'autorepair' && b.until > world.tick)) {
+        const a = 0.45 + 0.3 * Math.sin(t * 3 + u.id);
+        og.ellipse(px, py + TILE * 0.3, TILE * 0.38, TILE * 0.13).stroke({ width: lw * 1.6, color: 0x5ad88a, alpha: a });
+        const hx = px + TILE * 0.38, hy = py - TILE * 0.55 - ((t * 0.6 + u.id * 0.37) % 1) * TILE * 0.3;
+        og.rect(hx - TILE * 0.09, hy - TILE * 0.025, TILE * 0.18, TILE * 0.05).rect(hx - TILE * 0.025, hy - TILE * 0.09, TILE * 0.05, TILE * 0.18).fill({ color: 0x5ad88a, alpha: a + 0.2 });
+      }
       // 占い: 頭の左上に小さな星（右上はジョブの印）（良い結果 = 金・悪い結果 = 灰）
       const fo = u.buffs.find((b) => b.key === 'fortune' && b.until > world.tick);
       if (fo) og.star(px - TILE * 0.42, py - TILE * 0.9, 5, TILE * 0.2, TILE * 0.1).fill({ color: fo.kind === 'kyo' || fo.kind === 'daikyo' ? 0x8a8a98 : 0xffe070 }).stroke({ width: lw * 0.4, color: 0x5a4a20, alpha: 0.7 });

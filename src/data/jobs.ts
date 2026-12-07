@@ -30,6 +30,7 @@ export const JOBS: JobDef[] = [
   { key: 'chrono', name: '時空術士', mark: '時', color: 0x2a9ab8, mana: 60, regen: 0.08, spells: { 1: 'airwall', 16: 'warp', 33: 'stop', 40: 'accel', 55: 'timeleap' }, desc: '時間と空間を操る者。見えない壁・転送・時間停止・時を進める/戻す魔法を覚える。熟練した時戻しは死さえ巻き戻す' },
   { key: 'blaster', name: '爆裂魔導士', mark: '爆', color: 0xd8482a, mana: 70, regen: 0.08, spells: { 1: 'whisper', 20: 'pray', 33: 'chant', 50: 'bind', 75: 'explosion' }, desc: '爆発の魔法をきわめる者。魔法を強める囁き・身を守る祈り・マナを節約する詠唱・敵を縛る念じるで支え、最強の一撃エクスプロージョンを放つ' },
   { key: 'swordmage', name: '魔剣士', mark: '剣', color: 0x5a7898, mana: 50, regen: 0.07, spells: { 1: 'imbue', 5: 'charge', 12: 'enhance', 20: 'manaslash', 30: 'overdrive' }, desc: '剣と魔法を合わせて戦う者。近接攻撃に魔法をのせ、敵へ突進し、斬撃を飛ばし、体を極限まで強める' },
+  { key: 'heavy', name: '魔導重装', mark: '重', color: 0x6a6a7a, mana: 55, regen: 0.06, spells: { 1: 'shell', 10: 'armored', 18: 'fortress', 31: 'cannon', 40: 'autorepair' }, desc: '魔力の鎧をまとう重装の戦士。殻と装甲で身を守り、壁を立てて立てこもり、太い砲撃で壁ごと敵を撃ち抜く' },
   { key: 'astrologer', name: '占星術士', mark: '星', color: 0x4a5ac8, mana: 65, regen: 0.08, spells: { 1: 'fortune', 8: 'distortion', 15: 'starray', 30: 'stellar', 60: 'meteor' }, desc: '星を読み、星の力を借りる者。運勢を占い、出来事の巡りをゆがめ、空から光線と砲台と隕石を落とす' },
   { key: 'mage', name: '魔導士', mark: '導', color: 0xc8486a, mana: 60, regen: 0.08, spells: { 1: 'ignite', 8: 'freeze', 16: 'lightning', 24: 'chain', 32: 'prism' }, desc: '火・氷・雷を操る属性魔法の使い手。攻撃の魔法を覚える' },
 ];
@@ -58,9 +59,9 @@ export const CAST_XP_PER_MANA = 50;
 export const SUSTAIN_XP_HOURS = 24;
 
 /** ジョブを授けるアイテム（使うとそのジョブに就く）。魔導士の書は作れず、取引と頼みごとのお礼でだけ手に入る */
-export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter', summonbook: 'summoner', darkbook: 'necromancer', chronobook: 'chrono', blastbook: 'blaster', starbook: 'astrologer', swordbook: 'swordmage' };
+export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter', summonbook: 'summoner', darkbook: 'necromancer', chronobook: 'chrono', blastbook: 'blaster', starbook: 'astrologer', swordbook: 'swordmage', heavybook: 'heavy' };
 /** ジョブの書（取引・頼みごとのお礼で手に入る） */
-export const JOB_BOOKS = ['magebook', 'healbook', 'naturebook', 'enchantbook', 'summonbook', 'darkbook', 'chronobook', 'blastbook', 'starbook', 'swordbook'];
+export const JOB_BOOKS = ['magebook', 'healbook', 'naturebook', 'enchantbook', 'summonbook', 'darkbook', 'chronobook', 'blastbook', 'starbook', 'swordbook', 'heavybook'];
 /** 襲撃者・訪問者がジョブを持つ確率と、そのレベルの範囲 */
 export const OUTSIDER_JOB_CHANCE = 0.02;
 export const OUTSIDER_JOB_LEVEL: [number, number] = [1, 15];

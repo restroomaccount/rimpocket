@@ -6131,3 +6131,120 @@ describe('魔法とジョブ（その11: 魔剣士）', () => {
     expect(c.magic!.cast!.key).toBe('manaslash');
   });
 });
+
+import { armoredEffect, autorepairEffect, cannonEffect, fortressEffect, shellEffect } from '../src/data/spells';
+import { autorepairMult, tryAutoHeavy, tryHeavyInCombat } from '../src/sim/heavy';
+import { guardMult as guardMultOf } from '../src/sim/enchant';
+
+/** 魔導重装 Lv40（全部の魔法）。マナ満タン・ほかの住人は仕事をしない */
+const archheavy = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { heavy: { level: 40, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'heavy');
+  c.magic.mana = 999;
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+const manawalls = (w: World) => [...w.things.values()].filter((t) => t.def === 'manawall');
+
+describe('魔法とジョブ（その12: 魔導重装）', () => {
+  it('魔導重装 Lv1/10/18/31/40 で覚える。書は取引で手に入る', () => {
+    const w = noTraits(World.create(1101));
+    const c = w.colonists[0];
+    takeJob(c, w, 'heavy');
+    expect(Object.keys(c.magic!.spells)).toEqual(['shell']);
+    const { c: d } = archheavy(1102);
+    for (const k of ['shell', 'armored', 'fortress', 'cannon', 'autorepair']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'heavybook')).toBe(true);
+  });
+
+  it('シェル: ダメージを先に吸い取り、尽きたら消える', () => {
+    const { w, c } = archheavy(1103);
+    expect(castSpell(c, w, 'shell')).toBe(true);
+    const amt = shellEffect(0).shield;
+    expect(c.buffs!.find((b) => b.key === 'shield')!.amt).toBe(amt);
+    w.hurtColonist(c, 10, 'cut');
+    expect(c.health.injuries.length).toBe(0);
+    expect(c.buffs!.find((b) => b.key === 'shield')!.amt).toBe(amt - 10);
+    w.hurtColonist(c, amt, 'cut');
+    expect(c.buffs!.some((b) => b.key === 'shield')).toBe(false);
+    expect(c.health.injuries.length).toBeGreaterThan(0);
+  });
+
+  it('アームド: オンの間、最大マナが減り、受けるダメージが減る（ほかの守りと重なる）', () => {
+    const { w, c } = archheavy(1104);
+    const max = maxMana(c.magic);
+    expect(guardMultOf(c)).toBe(1);
+    expect(castSpell(c, w, 'armored')).toBe(true);
+    const e = armoredEffect(0);
+    expect(maxMana(c.magic)).toBeCloseTo(max - e.manaPenalty);
+    expect(guardMultOf(c)).toBeCloseTo(1 - e.cut);
+    c.buffs = [{ key: 'guard', until: w.tick + 999, power: 0 }];
+    expect(guardMultOf(c)).toBeLessThan(1 - e.cut);
+  });
+
+  it('フォートレス: まわり8マスのうち狙った方向の1マスを空けて壁を立て、人のいるマスには立てない。時間で消える', () => {
+    const { w, c } = archheavy(1105);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x - 1;
+    o.y = o.fromY = c.y + 1;
+    expect(castSpell(c, w, 'fortress', { x: c.x + 5, y: c.y })).toBe(true);
+    const walls = manawalls(w);
+    expect(walls).toHaveLength(6);
+    expect(walls.some((t) => t.x === c.x + 1 && t.y === c.y)).toBe(false); // 出入り口
+    expect(walls.some((t) => t.x === o.x && t.y === o.y)).toBe(false);
+    expect(w.thingMaxHp(walls[0])).toBe(fortressEffect(0).hp);
+    run(w, Math.round(fortressEffect(0).secs * 60) + 700);
+    expect(manawalls(w)).toHaveLength(0);
+  });
+
+  it('ヘビーキャノン: 幅3の直線の敵に当たり、壁を貫いて壊し、味方は無傷', () => {
+    const { w, c } = archheavy(1106);
+    openGround(w, c);
+    const a = placeFoe(w, c.x + 2, c.y - 1);
+    const b = placeFoe(w, c.x + 3, c.y + 1);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 3;
+    o.y = o.fromY = c.y;
+    const wall = w.addThing('wall', c.x + 5, c.y);
+    const behind = placeFoe(w, c.x + 7, c.y);
+    const off = placeFoe(w, c.x + 3, c.y + 3);
+    expect(cannonEffect(0).length).toBeGreaterThanOrEqual(8);
+    expect(castSpell(c, w, 'cannon', { x: c.x + 8, y: c.y })).toBe(true);
+    for (const f of [a, b, behind]) expect(injSum(f.health)).toBeGreaterThan(0);
+    expect(off.health.injuries.length).toBe(0);
+    expect(o.health.injuries.length).toBe(0);
+    expect(w.thingHp(wall)).toBe(200 - cannonEffect(0).thingDmg);
+  });
+
+  it('オートリペア: 傷の治る速さが上がる。けがをしていれば自動で使う', () => {
+    const { w, c } = archheavy(1107);
+    c.magic!.spells.autorepair.auto = true;
+    expect(tryAutoHeavy(c, w)).toBe(false); // けがなし
+    w.hurtColonist(c, 5, 'cut');
+    expect(tryAutoHeavy(c, w)).toBe(true);
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    expect(autorepairMult(c, w.tick)).toBeCloseTo(autorepairEffect(0).heal);
+    expect(tryAutoHeavy(c, w)).toBe(false); // もうかかっている
+  });
+
+  it('戦闘中の自動使用: シェル → ヘビーキャノン。壁を壊してしまうときは撃たない', () => {
+    const { w, c } = archheavy(1108);
+    openGround(w, c);
+    for (const k of ['shell', 'cannon']) c.magic!.spells[k].auto = true;
+    const e = placeFoe(w, c.x + 5, c.y);
+    expect(tryHeavyInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('shell');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    const wall = w.addThing('wall', c.x + 3, c.y + 1);
+    expect(tryCombatSpell(c, w, e)).toBe(false);
+    w.removeThing(wall.id);
+    expect(tryCombatSpell(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('cannon');
+  });
+});

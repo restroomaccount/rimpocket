@@ -25,6 +25,7 @@ import { applyChronoSpell, chronoSpotProblem, warpDestProblem } from './chrono';
 import { applyBlastSpell, blastAutoRange, tryBlastInCombat, whisperMult } from './blast';
 import { applyAstroSpell, astroAutoRange, astroSpotProblem, tryAstroInCombat } from './astro';
 import { applySwordSpell, swordAutoRange, tryBladeInCombat } from './sword';
+import { applyHeavySpell, heavyAutoRange, tryHeavyInCombat } from './heavy';
 const ASTRO_TARGETED = new Set(['fortune', 'starray', 'stellar', 'meteor']);
 /** 視線の要らない魔法（空から落とす） */
 const NO_SIGHT = new Set(['starray', 'meteor']);
@@ -151,6 +152,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (ENCHANT_SPELLS.has(key)) return applyEnchantSpell(mage, w, key, p, t);
   if (ASTRO_TARGETED.has(key)) return applyAstroSpell(mage, w, key, p, t);
   if (key === 'charge' || key === 'manaslash') return applySwordSpell(mage, w, key, p, t);
+  if (key === 'fortress' || key === 'cannon') return applyHeavySpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -259,7 +261,7 @@ const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'freeze
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u));
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -279,6 +281,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryBlastInCombat(u, w, foe)) return true;
   if (tryAstroInCombat(u, w, foe)) return true;
   if (tryBladeInCombat(u, w, foe)) return true;
+  if (tryHeavyInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

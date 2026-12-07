@@ -155,18 +155,20 @@ export function tickNature(w: World): void {
   if (w.gravityZones.length) w.gravityZones = w.gravityZones.filter((z) => z.until > w.tick);
   if (w.tick % 600 !== 40) return;
   // 土の壁が崩れる（10秒ごとに見る）
-  let gone = 0, air = 0, star = 0;
+  let gone = 0, air = 0, star = 0, mana = 0;
   for (const th of [...w.things.values()]) {
     if (th.expireAt === undefined || th.expireAt > w.tick) continue;
     w.removeThing(th.id);
-    const isAir = th.def === 'airwall', isStar = th.def === 'starturret';
+    const isAir = th.def === 'airwall' || th.def === 'manawall', isStar = th.def === 'starturret';
     w.effects.push({ x1: th.x, y1: th.y, x2: th.x, y2: th.y, kind: isAir ? 'time' : isStar ? 'star' : 'earth', until: w.tick + 40, r: 0.5 });
-    if (isAir) air++;
+    if (th.def === 'manawall') mana++;
+    else if (isAir) air++;
     else if (isStar) star++;
     else gone++;
   }
   if (gone) w.onLog(`🧱 土の壁が${gone}マス崩れた`);
   if (air) w.onLog(`⏳ 見えない壁が${air}マス消えた`);
+  if (mana) w.onLog(`🛡 マナの壁が${mana}マス消えた`);
   if (star) w.onLog(`🛰 ステラタレットが${star === 1 ? '' : `${star}基`}星に還った`);
 }
 

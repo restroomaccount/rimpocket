@@ -52,7 +52,7 @@ import { corpsePawn } from './revive';
 import { stopped } from './chrono';
 import { shieldAbsorb } from './blast';
 import { tickTurrets, type Distortion } from './astro';
-import { stellarEffect } from '../data/spells';
+import { fortressEffect, stellarEffect } from '../data/spells';
 
 /** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
 export const CHILL_TEMP = 5;
@@ -160,7 +160,7 @@ export interface Effect {
   x2: number;
   y2: number;
   /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash';
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -1628,6 +1628,7 @@ export class World implements PathGrid {
   // ---------- 耐久度 ----------
   /** 耐久度の最大（ステラタレットは置いたときの熟練度で決まる） */
   thingMaxHp(th: Thing): number {
+    if (th.def === 'manawall') return fortressEffect(th.p ?? 0).hp;
     return th.def === 'starturret' ? stellarEffect(th.p ?? 0).hp : maxHp(th.def);
   }
   /** 今の耐久度（耐久度のない物は 0） */

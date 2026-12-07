@@ -115,6 +115,8 @@ export const THINGS: ThingDef[] = [
   { key: 'airwall', name: '見えない壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 300 },
   { key: 'earthwall', name: '土の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   // 魔法（ステラタレット）で置く星の砲台。建てられない・時間で消える。耐久は熟練度で変わる（Thing.maxHp）
+  // 魔法（フォートレス）で立てるマナの壁。建てられない・時間で消える。耐久は熟練度で変わる
+  { key: 'manawall', name: 'マナの壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   { key: 'starturret', name: 'ステラタレット', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true, hp: 150 },
   // ベッドは 1×2。向き = 足の向く方向（0=下なら枕は上のマス）

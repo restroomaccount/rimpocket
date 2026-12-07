@@ -4,6 +4,7 @@ import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
 import { quickMove } from './enchant';
 import { curseMove, deathlessHeal } from './necro';
+import { autorepairMult } from './heavy';
 import { blastMove } from './blast';
 import { turretNear } from './astro';
 import { GOLEM_TAUNT } from './summon';
@@ -380,7 +381,7 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (e.emote && e.emote.until <= w.tick) e.emote = null;
   // 出血・傷の治り（手当てされた捕虜はよく治る）
   if (w.tick % HEALTH_INTERVAL === e.id % HEALTH_INTERVAL && (e.health.injuries.length || e.health.blood < 1)) {
-    const rate = (e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5) * buffPower(e, 'regen', w.tick, 1) * deathlessHeal(e);
+    const rate = (e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5) * buffPower(e, 'regen', w.tick, 1) * deathlessHeal(e) * autorepairMult(e, w.tick);
     if (tickHealth(e.health, HEALTH_INTERVAL, rate) === 'bled') return w.killEnemy(e, `${e.name}は血を流しすぎて力尽きた…`);
     if (e.state === 'raid' || e.state === 'flee') {
       if (healthDown(e.health)) return w.downEnemy(e);

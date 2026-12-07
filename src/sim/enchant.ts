@@ -18,6 +18,7 @@ import { anyPawn, type HealPawn } from './healing';
 import { beginCast, cannotCast, profOf, type Mage } from './magic';
 import type { Colonist } from './types';
 import { deathlessTaken } from './necro';
+import { armoredMult } from './heavy';
 import { fortuneCarry, fortuneDmg, fortuneMove } from './astro';
 import type { World } from './world';
 
@@ -39,7 +40,7 @@ export function powerCarry(u: Buffed): number {
 export function guardMult(u: Buffed): number {
   if (enchantP(u, 'invincible') !== undefined || u.buffs?.some((b) => b.key === 'stop')) return 0; // ストップ中は時間の外
   const p = enchantP(u, 'guard');
-  return (p === undefined ? 1 : 1 - guardEffect(p).cut) * deathlessTaken(u); // デスレスナイトも重ねて効く
+  return (p === undefined ? 1 : 1 - guardEffect(p).cut) * deathlessTaken(u) * armoredMult(u as { magic?: import('./magic').MagicState }); // デスレスナイト・アームドも重ねて効く
 }
 /** 移動の倍率・攻撃の間隔の倍率（クイック） */
 export function quickMove(u: Buffed): number {

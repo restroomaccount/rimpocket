@@ -9,7 +9,7 @@ import type { Rng } from '../core/rng';
 import {
   CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, OUTSIDER_DRUID_SHARE, OUTSIDER_ENCHANTER_SHARE, jobXpToNext,
 } from '../data/jobs';
-import { MAX_PROF, SPELL_BY_KEY, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
+import { MAX_PROF, SPELL_BY_KEY, armoredEffect, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
 import { tryAutoHeal } from './healing';
@@ -20,6 +20,7 @@ import { castDeathless } from './necro';
 import { castBlastSelf, chantCut } from './blast';
 import { castDistortion, tryAutoAstro } from './astro';
 import { castSwordSelf } from './sword';
+import { castHeavySelf, tryAutoHeavy } from './heavy';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -119,7 +120,8 @@ export function maxMana(m: MagicState | undefined): number {
   if (!m) return 0;
   // オン/オフの魔法の代償（身体強化・ドライアディケーション）
   const b = (boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0) + (m.spells.dryad?.on ? dryadEffect(profOf(m, 'dryad')).manaPenalty : 0)
-    + (m.spells.overdrive?.on ? overdriveEffect(profOf(m, 'overdrive')).manaPenalty : 0);
+    + (m.spells.overdrive?.on ? overdriveEffect(profOf(m, 'overdrive')).manaPenalty : 0)
+    + (m.spells.armored?.on ? armoredEffect(profOf(m, 'armored')).manaPenalty : 0); // 超強化・アームド
   return Math.max(0, baseMaxMana(m) - b);
 }
 /** マナ回復（1分あたり。集中持続を含む） */
@@ -320,6 +322,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castDeathless(u, w, p);
   } else if (key === 'enhance') {
     castSwordSelf(u, w, key, p);
+  } else if (key === 'shell' || key === 'autorepair') {
+    castHeavySelf(u, w, key, p);
   } else if (key === 'distortion') {
     castDistortion(u, w, p);
   } else if (key === 'focus') {
@@ -415,6 +419,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   if (opts.support && tryAutoEnchant(u, w)) return;
   // 占星術士の魔法（ディストーション・占い）
   if (opts.support && tryAutoAstro(u, w)) return;
+  // オートリペア（けがをしていたら）
+  if (opts.awake && tryAutoHeavy(u, w)) return;
   // サモンフェアリー: 自分のフェアリーがいなければ呼ぶ（住人だけ）
   const fairy = m.spells.summonFairy;
   if (fairy?.auto && opts.support && 'needs' in u && !cannotCast(u, w, 'summonFairy') && !summonsOf(w, u.id, 'fairy').length && w.walkable(w.idx(u.x, u.y))) return void beginCast(u, w, 'summonFairy', { x: u.x, y: u.y });
