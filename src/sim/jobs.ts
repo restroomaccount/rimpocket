@@ -16,7 +16,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '目覚めの種', reinstall: '再設置', uninstall: '撤去',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '目覚めの種', claimBed: 'ベッドを決める', reinstall: '再設置', uninstall: '撤去',
   hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理', extinguish: '消火',
 };
 
@@ -280,7 +280,7 @@ function pickRecipe(w: World, bench: Bench): string | null {
   for (const r of RECIPES) {
     if ((r.bench ?? 'stove') !== bench) continue;
     const target = w.cookTargets[r.key] ?? 0;
-    if (target === 0 || !w.isResearched(r.research)) continue;
+    if (target === 0 || w.cookPaused.includes(r.key) || !w.isResearched(r.research)) continue;
     if (target === TARGET_UNLIMITED) {
       unlimited.push(r);
       continue;
@@ -309,7 +309,8 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   for (const th of w.things.values()) {
     if (th.bp || THING_BY_KEY[th.def].workbench !== bench || w.isReserved(`thing:${th.id}`, c.id)) continue;
     // 材料をまだ何も運んでいないのに、もう材料がそろわない（死体が腐った・食べられた）なら選び直す
-    if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && !w.canMake(Object.fromEntries(w.materialNeeds(th)))) {
+    // 一時停止・目標数0にしたレシピも、材料を運び込む前なら選び直す
+    if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && !th.craft.corpse && (w.cookPaused.includes(th.craft.recipe) || !w.cookTargets[th.craft.recipe] || !w.canMake(Object.fromEntries(w.materialNeeds(th))))) {
       th.craft = undefined;
       w.version++;
     }
@@ -648,6 +649,42 @@ export function findFood(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
+/** 住人用のベッドの持ち主（生きている住人。いなければ undefined） */
+export function bedOwner(w: World, th: Thing): Colonist | undefined {
+  return th.ownerId === undefined ? undefined : w.colonists.find((o) => o.id === th.ownerId);
+}
+/** 住人が持っているベッド */
+export function ownedBed(w: World, cid: number): Thing | undefined {
+  for (const th of w.things.values()) if (th.def === 'bed' && !th.bp && !th.prisoner && th.ownerId === cid) return th;
+  return undefined;
+}
+/** ベッドの持ち主を決める（その住人のほかのベッドは持ち主なしに。cid undefined で持ち主なし） */
+export function assignBed(w: World, th: Thing, cid: number | undefined): void {
+  if (cid !== undefined) for (const b of w.things.values()) if (b !== th && b.def === 'bed' && b.ownerId === cid) b.ownerId = undefined;
+  th.ownerId = cid;
+  w.version++;
+}
+/** 持ち主のいない住人用のベッド（だれも寝ていない） */
+function unclaimedBed(w: World, th: Thing, cid: number): boolean {
+  if (th.def !== 'bed' || th.bp || th.prisoner || bedOwner(w, th)) return false;
+  return !w.colonists.some((o) => o.id !== cid && o.bedId === th.id) && !w.enemies.some((e) => e.bedId === th.id);
+}
+/** 自分のベッドがなければ、空いているベッドへ行って自分のものにする */
+export function findClaimBed(c: Colonist, w: World): Job | null {
+  if (ownedBed(w, c.id)) return null;
+  const cands: Candidate[] = [];
+  for (const th of w.things.values()) {
+    if (!unclaimedBed(w, th, c.id) || w.isReserved(`claim:${th.id}`, c.id)) continue;
+    const i = w.idx(...bedHead(th));
+    cands.push({ i, adjacent: false, make: () => makeJob('claimBed', i, { targetId: th.id, reserve: [`claim:${th.id}`] }) });
+  }
+  return pickReachable(c, w, cands);
+}
+/** ベッドを自分のものにできるか（着いたときにもう一度確かめる） */
+export function canClaimBed(w: World, th: Thing | undefined, c: Colonist): th is Thing {
+  return !!th && unclaimedBed(w, th, c.id) && !ownedBed(w, c.id);
+}
+
 export function findBed(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   for (const th of w.things.values()) {
@@ -660,8 +697,8 @@ export function findBed(c: Colonist, w: World): Job | null {
       i: i, adjacent: false,
       make: () => {
         // 自分のベッドがあればそちらを使う
-        if (!mine && [...w.things.values()].some((b) => b.def === 'bed' && !b.bp && b.ownerId === c.id)) return null;
-        th.ownerId = c.id;
+        if (!mine && ownedBed(w, c.id)) return null;
+        if (!mine) assignBed(w, th, c.id);
         return makeJob('sleep', i, { targetId: th.id, reserve: [`thing:${th.id}`] });
       },
     });

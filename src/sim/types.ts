@@ -11,6 +11,8 @@ export interface ItemStack {
   q?: number; // 品質 -2..4（0/省略 = 標準。装備など。src/data/quality.ts）
   age?: number; // 傷み具合 0..1（1で腐ってなくなる。傷む物だけ）
   keep?: ThingKeep; // 梱包した家具の中身（魔石の残り・餌箱の中身）
+  /** 禁止（住人は持てない・運べない・使えない） */
+  forbid?: boolean;
 }
 
 /** 家具を梱包しても残す状態（死体の情報もここに持たせる。運んでも置き直しても付いて回る） */
@@ -56,6 +58,8 @@ export interface Thing {
   /** ドライアディケーションで植物が肩代わりできる残り（undefined = 満タン） */
   vigor?: number;
   ownerId?: number; // ベッドの持ち主
+  /** 禁止（作業台・ドア。住人は使えない・通れない） */
+  forbid?: boolean;
   /**
    * 設計図。from があれば家具の再設置（行き先の設計図）: from = 元の家具のID、
    * held = 取り外して運んでいる家具（取り外す前は undefined）
@@ -85,7 +89,7 @@ export type JobKind =
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
   | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall'
-  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish' | 'awaken';
+  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish' | 'awaken' | 'claimBed';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {

@@ -26,7 +26,7 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, findBed, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
+import { WORK_FINDERS, assignBed, canClaimBed, findBed, findClaimBed, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
 import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type Animal } from './animals';
 import type { Enemy } from './enemies';
@@ -415,10 +415,35 @@ export function setDrafted(c: Colonist, w: World, on: boolean): void {
   emote(c, w, on ? '了解！' : 'ふぅ');
 }
 
+/** 落ちているアイテムの禁止を切り替える。取りに行こうとしていた住人の仕事は取りやめる */
+export function setItemForbid(w: World, i: number, on: boolean): void {
+  const s = w.items.get(i);
+  if (!s) return;
+  if (on) s.forbid = true;
+  else delete s.forbid;
+  w.version++;
+  if (on) for (const c of w.colonists) if (c.job?.reserve.includes(`item:${i}`) && !c.carry) releaseJob(c, w);
+}
+/** 生産設備・ドアの禁止を切り替える。使っていた住人・ドアを通ろうとしていた住人は仕事を取りやめる */
+export function setThingForbid(w: World, th: Thing, on: boolean): void {
+  if (!w.canForbid(th)) return;
+  if (on) th.forbid = true;
+  else delete th.forbid;
+  w.version++;
+  if (!on) return;
+  const tiles = new Set(w.tilesOf(th));
+  for (const c of w.colonists) {
+    if (c.job?.reserve.includes(`thing:${th.id}`) || (th.def === 'door' && c.path.some((i) => tiles.has(i)))) {
+      releaseJob(c, w);
+      c.path = [];
+    }
+  }
+}
+
 /** 装備を取りに行く（プレイヤーの指示） */
 export function orderEquip(c: Colonist, w: World, itemIdx: number): void {
   const s = w.items.get(itemIdx);
-  if (!s || !GEAR_BY_KEY[s.def] || c.downed) return;
+  if (!s || !GEAR_BY_KEY[s.def] || s.forbid || c.downed) return;
   releaseJob(c, w);
   c.drafted = false;
   c.job = makeJob('equip', itemIdx, { def: s.def, reserve: [`item:${itemIdx}`] });
@@ -436,6 +461,7 @@ export function orderAwaken(c: Colonist, w: World, itemIdx: number): string | nu
   if (c.downed) return 'ダウン中です';
   const why = cannotTakeJob(c, job);
   if (why) return why;
+  if (s.forbid) return '禁止されています';
   if (w.isReserved(`item:${itemIdx}`, c.id)) return 'ほかの住人が使おうとしています';
   releaseJob(c, w);
   c.drafted = false;
@@ -673,6 +699,9 @@ function think(c: Colonist, w: World): Job | null {
     emote(c, w, '…');
     return makeJob('idle', w.idx(c.x, c.y));
   }
+  // 自分のベッドがなければ、空いているベッドを自分のものにしに行く
+  const claim = findClaimBed(c, w);
+  if (claim) return claim;
   for (let p = 1; p <= 4; p++) {
     for (const wt of WORK_TYPES) {
       if (c.priorities[wt.key] !== p) continue;
@@ -761,6 +790,16 @@ function runJob(c: Colonist, w: World, job: Job): Status {
 
     case 'idle':
       return ++job.work > 300 ? 'done' : 'continue';
+
+    case 'claimBed': {
+      if (!canClaimBed(w, w.things.get(job.targetId!), c)) return 'fail';
+      const g = goto(c, w, job, job.target, false);
+      if (g === 'fail') return 'fail';
+      if (!g) return 'continue';
+      assignBed(w, w.things.get(job.targetId!)!, c.id);
+      emote(c, w, 'ここで寝よう');
+      return 'done';
+    }
 
     case 'clean': {
       // 汚れのマスに立って厚み1つずつ落とす。終わったら近くの同じ部屋の汚れを続けて片づける（最大12マス）
@@ -1845,7 +1884,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', reinstall: '', uninstall: '撤去中（梱包）',
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', claimBed: '自分のベッドを決めに行く', reinstall: '', uninstall: '撤去中（梱包）',
     hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;

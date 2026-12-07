@@ -5,9 +5,9 @@ import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
 import { spawnHerd } from '../src/sim/animals';
-import { activeThoughts, observeCorpses } from '../src/sim/colonist';
+import { activeThoughts, observeCorpses, setItemForbid, setThingForbid } from '../src/sim/colonist';
 import { findPath } from '../src/sim/pathfind';
-import { findBed, findJoy } from '../src/sim/jobs';
+import { assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed } from '../src/sim/jobs';
 import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
@@ -2425,6 +2425,7 @@ describe('狩猟・死体・解体・弔い', () => {
     const [x, y] = near(w);
     const b = w.addThing('butcher', x - 1, y - 1);
     expect(w.workSpotOf(b)).toBe(w.idx(x - 1, y)); // 下向き: 左のマスの下
+    w.cookTargets.butcher_animal = 150;
     w.dropCorpse(x + 2, y + 2, 'corpse_deer');
     run(w, 6000);
     expect(corpses(w).length).toBe(0);
@@ -6930,5 +6931,107 @@ describe('魔法とジョブ（その17: 閃刀鬼）', () => {
     const far = placeFoe(w, c.x - 6, c.y);
     expect(tryBladeArtInCombat(c, w, far)).toBe(true);
     expect(c.magic!.cast!.key).toBe('lightskip');
+  });
+});
+
+describe('禁止・目標数の一時停止・ベッドの持ち主', () => {
+  it('禁止したアイテムは運ばれず、食べられず、材料にも数えない', () => {
+    const w = World.create(71);
+    const c = w.colonists[0];
+    openGround(w, c);
+    w.items.clear();
+    w.dropItem(c.x + 2, c.y, 'potato', 10);
+    const i = w.idx(c.x + 2, c.y);
+    setItemForbid(w, i, true);
+    c.needs.food = 0.2;
+    expect(findFood(c, w)).toBeNull();
+    expect(w.canMake({ potato: 5 })).toBe(false);
+    w.paintZone('stockpile', [w.idx(c.x - 3, c.y)]);
+    expect(findStoreHaul(c, w)).toBeNull();
+    // 禁止の山には同じ物を重ねない
+    w.dropItem(c.x + 2, c.y, 'potato', 5);
+    expect(w.items.get(i)!.count).toBe(10);
+    setItemForbid(w, i, false);
+    expect(w.canMake({ potato: 5 })).toBe(true);
+    expect(findFood(c, w)?.target).toBe(i);
+  });
+
+  it('禁止したアイテムを取りに行く途中の住人は仕事をやめる', () => {
+    const w = World.create(72);
+    const c = w.colonists[0];
+    openGround(w, c);
+    w.items.clear();
+    w.dropItem(c.x + 5, c.y, 'nikujaga', 2);
+    const i = w.idx(c.x + 5, c.y);
+    c.needs.food = 0.2;
+    c.job = findFood(c, w);
+    expect(c.job?.kind).toBe('eat');
+    setItemForbid(w, i, true);
+    expect(c.job).toBeNull();
+    expect(w.reservations.has(`item:${i}`)).toBe(false);
+  });
+
+  it('禁止したドアは住人が通れず、禁止した調理台は使われない', () => {
+    const w = World.create(73);
+    const c = w.colonists[0];
+    openGround(w, c);
+    const door = w.addThing('door', c.x + 2, c.y);
+    const di = w.idx(door.x, door.y);
+    expect(w.canStep(di)).toBe(true);
+    setThingForbid(w, door, true);
+    expect(w.canStep(di)).toBe(false);
+    expect(w.canStep(di, false)).toBe(false);
+    expect(w.path(w.idx(c.x, c.y), di, false)).toBeNull();
+    setThingForbid(w, door, false);
+    expect(w.path(w.idx(c.x, c.y), di, false)).not.toBeNull();
+
+    const stove = w.addThing('stove', c.x - 3, c.y);
+    expect(w.canForbid(stove)).toBe(true);
+    expect(w.canForbid(w.addThing('bed', c.x, c.y + 3))).toBe(false);
+    w.dropItem(c.x, c.y - 2, 'potato', 30);
+    w.cookTargets.soup = 4;
+    setThingForbid(w, stove, true);
+    for (const o of w.colonists) o.priorities.cooking = 1;
+    run(w, TICKS_PER_HOUR * 4);
+    expect(w.countItem('soup')).toBe(0);
+    expect(stove.craft).toBeUndefined();
+  });
+
+  it('目標数の初期値は0で、一時停止した目標は作らない', () => {
+    const w = World.create(74);
+    expect(Object.values(w.cookTargets).every((n) => n === 0)).toBe(true);
+    const c = w.colonists[0];
+    openGround(w, c);
+    w.addThing('stove', c.x - 3, c.y);
+    w.dropItem(c.x, c.y - 2, 'potato', 30);
+    w.cookTargets.soup = 4;
+    w.cookPaused = ['soup'];
+    for (const o of w.colonists) (o.priorities.cooking = 1), (o.skills.cooking.level = 10);
+    run(w, TICKS_PER_HOUR * 4);
+    expect(w.countItem('soup')).toBe(0);
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(w2.cookPaused).toEqual(['soup']);
+    w.cookPaused = [];
+    run(w, TICKS_PER_HOUR * 6);
+    expect(w.countItem('soup')).toBeGreaterThan(0);
+  });
+
+  it('自分のベッドがない住人は空いているベッドを自分のものにしに行き、手動でも変えられる', () => {
+    const w = World.create(75);
+    const c = w.colonists[0];
+    openGround(w, c);
+    const bed = w.addThing('bed', c.x + 3, c.y);
+    const bed2 = w.addThing('bed', c.x + 5, c.y);
+    for (const o of w.colonists) o.needs.rest = o.needs.food = o.needs.joy = 1;
+    run(w, TICKS_PER_HOUR * 2);
+    const owners = [bed.ownerId, bed2.ownerId];
+    expect(owners.every((o) => o !== undefined)).toBe(true);
+    expect(new Set(owners).size).toBe(2);
+    // 手動で持ち主を変える: 新しい持ち主の前のベッドは空く
+    const o2 = w.colonists.find((o) => o.id === bed2.ownerId)!;
+    assignBed(w, bed, o2.id);
+    expect(bed.ownerId).toBe(o2.id);
+    expect(bed2.ownerId).toBeUndefined();
+    expect(ownedBed(w, o2.id)).toBe(bed);
   });
 });

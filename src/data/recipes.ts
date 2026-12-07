@@ -8,7 +8,6 @@ export interface RecipeDef {
   key: string; // 作られるアイテム（product があればレシピの名前）
   ingredients: Record<string, number>;
   work: number; // 工数（1 = 作業速度100%で60tick。料理5〜20分・製作は数時間）
-  defaultTarget: number; // 「常に◯個用意」の初期値
   research?: string; // 必要な研究
   bench?: Bench; // 作る作業台（省略時は調理台）
   /** できるアイテム（省略時は key）。目標数はこのアイテムの数で数える */
@@ -29,39 +28,39 @@ export const CORPSE_HUMAN = '@corpse_human';
 
 export const RECIPES: RecipeDef[] = [
   // 調理台（料理・デザート。src/data/foods.ts）
-  ...MEALS.map((m): RecipeDef => ({ key: m.key, ingredients: m.ingredients, work: m.work, defaultTarget: m.target, ...(m.research ? { research: m.research } : {}) })),
+  ...MEALS.map((m): RecipeDef => ({ key: m.key, ingredients: m.ingredients, work: m.work, ...(m.research ? { research: m.research } : {}) })),
   // 石臼（料理係）: 小麦を小麦粉に
-  { key: 'flour', name: '小麦を挽く', ingredients: FLOUR_RECIPE.ingredients, count: FLOUR_RECIPE.count, work: FLOUR_RECIPE.work, defaultTarget: 20, bench: 'mill' },
+  { key: 'flour', name: '小麦を挽く', ingredients: FLOUR_RECIPE.ingredients, count: FLOUR_RECIPE.count, work: FLOUR_RECIPE.work, bench: 'mill' },
   // 工作台（装備）
-  { key: 'club', ingredients: { wood: 10 }, work: 20, defaultTarget: 0, bench: 'craft' },
-  { key: 'knife', ingredients: { stone: 6, wood: 2 }, work: 25, defaultTarget: 0, bench: 'craft' },
-  { key: 'spear', ingredients: { wood: 12, stone: 4 }, work: 30, defaultTarget: 0, bench: 'craft' },
-  { key: 'smallbow', ingredients: { wood: 14 }, work: 30, defaultTarget: 0, bench: 'craft' },
-  { key: 'twigstaff', ingredients: { wood: 6, manastone: 2 }, work: 35, defaultTarget: 0, bench: 'craft' },
-  { key: 'woodsword', ingredients: { wood: 15 }, work: 40, defaultTarget: 0, bench: 'craft' },
-  { key: 'stonehammer', ingredients: { stone: 20, wood: 5 }, work: 60, defaultTarget: 0, bench: 'craft' },
-  { key: 'shortbow', ingredients: { wood: 20, wool: 3 }, work: 50, defaultTarget: 0, bench: 'craft' },
-  { key: 'longbow', ingredients: { wood: 25, wool: 10 }, work: 70, defaultTarget: 0, bench: 'craft' },
-  { key: 'staff', ingredients: { wood: 10, manastone: 5 }, work: 60, defaultTarget: 0, bench: 'craft', research: 'manastone' },
-  { key: 'woolcoat', ingredients: { wool: 20 }, work: 50, defaultTarget: 0, bench: 'craft' },
-  { key: 'woodarmor', ingredients: { wood: 35 }, work: 70, defaultTarget: 0, bench: 'craft' },
-  { key: 'charm', ingredients: { wool: 5, manastone: 2 }, work: 40, defaultTarget: 0, bench: 'craft' },
-  { key: 'feather', ingredients: { wool: 5, manastone: 3 }, work: 40, defaultTarget: 0, bench: 'craft' },
-  { key: 'ring', ingredients: { stone: 5, manastone: 6 }, work: 50, defaultTarget: 0, bench: 'craft', research: 'manastone' },
-  { key: 'ironsword', ingredients: { iron: 12, wood: 3 }, work: 70, defaultTarget: 0, bench: 'craft', research: 'smithing' },
-  { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 80, defaultTarget: 0, bench: 'craft', research: 'smithing' },
-  { key: 'ironarmor', ingredients: { iron: 30 }, work: 100, defaultTarget: 0, bench: 'craft', research: 'smithing' },
+  { key: 'club', ingredients: { wood: 10 }, work: 20, bench: 'craft' },
+  { key: 'knife', ingredients: { stone: 6, wood: 2 }, work: 25, bench: 'craft' },
+  { key: 'spear', ingredients: { wood: 12, stone: 4 }, work: 30, bench: 'craft' },
+  { key: 'smallbow', ingredients: { wood: 14 }, work: 30, bench: 'craft' },
+  { key: 'twigstaff', ingredients: { wood: 6, manastone: 2 }, work: 35, bench: 'craft' },
+  { key: 'woodsword', ingredients: { wood: 15 }, work: 40, bench: 'craft' },
+  { key: 'stonehammer', ingredients: { stone: 20, wood: 5 }, work: 60, bench: 'craft' },
+  { key: 'shortbow', ingredients: { wood: 20, wool: 3 }, work: 50, bench: 'craft' },
+  { key: 'longbow', ingredients: { wood: 25, wool: 10 }, work: 70, bench: 'craft' },
+  { key: 'staff', ingredients: { wood: 10, manastone: 5 }, work: 60, bench: 'craft', research: 'manastone' },
+  { key: 'woolcoat', ingredients: { wool: 20 }, work: 50, bench: 'craft' },
+  { key: 'woodarmor', ingredients: { wood: 35 }, work: 70, bench: 'craft' },
+  { key: 'charm', ingredients: { wool: 5, manastone: 2 }, work: 40, bench: 'craft' },
+  { key: 'feather', ingredients: { wool: 5, manastone: 3 }, work: 40, bench: 'craft' },
+  { key: 'ring', ingredients: { stone: 5, manastone: 6 }, work: 50, bench: 'craft', research: 'manastone' },
+  { key: 'ironsword', ingredients: { iron: 12, wood: 3 }, work: 70, bench: 'craft', research: 'smithing' },
+  { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 80, bench: 'craft', research: 'smithing' },
+  { key: 'ironarmor', ingredients: { iron: 30 }, work: 100, bench: 'craft', research: 'smithing' },
   // マナベリーを凝縮した種（使うと魔法に目覚める）
-  { key: 'awakenseed', ingredients: { manaberry: 200 }, work: 80, defaultTarget: 0, bench: 'craft', research: 'awakening' },
-  { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, defaultTarget: 3, bench: 'craft', research: 'medicine' },
-  { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, defaultTarget: 0, bench: 'craft', research: 'prosthetics' },
+  { key: 'awakenseed', ingredients: { manaberry: 200 }, work: 80, bench: 'craft', research: 'awakening' },
+  { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, bench: 'craft', research: 'medicine' },
+  { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, bench: 'craft', research: 'prosthetics' },
   // 裁縫台（製作係）: 衣服
-  ...APPAREL.map((a): RecipeDef => ({ key: a.key, ingredients: a.cost, work: TIER_WORK[a.tier], defaultTarget: 0, bench: 'sew', research: TIER_RESEARCH[a.tier] })),
+  ...APPAREL.map((a): RecipeDef => ({ key: a.key, ingredients: a.cost, work: TIER_WORK[a.tier], bench: 'sew', research: TIER_RESEARCH[a.tier] })),
   // 解体場（料理係）: 新鮮な死体をお肉に。目標数はお肉の数（人の死体ははじめ0 = しない）
-  { key: 'butcher_animal', name: '動物を解体', product: 'meat', butcher: 'animal', ingredients: { [CORPSE_ANIMAL]: 1 }, work: 0, defaultTarget: 150, bench: 'butcher' },
-  { key: 'butcher_human', name: '人の死体を解体', product: 'humanmeat', butcher: 'human', ingredients: { [CORPSE_HUMAN]: 1 }, work: 0, defaultTarget: 0, bench: 'butcher' },
+  { key: 'butcher_animal', name: '動物を解体', product: 'meat', butcher: 'animal', ingredients: { [CORPSE_ANIMAL]: 1 }, work: 0, bench: 'butcher' },
+  { key: 'butcher_human', name: '人の死体を解体', product: 'humanmeat', butcher: 'human', ingredients: { [CORPSE_HUMAN]: 1 }, work: 0, bench: 'butcher' },
   // 彫刻台（芸術）: 梱包された彫刻ができる
-  ...SCULPTURES.map((s): RecipeDef => ({ key: packKey(s.key), ingredients: { [s.material]: s.amount }, work: s.work, defaultTarget: 0, bench: 'art' })),
+  ...SCULPTURES.map((s): RecipeDef => ({ key: packKey(s.key), ingredients: { [s.material]: s.amount }, work: s.work, bench: 'art' })),
 ];
 
 export const RECIPE_BY_KEY = Object.fromEntries(RECIPES.map((r) => [r.key, r])) as Record<string, RecipeDef>;

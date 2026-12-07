@@ -17,7 +17,7 @@ import { BREATH_RANGE, UNDEAD_STAGE_MULT } from '../data/spells';
 import { freeUndead, undeadStats, undeadStatus } from '../sim/necro';
 import { fmtHours } from '../sim/magic';
 import { fortuneOf } from '../sim/astro';
-import { canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
+import { assignBed, bedOwner, canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
@@ -31,7 +31,7 @@ import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { CLOTHES_SLOTS, GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
 import { comfortRange, coveredBy } from '../sim/apparel';
-import { setDrafted, unequip } from '../sim/colonist';
+import { setDrafted, setItemForbid, setThingForbid, unequip } from '../sim/colonist';
 import { statsOf } from '../sim/combat';
 import type { Enemy, PrisonerMode } from '../sim/enemies';
 import { enemyProfile } from '../sim/enemies';
@@ -750,8 +750,8 @@ function thingStatus(w: World, th: Thing): string {
       const p = w.enemies.find((e) => e.bedId === th.id);
       return `捕虜用ベッド${p ? `（${p.name}）` : '（空き）'}`;
     }
-    const o = w.colonists.find((c) => c.id === th.ownerId);
-    return o ? `${o.name}のベッド` : '持ち主なし';
+    const o = bedOwner(w, th);
+    return o ? `${o.name}のベッド` : '持ち主なし（自分のベッドがない住人が使う）';
   }
   return '';
 }
@@ -853,6 +853,8 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           {item.keep?.feed !== undefined && ` ・ 餌 ${Math.round(item.keep.feed)}`}
         </p>
       )}
+      {item?.forbid && <p class="small neg">🚫 禁止中のアイテム（住人は持てない・運べない・使えない）</p>}
+      {main?.forbid && <p class="small neg">🚫 禁止中の{main.def === 'door' ? 'ドア（住人・家畜は通れない）' : '設備（住人は使えない）'}</p>}
       {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '解体', uninstall: '撤去（梱包）' }[des]}</p>}
       <div class="btn-row">
         {main && THING_BY_KEY[main.def].rotatable && (
@@ -887,6 +889,16 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           <button class="btn" onClick={() => game.setTool({ kind: 'build', def: unpackDef(item.def)!, pack: true })}>設置する</button>
         )}
         {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
+        {item && (
+          <button class={`btn ${item.forbid ? '' : 'ghost'}`} onClick={act(() => setItemForbid(w, i, !item.forbid))}>
+            {item.forbid ? '✓ 禁止を解除' : '🚫 アイテムを禁止'}
+          </button>
+        )}
+        {main && w.canForbid(main) && (
+          <button class={`btn ${main.forbid ? '' : 'ghost'}`} onClick={act(() => setThingForbid(w, main, !main.forbid))}>
+            {main.forbid ? '✓ 禁止を解除' : main.def === 'door' ? '🚫 ドアを禁止' : '🚫 設備を禁止'}
+          </button>
+        )}
         {main?.def === 'bed' && !main.bp && (
           <button
             class="btn"
@@ -906,6 +918,24 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         )}
         {c && <button class="btn" onClick={() => game.select({ kind: 'colonist', id: c.id })}>{c.name} を選択</button>}
       </div>
+      {main?.def === 'bed' && !main.bp && !main.prisoner && w.colonists.length > 0 && (
+        <label class="small row-between">
+          <span>持ち主</span>
+          <select
+            value={String(bedOwner(w, main)?.id ?? '')}
+            onChange={(e) => {
+              const v = (e.target as HTMLSelectElement).value;
+              assignBed(w, main, v ? Number(v) : undefined);
+              game.changed.emit();
+            }}
+          >
+            <option value="">なし</option>
+            {w.colonists.map((o) => (
+              <option value={String(o.id)}>{o.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {main?.def === 'grave' && !main.bp && !main.buried && <CorpsePicker game={game} mode="bury" grave={main.id} />}
       {main && THING_BY_KEY[main.def].crematorium && !main.bp && <CorpsePicker game={game} mode="cremate" />}
       {zone && <ZonePanel game={game} zone={zone} />}

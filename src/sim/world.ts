@@ -4,7 +4,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { BENCH_ENERGY_PER_HOUR, DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, footprint, maxHp, type ThingDef } from '../data/things';
+import { BENCH_ENERGY_PER_HOUR, DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, buildCat, footprint, maxHp, type ThingDef } from '../data/things';
 import { buildInitialHome, expandHomeForThing, setHomeTiles } from './home';
 import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, packKey } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
@@ -60,7 +60,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -99,6 +99,7 @@ export interface SaveData {
   fields?: [number, string][];
   noSow?: number[];
   cookTargets?: Record<string, number>;
+  cookPaused?: string[];
   animals?: Animal[];
   research?: ResearchState;
   pasture?: number[];
@@ -203,7 +204,9 @@ export class World implements PathGrid {
   /** 傷ついた自然の壁（岩山・鉱脈）の耐久度。満タンのマスは持たない */
   rockHp = new Map<number, number>();
   /** 料理の目標数（常にこの数だけ用意する） */
-  cookTargets: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, r.defaultTarget]));
+  cookTargets: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, 0]));
+  /** 一時停止した目標（レシピのキー）。目標数はそのままで作らない */
+  cookPaused: string[] = [];
   /** 予約: キー → 住人ID（ジョブから再構築できるので保存しない） */
   reservations = new Map<string, number>();
   animals: Animal[] = [];
@@ -380,7 +383,7 @@ export class World implements PathGrid {
       let need = n;
       for (const s of this.items.values()) {
         if (need <= 0) break;
-        if (!this.ingredientFits(k, s)) continue;
+        if (s.forbid || !this.ingredientFits(k, s)) continue;
         const have = left.get(s) ?? s.count;
         const take = Math.min(have, need);
         left.set(s, have - take);
@@ -393,7 +396,7 @@ export class World implements PathGrid {
   /** 材料として使える数（予約・指示のあるものも含む） */
   countIngredient(k: string): number {
     let n = 0;
-    for (const s of this.items.values()) if (this.ingredientFits(k, s)) n += s.count;
+    for (const s of this.items.values()) if (!s.forbid && this.ingredientFits(k, s)) n += s.count;
     return n;
   }
   /** 作業台の作りかけ（材料・解体中の死体）をその場に落とす */
@@ -520,15 +523,28 @@ export class World implements PathGrid {
   }
   /** doors=false なら完成したドアを通れない（敵対者・野生動物） */
   canStep(i: number, doors = true): boolean {
-    return this.cost(i) > 0 && (doors || !this.isDoor(i));
+    return this.cost(i) > 0 && (doors ? !this.isForbiddenDoor(i) : !this.isDoor(i));
   }
+  /** 禁止されたドアを通れないグリッド（住人・家畜など） */
+  private allowGrid: PathGrid = {
+    width: 0,
+    height: 0,
+    cost: (i: number) => {
+      const c = this.cost(i);
+      return c > 0 && this.isForbiddenDoor(i) ? 0 : c;
+    },
+  };
   private noDoorGrid: PathGrid = {
     width: 0,
     height: 0,
     cost: (i: number) => (this.isDoor(i) ? 0 : this.cost(i)),
   };
   path(from: number, to: number, adjacent: boolean, doors = true): number[] | null {
-    if (doors) return findPath(this, from, to, adjacent);
+    if (doors) {
+      this.allowGrid.width = this.width;
+      this.allowGrid.height = this.height;
+      return findPath(this.allowGrid, from, to, adjacent);
+    }
     this.noDoorGrid.width = this.width;
     this.noDoorGrid.height = this.height;
     return findPath(this.noDoorGrid, from, to, adjacent);
@@ -647,7 +663,7 @@ export class World implements PathGrid {
     const s = this.items.get(i);
     const max = ITEM_BY_KEY[def].stackMax;
     if (!s) return max;
-    return s.def === def && (s.q ?? 0) === q ? max - s.count : 0;
+    return s.def === def && (s.q ?? 0) === q && !s.forbid ? max - s.count : 0;
   }
   addItemAt(i: number, def: string, count: number, q = 0, age = 0, keep?: ThingKeep): number {
     if (q && !hasQuality(def)) q = 0; // 料理などに品質はない
@@ -743,6 +759,7 @@ export class World implements PathGrid {
 
   // ---------- 予約 ----------
   reserve(key: string, cid: number): boolean {
+    if (this.forbiddenKey(key)) return false;
     const r = this.reservations.get(key);
     if (r !== undefined && r !== cid) return false;
     this.reservations.set(key, cid);
@@ -750,7 +767,26 @@ export class World implements PathGrid {
   }
   isReserved(key: string, cid?: number): boolean {
     const r = this.reservations.get(key);
-    return r !== undefined && r !== cid;
+    if (r !== undefined && r !== cid) return true;
+    // 禁止したアイテム・設備は誰も使えない（予約済みと同じ扱いにして、仕事の探索から外す）
+    return this.forbiddenKey(key);
+  }
+  /** 予約キー（item:マス / thing:ID）の対象が禁止されているか */
+  forbiddenKey(key: string): boolean {
+    if (key.startsWith('item:')) return !!this.items.get(+key.slice(5))?.forbid;
+    if (key.startsWith('thing:')) return !!this.things.get(+key.slice(6))?.forbid;
+    return false;
+  }
+  /** 禁止できる設置物か（生産設備・ドア） */
+  canForbid(th: Thing): boolean {
+    return !th.bp && (th.def === 'door' || buildCat(THING_BY_KEY[th.def]) === 'production');
+  }
+  /** 禁止されたドアのマス（住人・家畜は通れない） */
+  isForbiddenDoor(i: number): boolean {
+    const m = this.mainGrid[i];
+    if (!m) return false;
+    const th = this.things.get(m);
+    return !!th?.forbid && th.def === 'door' && !th.bp;
   }
 
   // ---------- 進行 ----------
@@ -1001,7 +1037,7 @@ export class World implements PathGrid {
     let n = 0;
     for (const [i, s] of this.items) {
       if (storedOnly && !this.isStockpile(i)) continue;
-      if (!f(s.def) || (q !== undefined && (s.q ?? 0) !== q) || this.reservations.has(`item:${i}`)) continue;
+      if (!f(s.def) || (q !== undefined && (s.q ?? 0) !== q) || s.forbid || this.reservations.has(`item:${i}`)) continue;
       n += s.count;
     }
     return n;
@@ -1012,7 +1048,7 @@ export class World implements PathGrid {
     for (const [i, s] of [...this.items]) {
       if (left <= 0) break;
       if (s.def !== def || (storedOnly && !this.isStockpile(i)) || (q !== undefined && (s.q ?? 0) !== q)) continue;
-      if (this.reservations.has(`item:${i}`)) continue;
+      if (s.forbid || this.reservations.has(`item:${i}`)) continue;
       left -= this.takeItem(i, left)?.count ?? 0;
     }
     return n - left;
@@ -1853,6 +1889,7 @@ export class World implements PathGrid {
       zones: structuredClone([...this.zones.values()]),
       nextZoneId: this.nextZoneId,
       cookTargets: { ...this.cookTargets },
+      cookPaused: [...this.cookPaused],
       animals: structuredClone(this.animals),
       research: structuredClone(this.research),
       roomTemps: this.roomTempSamples(),
@@ -1982,6 +2019,7 @@ export class World implements PathGrid {
       migrateZones(w, d.stockpile ?? [], d.fields ?? [], d.noSow ?? [], d.pasture ?? []);
     }
     Object.assign(w.cookTargets, d.cookTargets ?? {});
+    w.cookPaused = (d.cookPaused ?? []).filter((k) => k in w.cookTargets);
     w.animals = d.animals ?? [];
     for (const a of w.animals) {
       // v21以前: 体力だけ → 部位ごとの体

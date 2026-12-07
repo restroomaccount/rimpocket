@@ -32,7 +32,6 @@ export interface MealDef {
   color: number;
   ingredients: Record<string, number>;
   work: number; // 工数
-  target: number; // 目標数の初期値
   research?: string;
 }
 
@@ -40,36 +39,36 @@ const V = '@veg', F = '@fruit', A = '@animal';
 
 export const MEALS: MealDef[] = [
   // 簡単な食事
-  { key: 'soup', name: '野菜スープ', tier: 'simple', color: 0xe08a3c, ingredients: { [V]: 3 }, work: 4, target: 8 },
-  { key: 'meatball', name: '肉団子', tier: 'simple', color: 0x9a5a3a, ingredients: { meat: 10 }, work: 5, target: 4 },
-  { key: 'onigiri', name: 'おにぎり', tier: 'simple', color: 0xf4f0e6, ingredients: { rice: 3 }, work: 3, target: 4 },
-  { key: 'bread', name: 'パン', tier: 'simple', color: 0xd9a35e, ingredients: { flour: 2 }, work: 6, target: 4 },
-  { key: 'porridge', name: 'ミルク粥', tier: 'simple', color: 0xf0eadc, ingredients: { rice: 2, milk: 1 }, work: 5, target: 2 },
-  { key: 'nikuman', name: '肉まん', tier: 'simple', color: 0xf4ece0, ingredients: { flour: 1, meat: 5 }, work: 6, target: 2 },
+  { key: 'soup', name: '野菜スープ', tier: 'simple', color: 0xe08a3c, ingredients: { [V]: 3 }, work: 4 },
+  { key: 'meatball', name: '肉団子', tier: 'simple', color: 0x9a5a3a, ingredients: { meat: 10 }, work: 5 },
+  { key: 'onigiri', name: 'おにぎり', tier: 'simple', color: 0xf4f0e6, ingredients: { rice: 3 }, work: 3 },
+  { key: 'bread', name: 'パン', tier: 'simple', color: 0xd9a35e, ingredients: { flour: 2 }, work: 6 },
+  { key: 'porridge', name: 'ミルク粥', tier: 'simple', color: 0xf0eadc, ingredients: { rice: 2, milk: 1 }, work: 5 },
+  { key: 'nikuman', name: '肉まん', tier: 'simple', color: 0xf4ece0, ingredients: { flour: 1, meat: 5 }, work: 6 },
   // 手の込んだ食事
-  { key: 'steak', name: 'ステーキ', tier: 'fine', color: 0x8a3a2a, ingredients: { meat: 8, potato: 2 }, work: 9, target: 2 },
-  { key: 'omelette', name: 'ふわふわオムレツ', tier: 'fine', color: 0xf2d35a, ingredients: { egg: 2, [V]: 1 }, work: 5, target: 2 },
-  { key: 'nikujaga', name: '肉じゃが', tier: 'fine', color: 0xb8864a, ingredients: { meat: 5, potato: 3 }, work: 8, target: 2 },
-  { key: 'friedrice', name: 'チャーハン', tier: 'fine', color: 0xe8c860, ingredients: { rice: 3, egg: 1, meat: 3 }, work: 7, target: 2 },
-  { key: 'takikomi', name: '炊き込みご飯', tier: 'fine', color: 0xc8a06a, ingredients: { rice: 3, [V]: 1, meat: 3 }, work: 8, target: 2 },
-  { key: 'meatpie', name: 'ミートパイ', tier: 'fine', color: 0xc8843a, ingredients: { flour: 2, meat: 5, potato: 1 }, work: 10, target: 2 },
-  { key: 'pizza', name: 'ピザ', tier: 'fine', color: 0xe0a040, ingredients: { flour: 2, milk: 1, [V]: 1, meat: 3 }, work: 10, target: 2 },
+  { key: 'steak', name: 'ステーキ', tier: 'fine', color: 0x8a3a2a, ingredients: { meat: 8, potato: 2 }, work: 9 },
+  { key: 'omelette', name: 'ふわふわオムレツ', tier: 'fine', color: 0xf2d35a, ingredients: { egg: 2, [V]: 1 }, work: 5 },
+  { key: 'nikujaga', name: '肉じゃが', tier: 'fine', color: 0xb8864a, ingredients: { meat: 5, potato: 3 }, work: 8 },
+  { key: 'friedrice', name: 'チャーハン', tier: 'fine', color: 0xe8c860, ingredients: { rice: 3, egg: 1, meat: 3 }, work: 7 },
+  { key: 'takikomi', name: '炊き込みご飯', tier: 'fine', color: 0xc8a06a, ingredients: { rice: 3, [V]: 1, meat: 3 }, work: 8 },
+  { key: 'meatpie', name: 'ミートパイ', tier: 'fine', color: 0xc8843a, ingredients: { flour: 2, meat: 5, potato: 1 }, work: 10 },
+  { key: 'pizza', name: 'ピザ', tier: 'fine', color: 0xe0a040, ingredients: { flour: 2, milk: 1, [V]: 1, meat: 3 }, work: 10 },
   // 豪華な食事（研究「高度な料理」）
-  { key: 'feast', name: 'ごちそうプレート', tier: 'lavish', color: 0xe0603c, ingredients: { meat: 5, [V]: 2, [A]: 2, [F]: 2 }, work: 14, target: 2, research: 'gourmet' },
-  { key: 'gozen', name: '森の恵みご膳', tier: 'lavish', color: 0xb05a3a, ingredients: { rice: 3, egg: 1, meat: 4, berry: 2 }, work: 14, target: 0, research: 'gourmet' },
-  { key: 'creamstew', name: 'クリームシチュー', tier: 'lavish', color: 0xf4ecd8, ingredients: { meat: 5, potato: 2, [V]: 1, milk: 2 }, work: 13, target: 0, research: 'gourmet' },
-  { key: 'gratin', name: 'グラタン', tier: 'lavish', color: 0xe8c070, ingredients: { flour: 1, milk: 2, potato: 3, egg: 1, meat: 3 }, work: 13, target: 0, research: 'gourmet' },
-  { key: 'omurice', name: 'オムライス', tier: 'lavish', color: 0xf2d35a, ingredients: { rice: 3, egg: 3, meat: 4, milk: 1 }, work: 12, target: 0, research: 'gourmet' },
-  { key: 'churrasco', name: 'シュラスコ', tier: 'lavish', color: 0x8a3a2a, ingredients: { meat: 16, [V]: 2 }, work: 14, target: 0, research: 'gourmet' },
-  { key: 'curry', name: 'カレーライス', tier: 'lavish', color: 0xc8842a, ingredients: { rice: 3, meat: 5, potato: 2, [V]: 1 }, work: 14, target: 0, research: 'gourmet' },
+  { key: 'feast', name: 'ごちそうプレート', tier: 'lavish', color: 0xe0603c, ingredients: { meat: 5, [V]: 2, [A]: 2, [F]: 2 }, work: 14, research: 'gourmet' },
+  { key: 'gozen', name: '森の恵みご膳', tier: 'lavish', color: 0xb05a3a, ingredients: { rice: 3, egg: 1, meat: 4, berry: 2 }, work: 14, research: 'gourmet' },
+  { key: 'creamstew', name: 'クリームシチュー', tier: 'lavish', color: 0xf4ecd8, ingredients: { meat: 5, potato: 2, [V]: 1, milk: 2 }, work: 13, research: 'gourmet' },
+  { key: 'gratin', name: 'グラタン', tier: 'lavish', color: 0xe8c070, ingredients: { flour: 1, milk: 2, potato: 3, egg: 1, meat: 3 }, work: 13, research: 'gourmet' },
+  { key: 'omurice', name: 'オムライス', tier: 'lavish', color: 0xf2d35a, ingredients: { rice: 3, egg: 3, meat: 4, milk: 1 }, work: 12, research: 'gourmet' },
+  { key: 'churrasco', name: 'シュラスコ', tier: 'lavish', color: 0x8a3a2a, ingredients: { meat: 16, [V]: 2 }, work: 14, research: 'gourmet' },
+  { key: 'curry', name: 'カレーライス', tier: 'lavish', color: 0xc8842a, ingredients: { rice: 3, meat: 5, potato: 2, [V]: 1 }, work: 14, research: 'gourmet' },
   // デザート（食事とは別に、おやつとして食べる）
-  { key: 'pie', name: 'ベリーパイ', tier: 'dessert', color: 0xb8456a, ingredients: { flour: 2, berry: 4 }, work: 10, target: 2 },
-  { key: 'cookie', name: 'クッキー', tier: 'dessert', color: 0xd8a860, ingredients: { flour: 2, egg: 1, honey: 1 }, work: 8, target: 2 },
-  { key: 'honeycake', name: 'はちみつケーキ', tier: 'dessert', color: 0xe8b050, ingredients: { flour: 2, honey: 2, egg: 1 }, work: 10, target: 0 },
-  { key: 'pudding', name: 'プリン', tier: 'dessert', color: 0xf0d070, ingredients: { egg: 2, milk: 1, honey: 1 }, work: 8, target: 0 },
-  { key: 'dango', name: 'みたらし団子', tier: 'dessert', color: 0xe8d8b0, ingredients: { rice: 2, honey: 1 }, work: 6, target: 0 },
-  { key: 'chocolate', name: 'チョコレート', tier: 'dessert', color: 0x5a3220, ingredients: { cacao: 2, milk: 1, honey: 1 }, work: 8, target: 0, research: 'cacao' },
-  { key: 'chococake', name: 'チョコケーキ', tier: 'dessert', color: 0x6a3a24, ingredients: { cacao: 2, flour: 2, egg: 1, milk: 1 }, work: 12, target: 0, research: 'cacao' },
+  { key: 'pie', name: 'ベリーパイ', tier: 'dessert', color: 0xb8456a, ingredients: { flour: 2, berry: 4 }, work: 10 },
+  { key: 'cookie', name: 'クッキー', tier: 'dessert', color: 0xd8a860, ingredients: { flour: 2, egg: 1, honey: 1 }, work: 8 },
+  { key: 'honeycake', name: 'はちみつケーキ', tier: 'dessert', color: 0xe8b050, ingredients: { flour: 2, honey: 2, egg: 1 }, work: 10 },
+  { key: 'pudding', name: 'プリン', tier: 'dessert', color: 0xf0d070, ingredients: { egg: 2, milk: 1, honey: 1 }, work: 8 },
+  { key: 'dango', name: 'みたらし団子', tier: 'dessert', color: 0xe8d8b0, ingredients: { rice: 2, honey: 1 }, work: 6 },
+  { key: 'chocolate', name: 'チョコレート', tier: 'dessert', color: 0x5a3220, ingredients: { cacao: 2, milk: 1, honey: 1 }, work: 8, research: 'cacao' },
+  { key: 'chococake', name: 'チョコケーキ', tier: 'dessert', color: 0x6a3a24, ingredients: { cacao: 2, flour: 2, egg: 1, milk: 1 }, work: 12, research: 'cacao' },
 ];
 
 export const MEAL_BY_KEY = Object.fromEntries(MEALS.map((m) => [m.key, m])) as Record<string, MealDef>;

@@ -241,21 +241,28 @@ function Targets({ game, bench, list }: { game: Game; bench: Bench; list: Recipe
           w.cookTargets[r.key] = v === TARGET_UNLIMITED ? v : Math.max(0, Math.min(bench === 'butcher' || bench === 'mill' ? 999 : 99, v));
           game.changed.emit();
         };
+        const paused = w.cookPaused.includes(r.key);
+        const togglePause = () => {
+          w.cookPaused = paused ? w.cookPaused.filter((k) => k !== r.key) : [...w.cookPaused, r.key];
+          game.changed.emit();
+        };
         const toggleInf = () => {
           if (inf) return set(lastTarget.get(r.key) ?? 0);
           lastTarget.set(r.key, t);
           set(TARGET_UNLIMITED);
         };
         return (
-          <li>
+          <li class={paused ? 'paused' : ''}>
             <img class="ricon" src={itemIcon(productOf(r))} alt="" />
             <div class="grow">
               <b>{recipeLabel(r)}</b>
               <div class="muted small">
+                {paused && <span class="neg">一時停止中・</span>}
                 在庫{productCount(w, productOf(r))}
                 {!r.butcher && `・${Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)}${n}`).join('・')}`}
               </div>
             </div>
+            <button class={`step inf pause ${paused ? 'on' : ''}`} onClick={togglePause} aria-label="一時停止" aria-pressed={paused}>{paused ? '再開' : '停止'}</button>
             <button class={`step inf ${inf ? 'on' : ''}`} onClick={toggleInf} aria-label="無制限" aria-pressed={inf}>∞</button>
             <button class="step" disabled={inf} onClick={() => set(t - step)} aria-label="減らす">−</button>
             <span class="target">{inf ? '∞' : t}</span>

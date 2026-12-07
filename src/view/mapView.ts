@@ -787,6 +787,14 @@ export class MapView {
       // 傷ついた物の耐久度
       if (w.isDamaged(th)) this.drawDurability(m, th.x, th.y, w.thingHp(th) / w.thingMaxHp(th));
     }
+    // 禁止の印（赤い丸に斜線。右上）
+    const forbidMark = (x: number, y: number) => {
+      const cx = (x + 1) * TILE - 5, cy = y * TILE + 5, r = 3.6;
+      m.circle(cx, cy, r).fill({ color: 0xffffff, alpha: 0.85 }).stroke({ width: 1.4, color: 0xd03a2a });
+      m.moveTo(cx - r * 0.7, cy + r * 0.7).lineTo(cx + r * 0.7, cy - r * 0.7).stroke({ width: 1.4, color: 0xd03a2a });
+    };
+    for (const [i, st] of w.items) if (st.forbid) forbidMark(...w.xy(i));
+    for (const th of w.things.values()) if (th.forbid) forbidMark(th.x, th.y);
     for (const [i, hp] of w.rockHp) {
       const [x, y] = w.xy(i);
       this.drawDurability(m, x, y, hp / (TERRAINS[w.map.tiles[i]].hp ?? hp));
