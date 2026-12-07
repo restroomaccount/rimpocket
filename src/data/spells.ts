@@ -571,8 +571,6 @@ export function slashEffect(p: number) {
 export function overdriveEffect(p: number) {
   return { manaPenalty: 40 - 2.5 * p, regenCut: 0.3, guard: 0.15 + 0.015 * p, melee: 0.3 + 0.04 * p, carry: 15 + 3 * p, move: 0.1 + 0.02 * p };
 }
-/** 身体強化と超強化を重ねたときの、受けるダメージ減の上限 */
-export const BOOST_GUARD_MAX = 0.65;
 /** 魔剣士の魔法 */
 export const SWORD_SPELLS = ['imbue', 'charge', 'enhance', 'manaslash', 'overdrive'];
 

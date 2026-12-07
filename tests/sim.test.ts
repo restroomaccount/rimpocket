@@ -5983,7 +5983,7 @@ describe('魔法とジョブ（その10: 占星術士）', () => {
   });
 });
 
-import { chargeEffect, enhanceEffect, imbueEffect, overdriveEffect, slashEffect, boostEffect, BOOST_GUARD_MAX } from '../src/data/spells';
+import { chargeEffect, enhanceEffect, imbueEffect, overdriveEffect, slashEffect, boostEffect } from '../src/data/spells';
 import { imbueStrike, tryBladeInCombat } from '../src/sim/sword';
 import { dist } from '../src/sim/combat';
 
@@ -6107,7 +6107,7 @@ describe('魔法とジョブ（その11: 魔剣士）', () => {
     expect(castSpell(c, w, 'boost')).toBe(true);
     const b = boostEffect(0);
     expect(boostOf(c)!.melee).toBeCloseTo(b.melee + o.melee);
-    expect(boostOf(c)!.guard).toBeCloseTo(Math.min(BOOST_GUARD_MAX, b.guard + o.guard));
+    expect(boostOf(c)!.guard).toBeCloseTo(b.guard + o.guard);
     expect(statsOfUnit(c).damage).toBeCloseTo(melee * (1 + b.melee + o.melee));
   });
 

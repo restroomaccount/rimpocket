@@ -9,7 +9,7 @@ import type { Rng } from '../core/rng';
 import {
   CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, OUTSIDER_DRUID_SHARE, OUTSIDER_ENCHANTER_SHARE, jobXpToNext,
 } from '../data/jobs';
-import { BOOST_GUARD_MAX, MAX_PROF, SPELL_BY_KEY, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
+import { MAX_PROF, SPELL_BY_KEY, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
 import { tryAutoHeal } from './healing';
@@ -138,7 +138,7 @@ export function boostOn(m: MagicState | undefined): boolean {
   return !!m?.spells.boost?.on;
 }
 export interface BoostStats { guard: number; melee: number; carry: number; move: number }
-/** 身体強化と超強化（魔剣士）を合わせた効果（どちらもオフなら null）。受けるダメージ減は BOOST_GUARD_MAX まで */
+/** 身体強化と超強化（魔剣士）を合わせた効果（どちらもオフなら null）。そのまま足す（上限なし。最大でも 45%+30%=75%） */
 export function boostOf(u: { magic?: MagicState }): BoostStats | null {
   const m = u.magic;
   const b = boostOn(m) ? boostEffect(profOf(m, 'boost')) : null;
@@ -146,7 +146,7 @@ export function boostOf(u: { magic?: MagicState }): BoostStats | null {
   if (!b && !o) return null;
   if (!o) return b;
   if (!b) return o;
-  return { guard: Math.min(BOOST_GUARD_MAX, b.guard + o.guard), melee: b.melee + o.melee, carry: b.carry + o.carry, move: b.move + o.move };
+  return { guard: b.guard + o.guard, melee: b.melee + o.melee, carry: b.carry + o.carry, move: b.move + o.move };
 }
 
 // ---------- ジョブ ----------
