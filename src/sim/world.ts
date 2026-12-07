@@ -46,6 +46,7 @@ import { SKY_BY_KEY, SNOW_DEEP, SNOW_SPEED, SNOW_THIN, snowLevel } from '../data
 import { FIRE_STEP, FireState, tickFires } from './fire';
 import { tickHealing, type HealZone } from './healing';
 import { guardMult } from './enchant';
+import { tickAblaze } from './redmage';
 import { dryadAbsorb, inShade, regrowVigor, tickNature, type GravityZone } from './nature';
 import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 import { corpsePawn } from './revive';
@@ -159,8 +160,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃・shout: エグゾーションの一喝の波・rescue: レスキューオーダーの手当ての光 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin' | 'shout' | 'rescue';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃・shout: エグゾーションの一喝の波・rescue: レスキューオーダーの手当ての光・drain: ドレインスラストの吸い取る赤い光・portal: カオスポータルの門 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin' | 'shout' | 'rescue' | 'drain' | 'portal';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -795,7 +796,7 @@ export class World implements PathGrid {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
     }
-    if (this.tick % 60 === 20) tickHealing(this);
+    if (this.tick % 60 === 20) (tickAblaze(this), tickHealing(this)); // アイスフレアで燃えている者 → 回復の輪・状態効果の掃除
     if (this.tick % 60 === 40) tickNature(this);
     if (this.tick % 60 === 0) {
       this.checkRaids();

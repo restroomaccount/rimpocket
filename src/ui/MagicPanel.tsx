@@ -68,7 +68,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     <>
       {seeds.map((sd) => (
         <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
-          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : sd.def === 'swordbook' ? '🗡' : sd.def === 'heavybook' ? '🛡' : sd.def === 'holybook' ? '⚜' : sd.def === 'shadowbook' ? '🌑' : sd.def === 'commandbook' ? '🚩' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : sd.def === 'swordbook' ? '🗡' : sd.def === 'heavybook' ? '🛡' : sd.def === 'holybook' ? '⚜' : sd.def === 'shadowbook' ? '🌑' : sd.def === 'commandbook' ? '🚩' : sd.def === 'redbook' ? '🎴' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
         </button>
       ))}
     </>

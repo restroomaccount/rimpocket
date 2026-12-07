@@ -22,6 +22,7 @@ import { castDistortion, tryAutoAstro } from './astro';
 import { castSwordSelf } from './sword';
 import { castHeavySelf, tryAutoHeavy } from './heavy';
 import { castPaladinSelf, tryAutoPaladin } from './paladin';
+import { castRedSelf, memorizeProblem } from './redmage';
 import { castCommanderSelf, orderOn, tickOrders, tryAutoCommand } from './command';
 
 export interface SpellState {
@@ -236,6 +237,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   if (w && buffOf(u as Buffed, 'stun', w.tick)) return '気絶している';
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
+  if (key === 'memorize') { const why = memorizeProblem(m); if (why) return why; }
   if (m.mana + 1e-6 < spellCost(u, key)) return 'マナが足りません';
   return null;
 }
@@ -331,6 +333,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castHeavySelf(u, w, key, p);
   } else if (key === 'selfheal' || key === 'knockaway') {
     castPaladinSelf(u, w, key, p);
+  } else if (key === 'memorize') {
+    castRedSelf(u, w, key);
   } else if (key === 'exhaustion') {
     castCommanderSelf(u, w, key, p);
   } else if (key === 'distortion') {

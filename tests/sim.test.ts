@@ -6704,3 +6704,114 @@ describe('魔法とジョブ（その15: 指揮官）', () => {
     expect(powerMultOf(pet)).toBeCloseTo(1 + atkOrderEffect(0).dmg);
   });
 });
+
+import { CHAOS_TABLE, SPELLS as ALL_SPELLS, chaosEffect, drainEffect, iceflareEffect } from '../src/data/spells';
+import { tryRedInCombat } from '../src/sim/redmage';
+
+/** 赤魔道士 Lv100（全部の魔法）。マナ多め・ほかの住人は仕事をしない */
+const archred = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { redmage: { level: 100, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'redmage');
+  c.magic.mana = 999;
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その16: 赤魔道士）', () => {
+  it('赤魔道士 Lv1/5/10/20/100 で覚える。書は取引で手に入る', () => {
+    const w = noTraits(World.create(1501));
+    const c = w.colonists[0];
+    takeJob(c, w, 'redmage');
+    expect(Object.keys(c.magic!.spells)).toEqual(['return']);
+    const { c: d } = archred(1502);
+    for (const k of ['return', 'iceflare', 'drain', 'chaos', 'memorize']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'redbook')).toBe(true);
+  });
+
+  it('リターン: 遠くの見えない住人・家畜のそばへ移る。敵には使えない', () => {
+    const { w, c } = archred(1503);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = 2;
+    o.y = o.fromY = 2;
+    w.colonists[2].x = w.colonists[2].fromX = 40; // 邪魔にならない所へ
+    expect(castSpell(c, w, 'return', { id: o.id, x: o.x, y: o.y })).toBe(true);
+    expect(Math.max(Math.abs(c.x - o.x), Math.abs(c.y - o.y))).toBe(1);
+    const e = placeFoe(w, c.x + 4, c.y);
+    c.magic!.spells.return.ready = 0;
+    expect(castSpell(c, w, 'return', { id: e.id, x: e.x, y: e.y })).toBe(false);
+    const pet = spawnStray(w, 'moongoat')!;
+    pet.tame = true;
+    pet.x = pet.fromX = c.x + 10;
+    pet.y = pet.fromY = c.y;
+    expect(castSpell(c, w, 'return', { id: pet.id, x: pet.x, y: pet.y })).toBe(true);
+    expect(dist(c, pet)).toBeLessThan(1.5);
+  });
+
+  it('アイスフレア: 範囲の敵に凍傷と、しばらく燃え続けるやけど。雪が残り、味方は無傷', () => {
+    const { w, c } = archred(1504);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    const e2 = placeFoe(w, c.x + 5, c.y + 1);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 4;
+    o.y = o.fromY = c.y + 1;
+    expect(castSpell(c, w, 'iceflare', { x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health, 'frost')).toBeGreaterThan(0);
+    expect(injSum(e2.health, 'frost')).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+    expect(w.snow[w.idx(e.x, e.y)]).toBeGreaterThan(0);
+    expect(e.buffs!.some((b) => b.key === 'ablaze')).toBe(true);
+    for (const f of [e, e2]) f.buffs = f.buffs!.filter((b) => b.key !== 'bind');
+    run(w, Math.round(iceflareEffect(0).burnSec * 60) + 60);
+    expect(injSum(e.health, 'burn')).toBeGreaterThan(0);
+    expect(e.buffs?.some((b) => b.key === 'ablaze')).toBeFalsy();
+  });
+
+  it('ドレインスラスト: となりの敵に一撃を入れ、自分の傷が治る', () => {
+    const { w, c } = archred(1505);
+    openGround(w, c);
+    w.hurtColonist(c, 15, 'cut', 'torso');
+    const before = injSum(c.health);
+    const e = placeFoe(w, c.x + 1, c.y);
+    expect(castSpell(c, w, 'drain', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    expect(injSum(c.health)).toBeLessThan(before);
+    const far = placeFoe(w, c.x + 3, c.y);
+    c.magic!.spells.drain.ready = 0;
+    expect(castSpell(c, w, 'drain', { id: far.id, x: far.x, y: far.y })).toBe(false);
+    expect(drainEffect(0).absorb).toBeGreaterThan(0);
+    expect(tryRedInCombat(c, w, e)).toBe(false); // 自動がオフ
+    c.magic!.spells.drain.auto = true;
+    c.magic!.spells.drain.ready = 0;
+    expect(tryRedInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('drain');
+  });
+
+  it('カオスポータル: 資材の山がいくつか落ちてくる（表の資材だけ）', () => {
+    const { w, c } = archred(1506);
+    openGround(w, c);
+    w.items.clear();
+    expect(castSpell(c, w, 'chaos', { x: c.x + 3, y: c.y })).toBe(true);
+    const defs = new Set(CHAOS_TABLE.map(([d]) => d));
+    const got = [...w.items.values()];
+    expect(got.length).toBeGreaterThanOrEqual(1);
+    for (const s of got) expect(defs.has(s.def)).toBe(true);
+    expect(chaosEffect(10).stacks).toBeGreaterThan(chaosEffect(0).stacks);
+  });
+
+  it('メモライズ: 覚えていない魔法を1つ覚える。全部覚えたら使えない', () => {
+    const { w, c } = archred(1507);
+    const m = c.magic!;
+    const n = Object.keys(m.spells).length;
+    expect(castSpell(c, w, 'memorize')).toBe(true);
+    expect(Object.keys(m.spells).length).toBe(n + 1);
+    expect(cannotCast(c, w, 'memorize')).not.toBeNull(); // 待ち時間
+    for (const s of ALL_SPELLS) m.spells[s.key] ??= { uses: 0, ready: 0, auto: false };
+    m.spells.memorize.ready = 0;
+    expect(cannotCast(c, w, 'memorize')).toBe('覚えていない魔法がありません');
+  });
+});

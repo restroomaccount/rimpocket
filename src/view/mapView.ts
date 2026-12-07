@@ -1530,6 +1530,24 @@ export class MapView {
         const rr = ((f.r ?? 2) + 0.5) * TILE * (0.3 + 0.7 * (1 - left));
         fx.circle(x1, y1, rr).fill({ color: 0xfff0c0, alpha: 0.18 * left }).stroke({ width: 4 * left + 1, color: 0xffe8a0, alpha: 0.9 * left });
         fx.circle(x1, y1, rr * 0.7).stroke({ width: 2, color: 0xffffff, alpha: 0.6 * left });
+      } else if (f.kind === 'drain') {
+        // ドレインスラスト: 相手から自分へ流れる赤い光の粒
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2, color: 0xc02040, alpha: 0.5 * left });
+        for (let k = 0; k < 4; k++) {
+          const ph = ((1 - left) * 1.6 + k * 0.22) % 1;
+          fx.circle(x1 + (x2 - x1) * ph, y1 + (y2 - y1) * ph - Math.sin(ph * Math.PI) * TILE * 0.3, TILE * 0.1).fill({ color: 0xff4a6a, alpha: left });
+        }
+      } else if (f.kind === 'portal') {
+        // カオスポータル: 渦を巻く紫と金の門
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 90));
+        const open = Math.min(1, (1 - left) * 4) * Math.min(1, left * 4);
+        const cy = y1 - TILE * 0.9, rx = TILE * 0.55 * open, ry = TILE * 0.8 * open;
+        fx.ellipse(x1, cy, rx, ry).fill({ color: 0x2a1040, alpha: 0.9 }).stroke({ width: 3, color: 0xe8c040, alpha: 0.95 });
+        for (let k = 0; k < 3; k++) {
+          const a = world.tick * 0.15 + k * 2.1;
+          fx.ellipse(x1 + Math.cos(a) * rx * 0.3, cy + Math.sin(a) * ry * 0.3, rx * 0.4, ry * 0.25).fill({ color: k === 1 ? 0xe85ad8 : 0x8a4ae8, alpha: 0.6 });
+        }
       } else if (f.kind === 'shout') {
         // エグゾーション: 赤い一喝の波（四角く広がる）と「!」
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
@@ -1778,7 +1796,7 @@ export class MapView {
     if (aim && ac?.magic) {
       const [px, py] = this.colonistPos(ac);
       const r = spellRange(aim.key, profOf(ac.magic, aim.key));
-      og.circle(px, py, r * TILE).fill({ color: 0xb48cff, alpha: 0.08 }).stroke({ width: lw * 1.5, color: 0xb48cff, alpha: 0.9 });
+      if (r < 500) og.circle(px, py, r * TILE).fill({ color: 0xb48cff, alpha: 0.08 }).stroke({ width: lw * 1.5, color: 0xb48cff, alpha: 0.9 }); // リターンは距離無制限
       if (aim.from) {
         // ワープ: 選んだ送る範囲
         const half = (spellRadius(aim.key, profOf(ac.magic, aim.key)) + 0.5) * TILE;
@@ -1874,6 +1892,15 @@ export class MapView {
       if (u.buffs.some((b) => (b.key === 'whisper' || b.key === 'chant') && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.55).stroke({ width: lw * 1.2, color: 0xff8a5a, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
       // エンハンス: 足もとの青い速い輪
       if (u.buffs.some((b) => b.key === 'enhance' && b.until > world.tick)) og.ellipse(px, py + TILE * 0.3, TILE * 0.42, TILE * 0.15).stroke({ width: lw * 1.8, color: 0x7ab8ff, alpha: 0.5 + 0.4 * Math.sin(t * 10 + u.id) });
+      // 燃えている（アイスフレア）: 体のまわりでゆらめく小さな炎
+      if (u.buffs.some((b) => b.key === 'ablaze' && b.until > world.tick)) {
+        for (let k = 0; k < 3; k++) {
+          const fx0 = px + (k - 1) * TILE * 0.22, h = TILE * (0.22 + 0.08 * Math.sin(t * 12 + k * 2 + u.id));
+          const fy0 = py + TILE * 0.1 - k % 2 * TILE * 0.25;
+          og.poly([fx0 - TILE * 0.09, fy0, fx0, fy0 - h, fx0 + TILE * 0.09, fy0]).fill({ color: 0xff7a1a, alpha: 0.85 });
+          og.poly([fx0 - TILE * 0.04, fy0, fx0, fy0 - h * 0.55, fx0 + TILE * 0.04, fy0]).fill({ color: 0xffe060, alpha: 0.9 });
+        }
+      }
       // 気絶（ヒドゥンハンド）: 頭の上を回る星
       if (u.buffs.some((b) => b.key === 'stun' && b.until > world.tick)) {
         for (let k = 0; k < 3; k++) {

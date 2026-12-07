@@ -405,6 +405,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '範囲の味方（住人・家畜・捕虜）全員のけがを、最高の質で手当てする（出血が止まり、早く治る）。自動では、手当てのされていないけがの味方がいるとき',
   },
+  // ---- 赤魔道士 ----
+  {
+    key: 'return', name: 'リターン', icon: '🔁', cost: 12, kind: 'cast', target: 'ally', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '住人か家畜を1人選び、そのそばへ一瞬で移る。見えていなくても、どれだけ遠くても届く（命令モードで相手をタップ。遠ければズームアウトして）',
+  },
+  {
+    key: 'iceflare', name: 'アイスフレア', icon: '🧊', cost: 14, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '氷と炎を合わせた魔法。広い範囲の敵に小さな凍傷を負わせて火をつけ（しばらく燃えてやけどを負い続ける）、範囲に雪を残す（地面の火は消える）',
+  },
+  {
+    key: 'drain', name: 'ドレインスラスト', icon: '🧛', cost: 10, kind: 'cast', target: 'pawn', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: 'となりの敵を突き（かならず当たる。防具は効く）、与えた傷のぶん自分の傷を治す。自動では、となりの敵に使う',
+  },
+  {
+    key: 'chaos', name: 'カオスポータル', icon: '🚪', cost: 30, kind: 'cast', target: 'tile', castSec: 6, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '謎の門を開き、どこかから資材（木材・石材・鉄・魔石・羊毛・綿・銀・薬草のどれか）を落とさせる。何がどれだけ出るかは運しだい。熟練度が上がるほど多く出る',
+  },
+  {
+    key: 'memorize', name: 'メモライズ', icon: '🧠', cost: 50, kind: 'cast', target: 'self', castSec: 10, autoAllowed: false, autoDefault: false,
+    profUses: [2, 4, 6, 9, 12, 15, 19, 23, 27, 32],
+    desc: 'まだ覚えていない魔法を、すべての魔法の中からランダムに1つ覚える（熟練度0から）。待ち時間がとても長い',
+  },
   // ---- 占星術士 ----
   {
     key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
@@ -735,6 +761,32 @@ export function handEffect(p: number) {
 export function assassinEffect(p: number) {
   return { range: 1.5, mult: 2 + 0.15 * p, kill: 0.05 + 0.01 * p, cdSec: 30 - 1.5 * p };
 }
+/** リターン: 待ち（秒） */
+export function returnEffect(p: number) {
+  return { cdSec: 120 - 6 * p };
+}
+/** リターンの射程（距離無制限） */
+export const RETURN_RANGE = 9999;
+/** アイスフレア: 範囲（半径）・凍傷・燃える秒数・燃えている間の毎秒のやけど・射程・待ち（秒） */
+export function iceflareEffect(p: number) {
+  return { radius: p >= 6 ? 3 : 2, dmg: 4 + 0.5 * p, burnSec: 4 + 0.4 * p, burnDps: 1.5 + 0.15 * p, range: 7 + 0.3 * p, cdSec: 15 - 0.7 * p };
+}
+/** ドレインスラスト: 射程・一撃の倍率（近接の与ダメに対して）・治す割合・待ち（秒） */
+export function drainEffect(p: number) {
+  return { range: 1.5, mult: 1.5 + 0.1 * p, absorb: 0.5 + 0.03 * p, cdSec: 15 - 0.7 * p };
+}
+/** カオスポータル: 出る資材の山の数・量の倍率・射程・間隔（時間） */
+export function chaosEffect(p: number) {
+  return { stacks: 2 + Math.floor(p / 3), mult: 1 + 0.1 * p, range: 6 + 0.3 * p, interval: 24 - 1.2 * p };
+}
+/** カオスポータルから出る資材と、熟練度0のときの量の目安 */
+export const CHAOS_TABLE: [string, number][] = [['wood', 40], ['stone', 40], ['iron', 15], ['manastone', 6], ['wool', 20], ['cotton', 25], ['silver', 25], ['herb', 8]];
+/** メモライズ: 待ち（日） */
+export function memorizeEffect(p: number) {
+  return { cdDays: 10 - 0.5 * p };
+}
+/** 赤魔道士の魔法 */
+export const RED_SPELLS = ['return', 'iceflare', 'drain', 'chaos', 'memorize'];
 /** 指揮官のオーダー（アタック・ディフェンス・ワーク）に共通: 範囲（半径）・最大マナの減り */
 export function orderEffect(p: number) {
   return { radius: 6 + Math.floor(p * 0.4), manaPenalty: 30 - 2 * p };
@@ -856,6 +908,10 @@ export function spellRange(key: string, p: number): number {
     case 'hiddenhand': return handEffect(p).range;
     case 'assassin': return assassinEffect(p).range;
     case 'rescue': return rescueEffect(p).range;
+    case 'return': return RETURN_RANGE;
+    case 'iceflare': return iceflareEffect(p).range;
+    case 'drain': return drainEffect(p).range;
+    case 'chaos': return chaosEffect(p).range;
     case 'starray': return starrayEffect(p).range;
     case 'stellar': return stellarEffect(p).range;
     case 'meteor': return meteorEffect(p).range;
@@ -879,6 +935,7 @@ export function spellRadius(key: string, p: number): number {
     case 'shadeswamp': return swampEffect(p).radius;
     case 'hiddenhand': return handEffect(p).radius;
     case 'rescue': return rescueEffect(p).radius;
+    case 'iceflare': return iceflareEffect(p).radius;
     case 'warp': return warpEffect(p).radius;
     case 'stop': return stopEffect(p).radius;
     case 'accel': return accelEffect(p).radius;
@@ -953,6 +1010,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'assassin': return assassinEffect(p).cdSec * S;
     case 'exhaustion': return exhaustionEffect(p).cdSec * S;
     case 'rescue': return rescueEffect(p).interval * H;
+    case 'return': return returnEffect(p).cdSec * S;
+    case 'iceflare': return iceflareEffect(p).cdSec * S;
+    case 'drain': return drainEffect(p).cdSec * S;
+    case 'chaos': return chaosEffect(p).interval * H;
+    case 'memorize': return memorizeEffect(p).cdDays * 24 * H;
     case 'distortion': return distortionEffect(p).cdDays * 24 * H;
     case 'starray': return starrayEffect(p).cdSec * S;
     case 'stellar': return stellarEffect(p).cdSec * S;
@@ -1250,6 +1312,26 @@ export function spellEffectText(key: string, p: number): string {
         : key === 'deforder' ? `受けるダメージ−${Math.round(defOrderEffect(p).cut * 100)}%・ダウンする痛み+${r1(defOrderEffect(p).pain)}`
         : `作業速度+${Math.round(workOrderEffect(p).work * 100)}%・移動+${Math.round(workOrderEffect(p).move * 100)}%`;
       return `最大マナ−${r1(o.manaPenalty)}・半径${o.radius}マスの味方に${what}（${cast}）`;
+    }
+    case 'return': {
+      const e = returnEffect(p);
+      return `住人か家畜のそばへ移る・距離無制限（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'iceflare': {
+      const e = iceflareEffect(p);
+      return `${area(e.radius)}の敵に凍傷${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒やけど${r1(e.burnDps)}）・雪が残る・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'drain': {
+      const e = drainEffect(p);
+      return `となりの敵に与ダメ×${r1(e.mult)}・その${Math.round(e.absorb * 100)}%ぶん自分の傷を治す（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'chaos': {
+      const e = chaosEffect(p);
+      return `資材が${e.stacks}山（量×${r1(e.mult)}）落ちてくる・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'memorize': {
+      const e = memorizeEffect(p);
+      return `覚えていない魔法をランダムに1つ覚える（間隔${r1(e.cdDays)}日・${cast}）`;
     }
     case 'exhaustion': {
       const e = exhaustionEffect(p);

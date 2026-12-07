@@ -30,6 +30,7 @@ import { applyPaladinSpell, holySpotProblem, paladinAutoRange, tryPaladinInComba
 import { SHADOW_SPELLS } from '../data/spells';
 import { applyShadowSpell, shadowAutoRange, shadowProblem, tryShadowInCombat } from './shadow';
 import { applyCommanderSpell, tryCommandInCombat } from './command';
+import { applyRedSpell, redProblem, tryRedInCombat } from './redmage';
 const ASTRO_TARGETED = new Set(['fortune', 'starray', 'stellar', 'meteor']);
 /** 視線の要らない魔法（空から落とす） */
 const NO_SIGHT = new Set(['starray', 'meteor']);
@@ -132,8 +133,8 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
     const f = anyPawn(w, t.id);
     if (!f) return '相手がいません';
     if (f !== (u as unknown) && dist(u, f) > range) return '遠すぎます';
-    if (f !== (u as unknown) && key !== 'shadowwarp' && !hasLOS(w, u, f)) return '見えません'; // シャドウワープは見えなくてよい
-    return allyProblem(w, key, f) ?? shadowProblem(w, u, key, t);
+    if (f !== (u as unknown) && key !== 'shadowwarp' && key !== 'return' && !hasLOS(w, u, f)) return '見えません'; // シャドウワープ・リターンは見えなくてよい
+    return allyProblem(w, key, f) ?? shadowProblem(w, u, key, t) ?? redProblem(w, u, key, t);
   }
   if (d.target === 'line') return t.x === u.x && t.y === u.y ? '方向を指定してください' : null;
   if (!w.inBounds(t.x, t.y)) return 'マップの外です';
@@ -141,6 +142,7 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
   if (!NO_SIGHT.has(key) && (!hasLOS(w, u, t) || blocksSight(w, w.idx(t.x, t.y)))) return '見えません';
   if (key === 'blink' && !w.walkable(w.idx(t.x, t.y))) return '移れない場所です';
   if (key === 'holycharge') return holySpotProblem(w, u, t.x, t.y);
+  if (key === 'chaos') return redProblem(w, u, key, t);
   if (d.target === 'warp') {
     if (t.x2 === undefined || t.y2 === undefined) return '送り先を指定してください';
     return warpDestProblem(w, u, p, t.x2, t.y2);
@@ -161,6 +163,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'saintguard' || key === 'holycharge') return applyPaladinSpell(mage, w, key, p, t);
   if (SHADOW_SPELLS.includes(key)) return applyShadowSpell(mage, w, key, p, t);
   if (key === 'rescue') return applyCommanderSpell(mage, w, key, p, t);
+  if (key === 'return' || key === 'iceflare' || key === 'drain' || key === 'chaos') return applyRedSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -263,7 +266,7 @@ function areaSafe(w: World, u: Unit, key: string, x: number, y: number, r: numbe
 }
 
 /** 自動で使う順（強いもの・高いものから） */
-const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'shadowslash', 'freeze', 'ignite', 'bullet'];
+const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'shadowslash', 'iceflare', 'freeze', 'ignite', 'bullet'];
 
 /** 自動で使う攻撃魔法の、いちばん長い射程（使える魔法がなければ 0） */
 export function autoSpellRange(u: Unit): number {
@@ -293,6 +296,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryPaladinInCombat(u, w, foe)) return true;
   if (tryShadowInCombat(u, w, foe)) return true;
   if (tryCommandInCombat(u, w, foe)) return true;
+  if (tryRedInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;
@@ -361,7 +365,7 @@ export function stepCastOrder(u: Unit, w: World, o: { key: string; id?: number; 
     beginCast(u, w, o.key, t);
     return 'done';
   }
-  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === '呼び出せない場所です' || why === 'けががありません' || why === '病気ではありません' || why === '死体がありません' || why === '死体かアンデッドがありません' || why === '生き返らせられる住人の死体がありません' || why === '送り先を指定してください' || why === 'マップの外へは送れません' || why === '送れない場所です' || why === '置けない場所です') return 'done';
+  if (d.target === 'line' || why === 'マップの外です' || why === '移れない場所です' || why === '呼び出せない場所です' || why === 'けががありません' || why === '病気ではありません' || why === '死体がありません' || why === '死体かアンデッドがありません' || why === '生き返らせられる住人の死体がありません' || why === '送り先を指定してください' || why === 'マップの外へは送れません' || why === '送れない場所です' || why === '置けない場所です' || why === '住人か家畜を選んでください' || why === 'そばに空きがありません' || why === '自分には使えません' || why === '開けない場所です') return 'done';
   // 近づく
   if (u.path.length) return 'continue';
   const goal = d.target === 'pawn' || d.target === 'ally' ? w.idx(t.x, t.y) : w.idx(o.x, o.y);
