@@ -61,7 +61,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -723,6 +723,12 @@ export class World implements PathGrid {
     if (s.age) out.age = s.age;
     if (s.keep) out.keep = s.keep;
     return out;
+  }
+  /** マップに置いてある数（持ち運んでいる分は含まない） */
+  countOnMap(def: string): number {
+    let n = 0;
+    for (const s of this.items.values()) if (s.def === def) n += s.count;
+    return n;
   }
   countItem(def: string): number {
     let n = 0;
@@ -2036,6 +2042,14 @@ export class World implements PathGrid {
     Object.assign(w.cookTargets, d.cookTargets ?? {});
     w.cookPaused = (d.cookPaused ?? []).filter((k) => k in w.cookTargets);
     w.animals = d.animals ?? [];
+    // v44以前: 召喚獣が運んでいた物は summon.carry → インベントリへ（荷下ろしで備蓄所へ）
+    for (const a of w.animals) {
+      const sc = a.summon as { carry?: ItemStack } | undefined;
+      if (!sc?.carry) continue;
+      invAdd(a, sc.carry);
+      delete sc.carry;
+      if (a.summon!.job?.kind === 'haul') delete a.summon!.job;
+    }
     for (const a of w.animals) {
       // v21以前: 体力だけ → 部位ごとの体
       const old = a as Animal & { hp?: number };

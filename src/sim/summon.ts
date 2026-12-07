@@ -7,7 +7,9 @@
  * 召喚士が徴兵（命令モード）中は、フェアリーとゴーレムも仕事をやめて付き従い、近くの敵と戦う。
  */
 import { ANIMAL_BY_KEY } from '../data/animals';
-import { carryLimit, ITEM_BY_KEY } from '../data/items';
+import { ITEM_BY_KEY } from '../data/items';
+import { cargoIndex, dropAllInv } from './inventory';
+import { haulStep, unloadStep } from './haul';
 import { BREATH_RADIUS, BREATH_RANGE, SUMMON_SPELLS, breathCooldown, pullEffect, summonEffect } from '../data/spells';
 import { TERRAINS } from '../data/terrain';
 import { FILTHS } from './roomStats';
@@ -18,10 +20,10 @@ import { quickMove } from './enchant';
 import { healthDown, newHealth, tickHealth } from './health';
 import { chaseAndAttack, findTarget, hurtAnimal, isHostileAnimal, TICKS_PER_TILE, type Animal } from './animals';
 import { dist, hasLOS, isColonist, type Unit } from './combat';
-import { findCleaning, findMining, findStoreHaul, type Worker } from './jobs';
+import { findCleaning, findMining, findStoreHaul, makeJob, type Worker } from './jobs';
 import type { Mage } from './magic';
 import type { SpellTarget } from './spellcast';
-import type { Colonist, ItemStack, Job } from './types';
+import type { Colonist, Job } from './types';
 import { deathlessHeal, undeadCombat, undeadStats, type UndeadState } from './necro';
 import type { World } from './world';
 
@@ -37,8 +39,6 @@ export interface SummonState {
   at: number;
   /** している仕事（フェアリー・ゴーレム） */
   job?: Job;
-  /** 運んでいる物 */
-  carry?: ItemStack;
   /** 炎の息の待ち（ドラゴン） */
   breath?: number;
   /** アンデッド（闇魔導士のイニシエーション。src/sim/necro.ts）。時間では消えない（until は使わない） */
@@ -177,8 +177,7 @@ export function summonSpotProblem(w: World, key: string, x: number, y: number): 
 export function vanishSummon(w: World, a: Animal, msg: string): void {
   if (a.gone) return;
   const s = a.summon!;
-  if (s.carry) w.dropItem(a.x, a.y, s.carry.def, s.carry.count, s.carry.q ?? 0, s.carry.age ?? 0, s.carry.keep);
-  s.carry = undefined;
+  dropAllInv(w, a);
   releaseSummonJob(w, a);
   a.gone = true;
   w.effects.push({ x1: a.x, y1: a.y, x2: a.x, y2: a.y, kind: s.undead ? 'necro' : 'summon', until: w.tick + 30, r: ANIMAL_BY_KEY[a.def].size * 1.2 });
@@ -329,12 +328,12 @@ function idleNear(w: World, a: Animal): void {
 /** 仕事をしていれば true */
 function summonWork(w: World, a: Animal): boolean {
   const s = a.summon!;
+  if (!s.job && cargoIndex(a, false) >= 0) {
+    // 拾った荷物を備蓄所へ下ろす
+    s.job = makeJob('unload', w.idx(a.x, a.y));
+    a.path = [];
+  }
   if (!s.job) {
-    if (s.carry) {
-      // 運び先がなくなった物を持っている: その場に置く
-      w.dropItem(a.x, a.y, s.carry.def, s.carry.count, s.carry.q ?? 0, s.carry.age ?? 0, s.carry.keep);
-      s.carry = undefined;
-    }
     if (w.tick % 60 !== a.id % 60) return false;
     const worker: Worker = { id: a.id, x: a.x, y: a.y, path: [] };
     const job = a.def === 'fairy' ? findCleaning(worker, w) ?? findStoreHaul(worker, w) : findMining(worker, w) ?? findStoreHaul(worker, w);
@@ -363,7 +362,6 @@ function goTo(w: World, a: Animal, job: Job, i: number, adjacent: boolean): bool
 }
 
 function runJob(w: World, a: Animal, job: Job): Status {
-  const s = a.summon!;
   const speed = summonStats(a).work;
   switch (job.kind) {
     case 'clean': {
@@ -396,32 +394,10 @@ function runJob(w: World, a: Animal, job: Job): Status {
       w.mineTile(job.target);
       return 'done';
     }
-    case 'haul': {
-      if (job.stage === 0) {
-        const st = w.items.get(job.target);
-        if (!st || st.def !== job.def) return 'fail';
-        const g = goTo(w, a, job, job.target, false);
-        if (g === 'fail') return 'fail';
-        if (!g) return 'continue';
-        const room = w.stockpileRoom(job.dest!, st.def, st.q ?? 0);
-        if (room <= 0) return 'fail';
-        const n = Math.min(room, carryLimit(st.def, summonStats(a).carry));
-        if (n <= 0) return 'fail';
-        s.carry = w.takeItem(job.target, n) ?? undefined;
-        w.reservations.delete(`item:${job.target}`);
-        job.stage = 1;
-        job.fails = 0;
-      }
-      const g = goTo(w, a, job, job.dest!, false);
-      if (g === 'fail') return 'fail';
-      if (!g) return 'continue';
-      if (s.carry) {
-        const left = w.addItemAt(job.dest!, s.carry.def, s.carry.count, s.carry.q ?? 0, s.carry.age ?? 0, s.carry.keep);
-        if (left > 0) w.dropItem(a.x, a.y, s.carry.def, left, s.carry.q ?? 0, s.carry.age ?? 0, s.carry.keep);
-        s.carry = undefined;
-      }
-      return 'done';
-    }
+    case 'haul':
+      return haulStep(w, a, job, summonStats(a).carry, (i) => goTo(w, a, job, i, false), () => (a.path = []));
+    case 'unload':
+      return unloadStep(w, a, job, (i) => goTo(w, a, job, i, false), () => (a.path = []), false);
   }
   return 'fail';
 }
@@ -441,7 +417,8 @@ export function summonStatus(w: World, a: Animal): string {
   if (s.job) {
     if (s.job.kind === 'clean') return '掃除している';
     if (s.job.kind === 'mine') return '採掘している';
-    if (s.job.kind === 'haul') return s.carry ? `${ITEM_BY_KEY[s.carry.def].name}を運んでいる` : '運搬に向かっている';
+    if (s.job.kind === 'haul') return a.inv?.length ? `${ITEM_BY_KEY[a.inv[0].def].name}などを拾っている` : '運搬に向かっている';
+    if (s.job.kind === 'unload') return a.inv?.length ? `${ITEM_BY_KEY[a.inv[0].def].name}を備蓄所へ運んでいる` : '運搬している';
   }
   return 'ひと休み';
 }

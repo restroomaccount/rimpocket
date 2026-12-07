@@ -12,14 +12,15 @@ import { SLOW_MULT, SPELL_BY_KEY } from '../data/spells';
 import { JOB_BY_KEY, JOB_SEEDS, SKILL_TO_JOB_XP } from '../data/jobs';
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { isRaider, recruitPrisoner } from './enemies';
-import { CARRY_KG, ITEM_BY_KEY, carryLimit, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
+import { CARRY_KG, ITEM_BY_KEY, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, WEED_EYE_SHARE, cropThingKey, cropYieldMult, harvestYieldMult, weedEyeApplies } from '../data/crops';
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
 import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf } from '../data/things';
 import type { Thing } from './types';
-import { cargoIndex, cargoKeep, invAdd, invOf, invRoom, invTake, isKitFood } from './inventory';
+import { invAdd, invOf, invRoom, invTake, isKitFood } from './inventory';
+import { haulStep, unloadStep } from './haul';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, painThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
 import { applyTraitThoughts, hasTrait, traitHungerMult, traitLearnMult, traitMagicMult, traitPoisonMult, traitRestMult, traitWorkMult } from './traits';
@@ -27,7 +28,7 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { GATHER_MAX, WORK_FINDERS, assignBed, canClaimBed, findBed, findClaimBed, findFoodKit, findUnload, nextGather, storePlanner, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
+import { WORK_FINDERS, assignBed, canClaimBed, findBed, findClaimBed, findFoodKit, findUnload, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
 import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type Animal } from './animals';
 import type { Enemy } from './enemies';
@@ -768,8 +769,9 @@ export function releaseJob(c: Colonist, w: World): void {
       u.moveProgress = 1;
     }
   }
+  // 手に持っていた物はインベントリにしまう（あとで荷下ろしで備蓄所へ）
   if (c.carry) {
-    w.dropItem(c.x, c.y, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0, c.carry.keep);
+    invAdd(c, c.carry);
     c.carry = null;
   }
   if (c.asleep) c.asleep = false;
@@ -1644,69 +1646,11 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
-    case 'haul': {
-      // 拾ってインベントリへ入れ、近くの運ぶべき物もまとめて拾う（下ろすのは荷下ろしの仕事）
-      const s = w.items.get(job.target);
-      const picked = (job.picks ?? 0) > 0;
-      if (!s || s.def !== job.def || s.forbid) return picked ? 'done' : 'fail';
-      const g = goto(c, w, job, job.target, false);
-      if (g === 'fail') return picked ? 'done' : 'fail';
-      if (!g) return 'continue';
-      const n = Math.min(job.count ?? s.count, s.count, invRoom(c, s.def, carryKg(c)));
-      if (n <= 0) return picked ? 'done' : 'fail';
-      invAdd(c, w.takeItem(job.target, n)!);
-      for (const r of job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
-      job.reserve = [];
-      job.picks = (job.picks ?? 0) + 1;
-      job.fails = 0;
-      if (job.picks >= GATHER_MAX) return 'done';
-      const next = nextGather(c, w, job.origin ?? job.target, (def) => invRoom(c, def, carryKg(c)));
-      if (!next || !w.reserve(`item:${next.i}`, c.id)) return 'done';
-      job.target = next.i;
-      job.def = next.def;
-      job.count = next.count;
-      job.reserve = [`item:${next.i}`];
-      c.path = [];
-      return 'continue';
-    }
+    case 'haul':
+      return haulStep(w, c, job, carryKg(c), (i) => goto(c, w, job, i, false), () => (c.path = []));
 
-    case 'unload': {
-      // インベントリの荷物を1つずつ備蓄所へ。置き場がなければ足元に下ろす
-      const k = cargoIndex(c);
-      if (k < 0) return 'done';
-      const st = invOf(c)[k];
-      const q = st.q ?? 0;
-      if (job.dest === undefined || w.stockpileRoom(job.dest, st.def, q) <= 0 || job.def !== st.def) {
-        for (const r of job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
-        job.reserve = [];
-        const d = storePlanner(w, c.id).dest(w.idx(c.x, c.y), st.def, q);
-        if (d < 0 || !w.reserve(`drop:${d}`, c.id)) {
-          const got = invTake(c, k, st.count - cargoKeep(c, k))!;
-          w.dropItem(c.x, c.y, got.def, got.count, got.q ?? 0, got.age ?? 0, got.keep);
-          job.dest = undefined;
-          return 'continue';
-        }
-        job.dest = d;
-        job.def = st.def;
-        job.reserve = [`drop:${d}`];
-        job.fails = 0;
-        c.path = [];
-      }
-      const g = goto(c, w, job, job.dest, false);
-      if (g === 'fail') {
-        const got = invTake(c, k, st.count - cargoKeep(c, k))!;
-        w.dropItem(c.x, c.y, got.def, got.count, got.q ?? 0, got.age ?? 0, got.keep);
-        job.dest = undefined;
-        return 'continue';
-      }
-      if (!g) return 'continue';
-      const n = Math.min(st.count - cargoKeep(c, k), w.stockpileRoom(job.dest, st.def, q));
-      const got = invTake(c, k, n)!;
-      const left = w.addItemAt(job.dest, got.def, got.count, got.q ?? 0, got.age ?? 0, got.keep);
-      if (left > 0) invAdd(c, { ...got, count: left });
-      job.dest = undefined;
-      return 'continue';
-    }
+    case 'unload':
+      return unloadStep(w, c, job, (i) => goto(c, w, job, i, false), () => (c.path = []), true);
 
     case 'pickup': {
       const s = w.items.get(job.target);
@@ -1766,7 +1710,8 @@ export function carryKg(c: Colonist): number {
 }
 /** その品物を一度に運べる個数 */
 function canCarry(c: Colonist, def: string): number {
-  return carryLimit(def, carryKg(c));
+  // 手に持つ物もインベントリの重さの上限に入る（何も持てなくても1つは手に持てる）
+  return Math.max(1, invRoom(c, def, carryKg(c)));
 }
 
 function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {

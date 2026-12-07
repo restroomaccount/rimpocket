@@ -5,10 +5,10 @@ import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
 import { spawnHerd } from '../src/sim/animals';
-import { activeThoughts, observeCorpses, orderPickup, setItemForbid, setThingForbid } from '../src/sim/colonist';
-import { invAdd, invDrop, kitCount } from '../src/sim/inventory';
+import { activeThoughts, observeCorpses, orderPickup, releaseJob, setItemForbid, setThingForbid } from '../src/sim/colonist';
+import { invAdd, invDrop, invMass, kitCount } from '../src/sim/inventory';
 import { findPath } from '../src/sim/pathfind';
-import { assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed } from '../src/sim/jobs';
+import { assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed, productCount } from '../src/sim/jobs';
 import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
@@ -172,7 +172,7 @@ describe('M3a 農業・料理', () => {
     run(w, TICKS_PER_DAY / 2);
     const eaten = w.colonists.some((col) => col.thoughts.some((t) => t.key === 'meal'));
     expect(w.countItem('soup') + (eaten ? 1 : 0)).toBeGreaterThanOrEqual(5); // 持ち歩いている分も含む
-    expect(w.countItem('soup')).toBeLessThanOrEqual(6);
+    expect(w.countOnMap('soup')).toBeLessThanOrEqual(6);
   });
 
   it('目標数∞（-1）は材料がある限り作り続け、数のある目標が優先される', () => {
@@ -5097,6 +5097,25 @@ describe('魔法とジョブ（その6: 召喚士）', () => {
     expect([...w.items.values()].some((s) => s.def === 'stone')).toBe(true);
   });
 
+  it('フェアリーも近くの物をまとめてインベントリに拾い、備蓄所へ下ろす', () => {
+    const { w, c } = archsummoner(508);
+    openGround(w, c);
+    w.items.clear();
+    for (const o of w.colonists) for (const k of Object.keys(o.priorities)) o.priorities[k as keyof typeof o.priorities] = 0;
+    w.paintZone('stockpile', [0, 1, 2].map((d) => w.idx(c.x - 5 + d, c.y - 5)));
+    w.dropItem(c.x + 3, c.y, 'stone', 4);
+    w.dropItem(c.x + 4, c.y + 1, 'wood', 6);
+    const [f] = spawnSummons(w, c, 'fairy', 0, c.x, c.y);
+    let kinds = 0;
+    for (let t = 0; t < 3000; t++) {
+      w.step();
+      kinds = Math.max(kinds, f.inv?.length ?? 0);
+    }
+    expect(kinds).toBe(2);
+    expect(w.countStored('stone')).toBe(4);
+    expect(w.countStored('wood')).toBe(6);
+  });
+
   it('ゴーレムは囮: 襲撃者は少し遠くのゴーレムを住人より先に狙う', () => {
     const { w, c } = archsummoner(507);
     openGround(w, c);
@@ -7122,6 +7141,23 @@ describe('インベントリと運搬', () => {
     invDrop(w, c, 0);
     expect(c.inv).toBeUndefined();
     expect(w.items.get(w.idx(c.x, c.y))?.def).toBe('silver');
+  });
+
+  it('手に持っていた物は仕事が中断してもインベントリに残り、重さにも数える', () => {
+    const { w, c } = setup(88);
+    c.carry = { def: 'stone', count: 10 };
+    expect(invMass(c)).toBeCloseTo(ITEM_BY_KEY.stone.mass * 10);
+    releaseJob(c, w);
+    expect(c.carry).toBeNull();
+    expect(c.inv?.[0]).toMatchObject({ def: 'stone', count: 10 });
+    expect(w.items.size).toBe(0);
+  });
+
+  it('持ち運んでいる分は目標数に数えない', () => {
+    const { w, c } = setup(89);
+    invAdd(c, { def: 'soup', count: 2 });
+    w.dropItem(c.x + 3, c.y, 'soup', 1);
+    expect(productCount(w, 'soup')).toBe(1);
   });
 
   it('住人が亡くなると持ち物を落とし、敵の奪った物はインベントリに入る', () => {

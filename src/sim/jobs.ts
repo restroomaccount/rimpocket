@@ -302,7 +302,7 @@ export const GATHER_RADIUS = 8;
 /** まとめ拾いで拾うマスの数の上限 */
 export const GATHER_MAX = 8;
 /** まとめ拾い: 近くでほかに運ぶべき物（重さの残り room(def) が1以上入るもの）。近い順に1つ */
-export function nextGather(c: Colonist, w: World, origin: number, room: (def: string) => number): { i: number; def: string; count: number } | null {
+export function nextGather(c: { id: number; x: number; y: number }, w: World, origin: number, room: (def: string) => number): { i: number; def: string; count: number } | null {
   const plan = storePlanner(w, c.id);
   const [ox, oy] = w.xy(origin);
   const here = w.idx(c.x, c.y);
@@ -386,10 +386,11 @@ function pickRecipe(w: World, bench: Bench): string | null {
   return unlimited.find((r) => hasIngredients(w, r))?.key ?? null;
 }
 const hasIngredients = (w: World, r: RecipeDef) => w.canMake(r.ingredients);
-/** 目標数として数える数（人肉入りの同じ料理も含む） */
+/** 目標数として数える数（人肉入りの同じ料理も含む。マップに置いてある分だけ） */
 export function productCount(w: World, product: string): number {
+  // 持ち運んでいる分（インベントリ・手に持っている物）は数えない
   const h = humanVariant(product);
-  return w.countItem(product) + (h ? w.countItem(h) : 0);
+  return w.countOnMap(product) + (h ? w.countOnMap(h) : 0);
 }
 
 function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {

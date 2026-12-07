@@ -8,6 +8,8 @@ import type { World } from './world';
  */
 export interface HasInv {
   inv?: ItemStack[];
+  /** 手に持っている物（住人。インベントリの一部として重さに数える） */
+  carry?: ItemStack | null;
 }
 
 /** 持ち歩く食料の数（料理。1〜2食） */
@@ -21,6 +23,7 @@ export function invOf(u: HasInv): ItemStack[] {
 export function invMass(u: HasInv): number {
   let kg = 0;
   for (const s of invOf(u)) kg += ITEM_BY_KEY[s.def].mass * s.count;
+  if (u.carry) kg += ITEM_BY_KEY[u.carry.def].mass * u.carry.count;
   return kg;
 }
 
@@ -28,7 +31,7 @@ export function invMass(u: HasInv): number {
 export function invRoom(u: HasInv, def: string, kg: number): number {
   const free = kg - invMass(u);
   const n = Math.floor(free / ITEM_BY_KEY[def].mass + 1e-9);
-  return invOf(u).length ? Math.max(0, n) : Math.max(1, n);
+  return invOf(u).length || u.carry ? Math.max(0, n) : Math.max(1, n);
 }
 
 const sameStack = (a: ItemStack, b: ItemStack) =>
@@ -90,13 +93,13 @@ export function kitCount(u: HasInv): number {
 /**
  * 備蓄所へ下ろす物（運搬した荷物）の番号。手で拾わせた物と、持ち歩く食料（料理2食まで）は除く
  */
-export function cargoIndex(u: HasInv): number {
+export function cargoIndex(u: HasInv, keepFood = true): number {
   const inv = invOf(u);
   let food = 0;
   for (let k = 0; k < inv.length; k++) {
     const s = inv[k];
     if (s.pinned) continue;
-    if (isKitFood(s.def) && food + s.count <= FOOD_KIT) {
+    if (keepFood && isKitFood(s.def) && food + s.count <= FOOD_KIT) {
       food += s.count;
       continue;
     }

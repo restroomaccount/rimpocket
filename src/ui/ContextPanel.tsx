@@ -356,6 +356,7 @@ function SummonInfo({ game, a }: { game: Game; a: Animal }) {
         {d.name} <span class="muted small">召喚獣{m ? `・${m.name}が召喚` : ''}・熟練度{a.summon!.p}</span>
       </h2>
       <p class="small activity">{summonStatus(w, a)}</p>
+      <InvView game={game} u={a} kg={summonStats(a).carry} />
       <div class="btn-row">
         <button
           class={`btn small-btn ${game.followId === a.id ? 'on' : 'ghost'}`}
@@ -397,6 +398,7 @@ function UndeadInfo({ game, a }: { game: Game; a: Animal }) {
         💀{a.name} <span class="muted small">{d.name}・{m ? `${m.name}が使役` : '主なし'}・熟練度{a.summon!.p}</span>
       </h2>
       <p class="small activity">{undeadStatus(w, a)}</p>
+      <InvView game={game} u={a} />
       <div class="btn-row">
         <button class={`btn small-btn ${ordered ? '' : 'on'}`} disabled={!ordered} onClick={() => (freeUndead(a), game.changed.emit())}>
           🦴付き従う
@@ -569,11 +571,6 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
       <TraitTags c={c} />
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}
-        {c.carry && (
-          <span class="muted">
-            {' '}・ {itemName(c.carry.def, c.carry.q)}×{c.carry.count} を運搬中（{fmtKg(ITEM_BY_KEY[c.carry.def].mass * c.carry.count)}/{fmtKg(carryKg(c))}）
-          </span>
-        )}
       </p>
       <div class="btn-row">
         {!c.downed && (
@@ -974,14 +971,25 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
 /** インベントリ（持ち物）。住人は1つずつ下ろせる */
 function InvView({ game, u, kg, drop }: { game: Game; u: HasInv & { x: number; y: number }; kg?: number; drop?: boolean }) {
   const inv = invOf(u);
-  if (!inv.length && kg === undefined) return null;
+  if (!inv.length && !u.carry && kg === undefined) return null;
   const tag = (s: ItemStack) => (s.stolen ? '（奪った物）' : s.pinned ? '（拾わせた物）' : '');
   return (
     <div class="inv">
       <h3>
         持ち物 <span class="muted small">{kg !== undefined ? `${fmtKg(invMass(u))} / ${fmtKg(kg)}` : fmtKg(invMass(u))}</span>
       </h3>
-      {!inv.length && <p class="muted small">なし（運搬した物・作った物はここに入れて備蓄所へ運び、料理を2食まで持ち歩きます）</p>}
+      {u.carry && (
+        <ul class="inv-list">
+          <li>
+            <img class="ricon" src={itemIcon(u.carry.def)} alt="" />
+            <span class="grow">
+              {itemName(u.carry.def, u.carry.q)}×{u.carry.count}
+              <span class="muted small">（手に持っている）</span>
+            </span>
+          </li>
+        </ul>
+      )}
+      {!inv.length && !u.carry && <p class="muted small">なし（運搬した物・作った物はここに入れて備蓄所へ運び、料理を2食まで持ち歩きます）</p>}
       <ul class="inv-list">
         {inv.map((s, k) => (
           <li>
