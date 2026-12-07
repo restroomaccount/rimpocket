@@ -53,7 +53,7 @@ export function ManageTab({ game }: { game: Game }) {
 /** 野生動物: いまマップにいる野生動物を種類ごとに並べ、1頭ずつ狩猟・手なずけを切り替える */
 function WildView({ game }: { game: Game }) {
   const w = game.world;
-  const wild = w.animals.filter((a) => !a.tame && !a.gone);
+  const wild = w.animals.filter((a) => !a.tame && !a.gone && a.caravan === undefined);
   const hunters = w.colonists.filter((c) => canHunt(c) && c.priorities.hunting > 0).length;
   const bestSkill = w.colonists.reduce((m, c) => Math.max(m, c.skills.animals.level), -1);
   const set = (f: () => void) => (e: Event) => (e.stopPropagation(), f(), game.changed.emit());

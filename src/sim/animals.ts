@@ -24,6 +24,8 @@ import { parried } from './paladin';
 export interface Animal {
   /** インベントリ（持ち物。src/sim/inventory.ts） */
   inv?: ItemStack[];
+  /** 隊商の駄載獣: 先頭の行商人の ID（荷物を積んでついて歩き、一緒に帰る） */
+  caravan?: number;
   id: number;
   def: string;
   name: string;
@@ -202,6 +204,36 @@ function newAnimal(w: World, def: AnimalDef, at: number, exit: number, stayDays:
   };
 }
 
+/** 隊商の駄載獣（乱数を使わない） */
+export function newCaravanAnimal(w: World, def: AnimalDef, x: number, y: number, leaderId: number): Animal {
+  return {
+    id: w.nextId++, def: def.key, name: '', x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
+    tame: false, food: 0.9, produce: 0, idle: 0, leaveAt: Infinity, exit: w.idx(x, y), heldBy: 0, tameWanted: false,
+    health: newHealth(def.body, def.bodySize), caravan: leaderId,
+  };
+}
+/** 駄載獣: 先頭の行商人についていく。行商人がいなくなったらマップの端から出ていく */
+function caravanFollow(w: World, a: Animal): void {
+  const L = w.visitors.find((v) => v.id === a.caravan && !v.gone);
+  if (!L) {
+    if (a.x === 0 || a.y === 0 || a.x === w.width - 1 || a.y === w.height - 1) {
+      a.gone = true;
+      return;
+    }
+    const exit = w.nearestEdge(a.x, a.y);
+    const p = exit !== null ? w.path(w.idx(a.x, a.y), exit, false, false) : null;
+    if (p) a.path = p;
+    else a.gone = true;
+    return;
+  }
+  if (Math.max(Math.abs(L.x - a.x), Math.abs(L.y - a.y)) > 2 && w.tick % 30 === a.id % 30) {
+    const p = w.path(w.idx(a.x, a.y), w.idx(L.x, L.y), true, false);
+    a.path = p ? p.slice(0, 6) : [];
+  }
+}
+/** 野生の動物として数える（家畜・隊商の駄載獣を除く） */
+export const isWild = (a: Animal) => !a.tame && a.caravan === undefined;
+
 /** このバイオーム・季節に出てくる動物を、出やすさの重みで1種えらぶ */
 export function pickWildSpecies(w: World, filter: (d: AnimalDef) => boolean = () => true): AnimalDef | null {
   const season = toCalendar(w.tick).season;
@@ -289,7 +321,7 @@ export function tickWildlife(w: World): void {
     w.wildDay = day;
     w.wildTarget = wildTargetToday(w);
   }
-  const wild = w.animals.filter((a) => !a.tame).length;
+  const wild = w.animals.filter(isWild).length;
   if (wild < w.wildTarget && w.rng.next() < 0.4) spawnHerd(w);
 }
 
@@ -298,7 +330,7 @@ export function populateWild(w: World): void {
   w.wildDay = Math.floor(w.tick / TICKS_PER_DAY);
   w.wildTarget = wildTargetToday(w);
   const goal = Math.round(w.wildTarget * 0.7);
-  for (let k = 0; k < 20 && w.animals.filter((a) => !a.tame).length < goal; k++) spawnHerd(w, undefined, true);
+  for (let k = 0; k < 20 && w.animals.filter(isWild).length < goal; k++) spawnHerd(w, undefined, true);
 }
 
 /** 攻撃してきた相手（住人・敵・動物） */
@@ -449,8 +481,8 @@ export function killAnimal(w: World, a: Animal, msg?: string): void {
   if (a.gone) return;
   const def = ANIMAL_BY_KEY[a.def];
   a.gone = true;
-  dropAllInv(w, a);
   w.dropCorpse(a.x, a.y, corpseKey(a.def), a.tame ? a.name : undefined);
+  dropAllInv(w, a);
   w.onLog(msg ?? `${a.tame ? a.name : def.name}が仕留められた`);
   w.version++;
 }
@@ -531,6 +563,7 @@ export function tickAnimal(a: Animal, w: World): void {
     return;
   }
   if (busy) return;
+  if (a.caravan !== undefined) return caravanFollow(w, a);
   // 眠っている（おなかがぺこぺこなら起きる）
   if (a.asleep) {
     const gain = onAnimalBed(w, a) === 'bed' ? 1 : 0.7;

@@ -23,7 +23,7 @@ import { invAdd, invOf, invRoom, invTake, isKitFood } from './inventory';
 import { haulStep, unloadStep } from './haul';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, painThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
-import { applyTraitThoughts, hasTrait, traitHungerMult, traitLearnMult, traitMagicMult, traitPoisonMult, traitRestMult, traitWorkMult } from './traits';
+import { applyTraitThoughts, hasTrait, traitHungerMult, traitBuildMult, traitLearnMult, traitMagicMult, traitPoisonMult, traitRestMult, traitWorkMult } from './traits';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext, DAILY_XP_SOFTCAP, OVER_CAP_MULT, type ScheduleKind, type SkillKey } from '../data/work';
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
@@ -1705,8 +1705,12 @@ function shootAnimal(c: Colonist, w: World, a: Animal): void {
 }
 
 /** 住人が一度に運べる重さ（腕を痛めていると減る） */
+/** 住人の体格（人間は1。特性の小柄・大柄で ×0.8・×1.2） */
+export function colonistBuild(c: Colonist): number {
+  return traitBuildMult(c);
+}
 export function carryKg(c: Colonist): number {
-  return Math.round((CARRY_KG + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * armMult(c.health) * 10) / 10;
+  return Math.round((CARRY_KG * colonistBuild(c) + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * armMult(c.health) * 10) / 10;
 }
 /** その品物を一度に運べる個数 */
 function canCarry(c: Colonist, def: string): number {

@@ -12,6 +12,10 @@ export interface HasInv {
   carry?: ItemStack | null;
 }
 
+/** 体格1あたりの持てる重さ（kg）。人間の体格は1（特性で ×0.8〜1.2）、動物は 0.5〜8 */
+export const KG_PER_BUILD = 40;
+export const carryOfBuild = (build: number) => KG_PER_BUILD * build;
+
 /** 持ち歩く食料の数（料理。1〜2食） */
 export const FOOD_KIT = 2;
 

@@ -21,7 +21,7 @@ import { assignBed, bedOwner, canHunt, freeGraves, tameFeedCount } from '../sim/
 import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
-import { activeThoughts, activityLabel, carryKg } from '../sim/colonist';
+import { activeThoughts, activityLabel, carryKg, colonistBuild } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import { DARK_LIGHT, type World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
@@ -36,12 +36,12 @@ import { statsOf } from '../sim/combat';
 import type { Enemy, PrisonerMode } from '../sim/enemies';
 import { enemyProfile, hasLoot } from '../sim/enemies';
 import { itemIcon } from '../view/art/icons';
-import { invDrop, invMass, invOf, isKitFood, type HasInv } from '../sim/inventory';
+import { carryOfBuild, invDrop, invMass, invOf, isKitFood, type HasInv } from '../sim/inventory';
 import { opinion, relationLabel } from '../sim/social';
 import { FACTION_BY_KEY, goodwillLabel, thingValue } from '../data/factions';
 import { quality } from '../data/quality';
 import { BEAUTY_TIERS, CLEAN_TIERS, FILTHS, IMPRESSIVE_TIERS, ROLE_NAME as ROOM_ROLE_NAME, SPACE_TIERS, WEALTH_TIERS, thingBeauty, tierLabel } from '../sim/roomStats';
-import type { Visitor } from '../sim/visitors';
+import { leaderOf, type Visitor } from '../sim/visitors';
 
 /** 占い（占星術士）の結果と残り */
 function FortuneLine({ c, w }: { c: Colonist; w: World }) {
@@ -61,7 +61,7 @@ function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
   return (
     <>
       <h2>
-        {v.name} <span class="muted small">{SPECIES_BY_KEY[v.species]?.name}・{f.name}の行商人</span>
+        {v.name} <span class="muted small">{SPECIES_BY_KEY[v.species]?.name}・{f.name}の行商人{v.leaderId ? `（${leaderOf(w, v).name}の連れ）` : ''}</span>
       </h2>
       <p class="small">
         {v.state === 'arrive' ? 'こちらへ向かっている' : v.state === 'stay' ? '滞在中（取引できます）' : '帰るところ'} ・{' '}
@@ -70,7 +70,7 @@ function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
       <MagicSummary m={v.magic} />
       <InvView game={game} u={v} />
       {v.state === 'stay' && (
-        <button class="btn" onClick={() => game.startTrade(v)}>取引する</button>
+        <button class="btn" onClick={() => game.startTrade(leaderOf(w, v))}>取引する{v.leaderId ? `（${leaderOf(w, v).name}と）` : ''}</button>
       )}
     </>
   );
@@ -441,10 +441,10 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
   return (
     <>
       <h2>
-        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜${masterOf(w, a) ? `・主人 ${masterOf(w, a)!.name}` : ''}` : '野生'}・{DIET_NAME[d.diet]}{d.fantasy ? '・幻獣' : ''}</span>
+        {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜${masterOf(w, a) ? `・主人 ${masterOf(w, a)!.name}` : ''}` : a.caravan !== undefined ? '隊商の駄載獣' : '野生'}・{DIET_NAME[d.diet]}{d.fantasy ? '・幻獣' : ''}</span>
       </h2>
       {animalStatus(w, a) && <p class="small activity">{animalStatus(w, a)}</p>}
-      <InvView game={game} u={a} />
+      <InvView game={game} u={a} kg={a.caravan !== undefined ? carryOfBuild(d.build) : undefined} />
       <div class="btn-row">
         <button
           class={`btn small-btn ${game.followId === a.id ? 'on' : 'ghost'}`}
@@ -470,7 +470,8 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
         {a.tame && (fights(d) ? '・敵が来たら戦う' : '・敵が来たら逃げる')}
         {a.tame && trainLv(a, 'combat') > 0 && '・主人の徴兵中は共に戦う'}
       </p>
-      {!a.tame && (
+      <p class="muted small">体格 {d.build}（持てる重さ {fmtKg(carryOfBuild(d.build))}）</p>
+      {!a.tame && a.caravan === undefined && (
         <p class="small">
           手なずけ：必要な動物スキル Lv{d.tameLevel}
           {best && (chance > 0 ? `（${best.name} Lv${best.skills.animals.level}なら成功率${Math.round(chance * 100)}%）` : <span class="neg">（足りる住人がいない）</span>)}
@@ -478,7 +479,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
           <span class="muted">1回ごとに餌（{foods.map((k) => `${ITEM_BY_KEY[k].name}${tameFeedCount(k)}個`).join('・')}のどれか）を使う。失敗しても餌はなくなり、次に試せるのは{TAME_INTERVAL_HOURS}時間後</span>
         </p>
       )}
-      {!a.tame && (
+      {!a.tame && a.caravan === undefined && (
         <div class="btn-row">
           {a.downed && !a.finishWanted && <button class="btn" onClick={set(() => (a.finishWanted = true))}>🗡 トドメを刺す</button>}
           {a.finishWanted && <button class="btn danger" onClick={set(() => (a.finishWanted = false))}>トドメの指定を取消</button>}
@@ -491,7 +492,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       {a.finishWanted && <p class="small muted">狩猟の仕事をする住人がトドメを刺します（弓がなくてもできる）</p>}
       {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（仕事「狩猟」が有効な住人が必要）</p>}
       {a.huntWanted && d.revenge >= 0.5 && <p class="small neg">⚠ 反撃してくることが多い動物です。弓・杖で離れて狩るか、強い武器で</p>}
-      {!a.tame && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
+      {!a.tame && a.caravan === undefined && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
       {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。{d.diet === 'carnivore' ? '餌箱にお肉を用意しよう' : '放牧地や餌箱を用意しよう'}</p>}
       {a.tame && (
         <p class="small muted">
@@ -599,6 +600,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         <Bar label="美観" value={n.beauty ?? 0.5} color="#e07aa0" />
         <Bar label="広さ" value={n.space ?? 0.5} color="#5ab0a0" />
       </div>
+      <p class="muted small">体格 {Math.round(colonistBuild(c) * 100) / 100}（持てる重さ {fmtKg(carryKg(c))}）</p>
       <InvView game={game} u={c} kg={carryKg(c)} drop />
       <HealthView h={c.health} />
       <MagicView game={game} c={c} />

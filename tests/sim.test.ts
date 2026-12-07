@@ -496,7 +496,7 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
 });
 
 import { compat, opinion } from '../src/sim/social';
-import { spawnTrader, buy, sell, silverAvailable } from '../src/sim/visitors';
+import { spawnTrader, buy, sell, silverAvailable, tradeStock, traderSilver, caravanHolders } from '../src/sim/visitors';
 import { fireRandomEvent, resolveChoice } from '../src/sim/events';
 
 describe('M4b 人間関係・イベント・外交・勧誘', () => {
@@ -526,9 +526,9 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
     run(w, TICKS_PER_DAY * 0.4);
     expect(v.state).toBe('stay');
     const before = silverAvailable(w);
-    const idx = v.stock.findIndex((s) => s.def === 'wood' || s.def === 'stone');
-    if (idx >= 0) {
-      expect(buy(w, v, idx, 5)).toBeNull();
+    const st = tradeStock(w, v).find((s) => s.def === 'wood' || s.def === 'stone');
+    if (st) {
+      expect(buy(w, v, st.def, 0, 5)).toBeNull();
       expect(silverAvailable(w)).toBeLessThan(before);
     }
     const stored = w.countStored('wood');
@@ -1776,7 +1776,7 @@ describe('重さと運搬量', () => {
       for (const k of w.colonists) for (const st of k.inv ?? []) if (st.def === 'wood') maxCarry = Math.max(maxCarry, st.count);
     }
     expect(maxCarry).toBeGreaterThan(0);
-    expect(maxCarry).toBeLessThanOrEqual(80);
+    expect(maxCarry).toBeLessThanOrEqual(Math.max(...w.colonists.map((k) => carryKg(k))) / ITEM_BY_KEY.wood.mass); // 40×体格 kg まで
     const stored = [...w.items.entries()].filter(([i, s]) => w.isStockpile(i) && s.def === 'wood').reduce((a, [, s]) => a + s.count, 0);
     expect(stored).toBeGreaterThan(80);
   });
@@ -1928,7 +1928,7 @@ describe('住人のプロフィール（性別・年齢・誕生日・情熱）'
   });
 
   it('情熱で経験値の入りが ×0.35 / ×1 / ×1.5（RimWorld と同じ）', () => {
-    const w = World.create(302);
+    const w = noTraits(World.create(302));
     const c = w.colonists[0];
     const got = (p: 0 | 1 | 2) => {
       c.skills.cooking = { level: 0, xp: 0, passion: p };
@@ -3941,13 +3941,14 @@ describe('襲撃の改修（語り部・弱い武器・家畜・略奪）', () =
     run(w, 120);
     expect(w.enemies.some((e) => e.steal)).toBe(true);
     // 運んでいる1人を倒すと、その場に落とす
-    for (let k = 0; k < TICKS_PER_DAY / 6 && !w.enemies.some((e) => e.inv?.length); k++) w.step();
-    const thief = w.enemies.find((e) => e.inv?.length);
+    const loot = (e: (typeof w.enemies)[number]) => e.inv?.find((s) => s.stolen);
+    for (let k = 0; k < TICKS_PER_DAY / 6 && !w.enemies.some(loot); k++) w.step();
+    const thief = w.enemies.find(loot);
     expect(thief).toBeTruthy();
     expect(isRaider(thief!)).toBe(true);
-    const got = thief!.inv![0];
+    const got = loot(thief!)!;
     w.downEnemy(thief!);
-    expect(thief!.inv).toBeUndefined();
+    expect(loot(thief!)).toBeUndefined(); // 奪った物は落とす（食料は持ったまま）
     expect([...w.items.values()].some((s) => s.def === got.def)).toBe(true);
     // 残りは持ち去る
     run(w, TICKS_PER_DAY / 2);
@@ -5317,9 +5318,10 @@ describe('魔法とジョブ（その7: 闇魔導士）', () => {
     foeCorpse(w, c.x + 1, c.y);
     castSpell(c, w, 'initiation', { x: c.x + 1, y: c.y });
     const [u] = undeadOf(w, c.id);
-    orderUndeadHold(w, u, c.x - 5, c.y + 3);
+    const [hx, hy] = [c.x - 5, c.y + 3];
+    orderUndeadHold(w, u, hx, hy);
     run(w, 900);
-    expect([u.x, u.y]).toEqual([c.x - 5, c.y + 3]);
+    expect([u.x, u.y]).toEqual([hx, hy]);
     const e = placeFoe(w, c.x + 6, c.y - 4); // 待機の場所から遠い敵: 命令がなければ相手にしない
     run(w, 60);
     expect(injSum(e.health)).toBe(0);
@@ -7171,6 +7173,71 @@ describe('インベントリと運搬', () => {
     const e = placeFoe(w2, 10, 10);
     invAdd(e, { def: 'silver', count: 5, stolen: true });
     const back = World.deserialize(JSON.parse(JSON.stringify(w2.serialize())));
-    expect(back.enemies.find((o) => o.id === e.id)!.inv?.[0].def).toBe('silver');
+    expect(back.enemies.find((o) => o.id === e.id)!.inv?.find((s) => s.stolen)?.def).toBe('silver');
+  });
+});
+
+import { RAIDER_FOOD } from '../src/sim/enemies';
+
+describe('体格と隊商', () => {
+  it('体格: 人間は1（小柄0.8・大柄1.2）で持てる重さは40×体格、動物は0.5〜8', () => {
+    const w = noTraits(World.create(91));
+    const c = w.colonists[0];
+    expect(carryKg(c)).toBe(40);
+    c.traits = ['burly'];
+    expect(carryKg(c)).toBe(48);
+    c.traits = ['petite'];
+    expect(carryKg(c)).toBe(32);
+    for (const d of ANIMALS) {
+      expect(d.build).toBeGreaterThanOrEqual(0.5);
+      expect(d.build).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it('人型の襲撃者と旅人は食料を持っている', () => {
+    const w = World.create(92);
+    spawnRaid(w, 'bandits', 3);
+    for (const e of w.enemies) {
+      if (e.def === 'bandit' || e.def === 'rogueMage') expect(e.inv?.[0].def).toBe(RAIDER_FOOD);
+    }
+    fireRandomEvent(w, 'wanderer');
+    resolveChoice(w, w.pendingEvents[0].id, true);
+    expect(w.colonists[w.colonists.length - 1].inv?.[0].count).toBeGreaterThan(0);
+  });
+
+  it('行商人は2〜3人と駄載獣で来て、売り物と銀貨はみんなのインベントリに積んである', () => {
+    const w = World.create(93);
+    w.nextThreatAt = Infinity;
+    w.nextEventAt = Infinity;
+    const v = spawnTrader(w, 'guild')!;
+    const people = w.visitors.filter((o) => o === v || o.leaderId === v.id);
+    expect(people.length).toBeGreaterThanOrEqual(2);
+    expect(people.length).toBeLessThanOrEqual(3);
+    const packs = w.animals.filter((a) => a.caravan === v.id);
+    expect(packs.length).toBeGreaterThanOrEqual(1);
+    expect(packs.some((a) => a.inv?.length)).toBe(true);
+    for (const p of people) expect(p.inv?.some((s) => s.pinned)).toBe(true); // 道中の食料
+    const silver = traderSilver(w, v);
+    expect(silver).toBeGreaterThanOrEqual(300);
+    expect(tradeStock(w, v).length).toBeGreaterThan(0);
+    expect(caravanHolders(w, v).length).toBe(people.length + packs.length);
+    // 隊商はついて歩き、滞在する
+    run(w, TICKS_PER_DAY * 0.4);
+    expect(v.state).toBe('stay');
+    for (const a of packs) expect(Math.max(Math.abs(a.x - v.x), Math.abs(a.y - v.y))).toBeLessThanOrEqual(8);
+    // 買うと銀貨が隊商に積まれ、品物が減る
+    w.dropItem(w.colonists[0].x, w.colonists[0].y, 'silver', 2000);
+    const st = tradeStock(w, v)[0];
+    expect(buy(w, people[1], st.def, st.q ?? 0, 1)).toBeNull(); // 連れからでも先頭の行商人と取引する
+    expect(traderSilver(w, v)).toBeGreaterThan(silver);
+    const left = tradeStock(w, v).find((x) => x.def === st.def && (x.q ?? 0) === (st.q ?? 0))?.count ?? 0;
+    expect(left).toBe(st.count - 1);
+    // セーブ→ロードしても同じ
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(traderSilver(b, b.visitors.find((o) => o.id === v.id)!)).toBe(traderSilver(w, v));
+    // 帰るときは連れも駄載獣も一緒に帰る
+    run(w, TICKS_PER_DAY * 1.5);
+    expect(w.visitors.length).toBe(0);
+    expect(w.animals.some((a) => a.caravan !== undefined)).toBe(false);
   });
 });

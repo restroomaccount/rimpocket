@@ -61,7 +61,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 45;
+export const SAVE_VERSION = 46;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -965,8 +965,9 @@ export class World implements PathGrid {
   killEnemy(e: Enemy, msg?: string): void {
     if (e.gone) return;
     e.gone = true;
+    enemyCorpse(this, e); // 死体をそのマスに置いてから、持ち物をまわりに落とす
     this.dropEnemyLoot(e);
-    enemyCorpse(this, e);
+    dropAllInv(this, e);
     if (msg) this.onLog(msg);
     this.version++;
   }
@@ -999,9 +1000,9 @@ export class World implements PathGrid {
   killColonist(c: Colonist, cause = ''): void {
     releaseJob(c, this);
     for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
-    dropAllInv(this, c);
     this.colonists = this.colonists.filter((o) => o !== c);
     this.dropCorpse(c.x, c.y, 'corpse_human', c.name, 0, { look: c.look, species: c.species, colonist: true, pawn: corpsePawn(c) });
+    dropAllInv(this, c);
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
     for (const a of this.animals) if (a.master === c.id) a.master = undefined;
     onColonistDied(c, this);
@@ -2084,7 +2085,13 @@ export class World implements PathGrid {
     }
     for (const f of Object.keys(w.factions)) if (d.factions?.[f]) w.factions[f] = d.factions[f];
     w.visitors = d.visitors ?? [];
-    for (const v of w.visitors) for (const s of v.stock ?? []) dropStaleQuality(s);
+    // v45以前: 行商人の売り物と銀貨は stock・silver → インベントリへ
+    for (const v of w.visitors as (Visitor & { stock?: ItemStack[]; silver?: number })[]) {
+      for (const s of v.stock ?? []) invAdd(v, dropStaleQuality(s));
+      if (v.silver) invAdd(v, { def: 'silver', count: v.silver });
+      delete v.stock;
+      delete v.silver;
+    }
     w.pendingEvents = d.pendingEvents ?? [];
     w.nextEventAt = d.nextEventAt ?? Math.max(w.nextEventAt, w.tick + TICKS_PER_DAY);
     w.weather = d.weather ?? null;

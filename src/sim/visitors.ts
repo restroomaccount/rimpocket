@@ -5,6 +5,9 @@ import { ITEM_BY_KEY, itemName } from '../data/items';
 import { rollQuality } from '../data/quality';
 import { GIVEN_NAMES } from '../data/species';
 import type { Colonist, ItemStack } from './types';
+import { ANIMAL_BY_KEY } from '../data/animals';
+import { newCaravanAnimal, type Animal } from './animals';
+import { carryOfBuild, invAdd, invMass, invOf, invTake, type HasInv } from './inventory';
 import { releaseJob } from './colonist';
 import { gainXp } from './colonist';
 import { makeJob } from './jobs';
@@ -28,8 +31,8 @@ export interface Visitor {
   path: number[];
   state: 'arrive' | 'stay' | 'leave';
   leaveAt: number;
-  stock: ItemStack[];
-  silver: number;
+  /** 隊商の連れ: 先頭の行商人（取引する人）の ID。省略 = 先頭の行商人 */
+  leaderId?: number;
   traded: number; // 取引した総額（友好度に反映）
   gifted: number; // 贈り物で上がった友好度（1回の滞在の上限用）
   emote: { text: string; until: number } | null;
@@ -46,7 +49,79 @@ const STAY_TICKS = TICKS_PER_DAY * 0.75;
 const EXTRA_NAMES = ['トト', 'ミナ', 'シロ', 'ココ', 'ラン', 'テン', 'キキ', 'サク', 'ヒナ', 'マメ'];
 
 export function traderPresent(w: World): Visitor | undefined {
-  return w.visitors.find((v) => v.kind === 'trader' && !v.gone && v.state !== 'leave');
+  return w.visitors.find((v) => v.kind === 'trader' && !v.leaderId && !v.gone && v.state !== 'leave');
+}
+
+// ---------- 隊商（行商人たちと駄載獣） ----------
+/** 駄載獣になる動物 */
+export const PACK_ANIMALS = ['alpaca', 'camel'];
+/** 行商人1人の体格（持てる重さ 40kg） */
+const TRADER_BUILD = 1;
+/** 持ち歩く食料（売り物ではない） */
+const PROVISION = 'onigiri';
+
+/** 隊商の先頭の行商人 */
+export function leaderOf(w: World, v: Visitor): Visitor {
+  return (v.leaderId && w.visitors.find((o) => o.id === v.leaderId)) || v;
+}
+/** 隊商の荷物を持つ者（行商人たちと駄載獣）と、それぞれの持てる重さ */
+export function caravanHolders(w: World, v: Visitor): { u: Visitor | Animal; kg: number }[] {
+  const L = leaderOf(w, v);
+  const people = w.visitors.filter((o) => !o.gone && (o === L || o.leaderId === L.id));
+  const animals = w.animals.filter((a) => !a.gone && a.caravan === L.id);
+  return [
+    ...people.map((u) => ({ u, kg: carryOfBuild(TRADER_BUILD) })),
+    ...animals.map((u) => ({ u, kg: carryOfBuild(ANIMAL_BY_KEY[u.def].build) })),
+  ];
+}
+/** 売り物の一覧（隊商みんなのインベントリから。銀貨と持ち歩く食料は除く） */
+export function tradeStock(w: World, v: Visitor): ItemStack[] {
+  const m = new Map<string, ItemStack>();
+  for (const { u } of caravanHolders(w, v)) {
+    for (const s of invOf(u)) {
+      if (s.pinned || s.def === 'silver') continue;
+      const k = `${s.def}:${s.q ?? 0}`;
+      const e = m.get(k);
+      if (e) e.count += s.count;
+      else m.set(k, s.q ? { def: s.def, count: s.count, q: s.q } : { def: s.def, count: s.count });
+    }
+  }
+  return [...m.values()];
+}
+/** 行商人たちの銀貨 */
+export function traderSilver(w: World, v: Visitor): number {
+  let n = 0;
+  for (const { u } of caravanHolders(w, v)) for (const s of invOf(u)) if (s.def === 'silver' && !s.pinned) n += s.count;
+  return n;
+}
+/** 隊商の荷物から取り出す（取り出せた数） */
+function takeFromCaravan(w: World, v: Visitor, def: string, q: number, n: number): number {
+  let left = n;
+  for (const { u } of caravanHolders(w, v)) {
+    const inv = invOf(u);
+    for (let k = inv.length - 1; k >= 0 && left > 0; k--) {
+      const s = inv[k];
+      if (s.pinned || s.def !== def || (s.q ?? 0) !== q) continue;
+      left -= invTake(u, k, left)?.count ?? 0;
+    }
+  }
+  return n - left;
+}
+/** 隊商に積む（空きの多い者から。入りきらなければ空きのいちばん多い者に積む） */
+export function loadCaravan(w: World, v: Visitor, s: ItemStack): void {
+  const hs = caravanHolders(w, v);
+  if (!hs.length) return;
+  let left = s.count;
+  const mass = ITEM_BY_KEY[s.def].mass;
+  const free = (h: { u: HasInv; kg: number }) => h.kg - invMass(h.u);
+  for (const h of [...hs].sort((a, b) => free(b) - free(a))) {
+    if (left <= 0) break;
+    const n = Math.min(left, Math.floor(free(h) / mass + 1e-9));
+    if (n <= 0) continue;
+    invAdd(h.u, { ...s, count: n });
+    left -= n;
+  }
+  if (left > 0) invAdd(hs.reduce((a, b) => (free(b) > free(a) ? b : a)).u, { ...s, count: left });
 }
 
 export function spawnTrader(w: World, factionKey: string): Visitor | null {
@@ -65,17 +140,36 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
       stock.push(q ? { def, count: n, q } : { def, count: n }); // 標準品質は q を持たない（ロード後と同じ形に）
     }
   }
-  const v: Visitor = {
-    id: w.nextId++, kind: 'trader', faction: f.key, name: pool.length ? w.rng.pick(pool) : '行商人',
-    species: w.rng.pick(f.species), x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
-    state: 'arrive', leaveAt: w.tick + STAY_TICKS + TICKS_PER_DAY * 0.5, stock, silver: 300 + w.rng.int(300),
-    traded: 0, gifted: 0, emote: null,
-  };
-  const magic = rollOutsiderMagic(w.rng);
-  if (magic) v.magic = magic;
-  w.visitors.push(v);
-  w.notice(`🛒 ${f.name}の行商人${v.name}がやってきた！`);
-  return v;
+  const silver = 300 + w.rng.int(300);
+  // 行商人は2〜3人で来る（先頭の1人と取引する）
+  const size = 2 + w.rng.int(2);
+  const people: Visitor[] = [];
+  for (let k = 0; k < size; k++) {
+    const name = pool.length ? pool.splice(w.rng.int(pool.length), 1)[0] : '行商人';
+    const v: Visitor = {
+      id: w.nextId++, kind: 'trader', faction: f.key, name,
+      species: w.rng.pick(f.species), x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
+      state: 'arrive', leaveAt: w.tick + STAY_TICKS + TICKS_PER_DAY * 0.5,
+      traded: 0, gifted: 0, emote: null,
+      inv: [{ def: PROVISION, count: 2, pinned: true }], // 道中の食料（売り物ではない）
+    };
+    if (k > 0) v.leaderId = people[0].id;
+    const magic = rollOutsiderMagic(w.rng);
+    if (magic) v.magic = magic;
+    people.push(v);
+    w.visitors.push(v);
+  }
+  const leader = people[0];
+  // 駄載獣: 荷物の重さに合わせて1〜4頭
+  const packDef = ANIMAL_BY_KEY[w.rng.pick(PACK_ANIMALS)];
+  const goodsKg = stock.reduce((n, s) => n + ITEM_BY_KEY[s.def].mass * s.count, 0) + ITEM_BY_KEY.silver.mass * silver;
+  const peopleKg = size * (carryOfBuild(TRADER_BUILD) - ITEM_BY_KEY[PROVISION].mass * 2);
+  const packs = Math.max(1, Math.min(4, Math.ceil((goodsKg - peopleKg * 0.5) / carryOfBuild(packDef.build))));
+  for (let k = 0; k < packs; k++) w.animals.push(newCaravanAnimal(w, packDef, x, y, leader.id));
+  for (const s of stock) loadCaravan(w, leader, s);
+  loadCaravan(w, leader, { def: 'silver', count: silver });
+  w.notice(`🛒 ${f.name}の行商人${leader.name}たち（${size}人・${packDef.name}${packs}頭）がやってきた！`);
+  return leader;
 }
 
 function step(v: Visitor, w: World): boolean {
@@ -103,6 +197,21 @@ function step(v: Visitor, w: World): boolean {
 export function tickVisitor(v: Visitor, w: World): void {
   if (v.emote && v.emote.until <= w.tick) v.emote = null;
   if (step(v, w)) return;
+  // 隊商の連れ: 先頭の行商人について歩き、先頭が帰るときは一緒に帰る
+  if (v.leaderId && v.state !== 'leave') {
+    const L = w.visitors.find((o) => o.id === v.leaderId);
+    if (!L || L.gone || L.state === 'leave') {
+      v.state = 'leave';
+      v.path = [];
+    } else {
+      v.state = L.state;
+      if (Math.max(Math.abs(L.x - v.x), Math.abs(L.y - v.y)) > 2 && w.tick % 30 === v.id % 30) {
+        const p = w.path(w.idx(v.x, v.y), w.idx(L.x, L.y), true);
+        v.path = p ? p.slice(0, 6) : [];
+      }
+      return;
+    }
+  }
   if (v.state === 'arrive') {
     const [hx, hy] = w.home();
     if (Math.hypot(v.x - hx, v.y - hy) <= 4) {
@@ -208,41 +317,40 @@ export function silverAvailable(w: World): number {
   return w.countFree((d) => d === 'silver', false);
 }
 
-/** 行商人から買う。代金は銀貨（マップ上のどこにあってもよい）。品物は行商人の足元に置かれる */
-export function buy(w: World, v: Visitor, stockIdx: number, n: number): string | null {
-  const s = v.stock[stockIdx];
+/** 行商人から買う。代金は銀貨（マップ上のどこにあってもよい）。品物は隊商の荷物から出して行商人の足元に置かれる */
+export function buy(w: World, v: Visitor, def: string, q: number, n: number): string | null {
+  const L = leaderOf(w, v);
+  const s = tradeStock(w, L).find((x) => x.def === def && (x.q ?? 0) === q);
   if (!s) return '品切れ';
   n = Math.min(n, s.count);
-  const cost = Math.ceil(buyPrice(w, v, s.def, s.q) * n);
+  const cost = Math.ceil(buyPrice(w, L, def, q) * n);
   if (silverAvailable(w) < cost) return '銀貨が足りません';
   w.removeFree('silver', cost, undefined, false);
-  v.silver += cost;
-  v.traded += cost;
-  s.count -= n;
-  if (s.count <= 0) v.stock.splice(stockIdx, 1);
-  w.dropItem(v.x, v.y, s.def, n, s.q ?? 0);
-  tradeXp(w, v, cost);
-  w.onLog(`${itemName(s.def, s.q)}×${n} を銀貨${cost}で買った`);
+  loadCaravan(w, L, { def: 'silver', count: cost });
+  L.traded += cost;
+  const got = takeFromCaravan(w, L, def, q, n);
+  w.dropItem(L.x, L.y, def, got, q);
+  tradeXp(w, L, cost);
+  w.onLog(`${itemName(def, q)}×${got} を銀貨${cost}で買った`);
   return null;
 }
 
-/** 行商人に売る（備蓄所にあるものだけ）。代金の銀貨は行商人の足元に置かれる */
+/** 行商人に売る（備蓄所にあるものだけ）。品物は隊商に積まれ、代金の銀貨は行商人の足元に置かれる */
 export function sell(w: World, v: Visitor, def: string, q: number, n: number): string | null {
   if (def === 'silver') return '銀貨は売れません';
+  const L = leaderOf(w, v);
   const have = w.countFree((d) => d === def, true, q);
   n = Math.min(n, have);
   if (n <= 0) return '備蓄所にありません';
-  const gain = Math.floor(sellPrice(w, v, def, q) * n);
+  const gain = Math.floor(sellPrice(w, L, def, q) * n);
   if (gain <= 0) return 'この数では値段がつきません（まとめて売ってください）';
-  if (v.silver < gain) return '行商人の銀貨が足りません';
+  if (traderSilver(w, L) < gain) return '行商人の銀貨が足りません';
   w.removeFree(def, n, q, true);
-  v.silver -= gain;
-  v.traded += gain;
-  if (gain > 0) w.dropItem(v.x, v.y, 'silver', gain);
-  tradeXp(w, v, gain);
-  const st = v.stock.find((x) => x.def === def && (x.q ?? 0) === q);
-  if (st) st.count += n;
-  else v.stock.push(q ? { def, count: n, q } : { def, count: n });
+  takeFromCaravan(w, L, 'silver', 0, gain);
+  L.traded += gain;
+  w.dropItem(L.x, L.y, 'silver', gain);
+  tradeXp(w, L, gain);
+  loadCaravan(w, L, q ? { def, count: n, q } : { def, count: n });
   w.onLog(`${itemName(def, q)}×${n} を銀貨${gain}で売った`);
   return null;
 }

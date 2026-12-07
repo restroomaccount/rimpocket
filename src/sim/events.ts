@@ -171,6 +171,7 @@ export function resolveChoice(w: World, id: number, accept: boolean, expired = f
     const [x, y] = entry !== null ? w.xy(entry) : w.findWalkableNear(...w.home());
     const c = newColonist(w, p.name!, p.species!, x, y);
     c.gear.weapon = null;
+    c.inv = [{ def: 'soup', count: 1 + (c.id % 2) }]; // 旅の食料 1〜2食
     const magic = rollOutsiderMagic(w.rng); // まれにジョブを持っている
     if (magic) c.magic = magic;
     w.colonists.push(c);

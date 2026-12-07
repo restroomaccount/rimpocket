@@ -27,6 +27,8 @@ export interface TraitDef {
   learn?: number;
   /** 魔法の威力・魔法の作業・魔法で受けるダメージの倍率 */
   magic?: number;
+  /** 体格の倍率（持てる重さ = 40×体格 kg） */
+  build?: number;
 }
 
 export const TRAIT_GROUPS: Record<string, string> = {
@@ -38,6 +40,7 @@ export const TRAIT_GROUPS: Record<string, string> = {
   beauty: '容姿',
   psychic: '魔力感受性',
   learning: '学習',
+  build: '体格',
   sexuality: '恋愛対象',
 };
 
@@ -77,6 +80,8 @@ export const TRAITS: TraitDef[] = [
   // ---- 学習 ----
   { key: 'slowLearner', name: '物覚えが悪い', group: 'learning', weight: 0.5, learn: 0.5, desc: 'スキルの経験値 ×0.5' },
   { key: 'tooSmart', name: '天才肌', group: 'learning', weight: 0.5, learn: 2, desc: 'スキルの経験値 ×2' },
+  { key: 'petite', name: '小柄', group: 'build', weight: 0.6, build: 0.8, desc: '体格 ×0.8（持てる重さ 32kg）' },
+  { key: 'burly', name: '大柄', group: 'build', weight: 0.6, build: 1.2, desc: '体格 ×1.2（持てる重さ 48kg）' },
   // ---- 恋愛対象（特性がなければ異性） ----
   { key: 'gay', name: '同性愛', group: 'sexuality', weight: 0.5, desc: '同性と恋人になる' },
   { key: 'bisexual', name: '両性愛', group: 'sexuality', weight: 0.5, desc: '性別を問わず恋人になる' },

@@ -32,7 +32,7 @@ import { ITEM_BY_KEY } from '../data/items';
 import { corpseKey } from '../data/items';
 import { enemyPoints, threatPoints } from './wealth';
 import { DOWN_PAIN, painBonus, easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
-import { dropAllInv, invAdd } from './inventory';
+import { carryOfBuild, invAdd, invDrop, invMass } from './inventory';
 
 /** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
 export function enemyCorpse(w: World, e: Enemy): void {
@@ -154,6 +154,7 @@ export function spawnRaid(w: World, typeKey?: string, size?: number, points?: nu
     // 人型はまれにジョブを持つ（身体強化を覚えていれば最初からオン）
     if (def.humanoid) {
       const e = w.enemies[w.enemies.length - 1];
+      invAdd(e, { def: RAIDER_FOOD, count: 1 + (e.id % 2) }); // 道中の食料 1〜2食（倒せば落とす）
       const magic = rollOutsiderMagic(w.rng);
       if (magic) {
         e.magic = magic;
@@ -319,9 +320,10 @@ function leaveMap(e: Enemy, w: World): void {
   delete e.inv;
 }
 
-/** 住人に倒されるなどして、持ち物（奪った物も）をその場に落とす */
+/** 住人に倒されるなどして、奪った物をその場に落とす（ほかの持ち物は死んだときに落とす） */
 export function dropStolen(e: Enemy, w: World): void {
-  dropAllInv(w, e);
+  const inv = e.inv ?? [];
+  for (let k = inv.length - 1; k >= 0; k--) if (inv[k].stolen) invDrop(w, e, k);
 }
 /** 奪った物を持っているか */
 export function hasLoot(e: Enemy): boolean {
@@ -338,10 +340,12 @@ export function allDefendersDown(w: World): boolean {
   return w.colonists.every((c) => c.downed) && w.animals.every((a) => !a.tame || a.gone || a.downed);
 }
 
-/** 一度に運べる重さ（kg） */
-const STEAL_KG = 40;
-function stealCount(def: string, count: number): number {
-  return Math.min(count, Math.max(1, Math.floor(STEAL_KG / ITEM_BY_KEY[def].mass)));
+/** 人型の襲撃者が持っている食料 */
+export const RAIDER_FOOD = 'bread';
+/** 一度に運べる重さ（kg）= 40×体格 */
+const stealKg = (e: Enemy) => carryOfBuild(ENEMY_BY_KEY[e.def].build);
+function stealCount(e: Enemy, def: string, count: number): number {
+  return Math.min(count, Math.max(1, Math.floor((stealKg(e) - invMass(e)) / ITEM_BY_KEY[def].mass)));
 }
 function canSteal(w: World, i: number): boolean {
   const st = w.items.get(i);
@@ -354,7 +358,7 @@ function pickLoot(e: Enemy, w: World): number | null {
   for (const [i, st] of w.items) {
     if (taken.has(i) || !canSteal(w, i)) continue;
     const [x, y] = w.xy(i);
-    const v = itemValue(st.def, st.q ?? 0) * stealCount(st.def, st.count);
+    const v = itemValue(st.def, st.q ?? 0) * stealCount(e, st.def, st.count);
     const sc = v / (10 + Math.hypot(x - e.x, y - e.y));
     if (sc > bs) (bs = sc), (best = i);
   }
@@ -381,7 +385,7 @@ function stealStep(e: Enemy, w: World): void {
   const [tx, ty] = w.xy(e.lootTile);
   if (Math.max(Math.abs(tx - e.x), Math.abs(ty - e.y)) <= 1) {
     const st = w.items.get(e.lootTile)!;
-    const got = w.takeItem(e.lootTile, stealCount(st.def, st.count));
+    const got = w.takeItem(e.lootTile, stealCount(e, st.def, st.count));
     e.lootTile = undefined;
     if (got) {
       invAdd(e, { ...got, stolen: true });

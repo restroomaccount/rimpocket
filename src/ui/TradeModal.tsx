@@ -3,7 +3,7 @@ import type { Game } from '../game';
 import { FACTION_BY_KEY, goodwillLabel, itemValue } from '../data/factions';
 import { ITEMS, ITEM_BY_KEY, itemName } from '../data/items';
 import { TICKS_PER_HOUR } from '../core/time';
-import { buy, buyPrice, gift, haggle, negotiatorOf, sell, sellPrice, sendNegotiator, silverAvailable, type Visitor } from '../sim/visitors';
+import { buy, buyPrice, gift, haggle, negotiatorOf, sell, sellPrice, sendNegotiator, silverAvailable, tradeStock, traderSilver, type Visitor } from '../sim/visitors';
 import type { World } from '../sim/world';
 import { addThought } from '../sim/colonist';
 
@@ -74,7 +74,7 @@ export function TradeModal({ game }: { game: Game }) {
         </p>
         <div class="trade-wallet">
           <span>🪙 こちら <b>{silverAvailable(w)}</b></span>
-          <span>行商人 <b>{v.silver}</b></span>
+          <span>行商人 <b>{traderSilver(w, v)}</b></span>
         </div>
         <div class="seg">
           {(['buy', 'sell', 'gift'] as Mode[]).map((m) => (
@@ -97,10 +97,11 @@ export function TradeModal({ game }: { game: Game }) {
 }
 
 function BuyList({ w, v, run }: { w: World; v: Visitor; run: (err: string | null, ok: string) => void }) {
-  if (!v.stock.length) return <p class="small">売り物はもうないようだ。</p>;
+  const stock = tradeStock(w, v);
+  if (!stock.length) return <p class="small">売り物はもうないようだ。</p>;
   return (
     <ul class="research trade">
-      {v.stock.map((s, idx) => {
+      {stock.map((s) => {
         const p = buyPrice(w, v, s.def, s.q);
         return (
           <li>
@@ -109,7 +110,7 @@ function BuyList({ w, v, run }: { w: World; v: Visitor; run: (err: string | null
               <div class="muted small">在庫{s.count} ・ 1個{fmt(p)}</div>
             </div>
             {[1, 10].filter((n) => n === 1 || s.count > 1).map((n) => (
-              <button class="step mini" onClick={() => run(buy(w, v, idx, n), `${itemName(s.def, s.q)}を買った`)}>
+              <button class="step mini" onClick={() => run(buy(w, v, s.def, s.q ?? 0, n), `${itemName(s.def, s.q)}を買った`)}>
                 ×{Math.min(n, s.count)}
               </button>
             ))}

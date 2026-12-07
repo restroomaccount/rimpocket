@@ -78,6 +78,8 @@ export function removeTrait(c: Colonist, key: string): void {
 export const traitWorkMult = (c: Colonist) => product(c, (d) => d.work);
 export const traitMoveMult = (c: Colonist) => product(c, (d) => d.move);
 export const traitLearnMult = (c: Colonist) => product(c, (d) => d.learn);
+/** 体格の倍率（小柄 ×0.8・大柄 ×1.2） */
+export const traitBuildMult = (c: { traits?: string[] }) => product({ traits: c.traits ?? [] }, (d) => d.build);
 export const traitMagicMult = (c: Colonist) => product(c, (d) => d.magic);
 export const traitBadThoughtMult = (c: Colonist) => product(c, (d) => d.badThoughts);
 export const traitHungerMult = (c: Colonist) => (hasTrait(c, 'gourmand') ? 1.25 : 1);
