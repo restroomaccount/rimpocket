@@ -35,6 +35,7 @@ export function colonyWealth(w: World): Wealth {
   for (const c of w.colonists) {
     for (const g of Object.values(c.gear)) if (g) gear += itemValue(g.def, g.q ?? 0);
     if (c.carry) items += itemValue(c.carry.def, c.carry.q ?? 0) * c.carry.count;
+    for (const st of c.inv ?? []) items += itemValue(st.def, st.q ?? 0) * st.count;
   }
   for (const a of w.animals) if (a.tame && !a.gone && !a.summon) animals += animalValue(a.def);
   return { items, buildings, gear, animals, total: items + buildings + gear + animals };

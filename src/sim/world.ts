@@ -17,6 +17,7 @@ import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
 import { tickColonist, releaseJob } from './colonist';
 import type { Colonist, CorpseInfo, Designation, ItemStack, Thing, ThingKeep } from './types';
+import { dropAllInv, invAdd } from './inventory';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
 import { buildBeautyGrid, computeRoomStats, FILTH_MAX, FILTHS, OUTDOOR_FILTH_DAYS, type Filth, type FilthKind, type RoomStats } from './roomStats';
@@ -60,7 +61,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 43;
+export const SAVE_VERSION = 44;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -343,6 +344,16 @@ export class World implements PathGrid {
       if (c.carry && age(c.carry, this.idx(c.x, c.y))) {
         rotten[c.carry.def] = (rotten[c.carry.def] ?? 0) + c.carry.count;
         c.carry = null;
+      }
+      // インベントリの食べ物も傷む
+      if (c.inv) {
+        for (const st of [...c.inv]) {
+          if (st.keep?.corpse) this.rotCorpse(st.keep.corpse, this.idx(c.x, c.y));
+          if (!age(st, this.idx(c.x, c.y))) continue;
+          rotten[st.def] = (rotten[st.def] ?? 0) + st.count;
+          c.inv.splice(c.inv.indexOf(st), 1);
+        }
+        if (!c.inv.length) delete c.inv;
       }
     }
     const list = Object.entries(rotten).map(([d, n]) => `${ITEM_BY_KEY[d].name}×${n}`);
@@ -716,7 +727,10 @@ export class World implements PathGrid {
   countItem(def: string): number {
     let n = 0;
     for (const s of this.items.values()) if (s.def === def) n += s.count;
-    for (const c of this.colonists) if (c.carry?.def === def) n += c.carry.count;
+    for (const c of this.colonists) {
+      if (c.carry?.def === def) n += c.carry.count;
+      if (c.inv) for (const st of c.inv) if (st.def === def) n += st.count;
+    }
     return n;
   }
   /** 備蓄所ゾーン上にある数（HUD表示用）。filter でまとめて数える */
@@ -979,6 +993,7 @@ export class World implements PathGrid {
   killColonist(c: Colonist, cause = ''): void {
     releaseJob(c, this);
     for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
+    dropAllInv(this, c);
     this.colonists = this.colonists.filter((o) => o !== c);
     this.dropCorpse(c.x, c.y, 'corpse_human', c.name, 0, { look: c.look, species: c.species, colonist: true, pawn: corpsePawn(c) });
     for (const t of this.things.values()) if (t.ownerId === c.id) t.ownerId = undefined;
@@ -2039,6 +2054,12 @@ export class World implements PathGrid {
     w.wildDay = d.wildDay ?? -1;
     w.humanMeatCooking = !!d.humanMeatCooking;
     w.enemies = d.enemies ?? [];
+    // v43以前: 敵が奪った物は carry に1つ → インベントリへ
+    for (const e of w.enemies as (Enemy & { carry?: ItemStack })[]) {
+      if (!e.carry) continue;
+      (e.inv ??= []).push({ ...e.carry, stolen: true });
+      delete e.carry;
+    }
     for (const e of w.enemies) {
       // v21以前: 体力だけ → 部位ごとの体
       const old = e as Enemy & { hp?: number; maxHp?: number };
@@ -2190,6 +2211,12 @@ export function normalizeColonist(raw: Partial<Colonist> & { id: number; name: s
   bioFromId(c); // v17以前: 性別・年齢・誕生日・情熱なし
   c.health ??= healthFromHp(c); // 部位ごとの体力より前のセーブ（v10以前）
   delete (c as Partial<Colonist> & { bleedAt?: number }).bleedAt;
+  // v43以前: 運搬中の荷物は手に持っていた → インベントリへ（荷下ろしで備蓄所へ）
+  if (c.job?.kind === 'haul' && c.carry) {
+    invAdd(c, c.carry);
+    c.carry = null;
+    c.job = null;
+  }
   syncHp(c);
   return c;
 }

@@ -12,6 +12,8 @@ import type { World } from './world';
 
 /** 訪問者（行商人）。マップの端から来て、しばらく滞在して帰る */
 export interface Visitor {
+  /** インベントリ（持ち物。src/sim/inventory.ts） */
+  inv?: ItemStack[];
   id: number;
   kind: 'trader';
   faction: string;

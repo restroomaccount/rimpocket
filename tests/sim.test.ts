@@ -5,7 +5,8 @@ import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
 import { spawnHerd } from '../src/sim/animals';
-import { activeThoughts, observeCorpses, setItemForbid, setThingForbid } from '../src/sim/colonist';
+import { activeThoughts, observeCorpses, orderPickup, setItemForbid, setThingForbid } from '../src/sim/colonist';
+import { invAdd, invDrop, kitCount } from '../src/sim/inventory';
 import { findPath } from '../src/sim/pathfind';
 import { assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed } from '../src/sim/jobs';
 import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
@@ -169,9 +170,8 @@ describe('M3a 農業・料理', () => {
     w.cookTargets.soup = 6;
     for (const col of w.colonists) col.skills.cooking.level = 15;
     run(w, TICKS_PER_DAY / 2);
-    const soups = [...w.items.values()].filter((s) => s.def === 'soup');
     const eaten = w.colonists.some((col) => col.thoughts.some((t) => t.key === 'meal'));
-    expect(soups.reduce((n, s) => n + s.count, 0) + (eaten ? 1 : 0)).toBeGreaterThanOrEqual(5);
+    expect(w.countItem('soup') + (eaten ? 1 : 0)).toBeGreaterThanOrEqual(5); // 持ち歩いている分も含む
     expect(w.countItem('soup')).toBeLessThanOrEqual(6);
   });
 
@@ -1773,7 +1773,7 @@ describe('重さと運搬量', () => {
     let maxCarry = 0;
     for (let t = 0; t < TICKS_PER_DAY / 2; t++) {
       w.step();
-      for (const k of w.colonists) if (k.carry?.def === 'wood') maxCarry = Math.max(maxCarry, k.carry.count);
+      for (const k of w.colonists) for (const st of k.inv ?? []) if (st.def === 'wood') maxCarry = Math.max(maxCarry, st.count);
     }
     expect(maxCarry).toBeGreaterThan(0);
     expect(maxCarry).toBeLessThanOrEqual(80);
@@ -3941,13 +3941,13 @@ describe('襲撃の改修（語り部・弱い武器・家畜・略奪）', () =
     run(w, 120);
     expect(w.enemies.some((e) => e.steal)).toBe(true);
     // 運んでいる1人を倒すと、その場に落とす
-    for (let k = 0; k < TICKS_PER_DAY / 6 && !w.enemies.some((e) => e.carry); k++) w.step();
-    const thief = w.enemies.find((e) => e.carry);
+    for (let k = 0; k < TICKS_PER_DAY / 6 && !w.enemies.some((e) => e.inv?.length); k++) w.step();
+    const thief = w.enemies.find((e) => e.inv?.length);
     expect(thief).toBeTruthy();
     expect(isRaider(thief!)).toBe(true);
-    const got = thief!.carry!;
+    const got = thief!.inv![0];
     w.downEnemy(thief!);
-    expect(thief!.carry).toBeUndefined();
+    expect(thief!.inv).toBeUndefined();
     expect([...w.items.values()].some((s) => s.def === got.def)).toBe(true);
     // 残りは持ち去る
     run(w, TICKS_PER_DAY / 2);
@@ -7033,5 +7033,108 @@ describe('禁止・目標数の一時停止・ベッドの持ち主', () => {
     expect(bed.ownerId).toBe(o2.id);
     expect(bed2.ownerId).toBeUndefined();
     expect(ownedBed(w, o2.id)).toBe(bed);
+  });
+});
+
+describe('インベントリと運搬', () => {
+  const setup = (seed: number) => {
+    const w = World.create(seed);
+    const c = w.colonists[0];
+    openGround(w, c, 12);
+    w.items.clear();
+    for (const o of w.colonists) {
+      o.needs.food = o.needs.rest = o.needs.joy = 1;
+      for (const k of Object.keys(o.priorities)) o.priorities[k as keyof typeof o.priorities] = 0;
+    }
+    w.colonists = [c];
+    c.priorities.hauling = 1;
+    return { w, c };
+  };
+
+  it('運搬は近くの違う種類の物もまとめてインベントリに拾い、備蓄所へ下ろす', () => {
+    const { w, c } = setup(81);
+    w.paintZone('stockpile', [0, 1, 2, 3].map((d) => w.idx(c.x - 6 + d, c.y - 6)));
+    w.dropItem(c.x + 4, c.y, 'wood', 10);
+    w.dropItem(c.x + 5, c.y + 1, 'stone', 3);
+    w.dropItem(c.x + 6, c.y - 1, 'potato', 5);
+    let maxKinds = 0;
+    for (let t = 0; t < TICKS_PER_HOUR * 3; t++) {
+      w.step();
+      maxKinds = Math.max(maxKinds, c.inv?.length ?? 0);
+    }
+    expect(maxKinds).toBeGreaterThanOrEqual(2); // まとめて拾った
+    expect(w.countStored('wood')).toBe(10);
+    expect(w.countStored('stone')).toBe(3);
+    expect(w.countStored('potato')).toBe(5);
+    expect(c.inv).toBeUndefined();
+  });
+
+  it('備蓄所の同じ物の別の山は1つにまとめる', () => {
+    const { w, c } = setup(82);
+    const tiles = [0, 1, 2, 3].map((d) => w.idx(c.x - 4 + d, c.y - 4));
+    w.paintZone('stockpile', tiles);
+    w.addItemAt(tiles[0], 'wood', 30);
+    w.addItemAt(tiles[3], 'wood', 12);
+    run(w, TICKS_PER_HOUR * 3);
+    const piles = [...w.items.entries()].filter(([, s]) => s.def === 'wood');
+    expect(piles).toHaveLength(1);
+    expect(piles[0][1].count).toBe(42);
+  });
+
+  it('作業台でできた物は作った住人が備蓄所へ運ぶ', () => {
+    const { w, c } = setup(83);
+    c.priorities.hauling = 0;
+    c.priorities.crafting = 1;
+    c.skills.crafting.level = 10;
+    w.addThing('craftbench', c.x + 2, c.y + 2);
+    w.paintZone('stockpile', [0, 1, 2].map((d) => w.idx(c.x - 6 + d, c.y - 6)));
+    w.dropItem(c.x - 2, c.y, 'wood', 10);
+    w.cookTargets.club = 1;
+    run(w, TICKS_PER_HOUR * 6);
+    expect(w.countStored('club')).toBe(1);
+  });
+
+  it('住人は料理を2食まで持ち歩き、食べ物が遠いときに食べる', () => {
+    const { w, c } = setup(84);
+    w.dropItem(c.x + 3, c.y, 'soup', 5);
+    run(w, TICKS_PER_HOUR);
+    expect(kitCount(c)).toBe(2);
+    expect(w.items.get(w.idx(c.x, c.y)) === undefined).toBe(true);
+    w.items.clear();
+    c.needs.food = 0.2;
+    const j = findFood(c, w);
+    expect(j?.fromInv).toBe(true);
+    c.job = j;
+    run(w, 200);
+    expect(kitCount(c)).toBe(1);
+    expect(c.needs.food).toBeGreaterThan(0.5);
+  });
+
+  it('アイテムを指定して拾わせ、手動で下ろせる。拾わせた物は備蓄所へ下ろさない', () => {
+    const { w, c } = setup(85);
+    w.paintZone('stockpile', [w.idx(c.x - 4, c.y - 4)]);
+    w.dropItem(c.x + 3, c.y, 'silver', 20);
+    expect(orderPickup(c, w, w.idx(c.x + 3, c.y))).toBeNull();
+    run(w, TICKS_PER_HOUR);
+    expect(c.inv?.[0]).toMatchObject({ def: 'silver', count: 20, pinned: true });
+    expect(w.countStored('silver')).toBe(0);
+    expect(w.countItem('silver')).toBe(20); // 持ち物も数える
+    invDrop(w, c, 0);
+    expect(c.inv).toBeUndefined();
+    expect(w.items.get(w.idx(c.x, c.y))?.def).toBe('silver');
+  });
+
+  it('住人が亡くなると持ち物を落とし、敵の奪った物はインベントリに入る', () => {
+    const { w, c } = setup(86);
+    invAdd(c, { def: 'wood', count: 7 });
+    const [x, y] = [c.x, c.y];
+    w.killColonist(c);
+    expect(w.countItem('wood')).toBe(7);
+    expect(w.items.get(w.idx(x, y))).toBeDefined();
+    const w2 = World.create(87);
+    const e = placeFoe(w2, 10, 10);
+    invAdd(e, { def: 'silver', count: 5, stolen: true });
+    const back = World.deserialize(JSON.parse(JSON.stringify(w2.serialize())));
+    expect(back.enemies.find((o) => o.id === e.id)!.inv?.[0].def).toBe('silver');
   });
 });

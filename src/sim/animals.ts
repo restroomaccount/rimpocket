@@ -12,7 +12,8 @@ import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, toCalendar } from '../core/time';
 import { statsOf } from './combat';
-import type { Colonist } from './types';
+import type { Colonist, ItemStack } from './types';
+import { dropAllInv } from './inventory';
 import type { Enemy } from './enemies';
 import type { World } from './world';
 import { summonDealt, summonTaken, tickSummon, vanishSummon, type SummonState } from './summon';
@@ -21,6 +22,8 @@ import { blastMove, shieldAbsorb } from './blast';
 import { parried } from './paladin';
 
 export interface Animal {
+  /** インベントリ（持ち物。src/sim/inventory.ts） */
+  inv?: ItemStack[];
   id: number;
   def: string;
   name: string;
@@ -446,6 +449,7 @@ export function killAnimal(w: World, a: Animal, msg?: string): void {
   if (a.gone) return;
   const def = ANIMAL_BY_KEY[a.def];
   a.gone = true;
+  dropAllInv(w, a);
   w.dropCorpse(a.x, a.y, corpseKey(a.def), a.tame ? a.name : undefined);
   w.onLog(msg ?? `${a.tame ? a.name : def.name}が仕留められた`);
   w.version++;

@@ -32,6 +32,7 @@ import { ITEM_BY_KEY } from '../data/items';
 import { corpseKey } from '../data/items';
 import { enemyPoints, threatPoints } from './wealth';
 import { DOWN_PAIN, painBonus, easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
+import { dropAllInv, invAdd } from './inventory';
 
 /** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
 export function enemyCorpse(w: World, e: Enemy): void {
@@ -44,6 +45,8 @@ export function enemyCorpse(w: World, e: Enemy): void {
 export type EnemyState = 'raid' | 'downed' | 'flee' | 'prisoner';
 
 export interface Enemy {
+  /** インベントリ（持ち物。src/sim/inventory.ts） */
+  inv?: ItemStack[];
   id: number;
   def: string;
   name: string;
@@ -91,8 +94,6 @@ export interface Enemy {
   steal?: boolean;
   /** 奪いに行くアイテムのマス */
   lootTile?: number;
-  /** 奪って運んでいる物（倒されたらその場に落とす） */
-  carry?: ItemStack;
   // ---- M4b: 所属・捕虜 ----
   species?: string;
   faction?: string;
@@ -313,23 +314,23 @@ function springTrap(e: Enemy, w: World, i: number): void {
 /** マップの外へ去る（奪った物があれば持ち去られる） */
 function leaveMap(e: Enemy, w: World): void {
   e.gone = true;
-  if (e.carry) {
-    w.onLog(`${e.name}が${ITEM_BY_KEY[e.carry.def].name}×${e.carry.count}を持ち去った…`);
-    e.carry = undefined;
-  }
+  const loot = e.inv?.find((s) => s.stolen);
+  if (loot) w.onLog(`${e.name}が${ITEM_BY_KEY[loot.def].name}×${loot.count}を持ち去った…`);
+  delete e.inv;
 }
 
-/** 住人に倒されるなどして、奪った物をその場に落とす */
+/** 住人に倒されるなどして、持ち物（奪った物も）をその場に落とす */
 export function dropStolen(e: Enemy, w: World): void {
-  if (!e.carry) return;
-  const s = e.carry;
-  e.carry = undefined;
-  w.dropItem(e.x, e.y, s.def, s.count, s.q ?? 0, s.age ?? 0, s.keep);
+  dropAllInv(w, e);
+}
+/** 奪った物を持っているか */
+export function hasLoot(e: Enemy): boolean {
+  return !!e.inv?.some((s) => s.stolen);
 }
 
 /** 住人が戦う相手か（襲撃中、または奪った物を持って逃げている） */
 export function isRaider(e: Enemy): boolean {
-  return e.state === 'raid' || (e.state === 'flee' && !!e.carry);
+  return e.state === 'raid' || (e.state === 'flee' && hasLoot(e));
 }
 
 /** 住人も家畜もみんな倒れているか（そもそも誰もいないときも） */
@@ -361,7 +362,7 @@ function pickLoot(e: Enemy, w: World): number | null {
 }
 /** 物資を奪う: いちばん良さそうな物のところへ行って拾い、マップの外へ持ち去る */
 function stealStep(e: Enemy, w: World): void {
-  if (e.carry) {
+  if (hasLoot(e)) {
     e.state = 'flee';
     e.path = [];
     return;
@@ -383,7 +384,7 @@ function stealStep(e: Enemy, w: World): void {
     const got = w.takeItem(e.lootTile, stealCount(st.def, st.count));
     e.lootTile = undefined;
     if (got) {
-      e.carry = got;
+      invAdd(e, { ...got, stolen: true });
       e.emote = { text: `${ITEM_BY_KEY[got.def].name}をいただき！`, until: w.tick + 150 };
       e.state = 'flee';
       e.path = [];

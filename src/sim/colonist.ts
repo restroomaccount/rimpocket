@@ -19,6 +19,7 @@ import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, WEED_EYE_SHARE, cropThingKey,
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
 import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf } from '../data/things';
 import type { Thing } from './types';
+import { cargoIndex, cargoKeep, invAdd, invOf, invRoom, invTake, isKitFood } from './inventory';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, painThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
 import { passionMult } from './bio';
 import { applyTraitThoughts, hasTrait, traitHungerMult, traitLearnMult, traitMagicMult, traitPoisonMult, traitRestMult, traitWorkMult } from './traits';
@@ -26,7 +27,7 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, assignBed, canClaimBed, findBed, findClaimBed, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
+import { GATHER_MAX, WORK_FINDERS, assignBed, canClaimBed, findBed, findClaimBed, findFoodKit, findUnload, nextGather, storePlanner, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
 import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type Animal } from './animals';
 import type { Enemy } from './enemies';
@@ -440,6 +441,22 @@ export function setThingForbid(w: World, th: Thing, on: boolean): void {
   }
 }
 
+/** アイテムを拾ってインベントリに入れる（プレイヤーの指示。備蓄所へは下ろさず、手動で下ろすまで持つ） */
+export function orderPickup(c: Colonist, w: World, itemIdx: number): string | null {
+  const s = w.items.get(itemIdx);
+  if (!s) return 'アイテムがありません';
+  if (c.downed) return 'ダウン中です';
+  if (s.forbid) return '禁止されています';
+  if (w.isReserved(`item:${itemIdx}`, c.id)) return 'ほかの住人が使おうとしています';
+  if (invRoom(c, s.def, carryKg(c)) <= 0) return '重くてこれ以上持てません';
+  releaseJob(c, w);
+  c.drafted = false;
+  c.order = null;
+  c.job = makeJob('pickup', itemIdx, { def: s.def, pinned: true, reserve: [`item:${itemIdx}`] });
+  w.reservations.set(`item:${itemIdx}`, c.id);
+  return null;
+}
+
 /** 装備を取りに行く（プレイヤーの指示） */
 export function orderEquip(c: Colonist, w: World, itemIdx: number): void {
   const s = w.items.get(itemIdx);
@@ -691,6 +708,9 @@ function think(c: Colonist, w: World): Job | null {
     const j = findProsthetic(c, w);
     if (j) return j;
   }
+  // 運んできた荷物・作った物を備蓄所へ下ろす
+  const unload = findUnload(c, w);
+  if (unload) return unload;
   // 娯楽の時間は遊ぶ。仕事の時間は遊びに行かない（娯楽が尽きかけていれば別）
   if (s === 'joy' && n.joy < 0.98) return findJoy(c, w);
   if (n.joy < (s === 'work' ? 0.1 : 0.35) && w.rng.next() < 0.6) return findJoy(c, w);
@@ -709,6 +729,9 @@ function think(c: Colonist, w: World): Job | null {
       if (j) return j;
     }
   }
+  // 持ち歩く食料がなければ料理を拾っておく
+  const kit = findFoodKit(c, w);
+  if (kit) return kit;
   if (w.rng.next() < 0.15) {
     const pet = findPet(c, w);
     if (pet) return pet;
@@ -819,7 +842,12 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     }
 
     case 'eat': {
-      if (job.stage === 0) {
+      if (job.stage === 0 && job.fromInv) {
+        // 持ち歩いている食料を出して食べる
+        const k = invOf(c).findIndex((it) => isKitFood(it.def));
+        if (k < 0) return 'fail';
+        c.carry = invTake(c, k, 1);
+      } else if (job.stage === 0) {
         const s = w.items.get(job.target);
         if (!s || !ITEM_BY_KEY[s.def].nutrition) return 'fail';
         const g = goto(c, w, job, job.target, false);
@@ -829,6 +857,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         const n = Math.max(1, Math.ceil((0.98 - c.needs.food) / def.nutrition!));
         c.carry = w.takeItem(job.target, def.mealMood || job.def === 'snack' ? 1 : n);
         w.reservations.delete(`item:${job.target}`);
+      }
+      if (job.stage === 0) {
         job.fails = 0;
         // テーブルの隣の椅子があれば持って行って座って食べる
         const seat = findSeat(c, w);
@@ -1101,7 +1131,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (r.butcher) {
         const cd = th.craft.corpse ? ITEM_BY_KEY[th.craft.corpse.def].corpse : undefined;
         th.craft = undefined;
-        if (cd) w.dropItem(th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * BUTCHER_MEAT_MULT * (0.75 + c.skills.cooking.level * 0.025))));
+        if (cd) stashProduct(c, w, th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * BUTCHER_MEAT_MULT * (0.75 + c.skills.cooking.level * 0.025))));
         butcherBlood(c, w);
         emote(c, w, '♪');
         return 'done';
@@ -1113,7 +1143,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
       const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus) : 0;
       th.craft = undefined;
-      w.dropItem(th.x, th.y, product, r.count ?? 1, q);
+      stashProduct(c, w, th.x, th.y, product, r.count ?? 1, q);
       if (q >= 3) w.onLog(`${c.name}が${itemName(product, q)}を作った！`);
       emote(c, w, q >= 1 ? '✨' : q < 0 ? '…' : '♪');
       return 'done';
@@ -1615,30 +1645,95 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     }
 
     case 'haul': {
-      if (job.stage === 0) {
-        const s = w.items.get(job.target);
-        if (!s || s.def !== job.def) return 'fail';
-        const g = goto(c, w, job, job.target, false);
-        if (g === 'fail') return 'fail';
-        if (!g) return 'continue';
-        const room = w.stockpileRoom(job.dest!, s.def, s.q ?? 0);
-        if (room <= 0) return 'fail';
-        c.carry = w.takeItem(job.target, Math.min(room, canCarry(c, s.def)));
-        w.reservations.delete(`item:${job.target}`);
-        job.stage = 1;
+      // 拾ってインベントリへ入れ、近くの運ぶべき物もまとめて拾う（下ろすのは荷下ろしの仕事）
+      const s = w.items.get(job.target);
+      const picked = (job.picks ?? 0) > 0;
+      if (!s || s.def !== job.def || s.forbid) return picked ? 'done' : 'fail';
+      const g = goto(c, w, job, job.target, false);
+      if (g === 'fail') return picked ? 'done' : 'fail';
+      if (!g) return 'continue';
+      const n = Math.min(job.count ?? s.count, s.count, invRoom(c, s.def, carryKg(c)));
+      if (n <= 0) return picked ? 'done' : 'fail';
+      invAdd(c, w.takeItem(job.target, n)!);
+      for (const r of job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
+      job.reserve = [];
+      job.picks = (job.picks ?? 0) + 1;
+      job.fails = 0;
+      if (job.picks >= GATHER_MAX) return 'done';
+      const next = nextGather(c, w, job.origin ?? job.target, (def) => invRoom(c, def, carryKg(c)));
+      if (!next || !w.reserve(`item:${next.i}`, c.id)) return 'done';
+      job.target = next.i;
+      job.def = next.def;
+      job.count = next.count;
+      job.reserve = [`item:${next.i}`];
+      c.path = [];
+      return 'continue';
+    }
+
+    case 'unload': {
+      // インベントリの荷物を1つずつ備蓄所へ。置き場がなければ足元に下ろす
+      const k = cargoIndex(c);
+      if (k < 0) return 'done';
+      const st = invOf(c)[k];
+      const q = st.q ?? 0;
+      if (job.dest === undefined || w.stockpileRoom(job.dest, st.def, q) <= 0 || job.def !== st.def) {
+        for (const r of job.reserve) if (w.reservations.get(r) === c.id) w.reservations.delete(r);
+        job.reserve = [];
+        const d = storePlanner(w, c.id).dest(w.idx(c.x, c.y), st.def, q);
+        if (d < 0 || !w.reserve(`drop:${d}`, c.id)) {
+          const got = invTake(c, k, st.count - cargoKeep(c, k))!;
+          w.dropItem(c.x, c.y, got.def, got.count, got.q ?? 0, got.age ?? 0, got.keep);
+          job.dest = undefined;
+          return 'continue';
+        }
+        job.dest = d;
+        job.def = st.def;
+        job.reserve = [`drop:${d}`];
         job.fails = 0;
+        c.path = [];
       }
-      const g = goto(c, w, job, job.dest!, false);
+      const g = goto(c, w, job, job.dest, false);
+      if (g === 'fail') {
+        const got = invTake(c, k, st.count - cargoKeep(c, k))!;
+        w.dropItem(c.x, c.y, got.def, got.count, got.q ?? 0, got.age ?? 0, got.keep);
+        job.dest = undefined;
+        return 'continue';
+      }
+      if (!g) return 'continue';
+      const n = Math.min(st.count - cargoKeep(c, k), w.stockpileRoom(job.dest, st.def, q));
+      const got = invTake(c, k, n)!;
+      const left = w.addItemAt(job.dest, got.def, got.count, got.q ?? 0, got.age ?? 0, got.keep);
+      if (left > 0) invAdd(c, { ...got, count: left });
+      job.dest = undefined;
+      return 'continue';
+    }
+
+    case 'pickup': {
+      const s = w.items.get(job.target);
+      if (!s || s.forbid || (job.def && s.def !== job.def)) return 'fail';
+      const g = goto(c, w, job, job.target, false);
       if (g === 'fail') return 'fail';
       if (!g) return 'continue';
-      if (c.carry) {
-        const left = w.addItemAt(job.dest!, c.carry.def, c.carry.count, c.carry.q ?? 0, c.carry.age ?? 0, c.carry.keep);
-        c.carry.count = left;
-        if (left <= 0) c.carry = null;
+      const n = Math.min(job.count ?? s.count, s.count, invRoom(c, s.def, carryKg(c)));
+      if (n <= 0) {
+        if (job.pinned) emote(c, w, '重くて持てない…');
+        return 'fail';
       }
+      const got = w.takeItem(job.target, n)!;
+      invAdd(c, job.pinned ? { ...got, pinned: true } : got);
       return 'done';
     }
   }
+}
+
+/**
+ * 作業でできた物をインベントリに入れる（このあと荷下ろしで備蓄所へ運ぶ）。入りきらない分は (x,y) に置く
+ */
+function stashProduct(c: Colonist, w: World, x: number, y: number, def: string, count: number, q = 0): void {
+  const n = Math.min(count, invRoom(c, def, carryKg(c)));
+  if (n > 0) invAdd(c, q && hasQuality(def) ? { def, count: n, q } : { def, count: n });
+  if (count > n) w.dropItem(x, y, def, count - n, q);
+  w.version++;
 }
 
 /** 生肉で食中毒になる確率と、治るまでの時間（1日） */
@@ -1687,7 +1782,7 @@ function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
   if (job.kind === 'gather') {
     if (!d.produce) return 'fail';
     const n = produceCount(w, a, d.produce.count * (0.8 + c.skills.animals.level * 0.03));
-    w.dropItem(a.x, a.y, d.produce.item, n);
+    stashProduct(c, w, a.x, a.y, d.produce.item, n);
     a.produce = 0;
     emote(c, w, '♪');
     return 'done';
@@ -1884,7 +1979,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', claimBed: '自分のベッドを決めに行く', reinstall: '', uninstall: '撤去中（梱包）',
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', claimBed: '自分のベッドを決めに行く', pickup: '拾いに行く', unload: '荷物を備蓄所へ下ろす', reinstall: '', uninstall: '撤去中（梱包）',
     hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;

@@ -13,6 +13,10 @@ export interface ItemStack {
   keep?: ThingKeep; // 梱包した家具の中身（魔石の残り・餌箱の中身）
   /** 禁止（住人は持てない・運べない・使えない） */
   forbid?: boolean;
+  /** インベントリの中だけ: 手で拾わせた物（備蓄所へ下ろさない。手動で下ろす） */
+  pinned?: boolean;
+  /** インベントリの中だけ: 敵が奪った物 */
+  stolen?: boolean;
 }
 
 /** 家具を梱包しても残す状態（死体の情報もここに持たせる。運んでも置き直しても付いて回る） */
@@ -89,7 +93,7 @@ export type JobKind =
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
   | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall'
-  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish' | 'awaken' | 'claimBed';
+  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish' | 'awaken' | 'claimBed' | 'pickup' | 'unload';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {
@@ -110,6 +114,13 @@ export interface Job {
   tidyWork?: number;
   /** 軽い掃除で落とせる残りの厚み */
   tidyLeft?: number;
+  /** 食事: 持ち歩いている食料を食べる */
+  fromInv?: boolean;
+  /** 運搬: 拾ったマスの数（まとめ拾いの上限）と、まとめ拾いの中心 */
+  picks?: number;
+  origin?: number;
+  /** 拾う: 手で拾わせた（備蓄所へ下ろさない） */
+  pinned?: boolean;
 }
 
 export interface Needs {
@@ -155,6 +166,8 @@ export interface Colonist {
   thoughts: ThoughtEntry[];
   job: Job | null;
   carry: ItemStack | null;
+  /** インベントリ（運搬中の荷物・持ち歩く食料・拾わせた物。src/sim/inventory.ts） */
+  inv?: ItemStack[];
   thinkCooldown: number;
   asleep: boolean;
   emote: { text: string; until: number } | null;

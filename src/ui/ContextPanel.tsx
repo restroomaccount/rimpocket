@@ -31,10 +31,12 @@ import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { CLOTHES_SLOTS, GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
 import { comfortRange, coveredBy } from '../sim/apparel';
-import { setDrafted, setItemForbid, setThingForbid, unequip } from '../sim/colonist';
+import { orderPickup, setDrafted, setItemForbid, setThingForbid, unequip } from '../sim/colonist';
 import { statsOf } from '../sim/combat';
 import type { Enemy, PrisonerMode } from '../sim/enemies';
-import { enemyProfile } from '../sim/enemies';
+import { enemyProfile, hasLoot } from '../sim/enemies';
+import { itemIcon } from '../view/art/icons';
+import { invDrop, invMass, invOf, isKitFood, type HasInv } from '../sim/inventory';
 import { opinion, relationLabel } from '../sim/social';
 import { FACTION_BY_KEY, goodwillLabel, thingValue } from '../data/factions';
 import { quality } from '../data/quality';
@@ -66,6 +68,7 @@ function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
         <span style={{ color: gl.color }}>{gl.label}</span>
       </p>
       <MagicSummary m={v.magic} />
+      <InvView game={game} u={v} />
       {v.state === 'stay' && (
         <button class="btn" onClick={() => game.startTrade(v)}>取引する</button>
       )}
@@ -155,8 +158,9 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
       <p class="muted small" style={{ display: e.state === 'prisoner' || e.state === 'downed' ? 'none' : undefined }}>
         {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${GEAR_BY_KEY[e.armor].name}`}
       </p>
-      {e.carry && <p class="small neg">奪った物: {ITEM_BY_KEY[e.carry.def].name}×{e.carry.count}（倒せば取り返せます）</p>}
-      {e.steal && !e.carry && <p class="small neg">物資を奪おうとしている</p>}
+      {hasLoot(e) && <p class="small neg">物資を奪った（倒せば取り返せます）</p>}
+      {e.steal && !hasLoot(e) && <p class="small neg">物資を奪おうとしている</p>}
+      <InvView game={game} u={e} />
       {e.state === 'downed' && (
         <p class="small neg">{e.tended ? '' : 'このまま放っておくと力尽きるか、起き上がって逃げていきます'}</p>
       )}
@@ -438,6 +442,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
         {a.tame ? a.name : d.name} <span class="muted small">{a.tame ? `${d.name}・家畜${masterOf(w, a) ? `・主人 ${masterOf(w, a)!.name}` : ''}` : '野生'}・{DIET_NAME[d.diet]}{d.fantasy ? '・幻獣' : ''}</span>
       </h2>
       {animalStatus(w, a) && <p class="small activity">{animalStatus(w, a)}</p>}
+      <InvView game={game} u={a} />
       <div class="btn-row">
         <button
           class={`btn small-btn ${game.followId === a.id ? 'on' : 'ghost'}`}
@@ -597,6 +602,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         <Bar label="美観" value={n.beauty ?? 0.5} color="#e07aa0" />
         <Bar label="広さ" value={n.space ?? 0.5} color="#5ab0a0" />
       </div>
+      <InvView game={game} u={c} kg={carryKg(c)} drop />
       <HealthView h={c.health} />
       <MagicView game={game} c={c} />
       <div class="cols">
@@ -918,6 +924,28 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         )}
         {c && <button class="btn" onClick={() => game.select({ kind: 'colonist', id: c.id })}>{c.name} を選択</button>}
       </div>
+      {item && !item.forbid && w.colonists.some((o) => !o.downed) && (
+        <label class="small row-between">
+          <span>🤲 拾わせる（持ち物に入れる）</span>
+          <select
+            value=""
+            onChange={(e) => {
+              const el = e.target as HTMLSelectElement;
+              const o = w.colonists.find((p) => p.id === Number(el.value));
+              el.value = '';
+              if (!o) return;
+              const why = orderPickup(o, w, i);
+              game.addLog(why ? `${o.name}: ${why}` : `${o.name}が${itemName(item.def, item.q)}を拾いに行く`);
+              game.changed.emit();
+            }}
+          >
+            <option value="">住人を選ぶ</option>
+            {w.colonists.filter((o) => !o.downed).map((o) => (
+              <option value={String(o.id)}>{o.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {main?.def === 'bed' && !main.bp && !main.prisoner && w.colonists.length > 0 && (
         <label class="small row-between">
           <span>持ち主</span>
@@ -940,6 +968,37 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       {main && THING_BY_KEY[main.def].crematorium && !main.bp && <CorpsePicker game={game} mode="cremate" />}
       {zone && <ZonePanel game={game} zone={zone} />}
     </>
+  );
+}
+
+/** インベントリ（持ち物）。住人は1つずつ下ろせる */
+function InvView({ game, u, kg, drop }: { game: Game; u: HasInv & { x: number; y: number }; kg?: number; drop?: boolean }) {
+  const inv = invOf(u);
+  if (!inv.length && kg === undefined) return null;
+  const tag = (s: ItemStack) => (s.stolen ? '（奪った物）' : s.pinned ? '（拾わせた物）' : '');
+  return (
+    <div class="inv">
+      <h3>
+        持ち物 <span class="muted small">{kg !== undefined ? `${fmtKg(invMass(u))} / ${fmtKg(kg)}` : fmtKg(invMass(u))}</span>
+      </h3>
+      {!inv.length && <p class="muted small">なし（運搬した物・作った物はここに入れて備蓄所へ運び、料理を2食まで持ち歩きます）</p>}
+      <ul class="inv-list">
+        {inv.map((s, k) => (
+          <li>
+            <img class="ricon" src={itemIcon(s.def)} alt="" />
+            <span class="grow">
+              {itemName(s.def, s.q)}×{s.count}
+              <span class="muted small">{tag(s)}{!s.pinned && !s.stolen && isKitFood(s.def) ? '（食料）' : ''}</span>
+            </span>
+            {drop && (
+              <button class="btn ghost small-btn" onClick={() => (invDrop(game.world, u, k), game.world.version++, game.changed.emit())}>
+                下ろす
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

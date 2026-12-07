@@ -9,6 +9,7 @@ import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { Animal } from './animals';
 import type { World } from './world';
+import { FOOD_KIT, cargoIndex, isKitFood, kitCount } from './inventory';
 
 export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', clean: '掃除', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
@@ -16,7 +17,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '目覚めの種', claimBed: 'ベッドを決める', reinstall: '再設置', uninstall: '撤去',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '目覚めの種', claimBed: 'ベッドを決める', pickup: '拾う', unload: '荷下ろし', reinstall: '再設置', uninstall: '撤去',
   hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理', extinguish: '消火',
 };
 
@@ -205,12 +206,15 @@ function findRefuel(c: Colonist, w: World): Job | null {
 function findHauling(c: Colonist, w: World): Job | null {
   return findRefuel(c, w) ?? findStoreHaul(c, w);
 }
-/** 備蓄所への運搬（よりよい備蓄所へ移す） */
-export function findStoreHaul(c: Worker, w: World): Job | null {
+/**
+ * 備蓄所の見立て（運搬の探索ごとに作る）。
+ * need: そのマスの山を運ぶべき数（0 = 運ばない）。よりよい備蓄所に置けるもの、
+ * または備蓄所の中で同じ物の大きい山（優先度が同じか上）にまとめられるもの。
+ * dest: 置き先（優先度の高い備蓄所 → 同じ種類の山 → 近い順）
+ */
+export function storePlanner(w: World, cid: number) {
   const stores = [...w.zones.values()].filter((z) => z.kind === 'stockpile');
-  if (!stores.length) return null;
-  const free = (z: number) => !w.isReserved(`drop:${z}`, c.id);
-  // アイテムの種類ごとに、空きのある備蓄所の最高優先度
+  const free = (z: number) => !w.isReserved(`drop:${z}`, cid);
   const bestCache = new Map<string, number>();
   const bestPri = (def: string, q: number): number => {
     const key = `${def}:${q}`;
@@ -225,31 +229,116 @@ export function findStoreHaul(c: Worker, w: World): Job | null {
     }
     return b;
   };
+  // 備蓄所にある山（同じ物ごと）: まとめ先を探す
+  let piles: Map<string, [number, ItemStack][]> | null = null;
+  const pilesOf = (key: string) => {
+    if (!piles) {
+      piles = new Map();
+      for (const [i, st] of w.items) {
+        if (st.keep || st.forbid || w.storePriority(i, st.def) < 0) continue;
+        const k = `${st.def}:${st.q ?? 0}`;
+        let l = piles.get(k);
+        if (!l) piles.set(k, (l = []));
+        l.push([i, st]);
+      }
+    }
+    return piles.get(key) ?? [];
+  };
+  const need = (i: number, st: ItemStack): number => {
+    if (!stores.length || w.isReserved(`item:${i}`, cid)) return 0;
+    const q = st.q ?? 0;
+    const cur = w.storePriority(i, st.def);
+    if (bestPri(st.def, q) > cur) return st.count;
+    // 同じ物の山をまとめる（小さい山を大きい山へ。同じ大きさなら番号の大きい方から）
+    const max = ITEM_BY_KEY[st.def].stackMax;
+    if (cur < 0 || st.keep || st.count >= max) return 0;
+    for (const [j, o] of pilesOf(`${st.def}:${q}`)) {
+      if (j === i || o.count >= max || (o.count < st.count || (o.count === st.count && j > i))) continue;
+      if (w.storePriority(j, o.def) < cur || !free(j) || w.isReserved(`item:${j}`, cid)) continue;
+      return Math.min(st.count, max - o.count);
+    }
+    return 0;
+  };
+  const dest = (from: number, def: string, q: number, exclude = -1): number => {
+    const target = bestPri(def, q);
+    if (target < 0) return -1;
+    let best = -1, bestScore = Infinity;
+    for (const z of stores) {
+      if ((z.priority ?? 0) !== target) continue;
+      for (const t of z.tiles) {
+        if (t === exclude || !free(t) || w.stockpileRoom(t, def, q) <= 0) continue;
+        const same = w.items.get(t)?.def === def ? -1000 : 0;
+        const sc = octile(w, from, t) + same;
+        if (sc < bestScore) (bestScore = sc), (best = t);
+      }
+    }
+    return best;
+  };
+  return { need, dest };
+}
+
+/** 備蓄所への運搬（よりよい備蓄所へ移す・同じ物の山をまとめる） */
+export function findStoreHaul(c: Worker, w: World): Job | null {
+  const plan = storePlanner(w, c.id);
   const cands: Candidate[] = [];
   for (const [i, s] of w.items) {
-    if (w.isReserved(`item:${i}`, c.id)) continue;
-    const q = s.q ?? 0;
-    const target = bestPri(s.def, q);
-    if (target <= w.storePriority(i, s.def)) continue;
+    const n = plan.need(i, s);
+    if (n <= 0) continue;
     cands.push({
       i, adjacent: false,
       make: () => {
-        let best = -1, bestScore = Infinity;
-        for (const z of stores) {
-          if ((z.priority ?? 0) !== target) continue;
-          for (const t of z.tiles) {
-            if (!free(t) || w.stockpileRoom(t, s.def, q) <= 0) continue;
-            const same = w.items.get(t)?.def === s.def ? -1000 : 0;
-            const sc = octile(w, i, t) + same;
-            if (sc < bestScore) (bestScore = sc), (best = t);
-          }
-        }
+        // 置き先を1つ押さえる（召喚獣はここへ運ぶ。住人は拾ったあと荷下ろしで選び直す）
+        const best = plan.dest(i, s.def, s.q ?? 0, i);
         if (best < 0) return null;
-        return makeJob('haul', i, { dest: best, def: s.def, reserve: [`item:${i}`, `drop:${best}`] });
+        return makeJob('haul', i, { dest: best, def: s.def, count: n, origin: i, picks: 0, reserve: [`item:${i}`, `drop:${best}`] });
       },
     });
   }
   return pickReachable(c, w, cands);
+}
+
+/** まとめ拾い: 最初に拾ったマスからこの距離までの物を一緒に拾う */
+export const GATHER_RADIUS = 8;
+/** まとめ拾いで拾うマスの数の上限 */
+export const GATHER_MAX = 8;
+/** まとめ拾い: 近くでほかに運ぶべき物（重さの残り room(def) が1以上入るもの）。近い順に1つ */
+export function nextGather(c: Colonist, w: World, origin: number, room: (def: string) => number): { i: number; def: string; count: number } | null {
+  const plan = storePlanner(w, c.id);
+  const [ox, oy] = w.xy(origin);
+  const here = w.idx(c.x, c.y);
+  let best: { i: number; def: string; count: number } | null = null, bd = Infinity;
+  for (let y = oy - GATHER_RADIUS; y <= oy + GATHER_RADIUS; y++) {
+    for (let x = ox - GATHER_RADIUS; x <= ox + GATHER_RADIUS; x++) {
+      if (!w.inBounds(x, y)) continue;
+      const i = w.idx(x, y);
+      const s = w.items.get(i);
+      if (!s) continue;
+      const n = Math.min(plan.need(i, s), room(s.def));
+      if (n <= 0) continue;
+      const d = octile(w, here, i);
+      if (d < bd) (bd = d), (best = { i, def: s.def, count: n });
+    }
+  }
+  return best;
+}
+
+/** 荷下ろし: インベントリの荷物（運搬した物・作った物）を備蓄所へ */
+export function findUnload(c: Colonist, w: World): Job | null {
+  return cargoIndex(c) >= 0 ? makeJob('unload', w.idx(c.x, c.y)) : null;
+}
+
+/** 持ち歩く食料（料理）がなければ、近くの料理を2食まで拾う */
+export const KIT_PICK_RANGE = 40;
+export function findFoodKit(c: Colonist, w: World): Job | null {
+  if (kitCount(c) > 0) return null;
+  const cands: Candidate[] = [];
+  for (const [i, s] of w.items) {
+    if (!isKitFood(s.def) || w.isReserved(`item:${i}`, c.id)) continue;
+    const [x, y] = w.xy(i);
+    if (Math.max(Math.abs(x - c.x), Math.abs(y - c.y)) > KIT_PICK_RANGE) continue;
+    cands.push({ i, adjacent: false, make: () => makeJob('pickup', i, { def: s.def, count: FOOD_KIT, reserve: [`item:${i}`] }) });
+  }
+  return pickReachable(c, w, cands, 3);
 }
 
 function findGrowing(c: Colonist, w: World): Job | null {
@@ -646,8 +735,17 @@ export function findFood(c: Colonist, w: World): Job | null {
     const bonus = (d.mealMood ? 40 + d.mealMood * 100 : d.rawMeat ? -40 : d.eatThought === 'ateRaw' ? -10 : 5) - (d.human ? 300 : 0);
     cands.push({ i, adjacent: false, bonus, make: () => makeJob('eat', i, { reserve: [`item:${i}`] }) });
   }
+  // 持ち歩いている食料: 食べ物が遠い・届かないときに食べる
+  if (kitCount(c) > 0) {
+    const here = w.idx(c.x, c.y);
+    const near = cands.some((cd) => octile(w, here, cd.i) <= KIT_EAT_RANGE);
+    const j = near ? pickReachable(c, w, cands) : null;
+    return j ?? makeJob('eat', here, { fromInv: true });
+  }
   return pickReachable(c, w, cands);
 }
+/** これより遠い食べ物しかなければ、持ち歩いている食料を食べる */
+export const KIT_EAT_RANGE = 30;
 
 /** 住人用のベッドの持ち主（生きている住人。いなければ undefined） */
 export function bedOwner(w: World, th: Thing): Colonist | undefined {

@@ -1293,11 +1293,12 @@ export class MapView {
       syncAura(s, (boostOn(e.magic) || !!e.magic?.spells.overdrive?.on) && !down, now, s.body);
       syncLeafAura(s, dryadOn(e.magic) && !down, now, s.body);
       { const o = !down ? orderOn(e.magic) : undefined; syncOrderAura(s, o, o ? orderEffect(profOf(e.magic, o)).radius : 0, TILE, now, s.body); }
-      const ck = e.carry?.def ?? '';
+      const loot = e.inv?.find((it) => it.stolen);
+      const ck = loot?.def ?? '';
       if (s.carry && s.carry.label !== ck) {
         s.carry.label = ck;
         s.carry.clear();
-        if (e.carry) s.carry.roundRect(TILE * 0.1, -TILE * 0.32, 9, 9, 2).fill(ITEM_BY_KEY[e.carry.def].color).stroke({ width: 1, color: 0x2a2018 });
+        if (loot) s.carry.roundRect(TILE * 0.1, -TILE * 0.32, 9, 9, 2).fill(ITEM_BY_KEY[loot.def].color).stroke({ width: 1, color: 0x2a2018 });
       }
     }
     for (const [id, s] of this.enemySprites) if (!liveE.has(id)) (s.root.destroy({ children: true }), this.enemySprites.delete(id));
