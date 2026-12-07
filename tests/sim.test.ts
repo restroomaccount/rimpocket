@@ -6390,3 +6390,137 @@ describe('魔法とジョブ（その13: 聖騎士）', () => {
     expect(c.magic!.cast!.key).toBe('holycharge');
   });
 });
+
+import { assassinEffect, handEffect, shadowslashEffect, swampEffect } from '../src/data/spells';
+import { tryShadowInCombat } from '../src/sim/shadow';
+
+/** 潜影兵 Lv35（全部の魔法）。マナ多め・ほかの住人は仕事をしない・素手 */
+const archshadow = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { shadow: { level: 35, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'shadow');
+  c.magic.mana = 999;
+  c.gear.weapon = null;
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その14: 潜影兵）', () => {
+  it('潜影兵 Lv1/10/15/22/35 で覚える。書は取引で手に入る', () => {
+    const w = noTraits(World.create(1301));
+    const c = w.colonists[0];
+    takeJob(c, w, 'shadow');
+    expect(Object.keys(c.magic!.spells)).toEqual(['shadowwarp']);
+    const { c: d } = archshadow(1302);
+    for (const k of ['shadowwarp', 'shadowslash', 'shadeswamp', 'hiddenhand', 'assassin']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'shadowbook')).toBe(true);
+  });
+
+  it('シャドウワープ: 誰の背後へも（見えていなくても）移る。移るだけで傷つけない', () => {
+    const { w, c } = archshadow(1303);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    w.addThing('wall', c.x + 2, c.y); // 見通しをさえぎる
+    w.addThing('wall', c.x + 2, c.y - 1);
+    w.addThing('wall', c.x + 2, c.y + 1);
+    w.structureVersion++;
+    expect(castSpell(c, w, 'shadowwarp', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect([c.x, c.y]).toEqual([e.x + 1, e.y]);
+    expect(e.health.injuries.length).toBe(0);
+    // 味方の背後へも
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x;
+    o.y = o.fromY = c.y + 3;
+    c.magic!.spells.shadowwarp.ready = 0;
+    expect(castSpell(c, w, 'shadowwarp', { id: o.id, x: o.x, y: o.y })).toBe(true);
+    expect([c.x, c.y]).toEqual([o.x, o.y + 1]);
+  });
+
+  it('シャドウスラッシュ: 直線の敵に当たり、味方は素通り', () => {
+    const { w, c } = archshadow(1304);
+    openGround(w, c);
+    const a = placeFoe(w, c.x + 2, c.y);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 3;
+    o.y = o.fromY = c.y;
+    const b = placeFoe(w, c.x + 4, c.y);
+    expect(shadowslashEffect(0).length).toBeGreaterThanOrEqual(5);
+    expect(castSpell(c, w, 'shadowslash', { x: c.x + 5, y: c.y })).toBe(true);
+    expect(injSum(a.health)).toBeGreaterThan(0);
+    expect(injSum(b.health)).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+  });
+
+  it('シェイドスワンプ: 中は全員遅く、真っ暗で、射撃が当たりにくい', () => {
+    const { w, c } = archshadow(1305);
+    openGround(w, c);
+    const [tx, ty] = [c.x + 3, c.y];
+    expect(castSpell(c, w, 'shadeswamp', { x: tx, y: ty })).toBe(true);
+    const e = swampEffect(0);
+    expect(gravityMult(w, tx, ty)).toBeCloseTo(e.mult);
+    expect(gravityMult(w, c.x - 3, c.y)).toBe(1);
+    expect(w.lightAt(w.idx(tx, ty))).toBe(0);
+    expect(w.lightGrid()[w.idx(tx, ty)]).toBe(0);
+    run(w, Math.round(e.secs * 60) + 120);
+    expect(gravityMult(w, tx, ty)).toBe(1);
+  });
+
+  it('ヒドゥンハンド: 敵の武器を足もとに落とさせて気絶させる。気絶が解けると拾い直す', () => {
+    const { w, c } = archshadow(1306);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 4, c.y);
+    e.weapon = 'club';
+    expect(castSpell(c, w, 'hiddenhand', { x: e.x, y: e.y })).toBe(true);
+    expect(e.weapon).toBeNull();
+    expect(e.dropped).toBe('club');
+    expect(w.items.get(w.idx(e.x, e.y))?.def).toBe('club');
+    expect(e.buffs!.some((b) => b.key === 'stun')).toBe(true);
+    const [sx, sy] = [e.x, e.y];
+    e.buffs = e.buffs!.filter((b) => b.key !== 'bind'); // placeFoe の足止めがあれば外す
+    run(w, Math.round(handEffect(0).stunSec * 60) - 30);
+    expect([e.x, e.y]).toEqual([sx, sy]); // 気絶中は動かない
+    run(w, 200);
+    expect(e.weapon).toBe('club');
+    expect(e.dropped).toBeUndefined();
+  });
+
+  it('アサシンスラスト: となりの敵に強い一撃。ときどき即死', () => {
+    const { w, c } = archshadow(1307);
+    openGround(w, c);
+    let kills = 0, hurtN = 0;
+    for (let k = 0; k < 60; k++) {
+      const e = placeFoe(w, c.x + 1, c.y);
+      c.magic!.spells.assassin.ready = 0;
+      expect(castSpell(c, w, 'assassin', { id: e.id, x: e.x, y: e.y })).toBe(true);
+      if (e.gone || !w.enemies.includes(e) || e.state === 'dead' as never) kills++;
+      else if (injSum(e.health) > 0) hurtN++;
+      w.enemies = w.enemies.filter((o) => o !== e);
+    }
+    expect(hurtN).toBeGreaterThan(0);
+    expect(kills).toBeGreaterThan(0);
+    expect(assassinEffect(0).kill).toBeLessThan(0.1);
+    const far = placeFoe(w, c.x + 3, c.y);
+    c.magic!.spells.assassin.ready = 0;
+    expect(castSpell(c, w, 'assassin', { id: far.id, x: far.x, y: far.y })).toBe(false); // となりでない
+  });
+
+  it('戦闘中の自動使用: となりならアサシンスラスト、武器を持った敵にヒドゥンハンド、遠ければシャドウスラッシュ', () => {
+    const { w, c } = archshadow(1308);
+    openGround(w, c);
+    for (const k of ['assassin', 'hiddenhand', 'shadowslash']) c.magic!.spells[k].auto = true;
+    const near = placeFoe(w, c.x + 1, c.y);
+    expect(tryShadowInCombat(c, w, near)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('assassin');
+    delete c.magic!.cast;
+    const armed = placeFoe(w, c.x + 4, c.y + 2);
+    armed.weapon = 'club';
+    expect(tryShadowInCombat(c, w, armed)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('hiddenhand');
+    delete c.magic!.cast;
+    armed.weapon = null;
+    expect(tryCombatSpell(c, w, armed)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('shadowslash');
+  });
+});

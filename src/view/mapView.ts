@@ -1479,6 +1479,42 @@ export class MapView {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
         fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: TILE * 0.55, color: 0x8ab8ff, alpha: 0.3 * left });
         fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xffffff, alpha: 0.8 * left });
+      } else if (f.kind === 'shadow') {
+        // シャドウワープ: 立ちのぼる黒紫の影
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        for (let k = 0; k < 5; k++) {
+          const ox = (k - 2) * TILE * 0.18, rise = (1 - left) * TILE * (0.6 + 0.15 * k);
+          fx.circle(x1 + ox, y1 + TILE * 0.2 - rise, TILE * (0.22 + 0.04 * (k % 2)) * left + 1).fill({ color: k % 2 ? 0x3a2458 : 0x1a1028, alpha: 0.75 * left });
+        }
+        fx.ellipse(x1, y1 + TILE * 0.3, TILE * 0.5, TILE * 0.18).fill({ color: 0x1a1028, alpha: 0.6 * left });
+      } else if (f.kind === 'shadowslash') {
+        // シャドウスラッシュ: 黒い三日月と紫のふち
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        const ph = 1 - left, ang = Math.atan2(y2 - y1, x2 - x1);
+        const cx = x1 + (x2 - x1) * ph, cy = y1 + (y2 - y1) * ph;
+        fx.moveTo(x1, y1).lineTo(cx, cy).stroke({ width: 3, color: 0x3a2458, alpha: 0.5 * left });
+        fx.arc(cx, cy, TILE * 0.6, ang - 1.1, ang + 1.1).stroke({ width: 6, color: 0x1a1028, alpha: 0.9 });
+        fx.arc(cx, cy, TILE * 0.66, ang - 0.9, ang + 0.9).stroke({ width: 2, color: 0xb080ff, alpha: 0.95 });
+      } else if (f.kind === 'hand') {
+        // ヒドゥンハンド: 地面から伸びる影の手
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 36));
+        const up = Math.min(1, (1 - left) * 3) * TILE * 0.7;
+        for (const s of [-1, 1]) {
+          const bx = x1 + s * TILE * 0.28;
+          fx.moveTo(bx, y1 + TILE * 0.35).lineTo(bx + s * TILE * 0.05, y1 + TILE * 0.35 - up).stroke({ width: TILE * 0.16, color: 0x1a1028, alpha: 0.85 * left });
+          fx.circle(bx + s * TILE * 0.05, y1 + TILE * 0.3 - up, TILE * 0.13).fill({ color: 0x2a1a40, alpha: 0.9 * left }).stroke({ width: 1.5, color: 0xb080ff, alpha: 0.7 * left });
+        }
+      } else if (f.kind === 'assassin') {
+        // アサシンスラスト: 赤い一閃と飛び散るしぶき
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        const r = TILE * 0.7;
+        fx.moveTo(x2 - Math.cos(ang) * r, y2 - Math.sin(ang) * r).lineTo(x2 + Math.cos(ang) * r, y2 + Math.sin(ang) * r).stroke({ width: 5 * left + 1, color: 0xc02030, alpha: left });
+        fx.moveTo(x2 - Math.cos(ang) * r * 0.8, y2 - Math.sin(ang) * r * 0.8).lineTo(x2 + Math.cos(ang) * r * 0.8, y2 + Math.sin(ang) * r * 0.8).stroke({ width: 1.5, color: 0xffffff, alpha: left });
+        for (let k = 0; k < 4; k++) {
+          const a2 = ang + (k - 1.5) * 0.6, d = TILE * (0.3 + 0.5 * (1 - left));
+          fx.circle(x2 + Math.cos(a2) * d, y2 + Math.sin(a2) * d, TILE * 0.07).fill({ color: 0xa01020, alpha: left });
+        }
       } else if (f.kind === 'parry') {
         // パリィ: はじいた火花（白い十字と金の弧）
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 18));
@@ -1772,6 +1808,17 @@ export class MapView {
     }
     // 重力の場（グラビティ）: 暗い紫の範囲と、内側へ縮む輪
     for (const z of world.gravityZones) {
+      if (z.shade) {
+        // シェイドスワンプ: 黒い沼と、ゆっくり湧く泡
+        const cx = (z.x + 0.5) * TILE, cy = (z.y + 0.5) * TILE, half = (z.r + 0.5) * TILE;
+        og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.4).fill({ color: 0x0e0818, alpha: 0.45 }).stroke({ width: lw * 2, color: 0x6a4aa0, alpha: 0.6 });
+        for (let k = 0; k < 4 + z.r * 2; k++) {
+          const ph = (t * 0.5 + k * 0.37) % 1;
+          const bx = cx + Math.sin(k * 2.3) * half * 0.75, by = cy + Math.cos(k * 1.7) * half * 0.75;
+          og.circle(bx, by, TILE * 0.12 * ph).stroke({ width: lw, color: 0x9a70e0, alpha: 0.6 * (1 - ph) });
+        }
+        continue;
+      }
       const left = Math.max(0, Math.min(1, (z.until - world.tick) / 300));
       const cx = (z.x + 0.5) * TILE, cy = (z.y + 0.5) * TILE, half = (z.r + 0.5) * TILE;
       og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.3).fill({ color: 0x3a2060, alpha: 0.18 + 0.12 * left }).stroke({ width: lw * 2, color: 0x9a70e0, alpha: 0.4 + 0.4 * left });
@@ -1811,6 +1858,13 @@ export class MapView {
       if (u.buffs.some((b) => (b.key === 'whisper' || b.key === 'chant') && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.55).stroke({ width: lw * 1.2, color: 0xff8a5a, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
       // エンハンス: 足もとの青い速い輪
       if (u.buffs.some((b) => b.key === 'enhance' && b.until > world.tick)) og.ellipse(px, py + TILE * 0.3, TILE * 0.42, TILE * 0.15).stroke({ width: lw * 1.8, color: 0x7ab8ff, alpha: 0.5 + 0.4 * Math.sin(t * 10 + u.id) });
+      // 気絶（ヒドゥンハンド）: 頭の上を回る星
+      if (u.buffs.some((b) => b.key === 'stun' && b.until > world.tick)) {
+        for (let k = 0; k < 3; k++) {
+          const a = t * 4 + (k * Math.PI * 2) / 3;
+          og.star(px + Math.cos(a) * TILE * 0.3, py - TILE * 0.95 + Math.sin(a) * TILE * 0.1, 5, TILE * 0.1, TILE * 0.05).fill({ color: 0xffe070 }).stroke({ width: lw * 0.4, color: 0x6a5020 });
+        }
+      }
       // オートリペア: 足もとのゆっくり脈打つ緑の輪と、小さな＋
       if (u.buffs.some((b) => b.key === 'autorepair' && b.until > world.tick)) {
         const a = 0.45 + 0.3 * Math.sin(t * 3 + u.id);

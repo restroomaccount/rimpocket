@@ -68,6 +68,8 @@ export interface Enemy {
   /** 捕虜が飢えている日数（3日で力尽きる） */
   starve?: number;
   weapon: string | null;
+  /** ヒドゥンハンドで落とした武器（拾いに行く） */
+  dropped?: string;
   armor: string | null;
   state: EnemyState;
   group: number;
@@ -239,6 +241,36 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   w.notice(`🎉 捕虜だった${e.name}が仲間になった！`);
   w.version++;
   return c;
+}
+
+/** ヒドゥンハンドで落とした武器を拾いに行く（6マス以内になければあきらめる）。動いた・拾ったら true */
+function pickupWeapon(e: Enemy, w: World): boolean {
+  const def = e.dropped!;
+  if (e.weapon) return void delete e.dropped, false;
+  let best = -1, bd = Infinity;
+  for (let dy = -6; dy <= 6; dy++) {
+    for (let dx = -6; dx <= 6; dx++) {
+      const x = e.x + dx, y = e.y + dy;
+      if (!w.inBounds(x, y)) continue;
+      const i = w.idx(x, y);
+      if (w.items.get(i)?.def !== def) continue;
+      const d = Math.abs(dx) + Math.abs(dy);
+      if (d < bd) (bd = d), (best = i);
+    }
+  }
+  if (best < 0) return void delete e.dropped, false;
+  if (best === w.idx(e.x, e.y) && e.moveProgress >= 1) {
+    w.takeItem(best, 1);
+    e.weapon = def;
+    delete e.dropped;
+    e.emote = { text: '🗡', until: w.tick + 60 };
+    return true;
+  }
+  if (step(e, w)) return true;
+  const p = w.path(w.idx(e.x, e.y), best, false, false);
+  if (!p) return void delete e.dropped, false;
+  e.path = p;
+  return true;
 }
 
 function step(e: Enemy, w: World): boolean {
@@ -426,6 +458,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     return;
   }
   if (e.steal) return stealStep(e, w);
+  if (e.dropped && pickupWeapon(e, w)) return;
   const s = statsOf(e);
   // 襲いかかってくる動物（戦う家畜・怒った野生の動物）がそばにいれば先に相手をする
   let beast = null, bd = 3;

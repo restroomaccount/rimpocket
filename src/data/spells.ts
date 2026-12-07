@@ -353,6 +353,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_MID,
     desc: '見えている空いた場所へ跳んで飛び込み、着地点のまわりの敵に聖なる爆発（建物は壊さない）。途中の壁や敵は飛び越える。自動では、少し離れた敵のとなりへ近接武器（素手も）で使う',
   },
+  // ---- 潜影兵 ----
+  {
+    key: 'shadowwarp', name: 'シャドウワープ', icon: '🌑', cost: 6, kind: 'cast', target: 'ally', castSec: 1, combat: true, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MANY,
+    desc: '範囲の中の誰か（敵・味方・動物）の背後（自分から見て向こう側）へ影を渡って移る。見えていなくても届く。移るだけで攻撃はしない',
+  },
+  {
+    key: 'shadowslash', name: 'シャドウスラッシュ', icon: '🗡', cost: 9, kind: 'cast', target: 'line', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '闇の斬撃を飛ばし、直線上の敵すべてを切る（防具は効く）。壁で止まり、味方は素通りする',
+  },
+  {
+    key: 'shadeswamp', name: 'シェイドスワンプ', icon: '🕳', cost: 18, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、範囲を光の届かない影の沼にする。中にいる者は誰でも（味方も）動きが遅くなり、中から撃つ・中へ撃つ射撃と魔法の武器は当たりにくい。真っ暗なので作業も遅くなる',
+  },
+  {
+    key: 'hiddenhand', name: 'ヒドゥンハンド', icon: '🖐', cost: 16, kind: 'cast', target: 'tile', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '影の手で範囲の敵の武器をはたき落とし（足もとに落ちる）、少しのあいだ気絶させる（動けず、攻撃も魔法もできない）。気絶が解けた敵は、落ちた武器を拾いに行く。自動では、武器を持った敵に使う',
+  },
+  {
+    key: 'assassin', name: 'アサシンスラスト', icon: '🩸', cost: 14, kind: 'cast', target: 'pawn', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'となりの敵の急所を突く強い一撃（かならず当たる。防具は効く）。ときどき一撃で息の根を止める。自動では、となりの敵に使う',
+  },
   // ---- 占星術士 ----
   {
     key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
@@ -663,6 +689,28 @@ export function parryEffect(p: number) {
 export function holyEffect(p: number) {
   return { range: 6 + 0.4 * p, radius: p >= 6 ? 2 : 1, dmg: 30 + 4 * p, cdSec: 40 - 2 * p };
 }
+/** シャドウワープ: 射程・待ち（秒） */
+export function shadowwarpEffect(p: number) {
+  return { range: 6 + 0.5 * p, cdSec: 20 - p };
+}
+/** シャドウスラッシュ: ダメージ・直線の長さ・待ち（秒） */
+export function shadowslashEffect(p: number) {
+  return { dmg: 18 + 1.8 * p, length: 5 + 0.3 * p, cdSec: 6 - 0.25 * p };
+}
+/** シェイドスワンプ: 範囲（半径）・続く秒数・移動の倍率・射撃の命中の倍率・射程・待ち（秒） */
+export function swampEffect(p: number) {
+  return { radius: 1 + Math.floor(p / 4), secs: 30 + 3 * p, mult: 0.55 - 0.025 * p, acc: 0.5, range: 8 + 0.4 * p, cdSec: 90 - 4 * p };
+}
+/** ヒドゥンハンド: 範囲（半径）・気絶の秒数・射程・待ち（秒） */
+export function handEffect(p: number) {
+  return { radius: p >= 5 ? 2 : 1, stunSec: 3 + 0.3 * p, range: 6 + 0.3 * p, cdSec: 45 - 2 * p };
+}
+/** アサシンスラスト: 射程・一撃の倍率（近接の与ダメに対して）・即死の確率・待ち（秒） */
+export function assassinEffect(p: number) {
+  return { range: 1.5, mult: 2 + 0.15 * p, kill: 0.05 + 0.01 * p, cdSec: 30 - 1.5 * p };
+}
+/** 潜影兵の魔法 */
+export const SHADOW_SPELLS = ['shadowwarp', 'shadowslash', 'shadeswamp', 'hiddenhand', 'assassin'];
 /** 聖騎士の魔法 */
 export const PALADIN_SPELLS = ['selfheal', 'saintguard', 'knockaway', 'parry', 'holycharge'];
 /** 魔導重装の魔法 */
@@ -748,6 +796,11 @@ export function spellRange(key: string, p: number): number {
     case 'cannon': return cannonEffect(p).length;
     case 'saintguard': return saintguardEffect(p).range;
     case 'holycharge': return holyEffect(p).range;
+    case 'shadowwarp': return shadowwarpEffect(p).range;
+    case 'shadowslash': return shadowslashEffect(p).length;
+    case 'shadeswamp': return swampEffect(p).range;
+    case 'hiddenhand': return handEffect(p).range;
+    case 'assassin': return assassinEffect(p).range;
     case 'starray': return starrayEffect(p).range;
     case 'stellar': return stellarEffect(p).range;
     case 'meteor': return meteorEffect(p).range;
@@ -768,6 +821,8 @@ export function spellRadius(key: string, p: number): number {
     case 'summon': return pullEffect(p).radius;
     case 'curse': return curseEffect(p).radius;
     case 'holycharge': return holyEffect(p).radius;
+    case 'shadeswamp': return swampEffect(p).radius;
+    case 'hiddenhand': return handEffect(p).radius;
     case 'warp': return warpEffect(p).radius;
     case 'stop': return stopEffect(p).radius;
     case 'accel': return accelEffect(p).radius;
@@ -835,6 +890,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'saintguard': return saintguardEffect(p).cdSec * S;
     case 'knockaway': return knockEffect(p).cdSec * S;
     case 'holycharge': return holyEffect(p).cdSec * S;
+    case 'shadowwarp': return shadowwarpEffect(p).cdSec * S;
+    case 'shadowslash': return shadowslashEffect(p).cdSec * S;
+    case 'shadeswamp': return swampEffect(p).cdSec * S;
+    case 'hiddenhand': return handEffect(p).cdSec * S;
+    case 'assassin': return assassinEffect(p).cdSec * S;
     case 'distortion': return distortionEffect(p).cdDays * 24 * H;
     case 'starray': return starrayEffect(p).cdSec * S;
     case 'stellar': return stellarEffect(p).cdSec * S;
@@ -1065,6 +1125,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'autorepair': {
       const e = autorepairEffect(p);
       return `${fmtH(e.hours)}、傷の治る速さ×${r1(e.heal)}（間隔${fmtH(e.cdHours)}・${cast}）`;
+    }
+    case 'shadowwarp': {
+      const e = shadowwarpEffect(p);
+      return `射程${r1(e.range)}の誰かの背後へ移る（見えなくてよい。待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'shadowslash': {
+      const e = shadowslashEffect(p);
+      return `長さ${r1(e.length)}の直線の敵にダメージ${r1(e.dmg)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'shadeswamp': {
+      const e = swampEffect(p);
+      return `${area(e.radius)}を${r1(e.secs)}秒間影の沼に（全員の移動×${r1(e.mult)}・射撃の命中×${r1(e.acc)}・真っ暗）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'hiddenhand': {
+      const e = handEffect(p);
+      return `${area(e.radius)}の敵の武器を落とし、${r1(e.stunSec)}秒気絶・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'assassin': {
+      const e = assassinEffect(p);
+      return `となりの敵に与ダメ×${r1(e.mult)}・${Math.round(e.kill * 100)}%で即死（待ち${r1(e.cdSec)}秒・${cast}）`;
     }
     case 'selfheal': {
       const e = selfhealEffect(p);

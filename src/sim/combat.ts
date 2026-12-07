@@ -19,6 +19,7 @@ import { enhanceCd, imbueStrike } from './sword';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
 import { parried } from './paladin';
+import { shadeAcc } from './shadow';
 export type Unit = Colonist | Enemy;
 export const isColonist = (u: Unit): u is Colonist => 'needs' in u;
 
@@ -165,7 +166,8 @@ export function attack(w: World, a: Unit, t: Unit): void {
     gainXp(a, w, sk, 100); // 敵への攻撃1回
   }
   const nimble = sa.role === 'melee' && isColonist(t) && hasTrait(t, 'nimble') ? 0.15 : 0; // 身軽
-  if (w.rng.next() > sa.accuracy * rangedSky(w, sa.role) * (1 - st.evasion) * (1 - nimble)) {
+  const shade = sa.role === 'melee' ? 1 : shadeAcc(w, a, t); // シェイドスワンプ（潜影兵）
+  if (w.rng.next() > sa.accuracy * rangedSky(w, sa.role) * shade * (1 - st.evasion) * (1 - nimble)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }

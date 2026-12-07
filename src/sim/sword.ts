@@ -53,7 +53,7 @@ export function imbueStrike(w: World, a: Unit, t: Unit | Animal, sa: CombatStats
 }
 
 /** 物理の一撃（かならず当たる。防具は効く） */
-function physHit(w: World, a: Unit, t: Unit | Animal, base: number, wound: WoundKind): void {
+export function physHit(w: World, a: Unit, t: Unit | Animal, base: number, wound: WoundKind): void {
   if (gone(t)) return;
   if (isAnimal(t)) {
     if (!t.downed) hurtAnimal(w, t, Math.max(1, Math.round(base * (0.8 + w.rng.next() * 0.4))), a, wound);
@@ -72,7 +72,7 @@ function physHit(w: World, a: Unit, t: Unit | Animal, base: number, wound: Wound
 }
 
 /** チャージアタックの与ダメの元（近接武器・素手ならその与ダメ。射撃・魔法の武器なら固定） */
-function meleeBase(u: Unit): { dmg: number; wound: WoundKind; s: CombatStats } {
+export function meleeBase(u: Unit): { dmg: number; wound: WoundKind; s: CombatStats } {
   const s = statsOf(u);
   return s.role === 'melee' ? { dmg: s.damage, wound: s.wound, s } : { dmg: CHARGE_BASE_DAMAGE, wound: 'bruise', s };
 }

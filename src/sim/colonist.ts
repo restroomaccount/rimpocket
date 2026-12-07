@@ -1291,7 +1291,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : job.def === 'summonbook' ? '📓' : job.def === 'darkbook' ? '📔' : job.def === 'chronobook' ? '📘' : job.def === 'blastbook' ? '💥' : job.def === 'starbook' ? '🔭' : job.def === 'swordbook' ? '🗡' : job.def === 'heavybook' ? '🛡' : job.def === 'holybook' ? '⚜' : '🌱', 200);
+        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : job.def === 'summonbook' ? '📓' : job.def === 'darkbook' ? '📔' : job.def === 'chronobook' ? '📘' : job.def === 'blastbook' ? '💥' : job.def === 'starbook' ? '🔭' : job.def === 'swordbook' ? '🗡' : job.def === 'heavybook' ? '🛡' : job.def === 'holybook' ? '⚜' : job.def === 'shadowbook' ? '🌑' : '🌱', 200);
       }
       // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
       job.work++;

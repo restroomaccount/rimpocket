@@ -231,6 +231,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   if (m.cast) return '詠唱中';
   if (w && buffOf(u as Buffed, 'seal', w.tick)) return '魔法を封じられている';
   if (w && buffOf(u as Buffed, 'stop', w.tick)) return '時間が止まっている';
+  if (w && buffOf(u as Buffed, 'stun', w.tick)) return '気絶している';
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
   if (m.mana + 1e-6 < spellCost(u, key)) return 'マナが足りません';

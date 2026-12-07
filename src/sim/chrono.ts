@@ -24,6 +24,8 @@ import type { World } from './world';
 
 /** 時間が止まっている（ストップ） */
 export const stopped = (u: Buffed): boolean => !!u.buffs?.some((b) => b.key === 'stop');
+/** ストップ・気絶（ヒドゥンハンド）: その間は何もしない（tick を飛ばす） */
+export const frozen = (u: Buffed): boolean => !!u.buffs?.some((b) => b.key === 'stop' || b.key === 'stun');
 
 /** 年齢の下限・上限 */
 const MIN_AGE = 15;

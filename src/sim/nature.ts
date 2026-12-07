@@ -21,6 +21,8 @@ export interface GravityZone {
   until: number;
   /** 移動の倍率 */
   mult: number;
+  /** シェイドスワンプ（潜影兵）: 真っ暗で、射撃が当たりにくい */
+  shade?: boolean;
 }
 
 /** 植物が肩代わりできる量（満タン） */
@@ -143,6 +145,11 @@ export function applyNatureSpell(u: Mage, w: World, key: string, p: number, t: {
   return false;
 }
 
+/** そのマスがシェイドスワンプの中か */
+export function inShade(w: World, x: number, y: number): boolean {
+  for (const z of w.gravityZones) if (z.shade && z.until > w.tick && Math.abs(x - z.x) <= z.r && Math.abs(y - z.y) <= z.r) return true;
+  return false;
+}
 /** その場所の重力の場の移動倍率（場がなければ 1。重なれば強いほう） */
 export function gravityMult(w: World, x: number, y: number): number {
   let m = 1;

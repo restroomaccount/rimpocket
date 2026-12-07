@@ -46,10 +46,10 @@ import { SKY_BY_KEY, SNOW_DEEP, SNOW_SPEED, SNOW_THIN, snowLevel } from '../data
 import { FIRE_STEP, FireState, tickFires } from './fire';
 import { tickHealing, type HealZone } from './healing';
 import { guardMult } from './enchant';
-import { dryadAbsorb, regrowVigor, tickNature, type GravityZone } from './nature';
+import { dryadAbsorb, inShade, regrowVigor, tickNature, type GravityZone } from './nature';
 import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 import { corpsePawn } from './revive';
-import { stopped } from './chrono';
+import { frozen } from './chrono';
 import { shieldAbsorb } from './blast';
 import { tickTurrets, type Distortion } from './astro';
 import { fortressEffect, stellarEffect } from '../data/spells';
@@ -160,7 +160,7 @@ export interface Effect {
   x2: number;
   y2: number;
   /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy';
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -771,13 +771,13 @@ export class World implements PathGrid {
       tickWildlife(this);
     }
     // ストップで時間が止まっている者は何もしない（飢えも出血も進まない）
-    for (const c of this.colonists) if (!c.buffs || !stopped(c)) tickColonist(c, this);
-    for (const a of this.animals) if (!a.buffs || !stopped(a)) tickAnimal(a, this);
+    for (const c of this.colonists) if (!c.buffs || !frozen(c)) tickColonist(c, this);
+    for (const a of this.animals) if (!a.buffs || !frozen(a)) tickAnimal(a, this);
     if (this.animals.some((a) => a.gone)) {
       this.animals = this.animals.filter((a) => !a.gone);
       this.version++;
     }
-    for (const e of this.enemies) if (!e.buffs || !stopped(e)) tickEnemy(e, this);
+    for (const e of this.enemies) if (!e.buffs || !frozen(e)) tickEnemy(e, this);
     if (this.activeMagic.guard.length && this.tick % 10 === 0) this.fireGuards();
     tickTurrets(this);
     for (const v of this.visitors) tickVisitor(v, this);
@@ -1171,6 +1171,7 @@ export class World implements PathGrid {
   }
   /** マスの明るさ 0〜1。屋外は日光、部屋の中（壁で囲まれた所）は日が差さず明かりだけ。明かりは同じ部屋（屋外どうし）にだけ届く */
   lightAt(i: number): number {
+    if (this.gravityZones.length && inShade(this, i % this.width, Math.floor(i / this.width))) return 0; // シェイドスワンプ
     const room = this.roomAt(i);
     let l = room ? 0 : this.sunlight();
     if (l >= 1) return 1;
@@ -1199,6 +1200,11 @@ export class World implements PathGrid {
         const l = World.lampLight(Math.hypot(dx, dy), r);
         if (l > g[i]) g[i] = l;
       }
+    }
+    // シェイドスワンプ: 真っ暗
+    for (const z of this.gravityZones) {
+      if (!z.shade || z.until <= this.tick) continue;
+      for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) if (this.inBounds(x, y)) g[this.idx(x, y)] = 0;
     }
     return g;
   }

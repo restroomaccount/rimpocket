@@ -27,6 +27,8 @@ import { applyAstroSpell, astroAutoRange, astroSpotProblem, tryAstroInCombat } f
 import { applySwordSpell, swordAutoRange, tryBladeInCombat } from './sword';
 import { applyHeavySpell, heavyAutoRange, tryHeavyInCombat } from './heavy';
 import { applyPaladinSpell, holySpotProblem, paladinAutoRange, tryPaladinInCombat } from './paladin';
+import { SHADOW_SPELLS } from '../data/spells';
+import { applyShadowSpell, shadowAutoRange, shadowProblem, tryShadowInCombat } from './shadow';
 const ASTRO_TARGETED = new Set(['fortune', 'starray', 'stellar', 'meteor']);
 /** 視線の要らない魔法（空から落とす） */
 const NO_SIGHT = new Set(['starray', 'meteor']);
@@ -129,8 +131,8 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
     const f = anyPawn(w, t.id);
     if (!f) return '相手がいません';
     if (f !== (u as unknown) && dist(u, f) > range) return '遠すぎます';
-    if (f !== (u as unknown) && !hasLOS(w, u, f)) return '見えません';
-    return allyProblem(w, key, f);
+    if (f !== (u as unknown) && key !== 'shadowwarp' && !hasLOS(w, u, f)) return '見えません'; // シャドウワープは見えなくてよい
+    return allyProblem(w, key, f) ?? shadowProblem(w, u, key, t);
   }
   if (d.target === 'line') return t.x === u.x && t.y === u.y ? '方向を指定してください' : null;
   if (!w.inBounds(t.x, t.y)) return 'マップの外です';
@@ -156,6 +158,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'charge' || key === 'manaslash') return applySwordSpell(mage, w, key, p, t);
   if (key === 'fortress' || key === 'cannon') return applyHeavySpell(mage, w, key, p, t);
   if (key === 'saintguard' || key === 'holycharge') return applyPaladinSpell(mage, w, key, p, t);
+  if (SHADOW_SPELLS.includes(key)) return applyShadowSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -258,13 +261,13 @@ function areaSafe(w: World, u: Unit, key: string, x: number, y: number, r: numbe
 }
 
 /** 自動で使う順（強いもの・高いものから） */
-const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'freeze', 'ignite', 'bullet'];
+const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'shadowslash', 'freeze', 'ignite', 'bullet'];
 
 /** 自動で使う攻撃魔法の、いちばん長い射程（使える魔法がなければ 0） */
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u));
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u), shadowAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -286,6 +289,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryBladeInCombat(u, w, foe)) return true;
   if (tryHeavyInCombat(u, w, foe)) return true;
   if (tryPaladinInCombat(u, w, foe)) return true;
+  if (tryShadowInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;
