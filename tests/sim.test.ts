@@ -7241,3 +7241,64 @@ describe('体格と隊商', () => {
     expect(w.animals.some((a) => a.caravan !== undefined)).toBe(false);
   });
 });
+
+describe('隕石・汚れ・作業ゲージ', () => {
+  it('隕石: 建物のない場所に歪な岩の塊（4〜9マス）が降り、まわりの住人が傷つき、埋まった者ははじき出される', async () => {
+    const { meteorite } = await import('../src/sim/events');
+    const w = World.create(71);
+    const c = w.colonists[0];
+    openGround(w, c);
+    for (const [i] of [...w.items]) if (Math.abs(w.xy(i)[0] - c.x) <= 4 && Math.abs(w.xy(i)[1] - c.y) <= 4) w.items.delete(i);
+    const before = injSum(c.health);
+    expect(meteorite(w, [c.x, c.y])).toBe(true);
+    let rocks = 0;
+    for (let dy = -2; dy <= 3; dy++) for (let dx = -2; dx <= 3; dx++) {
+      const k = w.map.tiles[w.idx(c.x + dx, c.y + dy)];
+      if (k === TERRAIN_BY_KEY.rock.id || k === TERRAIN_BY_KEY.ironvein.id || k === TERRAIN_BY_KEY.manavein.id) rocks++;
+    }
+    expect(rocks).toBeGreaterThanOrEqual(4);
+    expect(rocks).toBeLessThanOrEqual(9);
+    expect(injSum(c.health)).toBeGreaterThan(before);
+    expect(w.walkable(w.idx(c.x, c.y))).toBe(true);
+  });
+
+  it('隕石: 建物のそばには落ちない', async () => {
+    const { meteorite } = await import('../src/sim/events');
+    const w = World.create(72);
+    const c = w.colonists[0];
+    openGround(w, c);
+    w.addThing('woodfloor', c.x + 1, c.y);
+    expect(meteorite(w, [c.x, c.y])).toBe(false);
+  });
+
+  it('隕石は年に1回くらい（重みが低め）', async () => {
+    const { EVENTS, METEORITE_WEIGHT } = await import('../src/sim/events');
+    const w = World.create(73);
+    w.tick = 20 * TICKS_PER_DAY;
+    const misc = EVENTS.filter((e) => e.cat === 'misc').reduce((s, e) => s + e.weight(w), 0);
+    const perYear = (60 / 2.5) * (METEORITE_WEIGHT / misc);
+    expect(perYear).toBeGreaterThan(0.5);
+    expect(perYear).toBeLessThan(2);
+  });
+
+  it('作業中はマス上の進捗ゲージが出る（採掘）', async () => {
+    const { workGauge } = await import('../src/sim/jobs');
+    const w = World.create(74);
+    const c = w.colonists[0];
+    openGround(w, c);
+    const i = w.idx(c.x + 1, c.y);
+    w.map.tiles[i] = TERRAIN_BY_KEY.rock.id;
+    w.structureVersion++;
+    w.designations.set(i, 'mine' as never);
+    expect(workGauge(w, c.x, c.y, c.job)).toBeNull();
+    let g = null;
+    for (let k = 0; k < 3000 && !g; k++) {
+      w.step();
+      if (c.job?.kind === 'mine') g = workGauge(w, c.x, c.y, c.job);
+    }
+    expect(g).not.toBeNull();
+    expect(g!.f).toBeGreaterThan(0);
+    expect(g!.f).toBeLessThanOrEqual(1);
+    expect([g!.x, g!.y]).toEqual([c.x + 1, c.y]);
+  });
+});

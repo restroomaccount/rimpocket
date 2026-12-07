@@ -795,6 +795,7 @@ function goto(c: Colonist, w: World, job: Job, target: number, adjacent: boolean
 /** 作業を進める。speedSkill: 速さに効くスキル（芸術の彫刻は経験値だけでスキルは速さに効かない） */
 function work(c: Colonist, w: World, job: Job, amount: number, skill: SkillKey | null, speedSkill: SkillKey | null = skill, bench?: Thing): boolean {
   if (job.kind !== 'clean' && skill !== 'medicine' && tidyUp(c, w, job)) return false;
+  job.workTotal = amount;
   job.work += workSpeed(c, speedSkill) * (bench ? w.benchEnergy(bench) : 1);
   if (skill) gainXp(c, w, skill, WORK_XP[skill] ?? 0.1);
   return job.work >= amount;
@@ -1366,6 +1367,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : job.def === 'summonbook' ? '📓' : job.def === 'darkbook' ? '📔' : job.def === 'chronobook' ? '📘' : job.def === 'blastbook' ? '💥' : job.def === 'starbook' ? '🔭' : job.def === 'swordbook' ? '🗡' : job.def === 'heavybook' ? '🛡' : job.def === 'holybook' ? '⚜' : job.def === 'shadowbook' ? '🌑' : job.def === 'commandbook' ? '🚩' : job.def === 'redbook' ? '🎴' : job.def === 'lightbook' ? '🌠' : '🌱', 200);
       }
       // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
+      job.workTotal = AWAKEN_TICKS;
       job.work++;
       if (job.work < AWAKEN_TICKS) return 'continue';
       w.takeItem(job.target, 1);
@@ -1514,6 +1516,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
+      job.workTotal = FINISH_TICKS;
       if (++job.work < FINISH_TICKS) return 'continue';
       w.effects.push({ x1: c.x, y1: c.y, x2: u.x, y2: u.y, kind: 'melee', until: w.tick + 14 });
       if (e) w.killEnemy(e, `${c.name}が${e.name}にトドメを刺した`);
@@ -1553,6 +1556,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         job.work = 0;
         job.fails = 0;
       }
+      job.workTotal = BEAT_TICKS;
       if (++job.work < BEAT_TICKS) return 'continue';
       job.work = 0;
       const [fx, fy] = w.xy(job.target);
@@ -1721,6 +1725,7 @@ function canCarry(c: Colonist, def: string): number {
 function animalWork(c: Colonist, w: World, job: Job, a: Animal): Status {
   const d = ANIMAL_BY_KEY[a.def];
   if (job.kind === 'pet') {
+    job.workTotal = 150;
     if (++job.work < 150) return 'continue';
     addThought(c, w, 'petted');
     emote(c, w, '♡');
@@ -1900,6 +1905,8 @@ function nextFilth(c: Colonist, w: World, job: Job): boolean {
   return true;
 }
 
+/** 泥のついた足で床を1歩歩いたとき、泥よごれを落とす確率 */
+export const FEET_DROP_CHANCE = 0.04;
 /**
  * 泥の持ち込み（RimWorld と同じ考え方）: 土・草などを歩くと足に泥がつき（最大3）、
  * 床や岩の地面を歩くとときどき落ちて「泥よごれ」になる
@@ -1909,7 +1916,7 @@ function trackFilth(c: Colonist, w: World, i: number): void {
   const natural = (!fl || !!fl.bp) && (TERRAINS[w.map.tiles[i]].cleanliness ?? 0) < 0;
   if (natural) {
     if ((c.feet ?? 0) < 3 && w.rng.next() < 0.25) c.feet = (c.feet ?? 0) + 1;
-  } else if (c.feet && w.rng.next() < 0.1) {
+  } else if (c.feet && w.rng.next() < FEET_DROP_CHANCE) {
     c.feet--;
     if (!c.feet) delete c.feet;
     w.addFilth(i, 'dirt');

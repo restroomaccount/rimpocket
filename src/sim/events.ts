@@ -7,7 +7,9 @@ import { JOB_BOOKS } from '../data/jobs';
 import { GIVEN_NAMES, SPECIES, SPECIES_BY_KEY } from '../data/species';
 import { CROP_BY_KEY } from '../data/crops';
 import { THING_BY_KEY } from '../data/things';
-import { spawnStray } from './animals';
+import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
+import { clearZoneTiles } from './zones';
+import { hurtAnimal, spawnStray } from './animals';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { addThought } from './colonist';
 import { spawnTrader, traderPresent } from './visitors';
@@ -79,6 +81,7 @@ export const EVENTS: EventDef[] = [
   } },
   { key: 'cargo', cat: 'misc', mood: 'good', weight: () => 1.5, fire: cargo },
   { key: 'meteor', cat: 'misc', mood: 'good', weight: () => 1, fire: meteor },
+  { key: 'meteorite', cat: 'misc', weight: (w) => (w.tick > 10 * TICKS_PER_DAY ? METEORITE_WEIGHT : 0), fire: meteorite },
   { key: 'blight', cat: 'misc', mood: 'bad', weight: (w) => (cropCount(w) >= 6 ? 1 : 0), fire: blight },
   { key: 'weather', cat: 'misc', mood: 'bad', weight: (w) => (w.weather ? 0 : 1), fire: weatherEvent },
   { key: 'request', cat: 'misc', weight: (w) => (w.tick > 5 * TICKS_PER_DAY ? 1 : 0), fire: request },
@@ -215,6 +218,126 @@ function meteor(w: World): boolean {
   const [x, y] = w.findWalkableNear(hx + w.rng.int(21) - 10, hy + w.rng.int(21) - 10);
   w.dropItem(x, y, 'manastone', 12 + w.rng.int(12));
   w.notice('☄ 魔石の流れ星が近くに落ちた！');
+  return true;
+}
+
+/** 隕石の重み（ほかの出来事は合わせて10前後・1.5〜3.5日おき → 年（60日）に1回くらい） */
+export const METEORITE_WEIGHT = 0.45;
+/** 隕石の爆発のダメージ（体の部位に散らすため3回に分ける。直撃は×1.5） */
+export const METEORITE_DMG = 18;
+/** 隕石に鉱脈が混じる確率 */
+export const METEORITE_ORE_CHANCE = 0.25;
+
+/** 隕石の形: 2×2〜3×3 の歪な塊（中心からのずれのマス） */
+function meteoriteShape(w: World): [number, number][] {
+  const big = w.rng.next() < 0.5;
+  const cells: [number, number][] = [];
+  if (big) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (dx && dy && w.rng.next() < 0.5) continue; // 角を欠く
+      cells.push([dx, dy]);
+    }
+  } else {
+    for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) cells.push([dx, dy]);
+    // 1〜2マスはみ出す
+    const bumps: [number, number][] = [[-1, 0], [-1, 1], [2, 0], [2, 1], [0, -1], [1, -1], [0, 2], [1, 2]];
+    for (let k = 1 + w.rng.int(2); k > 0; k--) {
+      const b = bumps.splice(w.rng.int(bumps.length), 1)[0];
+      cells.push(b);
+    }
+  }
+  return cells;
+}
+
+/**
+ * 隕石: 建物のない場所に 2×2〜3×3 の歪な岩の塊が降る。まわり1マスまで爆発のダメージ（敵味方・動物）、
+ * 塊のマスの物（木・作物）はつぶれて岩山に。ときどき鉄や魔石の鉱脈が混じる
+ */
+export function meteorite(w: World, at?: [number, number]): boolean {
+  const shape = meteoriteShape(w);
+  const at2 = (i: number) => [w.mainAt(i), w.floorAt(i)].filter((t): t is NonNullable<typeof t> => !!t);
+  const built = (i: number) => {
+    return at2(i).some((t) => {
+      const c = THING_BY_KEY[t.def].category;
+      return c !== 'plant' && c !== 'crop';
+    });
+  };
+  const fits = (cx: number, cy: number) => {
+    for (const [dx, dy] of shape) {
+      const x = cx + dx, y = cy + dy;
+      if (x < 2 || y < 2 || x >= w.width - 2 || y >= w.height - 2) return false;
+      const i = w.idx(x, y);
+      const ter = TERRAINS[w.map.tiles[i]];
+      if (!ter.passable || ter.key === 'shallow' || w.items.has(i)) return false;
+    }
+    // 塊とまわり1マスに建物（壁・床・家具・設計図）がない
+    for (const [dx, dy] of shape) for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) {
+      const x = cx + dx + ex, y = cy + dy + ey;
+      if (w.inBounds(x, y) && built(w.idx(x, y))) return false;
+    }
+    return true;
+  };
+  let spot: [number, number] | null = null;
+  if (at) spot = fits(at[0], at[1]) ? at : null;
+  else for (let k = 0; k < 80 && !spot; k++) {
+    const x = 2 + w.rng.int(w.width - 4), y = 2 + w.rng.int(w.height - 4);
+    if (fits(x, y)) spot = [x, y];
+  }
+  if (!spot) return false;
+  const [cx, cy] = spot;
+  const tiles = shape.map(([dx, dy]) => w.idx(cx + dx, cy + dy));
+  const inBlob = new Set(tiles);
+  const nearBlob = (x: number, y: number) => shape.some(([dx, dy]) => Math.abs(cx + dx - x) <= 1 && Math.abs(cy + dy - y) <= 1);
+  // 爆発のダメージ（打撲2・やけど1）
+  const hits = (x: number, y: number) => (inBlob.has(w.idx(x, y)) ? 1.5 : 1);
+  const part = (base: number) => Math.max(1, Math.round((base / 3) * (0.8 + w.rng.next() * 0.4)));
+  let hurt = 0;
+  for (const c of [...w.colonists]) {
+    if (!nearBlob(c.x, c.y)) continue;
+    hurt++;
+    for (let k = 0; k < 3 && w.colonists.includes(c); k++) w.hurtColonist(c, part(METEORITE_DMG * hits(c.x, c.y)), k < 2 ? 'bruise' : 'burn');
+  }
+  for (const e of [...w.enemies]) {
+    if (!nearBlob(e.x, e.y)) continue;
+    for (let k = 0; k < 3 && w.enemies.includes(e); k++) w.hurtEnemy(e, part(METEORITE_DMG * hits(e.x, e.y)), k < 2 ? 'bruise' : 'burn');
+  }
+  for (const a of [...w.animals]) {
+    if (a.gone || !nearBlob(a.x, a.y)) continue;
+    for (let k = 0; k < 3 && !a.gone; k++) hurtAnimal(w, a, part(METEORITE_DMG * hits(a.x, a.y)), undefined, k < 2 ? 'bruise' : 'burn');
+  }
+  // 塊のマスの木・作物はつぶれる
+  for (const i of tiles) for (const th of at2(i)) w.removeThing(th.id);
+  // 岩山になる（ときどき1〜2マスが鉱脈）
+  const rock = TERRAIN_BY_KEY.rock.id, iron = TERRAIN_BY_KEY.ironvein.id, mana = TERRAIN_BY_KEY.manavein.id;
+  let ores = 0;
+  if (w.rng.next() < METEORITE_ORE_CHANCE) ores = 1 + w.rng.int(2);
+  const oreKind = w.rng.next() < 2 / 3 ? iron : mana;
+  const order = [...tiles];
+  for (const i of tiles) {
+    w.map.tiles[i] = rock;
+    w.rockHp.delete(i);
+    w.designations.delete(i);
+    if (w.snow[i]) w.setSnow(i, 0);
+    if (w.fires.map.delete(i)) w.fires.version++;
+    while (w.filth.has(i)) w.cleanFilth(i);
+  }
+  for (let k = 0; k < ores && order.length; k++) w.map.tiles[order.splice(w.rng.int(order.length), 1)[0]] = oreKind;
+  clearZoneTiles(w, tiles);
+  w.structureVersion++;
+  w.terrainVersion++;
+  w.decorVersion++;
+  w.version++;
+  // 埋まった者は近くへはじき出す
+  for (const u of [...w.colonists, ...w.enemies, ...w.animals, ...w.visitors]) {
+    if (!inBlob.has(w.idx(u.x, u.y))) continue;
+    const [nx, ny] = w.findWalkableNear(u.x, u.y);
+    u.x = nx;
+    u.y = ny;
+    u.path = [];
+  }
+  w.effects.push({ x1: cx, y1: cy, x2: cx, y2: cy, kind: 'meteor', until: w.tick + 100, r: 1 });
+  const ore = ores ? `（${oreKind === iron ? '鉄' : '魔石'}の鉱脈まじり）` : '';
+  w.notice(`☄ 隕石が落ちてきた！ 岩の塊${tiles.length}マス${ore}${hurt ? `・${hurt}人が巻き込まれた` : ''}`);
   return true;
 }
 

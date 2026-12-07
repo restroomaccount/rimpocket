@@ -10,6 +10,8 @@ import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './typ
 import type { Animal } from './animals';
 import type { World } from './world';
 import { FOOD_KIT, cargoIndex, isKitFood, kitCount } from './inventory';
+import { FILTHS } from './roomStats';
+import { RESEARCH_BY_KEY } from '../data/research';
 
 export const JOB_LABEL: Record<JobKind, string> = {
   wander: 'おさんぽ', clean: '掃除', idle: 'ぼーっとしている', eat: '食事', sleep: '睡眠',
@@ -859,4 +861,30 @@ export function findJoy(c: Colonist, w: World): Job | null {
     }
   }
   return pickReachable(c, w, cands) ?? makeJob('relax', w.idx(c.x, c.y));
+}
+
+/**
+ * マス上の作業の進捗ゲージ（表示用）: 作業しているマスと進み具合 0..1。作業中でなければ null。
+ * 隣のマスで作業していればそのマス、離れた相手（動物など）なら作業している本人のマスに出す。
+ * 建築は設計図の進捗バーがあるので出さない。研究は研究テーマ全体の進み具合
+ */
+export function workGauge(w: World, x: number, y: number, job: Job | null | undefined): { x: number; y: number; f: number } | null {
+  if (!job) return null;
+  const at = (i: number, f: number) => {
+    const [tx, ty] = w.xy(i);
+    const near = Math.max(Math.abs(tx - x), Math.abs(ty - y)) <= 1;
+    return { x: near ? tx : x, y: near ? ty : y, f: Math.max(0, Math.min(1, f)) };
+  };
+  if ((job.tidy ?? -1) >= 0 && job.tidyWork) {
+    const f = w.filth.get(job.tidy!);
+    return f ? at(job.tidy!, job.tidyWork / FILTHS[f.kind].cleanTicks) : null;
+  }
+  if (job.kind === 'build') return null;
+  if (job.kind === 'research') {
+    const k = w.research.current;
+    if (!k || job.stage < 1) return null;
+    return at(job.target, (w.research.progress[k] ?? 0) / RESEARCH_BY_KEY[k].cost);
+  }
+  if (!job.workTotal || job.work <= 0) return null;
+  return at(job.target, job.work / job.workTotal);
 }

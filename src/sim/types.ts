@@ -107,6 +107,8 @@ export interface Job {
   /** 調教の項目（TrainKey） */
   train?: string;
   work: number;
+  /** 作業の必要量（work がここに達したら終わり。マス上の進捗ゲージ用） */
+  workTotal?: number;
   reserve: string[];
   fails: number;
   /** 作業・就寝前の軽い掃除: 今落としている汚れのマス（-1 = 済み） */

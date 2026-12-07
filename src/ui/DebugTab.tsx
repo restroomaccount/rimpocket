@@ -22,7 +22,7 @@ import { ignite } from '../sim/fire';
 import { spawnSummons } from '../sim/summon';
 
 const EVENT_LABEL: Record<string, string> = {
-  wanderer: '旅人', trader: '行商人', cargo: '荷車', meteor: '魔石の流星', blight: '枯れ病', weather: '寒波/熱波',
+  wanderer: '旅人', trader: '行商人', cargo: '荷車', meteor: '魔石の流星', meteorite: '隕石', blight: '枯れ病', weather: '寒波/熱波',
   request: '頼みごと', allyGift: '贈り物', herd: '動物の群れ', raid: '襲撃（今の規模）', stray: 'はぐれ動物',
 };
 

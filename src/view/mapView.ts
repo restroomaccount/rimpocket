@@ -3,6 +3,7 @@ import { orderOn } from '../sim/command';
 import { dryadOn } from '../sim/nature';
 import { boostOn, profOf } from '../sim/magic';
 import { castProgress } from '../sim/spellcast';
+import { workGauge } from '../sim/jobs';
 import { SPELL_BY_KEY, orderEffect, spellRadius, spellRange } from '../data/spells';
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
@@ -1320,6 +1321,17 @@ export class MapView {
 
     // 攻撃エフェクト
     const fx = this.fx.clear();
+    // 作業の進捗ゲージ（作業しているマスの下端。住人と召喚獣）
+    if (this.cam.scale > MARKER_FULL) {
+      const gauge = (g: ReturnType<typeof workGauge>) => {
+        if (!g) return;
+        const px = g.x * TILE + 3, py = g.y * TILE + TILE - 6, wd = TILE - 6;
+        fx.rect(px - 1, py - 1, wd + 2, 5).fill({ color: 0x1a1410, alpha: 0.75 });
+        fx.rect(px, py, wd * g.f, 3).fill(0x7ad0ff);
+      };
+      for (const c of world.colonists) if (!c.downed && !c.drafted) gauge(workGauge(world, c.x, c.y, c.job));
+      for (const a of world.animals) if (a.summon?.job && !a.gone) gauge(workGauge(world, a.x, a.y, a.summon.job));
+    }
     for (const f of world.effects) {
       const x1 = (f.x1 + 0.5) * TILE, y1 = (f.y1 + 0.5) * TILE, x2 = (f.x2 + 0.5) * TILE, y2 = (f.y2 + 0.5) * TILE;
       if (f.kind === 'spell') {

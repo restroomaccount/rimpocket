@@ -375,6 +375,7 @@ function runJob(w: World, a: Animal, job: Job): Status {
         job.work = 0;
       }
       job.work += speed;
+      job.workTotal = FILTHS[f.kind].cleanTicks;
       if (job.work < FILTHS[f.kind].cleanTicks) return 'continue';
       job.work = 0;
       return w.cleanFilth(job.target) ? 'done' : 'continue';
@@ -389,6 +390,7 @@ function runJob(w: World, a: Animal, job: Job): Status {
         job.work = 0;
       }
       job.work += speed;
+      job.workTotal = MINE_WORK;
       if (w.tick % 40 === a.id % 40) w.effects.push({ x1: a.x, y1: a.y, x2: w.xy(job.target)[0], y2: w.xy(job.target)[1], kind: 'melee', until: w.tick + 10 });
       if (job.work < MINE_WORK) return 'continue';
       w.mineTile(job.target);

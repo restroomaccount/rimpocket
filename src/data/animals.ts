@@ -200,6 +200,6 @@ export const combatTaken = (lv: number) => Math.max(0.2, 1 - 0.08 * lv);
 /** 発育の倍率（産物の量・部位の耐久） */
 export const growthMult = (lv: number) => 1 + 0.2 * lv;
 /** 家畜が床（部屋の中・床の上）を歩いたとき汚す確率（1歩ごと）。清潔1ごとに−20% */
-export const ANIMAL_FILTH_CHANCE = 0.05;
+export const ANIMAL_FILTH_CHANCE = 0.02;
 /** 家畜の眠り: 起きて18時間で眠気0。寝る時間帯（22時〜6時） */
 export const ANIMAL_SLEEP_HOURS: [number, number] = [22, 6];
