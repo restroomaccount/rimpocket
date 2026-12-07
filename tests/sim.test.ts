@@ -6524,3 +6524,183 @@ describe('魔法とジョブ（その14: 潜影兵）', () => {
     expect(c.magic!.cast!.key).toBe('shadowslash');
   });
 });
+
+import { atkOrderEffect, defOrderEffect, exhaustionEffect, orderEffect, workOrderEffect } from '../src/data/spells';
+import { tryCommandInCombat, tryAutoCommand } from '../src/sim/command';
+import { tickMagic } from '../src/sim/magic';
+import { downPain } from '../src/sim/health';
+
+/** 指揮官 Lv25（全部の魔法）。マナ多め・ほかの住人は仕事をしない */
+const archcommander = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { commander: { level: 25, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'commander');
+  c.magic.mana = 999;
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+/** tickMagic を1回ぶん（MAGIC_TICK の倍数の tick に合わせる） */
+const magicTick = (w: World, c: Colonist) => {
+  while ((w.tick + c.id) % 60 !== 0) w.tick++;
+  tickMagic(c, w, { awake: true, canAct: true, support: true });
+};
+
+describe('魔法とジョブ（その15: 指揮官）', () => {
+  it('指揮官 Lv1/5/10/18/25 で覚える。書は取引で手に入る', () => {
+    const w = noTraits(World.create(1401));
+    const c = w.colonists[0];
+    takeJob(c, w, 'commander');
+    expect(Object.keys(c.magic!.spells)).toEqual(['atkorder']);
+    const { c: d } = archcommander(1402);
+    for (const k of ['atkorder', 'deforder', 'workorder', 'exhaustion', 'rescue']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'commandbook')).toBe(true);
+  });
+
+  it('オーダーは1つだけオンにでき、オンの間は最大マナが減る', () => {
+    const { w, c } = archcommander(1403);
+    const m = c.magic!;
+    const base = maxMana(m);
+    expect(toggleSpell(c, w, 'atkorder', true)).toBe(true);
+    expect(maxMana(m)).toBeCloseTo(base - orderEffect(0).manaPenalty);
+    expect(toggleSpell(c, w, 'workorder', true)).toBe(true);
+    expect(m.spells.atkorder.on).toBe(false);
+    expect(m.spells.workorder.on).toBe(true);
+    expect(maxMana(m)).toBeCloseTo(base - orderEffect(0).manaPenalty); // 重ならない
+    toggleSpell(c, w, 'workorder', false);
+    expect(maxMana(m)).toBeCloseTo(base);
+  });
+
+  it('アタックオーダー: 範囲の住人の与ダメと攻撃の速さが上がる（範囲の外は変わらない）', () => {
+    const { w, c } = archcommander(1404);
+    openGround(w, c);
+    const [near, far] = [w.colonists[1], w.colonists[2]];
+    near.x = near.fromX = c.x + 3;
+    near.y = near.fromY = c.y;
+    const b0 = statsOf(near);
+    toggleSpell(c, w, 'atkorder', true);
+    magicTick(w, c);
+    const b1 = statsOf(near);
+    expect(b1.damage).toBeCloseTo(b0.damage * (1 + atkOrderEffect(0).dmg));
+    expect(b1.cooldown).toBeLessThan(b0.cooldown);
+    expect(far.buffs?.some((b) => b.key === 'atkOrder')).toBeFalsy();
+    expect(c.buffs!.some((b) => b.key === 'atkOrder')).toBe(true); // 自分にも
+    // オフにすると少しで切れる
+    toggleSpell(c, w, 'atkorder', false);
+    run(w, 300);
+    expect(near.buffs?.some((b) => b.key === 'atkOrder')).toBeFalsy();
+  });
+
+  it('ディフェンスオーダー: 受けるダメージが減り、ダウンしにくい。家畜と捕虜にも効く', () => {
+    const { w, c } = archcommander(1405);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    const pet = spawnStray(w, 'moongoat')!;
+    pet.tame = true;
+    pet.x = pet.fromX = c.x - 2;
+    pet.y = pet.fromY = c.y;
+    const pr = placeFoe(w, c.x, c.y + 2);
+    pr.state = 'prisoner';
+    const raider = placeFoe(w, c.x + 1, c.y + 1);
+    expect(guardMultOf(o)).toBe(1);
+    const pain0 = downPain(o);
+    toggleSpell(c, w, 'deforder', true);
+    magicTick(w, c);
+    expect(guardMultOf(o)).toBeCloseTo(1 - defOrderEffect(0).cut);
+    expect(downPain(o)).toBeCloseTo(pain0 + defOrderEffect(0).pain);
+    expect(pet.buffs?.some((b) => b.key === 'defOrder')).toBe(true);
+    expect(pr.buffs?.some((b) => b.key === 'defOrder')).toBe(true);
+    expect(raider.buffs?.some((b) => b.key === 'defOrder')).toBeFalsy(); // 敵にはかからない
+  });
+
+  it('ワークオーダー: 作業速度と移動が上がる', () => {
+    const { w, c } = archcommander(1406);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    const ws0 = workSpeedOf(o, 'construction');
+    const mv0 = statsOf(o).moveMult;
+    toggleSpell(c, w, 'workorder', true);
+    magicTick(w, c);
+    expect(workSpeedOf(o, 'construction')).toBeCloseTo(ws0 * (1 + workOrderEffect(0).work));
+    expect(statsOf(o).moveMult).toBeCloseTo(mv0 * (1 + workOrderEffect(0).move));
+  });
+
+  it('エグゾーション: まわりの敵と野生動物を気絶させる。味方・家畜・範囲の外には効かない', () => {
+    const { w, c } = archcommander(1407);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 2, c.y);
+    const farE = placeFoe(w, c.x + exhaustionEffect(0).radius + 2, c.y);
+    const wild = spawnStray(w, 'moongoat')!;
+    wild.x = wild.fromX = c.x - 2;
+    wild.y = wild.fromY = c.y;
+    const pet = spawnStray(w, 'moongoat')!;
+    pet.tame = true;
+    pet.x = pet.fromX = c.x;
+    pet.y = pet.fromY = c.y - 2;
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 1;
+    o.y = o.fromY = c.y + 1;
+    expect(castSpell(c, w, 'exhaustion')).toBe(true);
+    const stun = (u: { buffs?: { key: string }[] }) => !!u.buffs?.some((b) => b.key === 'stun');
+    expect(stun(e)).toBe(true);
+    expect(stun(wild)).toBe(true);
+    expect(stun(farE)).toBe(false);
+    expect(stun(pet)).toBe(false);
+    expect(stun(o)).toBe(false);
+    expect(cannotCast(c, w, 'exhaustion')).not.toBeNull(); // 待ち時間
+  });
+
+  it('レスキューオーダー: 範囲の味方（住人・家畜・捕虜）のけがを最高の質で手当てする。敵はしない', () => {
+    const { w, c } = archcommander(1408);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 3;
+    o.y = o.fromY = c.y;
+    w.hurtColonist(o, 12, 'cut');
+    const pr = placeFoe(w, c.x + 4, c.y);
+    pr.state = 'prisoner';
+    pr.health.injuries.push({ part: 'torso', kind: 'cut', dmg: 6 });
+    const raider = placeFoe(w, c.x + 3, c.y + 1);
+    raider.health.injuries.push({ part: 'torso', kind: 'cut', dmg: 6 });
+    expect(o.health.injuries.some((i) => i.tq === undefined)).toBe(true);
+    expect(castSpell(c, w, 'rescue', { x: c.x + 3, y: c.y })).toBe(true);
+    expect(o.health.injuries.every((i) => i.tq === 1)).toBe(true);
+    expect(o.tended).toBe(true);
+    expect(pr.health.injuries.every((i) => i.tq === 1)).toBe(true);
+    expect(raider.health.injuries.some((i) => i.tq === undefined)).toBe(true);
+  });
+
+  it('自動: 手当てのないけが人にレスキューオーダー、敵が2人以上まわりにいればエグゾーション', () => {
+    const { w, c } = archcommander(1409);
+    openGround(w, c);
+    c.magic!.spells.rescue.auto = true;
+    c.magic!.spells.exhaustion.auto = true;
+    expect(tryAutoCommand(c, w)).toBe(false); // けが人がいない
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    w.hurtColonist(o, 10, 'cut');
+    expect(tryAutoCommand(c, w)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('rescue');
+    delete c.magic!.cast;
+    const e = placeFoe(w, c.x + 3, c.y + 2);
+    expect(tryCommandInCombat(c, w, e)).toBe(false); // 1人で離れている
+    placeFoe(w, c.x - 2, c.y);
+    expect(tryCommandInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('exhaustion');
+  });
+
+  it('家畜の攻撃にもパワー（与ダメ）がのる', () => {
+    const w = noTraits(World.create(1410));
+    const pet = spawnStray(w, 'moongoat')!;
+    pet.tame = true;
+    expect(powerMultOf(pet)).toBe(1);
+    pet.buffs = [{ key: 'atkOrder', until: w.tick + 999, power: 0 }];
+    expect(powerMultOf(pet)).toBeCloseTo(1 + atkOrderEffect(0).dmg);
+  });
+});

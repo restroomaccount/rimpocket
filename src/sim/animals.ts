@@ -5,8 +5,8 @@ import {
 } from '../data/animals';
 import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
-import { guardMult, quickMove } from './enchant';
-import { healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
+import { guardMult, powerMult, quickCooldown, quickMove } from './enchant';
+import { DOWN_PAIN, painBonus, healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
 import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
@@ -317,7 +317,7 @@ export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, ki
   const r = injureHealth(a.health, pickPart(a.health, w.rng.next()), kind, dmg);
   a.emote = { text: r.lost ? `-${dmg} ${partName(a.health, r.part)}` : `-${dmg}`, until: w.tick + (r.lost ? 100 : 40) };
   if (r.fatal) return killAnimal(w, a, `${animalName(a)}は${partName(a.health, r.part)}に致命傷を負った`);
-  if (healthDown(a.health)) return downAnimal(w, a);
+  if (healthDown(a.health, DOWN_PAIN + painBonus(a))) return downAnimal(w, a);
   a.heldBy = 0;
   if (!from) return;
   // すでに怒っていれば相手を変えずに戦い続ける
@@ -371,7 +371,7 @@ export function findTarget(w: World, id: number): Target | null {
 /** 動物の格闘の一撃（きば・つめ・けり） */
 export function animalAttack(w: World, a: Animal, t: Target): void {
   const atk = ANIMAL_BY_KEY[a.def].attack;
-  a.cooldown = atk.cooldown;
+  a.cooldown = Math.round(atk.cooldown * quickCooldown(a)); // クイック・アタックオーダー
   w.effects.push({ x1: a.x, y1: a.y, x2: t.u.x, y2: t.u.y, kind: 'melee', until: w.tick + 14 });
   const st = t.kind === 'animal' ? null : statsOf(t.u);
   if (w.rng.next() > 0.8 * curseAcc(a) * (1 - (st?.evasion ?? 0))) {
@@ -379,7 +379,7 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
     return;
   }
   const armor = atk.wound === 'burn' ? (st?.armor ?? 0) * 0.5 : st?.armor ?? 0;
-  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a);
+  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a) * powerMult(a); // パワー・アタックオーダー
   const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
   if (parried(w, t.u, false)) return; // パリィ（聖騎士）
@@ -469,8 +469,8 @@ export function tickAnimal(a: Animal, w: World): void {
   // 出血・傷の治り。血が尽きたら死ぬ。ダウンから回復したら起き上がる
   if (w.tick % HEALTH_INTERVAL === a.id % HEALTH_INTERVAL && (a.health.injuries.length || a.health.blood < 1)) {
     if (tickHealth(a.health, HEALTH_INTERVAL, (a.asleep ? (onAnimalBed(w, a) === 'bed' ? 1.6 : 1.1) : 1) * buffPower(a, 'regen', w.tick, 1) * deathlessHeal(a)) === 'bled') return killAnimal(w, a, `${a.tame ? a.name : def.name}は血を流しすぎて死んでしまった`);
-    if (!a.downed && healthDown(a.health)) downAnimal(w, a);
-    else if (a.downed && healthCanGetUp(a.health)) {
+    if (!a.downed && healthDown(a.health, DOWN_PAIN + painBonus(a))) downAnimal(w, a);
+    else if (a.downed && healthCanGetUp(a.health, DOWN_PAIN + painBonus(a))) {
       a.downed = false;
       a.finishWanted = false;
       w.version++;

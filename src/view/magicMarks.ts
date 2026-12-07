@@ -14,6 +14,9 @@ export interface MagicHolder {
   aura?: Graphics;
   /** ドライアディケーション中の葉のオーラ */
   leaf?: Graphics;
+  /** 指揮官のオーダーの範囲の輪（key と半径が変わったら作り直す） */
+  order?: Graphics;
+  orderSig?: string;
 }
 
 /** ジョブのマーク1つ（金の縁取り・ジョブの色の丸・白い1文字） */
@@ -98,4 +101,36 @@ export function syncLeafAura(h: MagicHolder, on: boolean, t: number, behind: Con
   const p = Math.sin(t * 2.4 + (h.root.x + h.root.y) * 0.01);
   h.leaf.alpha = 0.8 + 0.2 * p;
   h.leaf.y = p * 1.5;
+}
+
+/** オーダーの色（アタック=赤・ディフェンス=青・ワーク=黄） */
+const ORDER_COLOR: Record<string, number> = { atkorder: 0xe8503a, deforder: 0x4a90e0, workorder: 0xe8b830 };
+
+/**
+ * 指揮官のオーダー中の範囲の輪（足元を中心に、半径 r マスの四角。px = 1マスの大きさ）と、頭上の小さな旗。t: 秒
+ */
+export function syncOrderAura(h: MagicHolder, key: string | undefined, r: number, px: number, t: number, behind: Container): void {
+  if (!key) {
+    if (h.order) h.order.visible = false;
+    return;
+  }
+  const sig = `${key}:${r}`;
+  if (h.orderSig !== sig) {
+    h.order?.destroy();
+    h.orderSig = sig;
+    const col = ORDER_COLOR[key] ?? 0xffffff;
+    const half = (r + 0.5) * px;
+    const g = new Graphics()
+      .roundRect(-half, -half + px * 0.25, half * 2, half * 2, px * 0.6).fill({ color: col, alpha: 0.05 })
+      .roundRect(-half, -half + px * 0.25, half * 2, half * 2, px * 0.6).stroke({ width: 2, color: col, alpha: 0.55 })
+      .ellipse(0, 7, 15, 5.5).fill({ color: col, alpha: 0.35 })
+      .ellipse(0, 7, 15, 5.5).stroke({ width: 1.4, color: col, alpha: 0.9 });
+    // 頭上の小さな旗
+    g.moveTo(10, -30).lineTo(10, -14).stroke({ width: 1.2, color: 0x3a2810 });
+    g.poly([10, -30, 18, -27, 10, -24]).fill(col).stroke({ width: 0.6, color: 0x3a2810 });
+    h.order = g;
+    h.root.addChildAt(g, Math.max(0, h.root.getChildIndex(behind)));
+  }
+  h.order!.visible = true;
+  h.order!.alpha = 0.8 + 0.2 * Math.sin(t * 2 + (h.root.x + h.root.y) * 0.01);
 }

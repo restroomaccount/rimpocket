@@ -29,7 +29,7 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { guardShot, hasLOS } from './combat';
 import { addThought } from './colonist';
-import { healthDown, healthFromFrac, healthFromHp, injure, injureHealth, newHealth, PART_BY_KEY, partName, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
+import { DOWN_PAIN, painBonus, healthDown, healthFromFrac, healthFromHp, injure, injureHealth, newHealth, PART_BY_KEY, partName, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
 import type { Role } from '../data/gear';
 import { dressStarter, emptyGear } from './apparel';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
@@ -159,8 +159,8 @@ export interface Effect {
   y1: number;
   x2: number;
   y2: number;
-  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin';
+  /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃・shout: エグゾーションの一喝の波・rescue: レスキューオーダーの手当ての光 */
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin' | 'shout' | 'rescue';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -900,7 +900,7 @@ export class World implements PathGrid {
     if (r.fatal) this.killEnemy(e, `${e.name}は${partName(e.health, r.part)}に致命傷を負って倒れた`);
     else {
       if (r.lost) this.onLog(`${e.name}の${partName(e.health, r.part)}が失われた`);
-      if (healthDown(e.health)) this.downEnemy(e);
+      if (healthDown(e.health, DOWN_PAIN + painBonus(e))) this.downEnemy(e);
     }
     return r;
   }

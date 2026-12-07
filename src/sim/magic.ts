@@ -9,7 +9,7 @@ import type { Rng } from '../core/rng';
 import {
   CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, OUTSIDER_DRUID_SHARE, OUTSIDER_ENCHANTER_SHARE, jobXpToNext,
 } from '../data/jobs';
-import { MAX_PROF, SPELL_BY_KEY, armoredEffect, parryEffect, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
+import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, orderEffect, armoredEffect, parryEffect, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
 import { tryAutoHeal } from './healing';
@@ -22,6 +22,7 @@ import { castDistortion, tryAutoAstro } from './astro';
 import { castSwordSelf } from './sword';
 import { castHeavySelf, tryAutoHeavy } from './heavy';
 import { castPaladinSelf, tryAutoPaladin } from './paladin';
+import { castCommanderSelf, orderOn, tickOrders, tryAutoCommand } from './command';
 
 export interface SpellState {
   /** 累計の使用回数（熟練度のもと） */
@@ -122,7 +123,8 @@ export function maxMana(m: MagicState | undefined): number {
   // オン/オフの魔法の代償（身体強化・ドライアディケーション）
   const b = (boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0) + (m.spells.dryad?.on ? dryadEffect(profOf(m, 'dryad')).manaPenalty : 0)
     + (m.spells.overdrive?.on ? overdriveEffect(profOf(m, 'overdrive')).manaPenalty : 0)
-    + (m.spells.armored?.on ? armoredEffect(profOf(m, 'armored')).manaPenalty : 0); // 超強化・アームド
+    + (m.spells.armored?.on ? armoredEffect(profOf(m, 'armored')).manaPenalty : 0) // 超強化・アームド
+    + ((o) => (o ? orderEffect(profOf(m, o)).manaPenalty : 0))(orderOn(m)); // 指揮官のオーダー（1つだけ）
   return Math.max(0, baseMaxMana(m) - b);
 }
 /** マナ回復（1分あたり。集中持続を含む） */
@@ -329,6 +331,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castHeavySelf(u, w, key, p);
   } else if (key === 'selfheal' || key === 'knockaway') {
     castPaladinSelf(u, w, key, p);
+  } else if (key === 'exhaustion') {
+    castCommanderSelf(u, w, key, p);
   } else if (key === 'distortion') {
     castDistortion(u, w, p);
   } else if (key === 'focus') {
@@ -360,6 +364,8 @@ export function toggleSpell(u: Mage, w: World | null, key: string, on: boolean):
   const m = u.magic;
   const s = m?.spells[key];
   if (!m || !s || SPELL_BY_KEY[key]?.kind !== 'toggle' || !!s.on === on) return false;
+  // 指揮官のオーダーは同時に1つだけ（ユーザー決定）: ほかのオーダーをオフに
+  if (on && ORDER_SPELLS.includes(key)) for (const k of ORDER_SPELLS) if (k !== key && m.spells[k]?.on) (m.spells[k].on = false), (m.spells[k].onTicks = 0);
   s.on = on;
   s.onTicks = 0;
   m.mana = Math.min(m.mana, maxMana(m));
@@ -415,6 +421,7 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
     }
   }
   if (!opts.canAct) return cancelCast(u);
+  tickOrders(u, w); // 指揮官のオーダー（オーラ）
   if (m.cast) return;
   const focus = m.spells.focus;
   if (focus?.auto && !((m.focusUntil ?? 0) > w.tick) && !cannotCast(u, w, 'focus')) return void beginCast(u, w, 'focus');
@@ -422,6 +429,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   if (opts.support && tryAutoHeal(u, w)) return;
   // 付与術士の魔法（かかっていない味方がいれば）
   if (opts.support && tryAutoEnchant(u, w)) return;
+  // レスキューオーダー（手当てされていないけがの味方がいれば）
+  if (opts.support && tryAutoCommand(u, w)) return;
   // 占星術士の魔法（ディストーション・占い）
   if (opts.support && tryAutoAstro(u, w)) return;
   // オートリペア（けがをしていたら）

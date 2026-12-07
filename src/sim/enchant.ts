@@ -21,6 +21,7 @@ import { deathlessTaken } from './necro';
 import { armoredMult } from './heavy';
 import { fortuneCarry, fortuneDmg, fortuneMove } from './astro';
 import type { World } from './world';
+import { orderCooldown, orderDmg, orderMove, orderTaken } from './command';
 
 /** 効いている付与の熟練度（なければ undefined。切れたものは毎秒掃除される） */
 function enchantP(u: Buffed, key: string): number | undefined {
@@ -29,7 +30,7 @@ function enchantP(u: Buffed, key: string): number | undefined {
 /** 与ダメージの倍率（パワー） */
 export function powerMult(u: Buffed): number {
   const p = enchantP(u, 'power');
-  return (p === undefined ? 1 : 1 + powerEffect(p).dmg) * fortuneDmg(u); // 占い（勝負運）も重ねて効く
+  return (p === undefined ? 1 : 1 + powerEffect(p).dmg) * fortuneDmg(u) * orderDmg(u); // 占い（勝負運）・アタックオーダーも重ねて効く
 }
 /** 運搬の上乗せ（kg） */
 export function powerCarry(u: Buffed): number {
@@ -40,16 +41,16 @@ export function powerCarry(u: Buffed): number {
 export function guardMult(u: Buffed): number {
   if (enchantP(u, 'invincible') !== undefined || u.buffs?.some((b) => b.key === 'stop')) return 0; // ストップ中は時間の外
   const p = enchantP(u, 'guard');
-  return (p === undefined ? 1 : 1 - guardEffect(p).cut) * deathlessTaken(u) * armoredMult(u as { magic?: import('./magic').MagicState }); // デスレスナイト・アームドも重ねて効く
+  return (p === undefined ? 1 : 1 - guardEffect(p).cut) * deathlessTaken(u) * armoredMult(u as { magic?: import('./magic').MagicState }) * orderTaken(u); // デスレスナイト・アームド・ディフェンスオーダーも重ねて効く
 }
 /** 移動の倍率・攻撃の間隔の倍率（クイック） */
 export function quickMove(u: Buffed): number {
   const p = enchantP(u, 'quick');
-  return (p === undefined ? 1 : 1 + quickEffect(p).move) * fortuneMove(u); // 占い（吉）
+  return (p === undefined ? 1 : 1 + quickEffect(p).move) * fortuneMove(u) * orderMove(u); // 占い（吉）・ワークオーダー
 }
 export function quickCooldown(u: Buffed): number {
   const p = enchantP(u, 'quick');
-  return p === undefined ? 1 : 1 - quickEffect(p).atk;
+  return (p === undefined ? 1 : 1 - quickEffect(p).atk) * orderCooldown(u); // アタックオーダー
 }
 /** 欲求が減らない（レストレス） */
 export function restless(u: Buffed): boolean {

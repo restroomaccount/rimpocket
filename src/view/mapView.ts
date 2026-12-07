@@ -1,8 +1,9 @@
-import { syncAura, syncJobMarks, syncLeafAura } from './magicMarks';
+import { syncAura, syncJobMarks, syncLeafAura, syncOrderAura } from './magicMarks';
+import { orderOn } from '../sim/command';
 import { dryadOn } from '../sim/nature';
 import { boostOn, profOf } from '../sim/magic';
 import { castProgress } from '../sim/spellcast';
-import { SPELL_BY_KEY, spellRadius, spellRange } from '../data/spells';
+import { SPELL_BY_KEY, orderEffect, spellRadius, spellRange } from '../data/spells';
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
@@ -1250,6 +1251,7 @@ export class MapView {
       syncJobMarks(s, c.magic);
       syncAura(s, (boostOn(c.magic) || !!c.magic?.spells.overdrive?.on) && !c.asleep && !c.downed, now, s.body); // 身体強化・超強化
       syncLeafAura(s, dryadOn(c.magic) && !c.downed, now, s.body);
+      { const o = !c.downed && !c.asleep ? orderOn(c.magic) : undefined; syncOrderAura(s, o, o ? orderEffect(profOf(c.magic, o)).radius : 0, TILE, now, s.body); } // 指揮官のオーダー
       this.drawHp(s.hp, c.needs.hp, 100, 0x5bd36a, PAWN_TOP - 6);
       const em = c.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
@@ -1282,6 +1284,7 @@ export class MapView {
       syncJobMarks(s, e.magic);
       syncAura(s, (boostOn(e.magic) || !!e.magic?.spells.overdrive?.on) && !down, now, s.body);
       syncLeafAura(s, dryadOn(e.magic) && !down, now, s.body);
+      { const o = !down ? orderOn(e.magic) : undefined; syncOrderAura(s, o, o ? orderEffect(profOf(e.magic, o)).radius : 0, TILE, now, s.body); }
       const ck = e.carry?.def ?? '';
       if (s.carry && s.carry.label !== ck) {
         s.carry.label = ck;
@@ -1527,6 +1530,19 @@ export class MapView {
         const rr = ((f.r ?? 2) + 0.5) * TILE * (0.3 + 0.7 * (1 - left));
         fx.circle(x1, y1, rr).fill({ color: 0xfff0c0, alpha: 0.18 * left }).stroke({ width: 4 * left + 1, color: 0xffe8a0, alpha: 0.9 * left });
         fx.circle(x1, y1, rr * 0.7).stroke({ width: 2, color: 0xffffff, alpha: 0.6 * left });
+      } else if (f.kind === 'shout') {
+        // エグゾーション: 赤い一喝の波（四角く広がる）と「!」
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const half = ((f.r ?? 4) + 0.5) * TILE * (0.2 + 0.8 * (1 - left));
+        for (const k of [1, 0.7, 0.45]) fx.roundRect(x1 - half * k, y1 - half * k, half * 2 * k, half * 2 * k, TILE * 0.4).stroke({ width: 3 * left + 1, color: k === 1 ? 0xe8503a : 0xffc0a0, alpha: 0.85 * left });
+        fx.rect(x1 - TILE * 0.08, y1 - TILE * 1.4, TILE * 0.16, TILE * 0.5).rect(x1 - TILE * 0.08, y1 - TILE * 0.82, TILE * 0.16, TILE * 0.14).fill({ color: 0xffe040, alpha: left });
+      } else if (f.kind === 'rescue') {
+        // レスキューオーダー: 白い範囲と赤十字が降りてくる
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const half = ((f.r ?? 2) + 0.5) * TILE;
+        fx.rect(x1 - half, y1 - half, half * 2, half * 2).fill({ color: 0xffffff, alpha: 0.15 * left }).stroke({ width: 2, color: 0xff6a6a, alpha: 0.8 * left });
+        const cy = y1 - TILE * 0.6 * left, c = TILE * 0.22;
+        fx.rect(x1 - c * 0.4, cy - c * 1.2, c * 0.8, c * 2.4).rect(x1 - c * 1.2, cy - c * 0.4, c * 2.4, c * 0.8).fill({ color: 0xe83a3a, alpha: left });
       } else if (f.kind === 'leap') {
         // ホーリーチャージ: 跳んだ弧の金の軌跡
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 20));

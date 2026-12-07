@@ -29,6 +29,7 @@ import { applyHeavySpell, heavyAutoRange, tryHeavyInCombat } from './heavy';
 import { applyPaladinSpell, holySpotProblem, paladinAutoRange, tryPaladinInCombat } from './paladin';
 import { SHADOW_SPELLS } from '../data/spells';
 import { applyShadowSpell, shadowAutoRange, shadowProblem, tryShadowInCombat } from './shadow';
+import { applyCommanderSpell, tryCommandInCombat } from './command';
 const ASTRO_TARGETED = new Set(['fortune', 'starray', 'stellar', 'meteor']);
 /** 視線の要らない魔法（空から落とす） */
 const NO_SIGHT = new Set(['starray', 'meteor']);
@@ -159,6 +160,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'fortress' || key === 'cannon') return applyHeavySpell(mage, w, key, p, t);
   if (key === 'saintguard' || key === 'holycharge') return applyPaladinSpell(mage, w, key, p, t);
   if (SHADOW_SPELLS.includes(key)) return applyShadowSpell(mage, w, key, p, t);
+  if (key === 'rescue') return applyCommanderSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -290,6 +292,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryHeavyInCombat(u, w, foe)) return true;
   if (tryPaladinInCombat(u, w, foe)) return true;
   if (tryShadowInCombat(u, w, foe)) return true;
+  if (tryCommandInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

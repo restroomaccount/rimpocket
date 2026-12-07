@@ -31,7 +31,7 @@ import { FACTION_BY_KEY, itemValue } from '../data/factions';
 import { ITEM_BY_KEY } from '../data/items';
 import { corpseKey } from '../data/items';
 import { enemyPoints, threatPoints } from './wealth';
-import { easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
+import { DOWN_PAIN, painBonus, easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
 
 /** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
 export function enemyCorpse(w: World, e: Enemy): void {
@@ -416,7 +416,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     const rate = (e.state === 'prisoner' ? (e.tended ? 1.5 : 0.5) : 0.5) * buffPower(e, 'regen', w.tick, 1) * deathlessHeal(e) * autorepairMult(e, w.tick);
     if (tickHealth(e.health, HEALTH_INTERVAL, rate) === 'bled') return w.killEnemy(e, `${e.name}は血を流しすぎて力尽きた…`);
     if (e.state === 'raid' || e.state === 'flee') {
-      if (healthDown(e.health)) return w.downEnemy(e);
+      if (healthDown(e.health, DOWN_PAIN + painBonus(e))) return w.downEnemy(e);
     }
   }
   if (e.carriedBy) return;

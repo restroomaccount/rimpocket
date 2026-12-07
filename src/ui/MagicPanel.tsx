@@ -1,7 +1,7 @@
 import type { Game } from '../game';
 import type { Colonist } from '../sim/types';
 import { JOB_BY_KEY, JOB_SEEDS, jobCss, MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
-import { MAX_PROF, SPELL_BY_KEY, spellEffectText } from '../data/spells';
+import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, spellEffectText } from '../data/spells';
 import { Bar } from './Bar';
 import { TICKS_PER_HOUR } from '../core/time';
 import { beginCast, cannotCast, spellCost, cannotTakeJob, fmtHours, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
@@ -68,7 +68,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     <>
       {seeds.map((sd) => (
         <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
-          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : sd.def === 'swordbook' ? '🗡' : sd.def === 'heavybook' ? '🛡' : sd.def === 'holybook' ? '⚜' : sd.def === 'shadowbook' ? '🌑' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : sd.def === 'swordbook' ? '🗡' : sd.def === 'heavybook' ? '🛡' : sd.def === 'holybook' ? '⚜' : sd.def === 'shadowbook' ? '🌑' : sd.def === 'commandbook' ? '🚩' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
         </button>
       ))}
     </>
@@ -189,7 +189,7 @@ export function SpellButton({ game, c, k, short }: { game: Game; c: Colonist; k:
 export function SpellBar({ game, c }: { game: Game; c: Colonist }) {
   const m = c.magic;
   if (!m || !c.drafted) return null;
-  const keys = Object.keys(m.spells).filter((k) => SPELL_BY_KEY[k] && (SPELL_BY_KEY[k].target !== 'self' || SPELL_BY_KEY[k].combat || k === 'hyper' || k === 'boost' || k === 'dryad'));
+  const keys = Object.keys(m.spells).filter((k) => SPELL_BY_KEY[k] && (SPELL_BY_KEY[k].target !== 'self' || SPELL_BY_KEY[k].combat || k === 'hyper' || k === 'boost' || k === 'dryad' || ORDER_SPELLS.includes(k)));
   if (!keys.length) return null;
   const aim = game.spellAim?.casterId === c.id ? SPELL_BY_KEY[game.spellAim.key] : null;
   const from = game.spellAim?.from;

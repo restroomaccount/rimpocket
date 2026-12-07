@@ -379,6 +379,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_MID,
     desc: 'となりの敵の急所を突く強い一撃（かならず当たる。防具は効く）。ときどき一撃で息の根を止める。自動では、となりの敵に使う',
   },
+  // ---- 指揮官 ----
+  {
+    key: 'atkorder', name: 'アタックオーダー', icon: '🚩', cost: 0, kind: 'toggle', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、最大マナが減るかわりに、まわりの味方（住人・家畜・捕虜）の与えるダメージと攻撃の速さが上がる。オーダーは1つだけオンにできる（ほかのオーダーはオフになる）',
+  },
+  {
+    key: 'deforder', name: 'ディフェンスオーダー', icon: '🏰', cost: 0, kind: 'toggle', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、最大マナが減るかわりに、まわりの味方（住人・家畜・捕虜）の受けるダメージが減り、痛みに強くなる（ダウンしにくい）。オーダーは1つだけオンにできる',
+  },
+  {
+    key: 'workorder', name: 'ワークオーダー', icon: '📣', cost: 0, kind: 'toggle', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、最大マナが減るかわりに、まわりの味方（住人・家畜・捕虜）の作業と移動が速くなる。オーダーは1つだけオンにできる',
+  },
+  {
+    key: 'exhaustion', name: 'エグゾーション', icon: '💢', cost: 20, kind: 'cast', target: 'self', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '一喝して、まわりの敵と野生動物をしばらく気絶させる（動けず、攻撃も魔法もできない）。味方と家畜には効かない。自動では、まわりに敵が2人以上いるか、すぐそばに敵がいるとき',
+  },
+  {
+    key: 'rescue', name: 'レスキューオーダー', icon: '🚑', cost: 25, kind: 'cast', target: 'tile', castSec: 5, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '範囲の味方（住人・家畜・捕虜）全員のけがを、最高の質で手当てする（出血が止まり、早く治る）。自動では、手当てのされていないけがの味方がいるとき',
+  },
   // ---- 占星術士 ----
   {
     key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
@@ -709,6 +735,34 @@ export function handEffect(p: number) {
 export function assassinEffect(p: number) {
   return { range: 1.5, mult: 2 + 0.15 * p, kill: 0.05 + 0.01 * p, cdSec: 30 - 1.5 * p };
 }
+/** 指揮官のオーダー（アタック・ディフェンス・ワーク）に共通: 範囲（半径）・最大マナの減り */
+export function orderEffect(p: number) {
+  return { radius: 6 + Math.floor(p * 0.4), manaPenalty: 30 - 2 * p };
+}
+/** アタックオーダー: 与ダメージの増え・攻撃の間隔の減り */
+export function atkOrderEffect(p: number) {
+  return { dmg: 0.1 + 0.015 * p, atk: 0.1 + 0.01 * p };
+}
+/** ディフェンスオーダー: 受けるダメージの減り・ダウンする痛みの上乗せ */
+export function defOrderEffect(p: number) {
+  return { cut: 0.1 + 0.015 * p, pain: 10 + 1.5 * p };
+}
+/** ワークオーダー: 作業速度・移動速度の増え */
+export function workOrderEffect(p: number) {
+  return { work: 0.1 + 0.015 * p, move: 0.08 + 0.012 * p };
+}
+/** エグゾーション: 範囲（半径）・気絶の秒数・待ち（秒） */
+export function exhaustionEffect(p: number) {
+  return { radius: 4 + Math.floor(p * 0.4), stunSec: 3 + 0.4 * p, cdSec: 60 - 3 * p };
+}
+/** レスキューオーダー: 範囲（半径）・射程・間隔（時間） */
+export function rescueEffect(p: number) {
+  return { radius: 2 + Math.floor(p / 4), range: 6 + 0.4 * p, interval: 6 - 0.3 * p };
+}
+/** 指揮官のオーダー（オン/オフ。同時には1つだけ） */
+export const ORDER_SPELLS = ['atkorder', 'deforder', 'workorder'];
+/** 指揮官の魔法 */
+export const COMMANDER_SPELLS = ['atkorder', 'deforder', 'workorder', 'exhaustion', 'rescue'];
 /** 潜影兵の魔法 */
 export const SHADOW_SPELLS = ['shadowwarp', 'shadowslash', 'shadeswamp', 'hiddenhand', 'assassin'];
 /** 聖騎士の魔法 */
@@ -801,6 +855,7 @@ export function spellRange(key: string, p: number): number {
     case 'shadeswamp': return swampEffect(p).range;
     case 'hiddenhand': return handEffect(p).range;
     case 'assassin': return assassinEffect(p).range;
+    case 'rescue': return rescueEffect(p).range;
     case 'starray': return starrayEffect(p).range;
     case 'stellar': return stellarEffect(p).range;
     case 'meteor': return meteorEffect(p).range;
@@ -823,6 +878,7 @@ export function spellRadius(key: string, p: number): number {
     case 'holycharge': return holyEffect(p).radius;
     case 'shadeswamp': return swampEffect(p).radius;
     case 'hiddenhand': return handEffect(p).radius;
+    case 'rescue': return rescueEffect(p).radius;
     case 'warp': return warpEffect(p).radius;
     case 'stop': return stopEffect(p).radius;
     case 'accel': return accelEffect(p).radius;
@@ -895,6 +951,8 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'shadeswamp': return swampEffect(p).cdSec * S;
     case 'hiddenhand': return handEffect(p).cdSec * S;
     case 'assassin': return assassinEffect(p).cdSec * S;
+    case 'exhaustion': return exhaustionEffect(p).cdSec * S;
+    case 'rescue': return rescueEffect(p).interval * H;
     case 'distortion': return distortionEffect(p).cdDays * 24 * H;
     case 'starray': return starrayEffect(p).cdSec * S;
     case 'stellar': return stellarEffect(p).cdSec * S;
@@ -1185,6 +1243,21 @@ export function spellEffectText(key: string, p: number): string {
     case 'meteor': {
       const e = meteorEffect(p);
       return `${area(e.radius)}に隕石（ダメージ${r1(e.dmg)}）・建物も押しつぶし岩山${Math.round(e.rock * 100)}%が残る・射程${r1(e.range)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'atkorder': case 'deforder': case 'workorder': {
+      const o = orderEffect(p);
+      const what = key === 'atkorder' ? `与ダメージ+${Math.round(atkOrderEffect(p).dmg * 100)}%・攻撃速度+${Math.round(atkOrderEffect(p).atk * 100)}%`
+        : key === 'deforder' ? `受けるダメージ−${Math.round(defOrderEffect(p).cut * 100)}%・ダウンする痛み+${r1(defOrderEffect(p).pain)}`
+        : `作業速度+${Math.round(workOrderEffect(p).work * 100)}%・移動+${Math.round(workOrderEffect(p).move * 100)}%`;
+      return `最大マナ−${r1(o.manaPenalty)}・半径${o.radius}マスの味方に${what}（${cast}）`;
+    }
+    case 'exhaustion': {
+      const e = exhaustionEffect(p);
+      return `まわり${area(e.radius)}の敵と野生動物を${r1(e.stunSec)}秒気絶させる（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'rescue': {
+      const e = rescueEffect(p);
+      return `${area(e.radius)}の味方のけがを最高の質で手当て・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

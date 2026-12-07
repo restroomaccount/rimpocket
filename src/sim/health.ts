@@ -8,6 +8,7 @@
  */
 import type { Colonist } from './types';
 import { WIMP_DOWN_PAIN } from './traits';
+import { defOrderEffect } from '../data/spells';
 import { TICKS_PER_DAY } from '../core/time';
 import { BODY_BY_KEY, type BodyDef, type PartDef, type PartRole } from '../data/bodies';
 
@@ -239,7 +240,12 @@ export function shouldDown(c: Colonist): boolean {
 }
 /** 住人がダウンする痛み（ひ弱は低い） */
 export function downPain(c: Colonist): number {
-  return c.traits?.includes('wimp') ? WIMP_DOWN_PAIN : DOWN_PAIN;
+  return (c.traits?.includes('wimp') ? WIMP_DOWN_PAIN : DOWN_PAIN) + painBonus(c);
+}
+/** 痛みへの耐性（ダウンする痛みの上乗せ。ディフェンスオーダー） */
+export function painBonus(u: { buffs?: { key: string; power: number }[] }): number {
+  const p = u.buffs?.find((b) => b.key === 'defOrder')?.power;
+  return p === undefined ? 0 : defOrderEffect(p).pain;
 }
 /** 起き上がれる状態か（ダウンより少し余裕を持たせる） */
 export function canGetUp(c: Colonist): boolean {

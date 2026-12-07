@@ -33,6 +33,7 @@ export const JOBS: JobDef[] = [
   { key: 'heavy', name: '魔導重装', mark: '重', color: 0x6a6a7a, mana: 55, regen: 0.06, spells: { 1: 'shell', 10: 'armored', 18: 'fortress', 31: 'cannon', 40: 'autorepair' }, desc: '魔力の鎧をまとう重装の戦士。殻と装甲で身を守り、壁を立てて立てこもり、太い砲撃で壁ごと敵を撃ち抜く' },
   { key: 'paladin', name: '聖騎士', mark: '聖', color: 0xc8a040, mana: 55, regen: 0.07, spells: { 1: 'selfheal', 5: 'saintguard', 15: 'knockaway', 23: 'parry', 30: 'holycharge' }, desc: '聖なる力で戦う騎士。自分を癒し、仲間を守り、敵を弾き飛ばし、攻撃をはじき、聖なる突撃で敵の中へ飛び込む' },
   { key: 'shadow', name: '潜影兵', mark: '影', color: 0x5a4a7a, mana: 50, regen: 0.07, spells: { 1: 'shadowwarp', 10: 'shadowslash', 15: 'shadeswamp', 22: 'hiddenhand', 35: 'assassin' }, desc: '影にひそむ戦士。影を渡って背後へ回り、闇の斬撃と影の沼で翻弄し、武器を奪って急所を突く' },
+  { key: 'commander', name: '指揮官', mark: '指', color: 0xb8483a, mana: 55, regen: 0.07, spells: { 1: 'atkorder', 5: 'deforder', 10: 'workorder', 18: 'exhaustion', 25: 'rescue' }, desc: '仲間を率いる者。号令（オーダー）でまわりの味方の攻め・守り・働きを高め、一喝で敵をすくませ、けが人をまとめて手当てする' },
   { key: 'astrologer', name: '占星術士', mark: '星', color: 0x4a5ac8, mana: 65, regen: 0.08, spells: { 1: 'fortune', 8: 'distortion', 15: 'starray', 30: 'stellar', 60: 'meteor' }, desc: '星を読み、星の力を借りる者。運勢を占い、出来事の巡りをゆがめ、空から光線と砲台と隕石を落とす' },
   { key: 'mage', name: '魔導士', mark: '導', color: 0xc8486a, mana: 60, regen: 0.08, spells: { 1: 'ignite', 8: 'freeze', 16: 'lightning', 24: 'chain', 32: 'prism' }, desc: '火・氷・雷を操る属性魔法の使い手。攻撃の魔法を覚える' },
 ];
@@ -61,9 +62,9 @@ export const CAST_XP_PER_MANA = 50;
 export const SUSTAIN_XP_HOURS = 24;
 
 /** ジョブを授けるアイテム（使うとそのジョブに就く）。魔導士の書は作れず、取引と頼みごとのお礼でだけ手に入る */
-export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter', summonbook: 'summoner', darkbook: 'necromancer', chronobook: 'chrono', blastbook: 'blaster', starbook: 'astrologer', swordbook: 'swordmage', heavybook: 'heavy', holybook: 'paladin', shadowbook: 'shadow' };
+export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter', summonbook: 'summoner', darkbook: 'necromancer', chronobook: 'chrono', blastbook: 'blaster', starbook: 'astrologer', swordbook: 'swordmage', heavybook: 'heavy', holybook: 'paladin', shadowbook: 'shadow', commandbook: 'commander' };
 /** ジョブの書（取引・頼みごとのお礼で手に入る） */
-export const JOB_BOOKS = ['magebook', 'healbook', 'naturebook', 'enchantbook', 'summonbook', 'darkbook', 'chronobook', 'blastbook', 'starbook', 'swordbook', 'heavybook', 'holybook', 'shadowbook'];
+export const JOB_BOOKS = ['magebook', 'healbook', 'naturebook', 'enchantbook', 'summonbook', 'darkbook', 'chronobook', 'blastbook', 'starbook', 'swordbook', 'heavybook', 'holybook', 'shadowbook', 'commandbook'];
 /** 襲撃者・訪問者がジョブを持つ確率と、そのレベルの範囲 */
 export const OUTSIDER_JOB_CHANCE = 0.02;
 export const OUTSIDER_JOB_LEVEL: [number, number] = [1, 15];
