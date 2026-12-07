@@ -22,6 +22,8 @@ export const WORK_TYPES = [
   { key: 'research', name: '研究', skill: 'intellect' },
   { key: 'cleaning', name: '掃除', skill: null },
   { key: 'hauling', name: '運搬', skill: null },
+  /** けがや病気のとき、ベッドで休む（高くすると仕事より先に休む） */
+  { key: 'rest', name: '休息', skill: null },
 ] as const;
 export type WorkType = (typeof WORK_TYPES)[number]['key'];
 

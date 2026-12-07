@@ -28,7 +28,7 @@ import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext
 import { SPECIES_BY_KEY } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { WORK_FINDERS, assignBed, canClaimBed, findBed, findClaimBed, findFoodKit, findUnload, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
+import { WORK_FINDERS, lyingBedId, needsBedRest, assignBed, canClaimBed, findBed, findClaimBed, findFoodKit, findUnload, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
 import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type Animal } from './animals';
 import type { Enemy } from './enemies';
@@ -62,6 +62,8 @@ export function scheduleNow(c: Colonist, w: World): ScheduleKind {
   return c.schedule?.[Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR)] ?? 'any';
 }
 /** 生活リズムで切り上げてよい仕事（食事・睡眠・手当てなど身の回りのことは除く） */
+/** 休息で横になっているときの眠気の取れ方（ベッドで眠るときの割合） */
+const BEDREST_REST_SHARE = 0.2;
 const SCHEDULE_BREAKABLE = new Set<string>(['wander', 'idle', 'relax', 'pet']);
 
 export function emote(c: Colonist, w: World, text: string, ticks = 150): void {
@@ -375,11 +377,18 @@ function tickDowned(c: Colonist, w: World): void {
 
 /** けがの治りやすさ（ベッドで寝ると早く、癒しの魔晶でさらに早い） */
 function healRate(c: Colonist, w: World): number {
-  const bedId = c.downed ? c.bedId : c.asleep && c.job?.kind === 'sleep' ? c.job.targetId : 0;
-  const inBed = !!bedId && w.mainAt(w.idx(c.x, c.y))?.id === bedId;
+  const inBed = inBedNow(c, w);
   const regen = buffPower(c, 'regen', w.tick, 1) * deathlessHeal(c) * autorepairMult(c, w.tick); // リジェネレート・デスレスナイト・オートリペア
   if (!inBed) return (c.asleep || c.downed ? 1.1 : 1) * regen;
-  return (w.nearMagic('heal', c.x, c.y) ? 2 : 1.6) * regen;
+  return (w.nearMagic('heal', c.x, c.y) ? BED_HEAL_MAGIC : BED_HEAL) * regen;
+}
+/** ベッドで横になっているときの傷の治り・食中毒の治りの倍率（癒しの魔晶のそばは BED_HEAL_MAGIC） */
+export const BED_HEAL = 2.5;
+export const BED_HEAL_MAGIC = 3;
+/** 今ベッドの上で横になっているか */
+export function inBedNow(c: Colonist, w: World): boolean {
+  const bedId = lyingBedId(c);
+  return !!bedId && w.mainAt(w.idx(c.x, c.y))?.id === bedId;
 }
 
 /** 運んでいる相手を自分の位置に合わせる */
@@ -646,6 +655,8 @@ function updateNeeds(c: Colonist, w: World): void {
 
   if (w.tick % 600 === c.id % 600) c.thoughts = c.thoughts.filter((t) => t.until > w.tick);
   if (c.poisonUntil) {
+    // ベッドで横になっていると早く治る（BED_HEAL 倍）
+    if (w.tick % 60 === c.id % 60 && inBedNow(c, w)) c.poisonUntil -= Math.round(60 * (BED_HEAL - 1));
     if (w.tick >= c.poisonUntil) {
       delete c.poisonUntil;
       w.onLog(`${c.name}の食中毒が治った`);
@@ -667,6 +678,11 @@ function shouldInterrupt(c: Colonist, w: World): boolean {
   const k = c.job!.kind;
   if (k === 'eat') return false;
   const s = scheduleNow(c, w);
+  if (k === 'bedrest') {
+    if (c.needs.food < 0.12 && hasFood(w)) return true;
+    // 睡眠の時間になったら眠る（休息は起きて横になっているだけ）
+    return c.needs.rest < 0.08 || (s === 'sleep' && c.needs.rest < 0.95);
+  }
   if (k === 'sleep') {
     // 睡眠の時間が終わったら、ある程度休めていれば起きる
     return c.asleep && s !== 'sleep' && s !== 'any' && c.needs.rest >= 0.6;
@@ -922,6 +938,27 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         }
       }
       return 'done';
+    }
+
+    case 'bedrest': {
+      // ベッドで横になって休む（起きている）。治ったら・1時間ごとに区切って見直す
+      const bed = w.things.get(job.targetId!);
+      if (!bed || bed.bp) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+        job.work = 0;
+      }
+      // 横になっていると少しだけ眠気も取れる
+      c.needs.rest = Math.min(1, c.needs.rest + REST_GAIN_BED * BEDREST_REST_SHARE);
+      if (!needsBedRest(c, w)) {
+        emote(c, w, 'よし！');
+        return 'done';
+      }
+      if (w.tick % 600 === c.id % 600 && !c.emote) emote(c, w, '…', 150);
+      return ++job.work >= TICKS_PER_HOUR ? 'done' : 'continue';
     }
 
     case 'sleep': {
@@ -1935,7 +1972,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', claimBed: '自分のベッドを決めに行く', pickup: '拾いに行く', unload: '荷物を備蓄所へ下ろす', reinstall: '', uninstall: '撤去中（梱包）',
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', claimBed: '自分のベッドを決めに行く', bedrest: c.job.stage >= 1 ? 'ベッドで休息中' : 'ベッドへ休みに行く', pickup: '拾いに行く', unload: '荷物を備蓄所へ下ろす', reinstall: '', uninstall: '撤去中（梱包）',
     hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;

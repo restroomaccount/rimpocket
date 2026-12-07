@@ -5,10 +5,10 @@ import { generateMap } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
 import { spawnHerd } from '../src/sim/animals';
-import { activeThoughts, observeCorpses, orderPickup, releaseJob, setItemForbid, setThingForbid } from '../src/sim/colonist';
+import { BED_HEAL, activityLabel, activeThoughts, observeCorpses, orderPickup, releaseJob, setItemForbid, setThingForbid } from '../src/sim/colonist';
 import { invAdd, invDrop, invMass, kitCount } from '../src/sim/inventory';
 import { findPath } from '../src/sim/pathfind';
-import { assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed, productCount } from '../src/sim/jobs';
+import { lyingBedId, needsBedRest, assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed, productCount } from '../src/sim/jobs';
 import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Colonist } from '../src/sim/types';
@@ -7300,5 +7300,58 @@ describe('隕石・汚れ・作業ゲージ', () => {
     expect(g!.f).toBeGreaterThan(0);
     expect(g!.f).toBeLessThanOrEqual(1);
     expect([g!.x, g!.y]).toEqual([c.x + 1, c.y]);
+  });
+});
+
+describe('ベッドでの休息', () => {
+  const setup = (seed: number, rest: number) => {
+    const w = World.create(seed);
+    const c = w.colonists[0];
+    openGround(w, c);
+    w.colonists = [c];
+    w.animals = [];
+    w.enemies = [];
+    for (const k of Object.keys(c.priorities)) (c.priorities as Record<string, number>)[k] = 0;
+    c.priorities.rest = rest as never;
+    c.needs.food = 1;
+    c.needs.rest = 0.9;
+    c.needs.joy = 1;
+    c.schedule = c.schedule.map(() => 'work');
+    const bed = w.addThing('bed', c.x + 2, c.y);
+    return { w, c, bed };
+  };
+
+  it('休息の優先度があると、けがをした住人はベッドで横になって休み、治ると起きる', () => {
+    const { w, c, bed } = setup(81, 1);
+    w.hurtColonist(c, 8, 'bruise', 'torso');
+    run(w, 600);
+    expect(c.job?.kind).toBe('bedrest');
+    expect(c.job?.targetId).toBe(bed.id);
+    expect(lyingBedId(c)).toBe(bed.id);
+    expect(activityLabel(c, w)).toBe('ベッドで休息中');
+    run(w, TICKS_PER_DAY * 3);
+    expect(needsBedRest(c, w)).toBe(false);
+    expect(c.job?.kind).not.toBe('bedrest');
+  });
+
+  it('休息が無効ならけがをしても休まない', () => {
+    const { w, c } = setup(82, 0);
+    w.hurtColonist(c, 8, 'bruise', 'torso');
+    run(w, 600);
+    expect(c.job?.kind).not.toBe('bedrest');
+  });
+
+  it('ベッドで休むと、けがと食中毒が早く治る', () => {
+    const heal = (rest: number) => {
+      const { w, c } = setup(83, rest);
+      w.hurtColonist(c, 10, 'bruise', 'torso');
+      c.poisonUntil = w.tick + TICKS_PER_DAY;
+      run(w, TICKS_PER_DAY / 3);
+      return { dmg: injSum(c.health), poison: c.poisonUntil ?? 0, w };
+    };
+    const bed = heal(1), none = heal(0);
+    expect(bed.dmg).toBeLessThan(none.dmg);
+    expect(bed.poison).toBeLessThan(none.poison);
+    expect(BED_HEAL).toBeGreaterThan(2);
   });
 });

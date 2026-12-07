@@ -19,7 +19,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   deconstruct: '解体', haul: '運搬', sow: '種まき', cook: '料理',
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
-  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '目覚めの種', claimBed: 'ベッドを決める', pickup: '拾う', unload: '荷下ろし', reinstall: '再設置', uninstall: '撤去',
+  feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '目覚めの種', claimBed: 'ベッドを決める', bedrest: '休息', pickup: '拾う', unload: '荷下ろし', reinstall: '再設置', uninstall: '撤去',
   hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理', extinguish: '消火',
 };
 
@@ -710,7 +710,34 @@ export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | nul
   plants: findPlants,
   mining: findMining,
   hauling: (c, w) => findBurial(c, w) ?? findHauling(c, w),
+  rest: findBedRest,
 };
+
+/** 休息を始めるけがの重さ（傷のダメージの合計） */
+export const BEDREST_MIN_DMG = 4;
+/** けが（傷の合計が BEDREST_MIN_DMG 以上）か病気（食中毒）で、ベッドで休んだほうがいいか */
+export function needsBedRest(c: Colonist, w: World): boolean {
+  if (c.downed) return false;
+  if (c.poisonUntil && c.poisonUntil > w.tick) return true;
+  let dmg = 0;
+  for (const i of c.health.injuries) dmg += i.dmg;
+  return dmg >= BEDREST_MIN_DMG;
+}
+/** 休息: けがや病気のとき、自分のベッド（なければ空いているベッド）で横になる。ベッドがなければ休まない */
+export function findBedRest(c: Colonist, w: World): Job | null {
+  if (!needsBedRest(c, w)) return null;
+  const j = findBed(c, w);
+  if (!j?.targetId) return null;
+  j.kind = 'bedrest';
+  return j;
+}
+/** ベッドで横になっているならそのベッドの ID（ダウンして運ばれた・眠っている・休息している） */
+export function lyingBedId(c: Colonist): number {
+  if (c.downed) return c.bedId ?? 0;
+  if (c.asleep && c.job?.kind === 'sleep') return c.job.targetId ?? 0;
+  if (c.job?.kind === 'bedrest' && c.job.stage >= 1) return c.job.targetId ?? 0;
+  return 0;
+}
 
 // ---------- 消火 ----------
 /** コロニーゾーンの中の火事を消しに行く（ほかの住人が向かっている火は後回し） */

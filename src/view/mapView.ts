@@ -3,7 +3,7 @@ import { orderOn } from '../sim/command';
 import { dryadOn } from '../sim/nature';
 import { boostOn, profOf } from '../sim/magic';
 import { castProgress } from '../sim/spellcast';
-import { workGauge } from '../sim/jobs';
+import { lyingBedId, workGauge } from '../sim/jobs';
 import { SPELL_BY_KEY, orderEffect, spellRadius, spellRange } from '../data/spells';
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
@@ -1251,9 +1251,11 @@ export class MapView {
         const art = this.colonistArt(c);
         Object.assign(s.pawn, { art, ref: c.look, sig, base: artKey(art, s.pawn.extra) });
       }
-      const bed = this.bedUnder(c, c.downed ? c.bedId : c.asleep && c.job?.kind === 'sleep' ? c.job.targetId ?? 0 : 0);
-      setPawnPose(s.pawn, bath ? 'bath' : c.asleep || c.downed ? 'sleep' : s.dir, !!bed);
-      s.body.rotation = c.asleep || c.downed ? Math.PI / 2 : 0;
+      const lieBed = lyingBedId(c);
+      const bed = this.bedUnder(c, lieBed);
+      const lying = c.asleep || c.downed || (!!lieBed && c.moveProgress >= 1);
+      setPawnPose(s.pawn, bath ? 'bath' : lying ? 'sleep' : s.dir, !!bed);
+      s.body.rotation = lying ? Math.PI / 2 : 0;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
       tuckIn(s.body, bed);
       s.flag.visible = c.drafted;
