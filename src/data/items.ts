@@ -86,6 +86,7 @@ export const ITEMS: ItemDef[] = [
   { key: 'enchantbook', name: '付与術士の書', group: 'material', store: 'medical', color: 0xd88a2a, stackMax: 10, mass: 1 },
   { key: 'summonbook', name: '召喚士の書', group: 'material', store: 'medical', color: 0x8a5ad8, stackMax: 10, mass: 1 },
   { key: 'swordbook', name: '魔剣士の書', group: 'material', store: 'medical', color: 0x5a7898, stackMax: 10, mass: 1 },
+  { key: 'holybook', name: '聖騎士の書', group: 'material', store: 'medical', color: 0xc8a040, stackMax: 10, mass: 1 },
   { key: 'heavybook', name: '魔導重装の書', group: 'material', store: 'medical', color: 0x6a6a7a, stackMax: 10, mass: 1 },
   { key: 'starbook', name: '占星術士の書', group: 'material', store: 'medical', color: 0x4a5ac8, stackMax: 10, mass: 1 },
   { key: 'blastbook', name: '爆裂魔導士の書', group: 'material', store: 'medical', color: 0xd8482a, stackMax: 10, mass: 1 },

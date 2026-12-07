@@ -18,6 +18,7 @@ import type { World } from './world';
 import { summonDealt, summonTaken, tickSummon, vanishSummon, type SummonState } from './summon';
 import { curseAcc, curseDmg, curseMove, deathlessHeal } from './necro';
 import { blastMove, shieldAbsorb } from './blast';
+import { parried } from './paladin';
 
 export interface Animal {
   id: number;
@@ -381,6 +382,7 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
   const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a);
   const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
+  if (parried(w, t.u, false)) return; // パリィ（聖騎士）
   t.u.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (t.kind === 'colonist') w.hurtColonist(t.u, dmg, atk.wound);
   else w.hurtEnemy(t.u, dmg, atk.wound);

@@ -1479,6 +1479,30 @@ export class MapView {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
         fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: TILE * 0.55, color: 0x8ab8ff, alpha: 0.3 * left });
         fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 3, color: 0xffffff, alpha: 0.8 * left });
+      } else if (f.kind === 'parry') {
+        // パリィ: はじいた火花（白い十字と金の弧）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 18));
+        const s = TILE * (0.35 + 0.35 * (1 - left));
+        fx.moveTo(x1 - s, y1 - TILE * 0.3 - s).lineTo(x1 + s, y1 - TILE * 0.3 + s).moveTo(x1 + s, y1 - TILE * 0.3 - s).lineTo(x1 - s, y1 - TILE * 0.3 + s).stroke({ width: 2.5, color: 0xffffff, alpha: left });
+        fx.arc(x1, y1 - TILE * 0.3, s * 1.2, -2.4, -0.7).stroke({ width: 2, color: 0xffd860, alpha: left });
+      } else if (f.kind === 'knock') {
+        // ノックアウェイ: 広がる衝撃波
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        const rr = ((f.r ?? 2) + 0.5) * TILE * (0.3 + 0.7 * (1 - left));
+        fx.circle(x1, y1, rr).fill({ color: 0xfff0c0, alpha: 0.18 * left }).stroke({ width: 4 * left + 1, color: 0xffe8a0, alpha: 0.9 * left });
+        fx.circle(x1, y1, rr * 0.7).stroke({ width: 2, color: 0xffffff, alpha: 0.6 * left });
+      } else if (f.kind === 'leap') {
+        // ホーリーチャージ: 跳んだ弧の金の軌跡
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 20));
+        const mx = (x1 + x2) / 2, my = Math.min(y1, y2) - Math.hypot(x2 - x1, y2 - y1) * 0.4;
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: TILE * 0.35, color: 0xffd860, alpha: 0.35 * left });
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: 2.5, color: 0xffffff, alpha: 0.85 * left });
+      } else if (f.kind === 'holy') {
+        // ホーリーチャージの爆発: 金の光の輪と十字
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.circle(x1, y1, half * (1.05 - 0.25 * left)).fill({ color: 0xfff0b0, alpha: 0.4 * left }).stroke({ width: 3, color: 0xffd040, alpha: left });
+        fx.rect(x1 - TILE * 0.15, y1 - half * 1.1, TILE * 0.3, half * 2.2).rect(x1 - half * 0.8, y1 - half * 0.45, half * 1.6, TILE * 0.3).fill({ color: 0xffffff, alpha: 0.8 * left });
       } else if (f.kind === 'cannon') {
         // ヘビーキャノン: 幅3マスの太い光の砲撃（外側から細くなって消える）
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 45));

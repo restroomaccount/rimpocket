@@ -327,6 +327,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_MID,
     desc: 'しばらくのあいだ、自分の傷が治る速さが上がる。自動では、けがをしていてかかっていなければ使う',
   },
+  // ---- 聖騎士 ----
+  {
+    key: 'selfheal', name: 'セルフヒール', icon: '💛', cost: 8, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '自分の傷を治し、血を少し戻す（ヒールの自分用。射程はないが少し強い）。自動では、けがをしていれば使う',
+  },
+  {
+    key: 'saintguard', name: 'セイントガード', icon: '🔰', cost: 12, kind: 'cast', target: 'ally', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '1人に短いあいだ、ダメージを吸い取る聖なる守りをかける（祈り・シェルと同じシールド）。誰にでもかけられる。自動では、戦闘中に敵のいちばん近くにいる味方（住人・家畜）にかける',
+  },
+  {
+    key: 'knockaway', name: 'ノックアウェイ', icon: '💨', cost: 15, kind: 'cast', target: 'self', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'まわりのポーンを自分から遠ざける向きに弾き飛ばす（味方も飛ぶ）。ダメージは敵だけで、壁や物・人にぶつかると追加ダメージとよろめき（遅くなる）。自動では、まわりに敵が2人以上いて住人がいないとき',
+  },
+  {
+    key: 'parry', name: 'パリィ', icon: '⚔', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、マナの回復が遅くなるかわりに、当たるはずの攻撃をときどきはじく（近接と動物の攻撃。射撃は半分の確率。魔法ははじけない）。オンにした回数（6時間に1回まで）と、オンのまま6時間ごとに1回と数える',
+  },
+  {
+    key: 'holycharge', name: 'ホーリーチャージ', icon: '✨', cost: 20, kind: 'cast', target: 'tile', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '見えている空いた場所へ跳んで飛び込み、着地点のまわりの敵に聖なる爆発（建物は壊さない）。途中の壁や敵は飛び越える。自動では、少し離れた敵のとなりへ近接武器（素手も）で使う',
+  },
   // ---- 占星術士 ----
   {
     key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
@@ -617,6 +643,28 @@ export function cannonEffect(p: number) {
 export function autorepairEffect(p: number) {
   return { hours: 4 + 0.4 * p, heal: 3 + 0.4 * p, cdHours: 8 - 0.4 * p };
 }
+/** セルフヒール: 治す量・血・待ち（秒） */
+export function selfhealEffect(p: number) {
+  return { amount: 20 + 3 * p, blood: 0.1 + 0.02 * p, cdSec: 30 - 1.5 * p };
+}
+/** セイントガード: シールドの量・続く秒数・射程・待ち（秒） */
+export function saintguardEffect(p: number) {
+  return { shield: 30 + 6 * p, secs: 15 + 1.5 * p, range: 6 + 0.4 * p, cdSec: 25 - 1.2 * p };
+}
+/** ノックアウェイ: 範囲（半径）・飛ばす距離・ダメージ・ぶつかったときの追加・よろめく秒数・待ち（秒） */
+export function knockEffect(p: number) {
+  return { radius: p >= 8 ? 3 : 2, push: 2 + Math.floor(p / 4), dmg: 8 + p, wallDmg: 12 + 1.5 * p, staggerSec: 2 + 0.2 * p, cdSec: 20 - p };
+}
+/** パリィ: マナ回復の減り・近接（動物も）をはじく確率（射撃はその半分） */
+export function parryEffect(p: number) {
+  return { regenCut: 0.25, chance: 0.2 + 0.025 * p };
+}
+/** ホーリーチャージ: 射程・爆発の範囲（半径）・ダメージ・待ち（秒） */
+export function holyEffect(p: number) {
+  return { range: 6 + 0.4 * p, radius: p >= 6 ? 2 : 1, dmg: 30 + 4 * p, cdSec: 40 - 2 * p };
+}
+/** 聖騎士の魔法 */
+export const PALADIN_SPELLS = ['selfheal', 'saintguard', 'knockaway', 'parry', 'holycharge'];
 /** 魔導重装の魔法 */
 export const HEAVY_SPELLS = ['shell', 'armored', 'fortress', 'cannon', 'autorepair'];
 /** 魔剣士の魔法 */
@@ -698,6 +746,8 @@ export function spellRange(key: string, p: number): number {
     case 'manaslash': return slashEffect(p).length;
     case 'fortress': return fortressEffect(p).range;
     case 'cannon': return cannonEffect(p).length;
+    case 'saintguard': return saintguardEffect(p).range;
+    case 'holycharge': return holyEffect(p).range;
     case 'starray': return starrayEffect(p).range;
     case 'stellar': return stellarEffect(p).range;
     case 'meteor': return meteorEffect(p).range;
@@ -717,6 +767,7 @@ export function spellRadius(key: string, p: number): number {
     case 'power': case 'guard': case 'quick': return auraEffect(p).radius;
     case 'summon': return pullEffect(p).radius;
     case 'curse': return curseEffect(p).radius;
+    case 'holycharge': return holyEffect(p).radius;
     case 'warp': return warpEffect(p).radius;
     case 'stop': return stopEffect(p).radius;
     case 'accel': return accelEffect(p).radius;
@@ -780,6 +831,10 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'fortress': return fortressEffect(p).cdSec * S;
     case 'cannon': return cannonEffect(p).cdSec * S;
     case 'autorepair': return autorepairEffect(p).cdHours * H;
+    case 'selfheal': return selfhealEffect(p).cdSec * S;
+    case 'saintguard': return saintguardEffect(p).cdSec * S;
+    case 'knockaway': return knockEffect(p).cdSec * S;
+    case 'holycharge': return holyEffect(p).cdSec * S;
     case 'distortion': return distortionEffect(p).cdDays * 24 * H;
     case 'starray': return starrayEffect(p).cdSec * S;
     case 'stellar': return stellarEffect(p).cdSec * S;
@@ -1010,6 +1065,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'autorepair': {
       const e = autorepairEffect(p);
       return `${fmtH(e.hours)}、傷の治る速さ×${r1(e.heal)}（間隔${fmtH(e.cdHours)}・${cast}）`;
+    }
+    case 'selfheal': {
+      const e = selfhealEffect(p);
+      return `自分の傷を${r1(e.amount)}治す・血+${Math.round(e.blood * 100)}%（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'saintguard': {
+      const e = saintguardEffect(p);
+      return `${r1(e.secs)}秒間、ダメージを${e.shield}まで吸い取る・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'knockaway': {
+      const e = knockEffect(p);
+      return `まわり${area(e.radius)}を${e.push}マス弾く・敵にダメージ${r1(e.dmg)}・ぶつかると+${r1(e.wallDmg)}と${r1(e.staggerSec)}秒よろめく（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'parry': {
+      const e = parryEffect(p);
+      return `マナ回復−${Math.round(e.regenCut * 100)}%・近接攻撃の${Math.round(e.chance * 100)}%・射撃の${Math.round(e.chance * 50)}%をはじく（${cast}）`;
+    }
+    case 'holycharge': {
+      const e = holyEffect(p);
+      return `${r1(e.range)}マス先へ跳び、${area(e.radius)}の敵にダメージ${r1(e.dmg)}（待ち${r1(e.cdSec)}秒・${cast}）`;
     }
     case 'fortune': {
       const e = fortuneEffect(p);

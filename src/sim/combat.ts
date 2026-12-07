@@ -18,6 +18,7 @@ import { blastMove } from './blast';
 import { enhanceCd, imbueStrike } from './sword';
 import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind } from './health';
 
+import { parried } from './paladin';
 export type Unit = Colonist | Enemy;
 export const isColonist = (u: Unit): u is Colonist => 'needs' in u;
 
@@ -168,6 +169,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }
+  if (sa.role !== 'magic' && parried(w, t, sa.role === 'ranged')) return; // パリィ（聖騎士）
   const armor = sa.role === 'magic' ? st.armor * 0.5 : st.armor;
   const sens = sa.role === 'magic' && isColonist(t) ? traitMagicMult(t) : 1; // 魔力感受性
   const dmg = Math.max(1, Math.round(sa.damage * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4)));

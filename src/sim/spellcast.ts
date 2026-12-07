@@ -26,6 +26,7 @@ import { applyBlastSpell, blastAutoRange, tryBlastInCombat, whisperMult } from '
 import { applyAstroSpell, astroAutoRange, astroSpotProblem, tryAstroInCombat } from './astro';
 import { applySwordSpell, swordAutoRange, tryBladeInCombat } from './sword';
 import { applyHeavySpell, heavyAutoRange, tryHeavyInCombat } from './heavy';
+import { applyPaladinSpell, holySpotProblem, paladinAutoRange, tryPaladinInCombat } from './paladin';
 const ASTRO_TARGETED = new Set(['fortune', 'starray', 'stellar', 'meteor']);
 /** 視線の要らない魔法（空から落とす） */
 const NO_SIGHT = new Set(['starray', 'meteor']);
@@ -136,6 +137,7 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
   if (dist(u, t) > range) return '遠すぎます';
   if (!NO_SIGHT.has(key) && (!hasLOS(w, u, t) || blocksSight(w, w.idx(t.x, t.y)))) return '見えません';
   if (key === 'blink' && !w.walkable(w.idx(t.x, t.y))) return '移れない場所です';
+  if (key === 'holycharge') return holySpotProblem(w, u, t.x, t.y);
   if (d.target === 'warp') {
     if (t.x2 === undefined || t.y2 === undefined) return '送り先を指定してください';
     return warpDestProblem(w, u, p, t.x2, t.y2);
@@ -153,6 +155,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (ASTRO_TARGETED.has(key)) return applyAstroSpell(mage, w, key, p, t);
   if (key === 'charge' || key === 'manaslash') return applySwordSpell(mage, w, key, p, t);
   if (key === 'fortress' || key === 'cannon') return applyHeavySpell(mage, w, key, p, t);
+  if (key === 'saintguard' || key === 'holycharge') return applyPaladinSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -261,7 +264,7 @@ const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'freeze
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u));
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -282,6 +285,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryAstroInCombat(u, w, foe)) return true;
   if (tryBladeInCombat(u, w, foe)) return true;
   if (tryHeavyInCombat(u, w, foe)) return true;
+  if (tryPaladinInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

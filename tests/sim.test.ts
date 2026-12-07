@@ -6248,3 +6248,145 @@ describe('魔法とジョブ（その12: 魔導重装）', () => {
     expect(c.magic!.cast!.key).toBe('cannon');
   });
 });
+
+import { holyEffect, knockEffect, parryEffect, saintguardEffect, selfhealEffect } from '../src/data/spells';
+import { parried, tryPaladinInCombat } from '../src/sim/paladin';
+import { attack as attackUnit } from '../src/sim/combat';
+
+/** 聖騎士 Lv30（全部の魔法）。マナ多め・ほかの住人は仕事をしない */
+const archpaladin = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { paladin: { level: 30, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'paladin');
+  c.magic.mana = 999;
+  c.gear.weapon = null;
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その13: 聖騎士）', () => {
+  it('聖騎士 Lv1/5/15/23/30 で覚える。書は取引で手に入る', () => {
+    const w = noTraits(World.create(1201));
+    const c = w.colonists[0];
+    takeJob(c, w, 'paladin');
+    expect(Object.keys(c.magic!.spells)).toEqual(['selfheal']);
+    const { c: d } = archpaladin(1202);
+    for (const k of ['selfheal', 'saintguard', 'knockaway', 'parry', 'holycharge']) expect(d.magic!.spells[k]).toBeDefined();
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'holybook')).toBe(true);
+  });
+
+  it('セルフヒール: 自分の傷を治す', () => {
+    const { w, c } = archpaladin(1203);
+    w.hurtColonist(c, 12, 'cut');
+    const before = injSum(c.health);
+    expect(castSpell(c, w, 'selfheal')).toBe(true);
+    expect(injSum(c.health)).toBeLessThan(before);
+    expect(selfhealEffect(0).amount).toBeGreaterThanOrEqual(12);
+    expect(c.health.injuries.length).toBe(0);
+  });
+
+  it('セイントガード: 誰にでもシールドをかけられる（敵にも）', () => {
+    const { w, c } = archpaladin(1204);
+    openGround(w, c);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    expect(castSpell(c, w, 'saintguard', { id: o.id, x: o.x, y: o.y })).toBe(true);
+    expect(o.buffs!.find((b) => b.key === 'shield')!.amt).toBe(saintguardEffect(0).shield);
+    w.hurtColonist(o, 10, 'cut');
+    expect(o.health.injuries.length).toBe(0);
+    const e = placeFoe(w, c.x, c.y + 2);
+    c.magic!.spells.saintguard.ready = 0;
+    expect(castSpell(c, w, 'saintguard', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(e.buffs!.some((b) => b.key === 'shield')).toBe(true);
+  });
+
+  it('ノックアウェイ: まわりを弾き飛ばす（味方も）。ダメージは敵だけで、壁にぶつかると追加とよろめき', () => {
+    const { w, c } = archpaladin(1205);
+    openGround(w, c);
+    const a = placeFoe(w, c.x + 1, c.y);
+    const b = placeFoe(w, c.x - 1, c.y);
+    w.addThing('wall', c.x - 2, c.y); // b は壁にぶつかる
+    w.structureVersion++;
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x;
+    o.y = o.fromY = c.y + 1;
+    expect(castSpell(c, w, 'knockaway')).toBe(true);
+    const k = knockEffect(0);
+    expect(a.x).toBe(c.x + 1 + k.push);
+    expect(b.x).toBe(c.x - 1);
+    expect(o.y).toBe(c.y + 1 + k.push);
+    expect(injSum(a.health)).toBeGreaterThan(0);
+    expect(injSum(b.health)).toBeGreaterThan(injSum(a.health) * 0.8);
+    expect((b.slowUntil ?? 0) > w.tick).toBe(true);
+    expect((a.slowUntil ?? 0) > w.tick).toBe(false);
+    expect(o.health.injuries.length).toBe(0);
+  });
+
+  it('パリィ: オンの間マナ回復が減り、近接はよくはじき、射撃は半分の確率', () => {
+    const { w, c } = archpaladin(1206);
+    openGround(w, c);
+    const regen = manaRegen(c.magic, w.tick);
+    expect(parried(w, c, false)).toBe(false); // オフ
+    expect(castSpell(c, w, 'parry')).toBe(true);
+    expect(manaRegen(c.magic, w.tick)).toBeCloseTo(regen * (1 - parryEffect(0).regenCut));
+    let m = 0, r = 0;
+    for (let k = 0; k < 400; k++) {
+      if (parried(w, c, false)) m++;
+      if (parried(w, c, true)) r++;
+    }
+    const ch = parryEffect(0).chance;
+    expect(m / 400).toBeGreaterThan(ch - 0.07);
+    expect(m / 400).toBeLessThan(ch + 0.07);
+    expect(r / 400).toBeLessThan(ch / 2 + 0.07);
+    // 実際の攻撃: はじいた回数ぶん傷が入らない
+    const e = placeFoe(w, c.x + 1, c.y);
+    let hits = 0;
+    for (let k = 0; k < 60; k++) {
+      c.health.injuries = [];
+      attackUnit(w, e, c);
+      if (c.health.injuries.length) hits++;
+    }
+    expect(hits).toBeLessThan(60);
+  });
+
+  it('ホーリーチャージ: 壁を越えて跳び、着地点のまわりの敵にダメージ。人のいる所には降りない', () => {
+    const { w, c } = archpaladin(1207);
+    openGround(w, c);
+    w.addThing('stove', c.x + 1, c.y); // 歩けない家具を越える
+    w.structureVersion++;
+    const e = placeFoe(w, c.x + 4, c.y);
+    const far = placeFoe(w, c.x + 4, c.y + 4);
+    expect(castSpell(c, w, 'holycharge', { x: e.x, y: e.y })).toBe(false); // 敵のいるマス
+    const [tx, ty] = [c.x + 3, c.y];
+    expect(castSpell(c, w, 'holycharge', { x: tx, y: ty })).toBe(true);
+    expect([c.x, c.y]).toEqual([tx, ty]);
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    expect(far.health.injuries.length).toBe(0);
+    expect(holyEffect(0).range).toBeGreaterThanOrEqual(6);
+  });
+
+  it('戦闘中の自動使用: セイントガード → ノックアウェイ（敵2人以上）→ ホーリーチャージ', () => {
+    const { w, c } = archpaladin(1208);
+    openGround(w, c);
+    for (const k of ['saintguard', 'knockaway', 'holycharge']) c.magic!.spells[k].auto = true;
+    for (const o of w.colonists.slice(1)) (o.x = o.fromX = c.x - 8), (o.y = o.fromY = c.y + 8);
+    const e = placeFoe(w, c.x + 1, c.y);
+    expect(tryPaladinInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('saintguard');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    expect(c.buffs!.some((b) => b.key === 'shield')).toBe(true);
+    expect(tryPaladinInCombat(c, w, e)).toBe(false); // 敵1人ではノックアウェイを使わない
+    placeFoe(w, c.x - 1, c.y);
+    expect(tryPaladinInCombat(c, w, e)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('knockaway');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    const far = placeFoe(w, c.x, c.y + 5);
+    expect(tryCombatSpell(c, w, far)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('holycharge');
+  });
+});
