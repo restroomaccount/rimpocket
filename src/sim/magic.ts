@@ -22,6 +22,7 @@ import { castDistortion, tryAutoAstro } from './astro';
 import { castSwordSelf } from './sword';
 import { castHeavySelf, tryAutoHeavy } from './heavy';
 import { castPaladinSelf, tryAutoPaladin } from './paladin';
+import { castBladeSelf } from './blade';
 import { castRedSelf, memorizeProblem } from './redmage';
 import { castCommanderSelf, orderOn, tickOrders, tryAutoCommand } from './command';
 
@@ -333,6 +334,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castHeavySelf(u, w, key, p);
   } else if (key === 'selfheal' || key === 'knockaway') {
     castPaladinSelf(u, w, key, p);
+  } else if (key === 'luminous' || key === 'possess') {
+    castBladeSelf(u, w, key, p);
   } else if (key === 'memorize') {
     castRedSelf(u, w, key);
   } else if (key === 'exhaustion') {

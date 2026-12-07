@@ -431,6 +431,32 @@ export const SPELLS: SpellDef[] = [
     profUses: [2, 4, 6, 9, 12, 15, 19, 23, 27, 32],
     desc: 'まだ覚えていない魔法を、すべての魔法の中からランダムに1つ覚える（熟練度0から）。待ち時間がとても長い',
   },
+  // ---- 閃刀鬼 ----
+  {
+    key: 'lightskip', name: 'ライトスキップ', icon: '🌠', cost: 8, kind: 'cast', target: 'tile', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '光になって空を飛び、遠くの場所へ一瞬で移る。壁も越えられ、見えていなくてよい。ただし屋根のない場所から屋根のない場所へだけ。自動では、少し離れた敵のとなりへ近接武器（素手も）で使う',
+  },
+  {
+    key: 'flashedge', name: 'フラッシュエッジ', icon: '✨', cost: 12, kind: 'cast', target: 'pawn', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: 'となりの敵に、目にも止まらぬ連撃を浴びせる（1撃ずつかならず当たる。防具は効く）。自動では、となりの敵に使う',
+  },
+  {
+    key: 'luminous', name: 'ルミナスブレイク', icon: '💡', cost: 18, kind: 'cast', target: 'self', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'まばゆい光を放ち、まわりの敵にやけどを負わせる。まわりの者は誰でも（味方も）光にひるんで少しのあいだ動けなくなる。自動では、まわりに敵が2人以上いて味方がいないとき',
+  },
+  {
+    key: 'raythrust', name: 'レイスラスト', icon: '🔆', cost: 16, kind: 'cast', target: 'line', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '扇の形に光の斬撃を何本も飛ばし、当たった敵を切る（同じ敵には1回だけ。防具は効く）。壁で止まり、味方は素通りする',
+  },
+  {
+    key: 'possess', name: 'ライトポゼッション', icon: '⚡', cost: 20, kind: 'cast', target: 'self', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '光をその身に宿し、しばらくのあいだ移動と攻撃が大きく速くなる。自動では、戦闘中に効いていなければ使う',
+  },
   // ---- 占星術士 ----
   {
     key: 'fortune', name: '占い', icon: '🔮', cost: 8, kind: 'cast', target: 'ally', castSec: 4, autoAllowed: true, autoDefault: true,
@@ -761,6 +787,28 @@ export function handEffect(p: number) {
 export function assassinEffect(p: number) {
   return { range: 1.5, mult: 2 + 0.15 * p, kill: 0.05 + 0.01 * p, cdSec: 30 - 1.5 * p };
 }
+/** ライトスキップ: 射程・待ち（秒） */
+export function skipEffect(p: number) {
+  return { range: 10 + 0.8 * p, cdSec: 20 - p };
+}
+/** フラッシュエッジ: 射程・連撃の数・1撃の倍率（近接の与ダメに対して）・待ち（秒） */
+export function flashEffect(p: number) {
+  return { range: 1.5, hits: 3 + Math.floor(p / 3), mult: 0.6 + 0.03 * p, cdSec: 20 - p };
+}
+/** ルミナスブレイク: 範囲（半径）・ダメージ・ひるむ秒数・待ち（秒） */
+export function luminousEffect(p: number) {
+  return { radius: p >= 6 ? 3 : 2, dmg: 12 + 1.5 * p, stunSec: 1.5 + 0.15 * p, cdSec: 40 - 2 * p };
+}
+/** レイスラスト: 本数・扇の間隔（ラジアン）・長さ・ダメージ・待ち（秒） */
+export function rayEffect(p: number) {
+  return { rays: 3 + Math.floor(p / 4), spread: 0.35, length: 5 + 0.4 * p, dmg: 14 + 1.4 * p, cdSec: 12 - 0.5 * p };
+}
+/** ライトポゼッション: 続く秒数・移動の増え・攻撃の間隔の倍率・待ち（秒） */
+export function possessEffect(p: number) {
+  return { secs: 30 + 3 * p, move: 0.4 + 0.03 * p, cd: 0.7 - 0.02 * p, cdSec: 120 - 6 * p };
+}
+/** 閃刀鬼の魔法 */
+export const BLADE_SPELLS = ['lightskip', 'flashedge', 'luminous', 'raythrust', 'possess'];
 /** リターン: 待ち（秒） */
 export function returnEffect(p: number) {
   return { cdSec: 120 - 6 * p };
@@ -909,6 +957,9 @@ export function spellRange(key: string, p: number): number {
     case 'assassin': return assassinEffect(p).range;
     case 'rescue': return rescueEffect(p).range;
     case 'return': return RETURN_RANGE;
+    case 'lightskip': return skipEffect(p).range;
+    case 'flashedge': return flashEffect(p).range;
+    case 'raythrust': return rayEffect(p).length;
     case 'iceflare': return iceflareEffect(p).range;
     case 'drain': return drainEffect(p).range;
     case 'chaos': return chaosEffect(p).range;
@@ -1011,6 +1062,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'exhaustion': return exhaustionEffect(p).cdSec * S;
     case 'rescue': return rescueEffect(p).interval * H;
     case 'return': return returnEffect(p).cdSec * S;
+    case 'lightskip': return skipEffect(p).cdSec * S;
+    case 'flashedge': return flashEffect(p).cdSec * S;
+    case 'luminous': return luminousEffect(p).cdSec * S;
+    case 'raythrust': return rayEffect(p).cdSec * S;
+    case 'possess': return possessEffect(p).cdSec * S;
     case 'iceflare': return iceflareEffect(p).cdSec * S;
     case 'drain': return drainEffect(p).cdSec * S;
     case 'chaos': return chaosEffect(p).interval * H;
@@ -1312,6 +1368,26 @@ export function spellEffectText(key: string, p: number): string {
         : key === 'deforder' ? `受けるダメージ−${Math.round(defOrderEffect(p).cut * 100)}%・ダウンする痛み+${r1(defOrderEffect(p).pain)}`
         : `作業速度+${Math.round(workOrderEffect(p).work * 100)}%・移動+${Math.round(workOrderEffect(p).move * 100)}%`;
       return `最大マナ−${r1(o.manaPenalty)}・半径${o.radius}マスの味方に${what}（${cast}）`;
+    }
+    case 'lightskip': {
+      const e = skipEffect(p);
+      return `屋根のない場所へ${r1(e.range)}マスまで飛ぶ（壁も越える。待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'flashedge': {
+      const e = flashEffect(p);
+      return `となりの敵に${e.hits}連撃（1撃 与ダメ×${r1(e.mult)}。待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'luminous': {
+      const e = luminousEffect(p);
+      return `まわり${area(e.radius)}の敵にやけど${r1(e.dmg)}・全員${r1(e.stunSec)}秒ひるむ（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'raythrust': {
+      const e = rayEffect(p);
+      return `${e.rays}本の光の斬撃（長さ${r1(e.length)}・ダメージ${r1(e.dmg)}。待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'possess': {
+      const e = possessEffect(p);
+      return `${r1(e.secs)}秒間、移動+${Math.round(e.move * 100)}%・攻撃の間隔×${r1(e.cd)}（待ち${r1(e.cdSec)}秒・${cast}）`;
     }
     case 'return': {
       const e = returnEffect(p);

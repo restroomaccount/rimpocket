@@ -1530,6 +1530,39 @@ export class MapView {
         const rr = ((f.r ?? 2) + 0.5) * TILE * (0.3 + 0.7 * (1 - left));
         fx.circle(x1, y1, rr).fill({ color: 0xfff0c0, alpha: 0.18 * left }).stroke({ width: 4 * left + 1, color: 0xffe8a0, alpha: 0.9 * left });
         fx.circle(x1, y1, rr * 0.7).stroke({ width: 2, color: 0xffffff, alpha: 0.6 * left });
+      } else if (f.kind === 'skip') {
+        // ライトスキップ: 空を翔ける光の弧
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        const mx = (x1 + x2) / 2, my = Math.min(y1, y2) - Math.hypot(x2 - x1, y2 - y1) * 0.6 - TILE;
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: TILE * 0.3, color: 0xfff0a0, alpha: 0.4 * left });
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: 2, color: 0xffffff, alpha: left });
+        fx.circle(x2, y2, TILE * 0.5 * left).fill({ color: 0xfff8c0, alpha: 0.6 * left });
+      } else if (f.kind === 'flash') {
+        // フラッシュエッジ: 相手に重なる何本もの白い斬り筋
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        const n = Math.min(6, f.r ?? 3), r = TILE * 0.6;
+        for (let k = 0; k < n; k++) {
+          if ((1 - left) * n < k) break;
+          const a = k * 2.3 + 0.4;
+          fx.moveTo(x2 - Math.cos(a) * r, y2 - Math.sin(a) * r).lineTo(x2 + Math.cos(a) * r, y2 + Math.sin(a) * r).stroke({ width: 2.5, color: k % 2 ? 0xfff080 : 0xffffff, alpha: left });
+        }
+      } else if (f.kind === 'luminous') {
+        // ルミナスブレイク: まばゆい光の広がり
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 36));
+        const rr = ((f.r ?? 2) + 0.5) * TILE * (0.4 + 0.6 * (1 - left));
+        fx.circle(x1, y1, rr).fill({ color: 0xfffbe0, alpha: 0.45 * left }).stroke({ width: 3, color: 0xffe860, alpha: left });
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          fx.moveTo(x1 + Math.cos(a) * rr * 0.3, y1 + Math.sin(a) * rr * 0.3).lineTo(x1 + Math.cos(a) * rr * 1.1, y1 + Math.sin(a) * rr * 1.1).stroke({ width: 2, color: 0xffffff, alpha: 0.8 * left });
+        }
+      } else if (f.kind === 'ray') {
+        // レイスラスト: 金色の光の斬撃が飛ぶ
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        const ph = 1 - left, ang = Math.atan2(y2 - y1, x2 - x1);
+        const cx = x1 + (x2 - x1) * ph, cy = y1 + (y2 - y1) * ph;
+        fx.moveTo(x1, y1).lineTo(cx, cy).stroke({ width: 2, color: 0xfff0a0, alpha: 0.5 * left });
+        fx.arc(cx, cy, TILE * 0.5, ang - 1, ang + 1).stroke({ width: 4, color: 0xffd840, alpha: 0.9 });
+        fx.arc(cx, cy, TILE * 0.55, ang - 0.8, ang + 0.8).stroke({ width: 1.5, color: 0xffffff, alpha: 0.95 });
       } else if (f.kind === 'drain') {
         // ドレインスラスト: 相手から自分へ流れる赤い光の粒
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
@@ -1892,6 +1925,8 @@ export class MapView {
       if (u.buffs.some((b) => (b.key === 'whisper' || b.key === 'chant') && b.until > world.tick)) og.circle(px, py - TILE * 0.25, TILE * 0.55).stroke({ width: lw * 1.2, color: 0xff8a5a, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
       // エンハンス: 足もとの青い速い輪
       if (u.buffs.some((b) => b.key === 'enhance' && b.until > world.tick)) og.ellipse(px, py + TILE * 0.3, TILE * 0.42, TILE * 0.15).stroke({ width: lw * 1.8, color: 0x7ab8ff, alpha: 0.5 + 0.4 * Math.sin(t * 10 + u.id) });
+      // ライトポゼッション: 体を包む金色の光
+      if (u.buffs.some((b) => b.key === 'possess' && b.until > world.tick)) og.ellipse(px, py - TILE * 0.2, TILE * 0.42, TILE * 0.62).stroke({ width: lw * 1.8, color: 0xffe060, alpha: 0.5 + 0.35 * Math.sin(t * 14 + u.id) });
       // 燃えている（アイスフレア）: 体のまわりでゆらめく小さな炎
       if (u.buffs.some((b) => b.key === 'ablaze' && b.until > world.tick)) {
         for (let k = 0; k < 3; k++) {

@@ -6815,3 +6815,120 @@ describe('魔法とジョブ（その16: 赤魔道士）', () => {
     expect(cannotCast(c, w, 'memorize')).toBe('覚えていない魔法がありません');
   });
 });
+
+import { flashEffect, luminousEffect, possessEffect, rayEffect, skipEffect } from '../src/data/spells';
+import { tryBladeArtInCombat } from '../src/sim/blade';
+
+/** 閃刀鬼 Lv35（全部の魔法）。マナ多め・ほかの住人は仕事をしない・素手 */
+const archblade = (seed: number) => {
+  const w = noTraits(World.create(seed));
+  const c = w.colonists[0];
+  c.magic = { mana: 0, jobs: [], levels: { blade: { level: 35, xp: 0 } }, spells: {} };
+  takeJob(c, w, 'blade');
+  c.magic.mana = 999;
+  c.gear.weapon = null;
+  for (const s of Object.values(c.magic.spells)) s.auto = false;
+  for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
+  return { w, c };
+};
+
+describe('魔法とジョブ（その17: 閃刀鬼）', () => {
+  it('閃刀鬼 Lv1/5/10/22/35 で覚える。書は取引で手に入る', () => {
+    const w = noTraits(World.create(1601));
+    takeJob(w.colonists[0], w, 'blade');
+    expect(Object.keys(w.colonists[0].magic!.spells)).toEqual(['lightskip']);
+    const { c } = archblade(1602);
+    for (const k of ['lightskip', 'flashedge', 'luminous', 'raythrust', 'possess']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(FACTIONS_BY_KEY.guild.stock.some(([k]) => k === 'lightbook')).toBe(true);
+  });
+
+  it('ライトスキップ: 壁の向こうの遠くへ飛べる。屋根の下へは降りられない', () => {
+    const { w, c } = archblade(1603);
+    openGround(w, c);
+    for (let dy = -1; dy <= 1; dy++) w.addThing('wall', c.x + 2, c.y + dy);
+    w.structureVersion++;
+    expect(skipEffect(0).range).toBeGreaterThanOrEqual(10);
+    const [tx, ty] = [c.x + 6, c.y];
+    expect(castSpell(c, w, 'lightskip', { x: tx, y: ty })).toBe(true);
+    expect([c.x, c.y]).toEqual([tx, ty]);
+    // 部屋（屋根の下）を作る
+    const [rx, ry] = [c.x - 5, c.y];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dy) === 2) w.addThing('wall', rx + dx, ry + dy);
+    w.structureVersion++;
+    c.magic!.spells.lightskip.ready = 0;
+    expect(w.roomAt(w.idx(rx, ry))).not.toBe(0);
+    expect(castSpell(c, w, 'lightskip', { x: rx, y: ry })).toBe(false);
+    expect([c.x, c.y]).toEqual([tx, ty]);
+  });
+
+  it('フラッシュエッジ: となりの敵に連撃。離れていると使えない', () => {
+    const { w, c } = archblade(1604);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 1, c.y);
+    expect(flashEffect(0).hits).toBe(3);
+    expect(castSpell(c, w, 'flashedge', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    const far = placeFoe(w, c.x + 3, c.y);
+    c.magic!.spells.flashedge.ready = 0;
+    expect(castSpell(c, w, 'flashedge', { id: far.id, x: far.x, y: far.y })).toBe(false);
+  });
+
+  it('ルミナスブレイク: まわりの敵にやけど、味方は無傷だがひるむ', () => {
+    const { w, c } = archblade(1605);
+    openGround(w, c);
+    const e = placeFoe(w, c.x + 2, c.y);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x - 1;
+    o.y = o.fromY = c.y;
+    expect(castSpell(c, w, 'luminous')).toBe(true);
+    expect(injSum(e.health, 'burn')).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+    const stun = (u: { buffs?: { key: string }[] }) => !!u.buffs?.some((b) => b.key === 'stun');
+    expect(stun(e)).toBe(true);
+    expect(stun(o)).toBe(true);
+    expect(stun(c)).toBe(false);
+    expect(luminousEffect(0).stunSec).toBeLessThan(3);
+  });
+
+  it('レイスラスト: 扇の形に3本。正面と斜めの敵に当たり、味方は素通り', () => {
+    const { w, c } = archblade(1606);
+    openGround(w, c);
+    expect(rayEffect(0).rays).toBe(3);
+    expect(rayEffect(10).rays).toBe(5);
+    const a = placeFoe(w, c.x + 3, c.y);
+    const b = placeFoe(w, c.x + 3, c.y + 1); // 斜めの斬撃（約20度）
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2;
+    o.y = o.fromY = c.y;
+    expect(castSpell(c, w, 'raythrust', { x: c.x + 5, y: c.y })).toBe(true);
+    expect(injSum(a.health)).toBeGreaterThan(0);
+    expect(injSum(b.health)).toBeGreaterThan(0);
+    expect(o.health.injuries.length).toBe(0);
+  });
+
+  it('ライトポゼッション: 移動と攻撃が速くなる', () => {
+    const { w, c } = archblade(1607);
+    const s0 = statsOf(c);
+    expect(castSpell(c, w, 'possess')).toBe(true);
+    const s1 = statsOf(c);
+    expect(s1.moveMult).toBeCloseTo(s0.moveMult * (1 + possessEffect(0).move));
+    expect(s1.cooldown).toBeLessThan(s0.cooldown);
+  });
+
+  it('自動: ポゼッション → となりならフラッシュエッジ → 離れた敵へライトスキップ', () => {
+    const { w, c } = archblade(1608);
+    openGround(w, c);
+    for (const k of ['possess', 'flashedge', 'lightskip']) c.magic!.spells[k].auto = true;
+    const near = placeFoe(w, c.x + 1, c.y);
+    expect(tryBladeArtInCombat(c, w, near)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('possess');
+    c.magic!.cast!.until = w.tick;
+    tickCast(c, w);
+    expect(tryBladeArtInCombat(c, w, near)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('flashedge');
+    delete c.magic!.cast;
+    const far = placeFoe(w, c.x - 6, c.y);
+    expect(tryBladeArtInCombat(c, w, far)).toBe(true);
+    expect(c.magic!.cast!.key).toBe('lightskip');
+  });
+});

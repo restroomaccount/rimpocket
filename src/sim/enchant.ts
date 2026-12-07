@@ -21,6 +21,7 @@ import { deathlessTaken } from './necro';
 import { armoredMult } from './heavy';
 import { fortuneCarry, fortuneDmg, fortuneMove } from './astro';
 import type { World } from './world';
+import { possessCd, possessMove } from './blade';
 import { orderCooldown, orderDmg, orderMove, orderTaken } from './command';
 
 /** 効いている付与の熟練度（なければ undefined。切れたものは毎秒掃除される） */
@@ -46,11 +47,11 @@ export function guardMult(u: Buffed): number {
 /** 移動の倍率・攻撃の間隔の倍率（クイック） */
 export function quickMove(u: Buffed): number {
   const p = enchantP(u, 'quick');
-  return (p === undefined ? 1 : 1 + quickEffect(p).move) * fortuneMove(u) * orderMove(u); // 占い（吉）・ワークオーダー
+  return (p === undefined ? 1 : 1 + quickEffect(p).move) * fortuneMove(u) * orderMove(u) * possessMove(u); // 占い（吉）・ワークオーダー・ライトポゼッション
 }
 export function quickCooldown(u: Buffed): number {
   const p = enchantP(u, 'quick');
-  return (p === undefined ? 1 : 1 - quickEffect(p).atk) * orderCooldown(u); // アタックオーダー
+  return (p === undefined ? 1 : 1 - quickEffect(p).atk) * orderCooldown(u) * possessCd(u); // アタックオーダー・ライトポゼッション
 }
 /** 欲求が減らない（レストレス） */
 export function restless(u: Buffed): boolean {
