@@ -2,7 +2,7 @@
  * 衣服のルール: 着る・脱ぐ・快適温度・はじめの服。
  */
 import { APPAREL } from '../data/apparel';
-import { CLOTHES_SLOTS, GEAR_BY_KEY, gearOf, canWear, slotsOf, type Slot } from '../data/gear';
+import { CLOTHES_SLOTS, GEAR_BY_KEY, gearOf, gearStuff, canWear, slotsOf, type Slot } from '../data/gear';
 import { Rng, hashString } from '../core/rng';
 import { quality } from '../data/quality';
 import { SPECIES_BY_KEY } from '../data/species';
@@ -63,6 +63,13 @@ export function wearsFancy(c: Colonist): boolean {
     const g = c.gear[s];
     return !!g && !!GEAR_BY_KEY[g.def]?.fancy;
   });
+}
+
+/** 身につけている人革の品の数（衣服・防具・装飾品） */
+export function humanLeatherWorn(c: Colonist): number {
+  let n = 0;
+  for (const g of Object.values(c.gear)) if (g && gearStuff(g) === 'humanleather') n++;
+  return n;
 }
 
 /**

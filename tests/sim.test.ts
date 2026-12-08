@@ -7742,3 +7742,26 @@ describe('革', () => {
     expect(w.countItem('humanleather')).toBe(60);
   });
 });
+
+describe('人革の心情', () => {
+  const mood = (c: Colonist, w: World) => activeThoughts(c, w).find((t) => t.key === 'humanLeather')?.mood ?? 0;
+  it('人革の品を身につけると1品ごとに気分 −5（3品まで）。サイコパス・人食いは平気', () => {
+    const w = World.create(7);
+    const c = w.colonists[0];
+    c.traits = [];
+    expect(mood(c, w)).toBe(0);
+    c.gear.armor = { def: 'leatherarmor', q: 0, stuff: 'humanleather' };
+    expect(mood(c, w)).toBeCloseTo(-0.05);
+    c.gear.armor = { def: 'leatherarmor', q: 0, stuff: 'tanned' };
+    expect(mood(c, w)).toBe(0);
+    c.gear.armor = { def: 'leatherarmor', q: 0, stuff: 'humanleather' };
+    c.gear.top = { def: 'hoodie', q: 0, stuff: 'humanleather' };
+    c.gear.bottom = { def: 'pants', q: 0, stuff: 'humanleather' };
+    c.gear.head = { def: 'knitcap', q: 0, stuff: 'humanleather' };
+    expect(mood(c, w)).toBeCloseTo(-0.15);
+    c.traits = ['psychopath'];
+    expect(mood(c, w)).toBe(0);
+    c.traits = ['cannibal'];
+    expect(mood(c, w)).toBe(0);
+  });
+});

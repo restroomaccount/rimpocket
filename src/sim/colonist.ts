@@ -37,7 +37,7 @@ import type { Enemy } from './enemies';
 /** トドメを刺すのにかかる時間 */
 const FINISH_TICKS = 90;
 import { GEAR_BY_KEY, canWear } from '../data/gear';
-import { comfortRange, gearKeep, putOn, wearsFancy } from './apparel';
+import { comfortRange, gearKeep, humanLeatherWorn, putOn, wearsFancy } from './apparel';
 import { attack, attackAnimal, dist, hasLOS, inReach, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import { BEAT_TICKS, beatFire } from './fire';
@@ -72,6 +72,9 @@ export function emote(c: Colonist, w: World, text: string, ticks = 150): void {
   c.emote = { text, until: w.tick + ticks };
 }
 
+/** 人革の心情が重なる品数の上限 */
+export const HUMAN_LEATHER_MAX = 3;
+
 export function addThought(c: Colonist, w: World, key: string, override: { label?: string; mood?: number; count?: number } = {}): void {
   const d = THOUGHT_BY_KEY[key];
   c.thoughts = c.thoughts.filter((t) => t.key !== key);
@@ -103,6 +106,8 @@ export function activeThoughts(c: Colonist, w?: World): ActiveThought[] {
   if (c.poisonUntil) add('foodPoison');
   if (c.partner) add('partner');
   if (wearsFancy(c)) add('fancyClothes');
+  const hl = hasTrait(c, 'psychopath') || hasTrait(c, 'cannibal') ? 0 : Math.min(HUMAN_LEATHER_MAX, humanLeatherWorn(c));
+  if (hl) list.push({ key: 'humanLeather', label: hl > 1 ? `人革を身につけている（${hl}品）` : THOUGHT_BY_KEY.humanLeather.label, mood: THOUGHT_BY_KEY.humanLeather.mood * hl });
   const others = w?.colonists;
   const fr = friendsOf(c, others), rv = rivalsOf(c, others);
   if (fr) list.push({ key: 'friends', label: `友だちがいる（${fr}人）`, mood: THOUGHT_BY_KEY.friends.mood * Math.min(fr, 3) });
