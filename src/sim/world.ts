@@ -196,6 +196,8 @@ export class World implements PathGrid {
   nextId = 1;
   things = new Map<number, Thing>();
   mainGrid: Int32Array;
+  /** 絨毯（床の上・家具の下）。1マスに1枚 */
+  rugGrid: Int32Array;
   floorGrid: Int32Array;
   items = new Map<number, ItemStack>();
   designations = new Map<number, Designation>();
@@ -290,6 +292,7 @@ export class World implements PathGrid {
     this.height = map.height;
     const n = map.width * map.height;
     this.mainGrid = new Int32Array(n);
+    this.rugGrid = new Int32Array(n);
     this.floorGrid = new Int32Array(n);
     this.zoneGrid = new Int32Array(n);
     this.homeArea = new Uint8Array(n);
@@ -468,7 +471,7 @@ export class World implements PathGrid {
     }
   }
   private canSprout(i: number, maxNear: number): boolean {
-    if (this.mainGrid[i] || this.floorGrid[i] || this.items.has(i) || this.zoneGrid[i]) return false;
+    if (this.mainGrid[i] || this.floorGrid[i] || this.rugGrid[i] || this.items.has(i) || this.zoneGrid[i]) return false;
     if (this.designations.has(i) || this.roomAt(i) || growthTempFactor(this.tempAt(i)) <= 0) return false;
     if (this.colonists.some((c) => this.idx(c.x, c.y) === i)) return false;
     const [x, y] = this.xy(i);
@@ -669,7 +672,7 @@ export class World implements PathGrid {
     return m;
   }
   private grid(d: ThingDef): Int32Array {
-    return d.layer === 'floor' ? this.floorGrid : this.mainGrid;
+    return d.layer === 'floor' ? this.floorGrid : d.layer === 'rug' ? this.rugGrid : this.mainGrid;
   }
   mainAt(i: number): Thing | undefined {
     const id = this.mainGrid[i];
@@ -685,6 +688,10 @@ export class World implements PathGrid {
   }
   floorAt(i: number): Thing | undefined {
     const id = this.floorGrid[i];
+    return id ? this.things.get(id) : undefined;
+  }
+  rugAt(i: number): Thing | undefined {
+    const id = this.rugGrid[i];
     return id ? this.things.get(id) : undefined;
   }
 
@@ -1521,6 +1528,13 @@ export class World implements PathGrid {
         if (m && m.id !== ignoreId && THING_BY_KEY[m.def].category === 'structure' && THING_BY_KEY[m.def].blocks) return '壁の下には床を置けません';
         continue;
       }
+      if (d.layer === 'rug') {
+        if (this.rugGrid[i] && this.rugGrid[i] !== ignoreId) return 'もう絨毯があります';
+        const m = this.mainAt(i);
+        if (m && m.id !== ignoreId && THING_BY_KEY[m.def].category === 'structure' && THING_BY_KEY[m.def].blocks) return '壁の下には敷けません';
+        if (this.designations.has(i)) return 'ほかの物があります';
+        continue;
+      }
       if (!ignoreId && this.wallForDoor(def, i) && !this.designations.has(i)) continue;
       if ((this.mainGrid[i] && this.mainGrid[i] !== ignoreId) || this.designations.has(i)) return 'ほかの物があります';
       if (this.isWorkSpot(i, ignoreId)) return '作業台の立ち位置です';
@@ -1597,21 +1611,24 @@ export class World implements PathGrid {
     } else if (type === 'mine') {
       if (!TERRAINS[this.map.get(x, y)].minable) return false;
     } else {
-      const m = this.mainAt(i) ?? this.floorAt(i);
-      if (!m) return false;
-      if (m.bp) return this.cancelBlueprint(m), true;
-      const dw = this.doorOnWall(m.id);
-      if (dw) return this.cancelBlueprint(dw), true;
-      if (['plant', 'crop'].includes(THING_BY_KEY[m.def].category)) return false;
-      if (type === 'uninstall' && !this.canReinstall(m)) return false;
-      // 大きい家具は左上のマスに指定（端なので隣から作業できる）
-      const o = this.idx(m.x, m.y);
-      if (this.designations.has(o)) return false;
-      this.designations.set(o, type);
-      this.version++;
-      return true;
+      const m = this.mainAt(i) ?? this.rugAt(i) ?? this.floorAt(i);
+      return !!m && this.designateThing(m, type);
     }
     this.designations.set(i, type);
+    this.version++;
+    return true;
+  }
+  /** 物を指定して解体・撤去（設計図なら取り消す）。家具の下の絨毯など、マスの一番上でない物にも使う */
+  designateThing(m: Thing, type: 'deconstruct' | 'uninstall'): boolean {
+    if (m.bp) return this.cancelBlueprint(m), true;
+    const dw = this.doorOnWall(m.id);
+    if (dw) return this.cancelBlueprint(dw), true;
+    if (['plant', 'crop'].includes(THING_BY_KEY[m.def].category)) return false;
+    if (type === 'uninstall' && !this.canReinstall(m)) return false;
+    // 大きい家具は左上のマスに指定（端なので隣から作業できる）
+    const o = this.idx(m.x, m.y);
+    if (this.designations.has(o)) return false;
+    this.designations.set(o, type);
     this.version++;
     return true;
   }
@@ -1684,7 +1701,10 @@ export class World implements PathGrid {
     if (!this.inBounds(x, y)) return false;
     const i = this.idx(x, y);
     let changed = this.designations.delete(i);
-    for (const th of [this.mainAt(i), this.floorAt(i)]) if (th?.bp) (this.cancelBlueprint(th), (changed = true));
+    // 大きい物の指定は左上のマスにある
+    const top = this.mainAt(i) ?? this.rugAt(i);
+    if (!changed && top) changed = this.designations.delete(this.idx(top.x, top.y));
+    for (const th of [this.mainAt(i), this.rugAt(i), this.floorAt(i)]) if (th?.bp) (this.cancelBlueprint(th), (changed = true));
     if (changed) this.version++;
     return changed;
   }

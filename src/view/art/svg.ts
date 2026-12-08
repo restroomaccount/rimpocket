@@ -1,6 +1,7 @@
 import { APPAREL } from '../../data/apparel';
 import { MEALS, usesMeat } from '../../data/foods';
 import { STUFF_BY_KEY, STUFF_GROUP_BY_KEY } from '../../data/stuff';
+import { RUG_SIZES } from '../../data/things';
 /**
  * SVGで描くゲーム素材。すべてコードで生成する（外部画像なし）。
  * 座標は 1タイル = 32 の viewBox。テクスチャ化するときに2倍で書き出す。
@@ -442,6 +443,19 @@ function tableSvg(w: number, h: number): string {
   return svg(W, H, b);
 }
 for (const [w, h] of [[2, 2], [2, 3], [3, 2], [3, 3]]) BUILD[`table_${w}x${h}`] = tableSvg(w, h);
+// ソファ（ふわ毛の色で描く。材質の塗り分けで生地の色になる）: 背もたれが上、座面が下向き
+BUILD.sofa = svg(32, 32, `<rect x="3" y="5" width="26" height="10" rx="4" fill="#d890a4" stroke="#a85870" stroke-width="0.9"/><rect x="2" y="10" width="6" height="16" rx="3" fill="#d890a4" stroke="#a85870" stroke-width="0.9"/><rect x="24" y="10" width="6" height="16" rx="3" fill="#d890a4" stroke="#a85870" stroke-width="0.9"/><rect x="7" y="13" width="18" height="12" rx="2.5" fill="#e8a8b8" stroke="#a85870" stroke-width="0.9"/><path d="M16 13.5 V24.5" stroke="#c87890" stroke-width="0.8"/><rect x="8.5" y="14.5" width="6" height="2" rx="1" fill="#f8d0dc"/><rect x="17.5" y="14.5" width="6" height="2" rx="1" fill="#f8d0dc"/><rect x="4" y="26" width="3" height="3" fill="#7a4858"/><rect x="25" y="26" width="3" height="3" fill="#7a4858"/>`);
+// 絨毯（大きさごと）: ふさの付いた縁・内側の枠・真ん中の模様（ふわ毛の色で描く）
+for (const [rw, rh] of RUG_SIZES) {
+  const W = rw * 32, H = rh * 32, cx = W / 2, cy = H / 2, m = Math.min(W, H);
+  let b = `<rect x="3" y="3" width="${W - 6}" height="${H - 6}" rx="3" fill="#e8a8b8" stroke="#a85870" stroke-width="1.2"/>`;
+  b += `<rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="2" fill="none" stroke="#c87890" stroke-width="2"/><rect x="12" y="12" width="${W - 24}" height="${H - 24}" fill="none" stroke="#f8d8e0" stroke-width="1" stroke-dasharray="3 2"/>`;
+  const r = m * 0.22;
+  b += `<path d="M${cx} ${cy - r} L${cx + r} ${cy} L${cx} ${cy + r} L${cx - r} ${cy} Z" fill="#d88aa0" stroke="#a85870" stroke-width="0.8"/><path d="M${cx} ${cy - r * 0.55} L${cx + r * 0.55} ${cy} L${cx} ${cy + r * 0.55} L${cx - r * 0.55} ${cy} Z" fill="#f8d8e0"/><circle cx="${cx}" cy="${cy}" r="${r * 0.18}" fill="#c87890"/>`;
+  for (const [px, py] of [[16, 16], [W - 16, 16], [16, H - 16], [W - 16, H - 16]]) b += `<circle cx="${px}" cy="${py}" r="2.2" fill="#d88aa0"/>`;
+  for (let x = 6; x <= W - 6; x += 4) b += `<path d="M${x} 3 v-2.4 M${x} ${H - 3} v2.4" stroke="#c87890" stroke-width="0.9"/>`;
+  BUILD[`rug${rw}x${rh}`] = svg(W, H, b);
+}
 BUILD.chair = svg(32, 32, `<rect x="9" y="4" width="14" height="10" rx="2" fill="${woodDark}"/><rect x="11" y="6" width="10" height="2" fill="${wood}"/><rect x="8" y="14" width="16" height="9" rx="2" fill="${wood}" stroke="${woodDark}"/><rect x="9" y="23" width="2.5" height="6" fill="${woodDark}"/><rect x="20.5" y="23" width="2.5" height="6" fill="${woodDark}"/>`);
 BUILD.spiketrap_ready = trapSvg(false);
 BUILD.spiketrap_sprung = trapSvg(true);
@@ -783,6 +797,12 @@ const pod = (x: number, y: number, r: number) => `<g transform="rotate(${r} ${x}
 ITEM_ART.cacao = svg(32, 32, pod(12, 19, -25) + pod(20, 19, 20));
 // 牧草: 束ねた干し草
 ITEM_ART.hay = svg(32, 32, `<ellipse cx="16" cy="27" rx="11" ry="2.5" fill="#000" opacity="0.15"/><path d="M6 26 q2 -14 10 -16 q8 2 10 16 Z" fill="#c8c860" stroke="#8a8a3a" stroke-width="0.9"/>${[[9, 24, 12, 13], [13, 26, 15, 11], [17, 26, 18, 11], [21, 25, 21, 13], [11, 20, 16, 12], [20, 20, 17, 12]].map(([x1, y1, x2, y2]) => `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="#a8a84a" stroke-width="0.7"/>`).join('')}<path d="M7.5 20 q8.5 3 17 0" stroke="#8a5a2a" stroke-width="1.6" fill="none"/>`);
+/** 布の反物（巻いた布2本）。extra は模様 */
+const bolt = (c: string, d: string, l: string, extra = '') =>
+  svg(32, 32, [[11, 19], [20, 15]].map(([x, y]) => `<rect x="${x - 7}" y="${y - 4}" width="14" height="8" rx="1.5" fill="${c}" stroke="${d}" stroke-width="0.8"/><ellipse cx="${x + 7}" cy="${y}" rx="2" ry="4" fill="${l}" stroke="${d}" stroke-width="0.7"/><ellipse cx="${x + 7}" cy="${y}" rx="0.8" ry="1.6" fill="${d}"/><path d="M${x - 5} ${y - 1.5} h9" stroke="${l}" stroke-width="0.8" opacity="0.8"/>`).join('') + extra);
+ITEM_ART.barkcloth = bolt('#9a8064', '#5a4632', '#bca488', '<path d="M6 19 h3 M10 21 h4 M15 14 h3 M19 17 h4" stroke="#6a5440" stroke-width="0.6"/>');
+ITEM_ART.moonsilk = bolt('#e4e8fa', '#8890c0', '#ffffff', '<path d="M24 6 a3 3 0 1 0 2.5 4.5 a2.4 2.4 0 1 1 -2.5 -4.5 Z" fill="#f8e890"/><circle cx="8" cy="9" r="0.8" fill="#fff8c8"/>');
+ITEM_ART.aethercloth = bolt('#8ad8e8', '#3a7a98', '#d8f8ff', '<path d="M7 8 l1 2 l2 1 l-2 1 l-1 2 l-1 -2 l-2 -1 l2 -1 Z M25 24 l0.8 1.6 l1.6 0.8 l-1.6 0.8 l-0.8 1.6 l-0.8 -1.6 l-1.6 -0.8 l1.6 -0.8 Z" fill="#ffffff"/>');
 ITEM_ART.cotton = svg(32, 32, [[11, 18], [21, 17], [16, 12], [16, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#fbfaf6" stroke="#c8c4b8" stroke-width="0.8"/><path d="M${x - 2} ${y + 3.5} l2 -1.5 l2 1.5" stroke="#7a5a3a" stroke-width="0.8" fill="none"/>`).join(''));
 
 /** 衣服のアイコン（形の種類 × 色） */

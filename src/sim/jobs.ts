@@ -129,7 +129,9 @@ function findConstruct(c: Colonist, w: World): Job | null {
   }
   for (const [i, t] of w.designations) {
     if ((t !== 'deconstruct' && t !== 'uninstall') || w.isReserved(`tile:${i}`, c.id)) continue;
-    const th = w.mainAt(i) ?? w.floorAt(i);
+    // 指定は物の左上のマス。そこが左上の物（家具 → 絨毯 → 床の順）
+    const [dx, dy] = w.xy(i);
+    const th = [w.mainAt(i), w.rugAt(i), w.floorAt(i)].find((t) => t && t.x === dx && t.y === dy) ?? w.mainAt(i) ?? w.rugAt(i) ?? w.floorAt(i);
     if (!th || th.bp) continue;
     cands.push({ i, adjacent: true, make: () => makeJob(t, i, { targetId: th.id, reserve: [`tile:${i}`] }) });
   }

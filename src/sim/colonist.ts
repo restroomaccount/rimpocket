@@ -914,7 +914,12 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       // おやつは立ったままでも気にしない
       if (job.stage !== 3) {
         if (!snack) addThought(c, w, 'ateStanding');
-      } else roomThought(c, w, 'roomDining', w.idx(c.x, c.y));
+      } else {
+        roomThought(c, w, 'roomDining', w.idx(c.x, c.y));
+        // ソファなど座り心地のよい席で食べた
+        const seat = w.things.get(job.targetId!);
+        if (seat && !snack && (THING_BY_KEY[seat.def].comfort ?? 1) > 1) addThought(c, w, 'comfySeat');
+      }
       {
         c.needs.food = Math.min(1, c.needs.food + got.count * def.nutrition!);
         if (snack) {

@@ -32,8 +32,9 @@ export interface PendingChoice {
   species?: string;
   faction?: string;
   need?: number; // 頼まれた料理の数
-  /** お礼にもらえるアイテム（頼みごと） */
+  /** お礼にもらえるアイテム（頼みごと）と数（省略は1） */
   reward?: string;
+  rewardCount?: number;
 }
 
 export interface Weather {
@@ -133,6 +134,8 @@ function wanderer(w: World): boolean {
 
 /** 頼みごとのお礼が魔導士の書になる確率 */
 export const REQUEST_BOOK_CHANCE = 0.25;
+/** 頼みごとのお礼が珍しい布になる確率と数（ムーンシルク・エーテルクロス。どちらも作れない） */
+export const REQUEST_CLOTH: [item: string, chance: number, count: number][] = [['moonsilk', 0.12, 25], ['aethercloth', 0.03, 8]];
 
 function request(w: World): boolean {
   const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
@@ -141,14 +144,30 @@ function request(w: World): boolean {
   // ときどき、お礼にジョブの書（魔導士・癒術士・自然術士が同じ割合）をくれる（そのぶん頼む量が多い）。乱数は1回だけ使う
   const r = w.rng.next();
   const book = r < REQUEST_BOOK_CHANCE ? JOB_BOOKS[Math.min(JOB_BOOKS.length - 1, Math.floor((r / REQUEST_BOOK_CHANCE) * JOB_BOOKS.length))] : null;
+  // 本でなければ、ときどき珍しい布（同じ乱数の続きで決める）
+  let cloth: (typeof REQUEST_CLOTH)[number] | undefined;
+  if (!book) {
+    let u = r - REQUEST_BOOK_CHANCE;
+    for (const c of REQUEST_CLOTH) {
+      if (u < c[1]) {
+        cloth = c;
+        break;
+      }
+      u -= c[1];
+    }
+  }
   const bookName = book ? ITEM_BY_KEY[book].name : '';
-  const need = book ? 10 + w.rng.int(6) : 4 + w.rng.int(4);
+  const need = book ? 10 + w.rng.int(6) : cloth ? 8 + w.rng.int(5) : 4 + w.rng.int(4);
+  const clothName = cloth ? `${ITEM_BY_KEY[cloth[0]].name}${cloth[2]}` : '';
   push(w, {
     kind: 'request', title: `${f.name}からの頼みごと`,
     text: book
       ? `「冬越しの蓄えが足りません。料理を${need}食ほど分けてもらえませんか？ お礼に、里に伝わる『${bookName}』をお渡しします」（応じると友好度+12・${bookName}・備蓄所の料理を使います）`
-      : `「不作で困っています。料理を${need}食ほど分けてもらえませんか？」（応じると友好度+12・備蓄所の料理を使います）`,
-    accept: `料理を${need}食わたす`, decline: '断る（友好度-3）', faction: f.key, need, ...(book ? { reward: book } : {}),
+      : cloth
+        ? `「長旅の食料が足りません。料理を${need}食ほど分けてもらえませんか？ お礼に、大切にしていた${clothName}をお渡しします」（応じると友好度+12・${clothName}・備蓄所の料理を使います）`
+        : `「不作で困っています。料理を${need}食ほど分けてもらえませんか？」（応じると友好度+12・備蓄所の料理を使います）`,
+    accept: `料理を${need}食わたす`, decline: '断る（友好度-3）', faction: f.key, need,
+    ...(book ? { reward: book } : cloth ? { reward: cloth[0], rewardCount: cloth[2] } : {}),
   });
   return true;
 }
@@ -196,8 +215,9 @@ export function resolveChoice(w: World, id: number, accept: boolean, expired = f
     w.addGoodwill(f.key, 12, '料理を分けた');
     if (p.reward) {
       const [x, y] = w.findWalkableNear(...w.home());
-      w.dropItem(x, y, p.reward, 1);
-      w.notice(`🎁 お礼に「${ITEM_BY_KEY[p.reward].name}」をもらった！`);
+      const n = p.rewardCount ?? 1;
+      w.dropItem(x, y, p.reward, n);
+      w.notice(`🎁 お礼に「${ITEM_BY_KEY[p.reward].name}」${n > 1 ? `×${n}` : ''}をもらった！`);
     }
   }
 }
@@ -255,7 +275,7 @@ function meteoriteShape(w: World): [number, number][] {
  */
 export function meteorite(w: World, at?: [number, number]): boolean {
   const shape = meteoriteShape(w);
-  const at2 = (i: number) => [w.mainAt(i), w.floorAt(i)].filter((t): t is NonNullable<typeof t> => !!t);
+  const at2 = (i: number) => [w.mainAt(i), w.rugAt(i), w.floorAt(i)].filter((t): t is NonNullable<typeof t> => !!t);
   const built = (i: number) => {
     return at2(i).some((t) => {
       const c = THING_BY_KEY[t.def].category;
@@ -377,7 +397,8 @@ function allyGift(w: World): boolean {
   const f = w.rng.pick(fs);
   const [hx, hy] = w.home();
   const [x, y] = w.findWalkableNear(hx + 3, hy + 3);
-  const gifts: [string, number][] = f.key === 'tsukimi' ? [['bread', 6], ['herb', 20]] : [['silver', 120], ['manastone', 10]];
+  // 月見の里はムーンシルク、ほかはときどきエーテルクロスも
+  const gifts: [string, number][] = f.key === 'tsukimi' ? [['bread', 6], ['herb', 20], ['moonsilk', 12]] : [['silver', 120], ['manastone', 10], ['aethercloth', 3]];
   for (const [d, n] of gifts) w.dropItem(x, y, d, n);
   for (const c of w.colonists) addThought(c, w, 'gotGift');
   w.notice(`💝 ${f.name}から贈り物が届いた！`);

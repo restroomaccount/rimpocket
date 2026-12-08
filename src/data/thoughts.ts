@@ -68,6 +68,7 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'freezing', label: 'こごえる', mood: -0.15 },
   { key: 'hot', label: 'あつい', mood: -0.07 },
   { key: 'scorching', label: 'うだるように暑い', mood: -0.15 },
+  { key: 'comfySeat', label: 'ソファでゆったり食事した', mood: 0.03, days: 0.5 },
   { key: 'fancyClothes', label: 'ハレの日の服を着ている', mood: 0.04 },
   // 人革の品を身につけている（1品ごと、3品まで重なる。サイコパス・人食いは平気）
   { key: 'humanLeather', label: '人革を身につけている', mood: -0.05 },

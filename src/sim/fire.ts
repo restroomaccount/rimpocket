@@ -84,6 +84,8 @@ function liveThing(w: World, id: number): Thing | undefined {
 export function hasFuel(w: World, i: number): boolean {
   const m = liveThing(w, w.mainGrid[i]);
   if (m && thingFlammable(m.def, stuffOf(m))) return true;
+  const r = liveThing(w, w.rugGrid[i]);
+  if (r && thingFlammable(r.def, stuffOf(r))) return true;
   const f = liveThing(w, w.floorGrid[i]);
   if (f && thingFlammable(f.def, stuffOf(f))) return true;
   const s = w.items.get(i);
@@ -188,7 +190,8 @@ export function tickFires(w: World): void {
       const m = liveThing(w, w.mainGrid[i]);
       if (m && thingFlammable(m.def, stuffOf(m))) burnThing(w, m, f, dmg);
       else {
-        const fl = liveThing(w, w.floorGrid[i]);
+        const rg = liveThing(w, w.rugGrid[i]);
+        const fl = rg && thingFlammable(rg.def, stuffOf(rg)) ? rg : liveThing(w, w.floorGrid[i]);
         if (fl && thingFlammable(fl.def, stuffOf(fl))) burnThing(w, fl, f, dmg);
       }
       const s = w.items.get(i);

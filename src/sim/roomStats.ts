@@ -228,6 +228,11 @@ export function computeRoomStats(w: World, beautyGrid: Float32Array): Map<number
       a.space += md && occupies(md) ? 0.5 : 1.4;
       const fl = w.floorAt(i);
       if (fl && !fl.bp) a.wealth += thingValue(fl.def, fl.q, stuffOf(fl));
+      const rg = w.rugAt(i);
+      if (rg && !rg.bp && !counted.has(rg.id)) {
+        counted.add(rg.id);
+        a.wealth += thingValue(rg.def, rg.q, stuffOf(rg));
+      }
       if (m && !m.bp && !counted.has(m.id)) {
         counted.add(m.id);
         a.things.push(m);

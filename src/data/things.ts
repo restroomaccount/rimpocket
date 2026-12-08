@@ -4,7 +4,7 @@ import { STUFF_BY_KEY, resolveCost, stuffGroupOf, stuffName, stuffRatio } from '
 
 /**
  * マップ上の物体（植物・建物・家具）の定義。
- * layer: 'main' は1マス1つ（木・壁・ベッド等）, 'floor' は床。
+ * layer: 'main' は1マス1つ（木・壁・ベッド等）, 'floor' は床, 'rug' は床の上・家具の下に敷く絨毯。
  * 見た目は view/art.ts で key から引く（後でスプライトに差し替え）。
  */
 export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill' | 'sew';
@@ -12,7 +12,7 @@ export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill' | 'sew';
 export interface ThingDef {
   key: string;
   name: string;
-  layer: 'main' | 'floor';
+  layer: 'main' | 'floor' | 'rug';
   category: 'plant' | 'crop' | 'structure' | 'furniture' | 'floor' | 'defense';
   blocks: boolean; // 通行不可
   /** 向きを変えられる（椅子は向いている先のテーブルに座る） */
@@ -58,6 +58,8 @@ export interface ThingDef {
   magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard' | 'forge' | 'bench'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; heat?: number };
   /** 椅子: テーブルの隣に置くと、着席して食事・くつろぐ場所になる */
   seat?: boolean;
+  /** 座り心地（椅子 = 1）。くつろぐ娯楽の速さに掛かり、1より大きければ座って食べると気分が上がる */
+  comfort?: number;
   /** テーブル */
   table?: boolean;
   /** 魔石を生む（1日あたりの基本量、近くの魔石の鉱脈1マスごとの上乗せ、上乗せの上限、数える半径） */
@@ -104,6 +106,9 @@ export interface SculptureDef { key: string; name: string; amount: number; beaut
 export const SCULPTURES: SculptureDef[] = SCULPT_SIZES.map((z) => ({
   key: `sculpt_${z.key}`, name: z.name, amount: z.base, beauty: z.base, work: z.work, size: z.size, sizeKey: z.key,
 }));
+
+/** 絨毯の大きさ [横, 縦] */
+export const RUG_SIZES: [number, number][] = [[2, 2], [2, 3], [3, 2], [3, 3], [4, 4], [5, 5]];
 
 export const THINGS: ThingDef[] = [
   { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, cutTicks: 280, yields: { wood: 35 }, matureDays: 10 },
@@ -157,6 +162,11 @@ export const THINGS: ThingDef[] = [
   {
     key: 'chair', name: '椅子', layer: 'main', category: 'furniture', blocks: false, passCost: 1,
     cost: { '@solid': 10 }, stuff: 'wood', work: 12, paint: 'path', seat: true, rotatable: true, beauty: 1, quality: true,
+  },
+  // ソファ: 椅子の上位（座り心地1.6・美しさ3）。生地なら何でも（ムーンシルクやエーテルクロスだと美しい）
+  {
+    key: 'sofa', name: 'ソファ', layer: 'main', category: 'furniture', blocks: false, passCost: 1.2,
+    cost: { '@fabric': 40, wood: 10 }, stuff: 'wool', work: 45, paint: 'path', seat: true, comfort: 1.6, rotatable: true, beauty: 3, quality: true, research: 'sewing',
   },
   {
     key: 'bookshelf', name: '本棚', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
@@ -243,7 +253,7 @@ export const THINGS: ThingDef[] = [
     cost: { '@solid': 10, iron: 5 }, stuff: 'wood', work: 20, paint: 'path', research: 'defense', trap: { damage: 30, rearm: 1200 },
   },
   { key: 'floor', name: '床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@solid': 2 }, stuff: 'wood', stuffResearch: { stone: 'masonry', jade: 'masonry' }, paint: 'rect', beauty: 0, cleanliness: 0 },
-  { key: 'carpet', name: '絨毯', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@fabric': 4 }, stuff: 'wool', paint: 'rect', beauty: 2, cleanliness: 0 },
+  { key: 'carpet', name: 'カーペット', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@fabric': 4 }, stuff: 'wool', paint: 'rect', beauty: 2, cleanliness: 0 },
   {
     key: 'butcher', name: '解体場', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 40, stone: 20 }, stuff: 'wood', work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'butcher',
@@ -276,6 +286,11 @@ export const THINGS: ThingDef[] = [
   ...CROPS.map((c): ThingDef => ({
     key: cropThingKey(c.key), name: c.name, layer: 'main', category: 'crop', blocks: false, passCost: 1.2,
     crop: c.key, yields: { [c.item]: c.yield },
+  })),
+  // 絨毯（2×2〜5×5）: 床の上・家具の下に敷く。生地なら何でも。美しさは広さ×2.5（品質で変わる）
+  ...RUG_SIZES.map(([rw, rh]): ThingDef => ({
+    key: `rug${rw}x${rh}`, name: `絨毯 ${rw}×${rh}`, layer: 'rug', category: 'furniture', blocks: false, passCost: 1,
+    cost: { '@fabric': rw * rh * 5 }, stuff: 'wool', work: 10 + rw * rh * 3, paint: 'single', size: [rw, rh], beauty: Math.round(rw * rh * 2.5), quality: true,
   })),
 ];
 
@@ -401,10 +416,16 @@ export function maxHp(def: string, stuff?: string): number {
 
 /** 椅子でくつろぐ（テーブルの隣の椅子） */
 export const SEAT_JOY = { perHour: 0.18, label: 'くつろぐ' };
-/** 家具の娯楽（椅子はテーブルの隣にあるときだけ） */
+const SOFT_SEAT_JOY = new Map<number, NonNullable<ThingDef['joy']>>();
+/** 家具の娯楽（椅子・ソファはテーブルの隣にあるときだけ。座り心地で速さが変わる） */
 export function joyOf(def: string, seatOk: boolean): ThingDef['joy'] {
   const d = THING_BY_KEY[def];
-  return d?.joy ?? (d?.seat && seatOk ? SEAT_JOY : undefined);
+  if (d?.joy || !d?.seat || !seatOk) return d?.joy;
+  const k = d.comfort ?? 1;
+  if (k === 1) return SEAT_JOY;
+  let j = SOFT_SEAT_JOY.get(k);
+  if (!j) SOFT_SEAT_JOY.set(k, (j = { perHour: SEAT_JOY.perHour * k, label: 'ゆったりくつろぐ' }));
+  return j;
 }
 
 /** 向き: 0=下 1=左 2=上 3=右（椅子なら座ったときに向く方向） */

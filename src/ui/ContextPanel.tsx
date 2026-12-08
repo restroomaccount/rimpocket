@@ -822,18 +822,20 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
   const w = game.world;
   const i = w.idx(x, y);
   const t = TERRAINS[w.map.get(x, y)];
-  const main = w.mainAt(i), floor = w.floorAt(i);
+  const main = w.mainAt(i), floor = w.floorAt(i), rug = w.rugAt(i);
+  // 家具の下の絨毯（家具がなければ絨毯がマスの一番上）
+  const rugDes = rug && w.designations.get(w.idx(rug.x, rug.y));
   // 複製: 建築メニューで今選べる物（材料で建てられて研究済み）なら同じ物を置く道具にする
-  const dup = [main, floor].find((th) => th && THING_BY_KEY[th.def].cost && !THING_BY_KEY[th.def].crafted && w.canBuild(th.def, stuffOf(th)));
+  const dup = [main, rug, floor].find((th) => th && THING_BY_KEY[th.def].cost && !THING_BY_KEY[th.def].crafted && w.canBuild(th.def, stuffOf(th)));
   const item = w.items.get(i);
-  const des = w.designations.get(i) ?? (w.mainAt(i) ? w.designations.get(w.idx(w.mainAt(i)!.x, w.mainAt(i)!.y)) : undefined);
+  const des = w.designations.get(i) ?? (main ? w.designations.get(w.idx(main.x, main.y)) : rugDes);
   const c = w.colonistAt(x, y);
   const zone = w.zoneAt(i);
   const act = (fn: () => void) => () => {
     fn();
     game.changed.emit();
   };
-  const title = main ? thingName(main) : floor ? thingName(floor) : t.name;
+  const title = main ? thingName(main) : rug ? thingName(rug) : floor ? thingName(floor) : t.name;
   const filth = w.filth.get(i);
   return (
     <>
@@ -841,7 +843,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       <p class="muted small">
         {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''}{t.hp ? `（耐久度${Math.ceil(w.rockHpAt(i))}/${t.hp}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''}{w.inHome(i) ? ' ・ コロニーゾーン' : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃ ・ {lightLabel(w.lightAt(i))}
       </p>
-      {[main, floor].filter(Boolean).map((th) => {
+      {[main, rug, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);
         const look = decorLine(th!);
         return s || look ? <p class="small">{thingName(th!)}：{[s, look].filter(Boolean).join(' ・ ')}</p> : null;
@@ -863,6 +865,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       {item?.forbid && <p class="small neg">🚫 禁止中のアイテム（住人は持てない・運べない・使えない）</p>}
       {main?.forbid && <p class="small neg">🚫 禁止中の{main.def === 'door' ? 'ドア（住人・家畜は通れない）' : '設備（住人は使えない）'}</p>}
       {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '解体', uninstall: '撤去（梱包）' }[des]}</p>}
+      {rugDes && rugDes !== des && <p class="small">絨毯の指定: {{ cut: '伐採', mine: '採掘', deconstruct: '解体', uninstall: '撤去（梱包）' }[rugDes]}</p>}
       <div class="btn-row">
         {main && THING_BY_KEY[main.def].rotatable && (
           <button class="btn ghost" onClick={act(() => !w.rotateThing(main) && game.addLog('回した先に空きがないため回せません'))}>
@@ -886,16 +889,22 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           <button class="btn" onClick={act(() => w.designate('cut', x, y))}>伐採する</button>
         )}
         {t.minable && !des && <button class="btn" onClick={act(() => w.designate('mine', x, y))}>採掘する</button>}
-        {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (floor && !floor.bp)) && !des && (
+        {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (rug && !rug.bp) || (floor && !floor.bp)) && !des && (
           <>
-            {main && w.canReinstall(main) && <button class="btn" onClick={act(() => w.designate('uninstall', x, y))}>撤去する（梱包）</button>}
+            {(main ?? rug) && w.canReinstall((main ?? rug)!) && <button class="btn" onClick={act(() => w.designate('uninstall', x, y))}>撤去する（梱包）</button>}
             <button class="btn ghost" onClick={act(() => w.designate('deconstruct', x, y))}>解体する</button>
+          </>
+        )}
+        {main && rug && !rug.bp && !rugDes && (
+          <>
+            {w.canReinstall(rug) && <button class="btn" onClick={act(() => w.designateThing(rug, 'uninstall'))}>絨毯を撤去（梱包）</button>}
+            <button class="btn ghost" onClick={act(() => w.designateThing(rug, 'deconstruct'))}>絨毯を解体</button>
           </>
         )}
         {item && unpackDef(item.def) && (
           <button class="btn" onClick={() => game.setTool({ kind: 'build', def: unpackDef(item.def)!, pack: true, stuff: itemStuff(item) })}>設置する</button>
         )}
-        {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
+        {(des || main?.bp || rug?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
         {item && (
           <button class={`btn ${item.forbid ? '' : 'ghost'}`} onClick={act(() => setItemForbid(w, i, !item.forbid))}>
             {item.forbid ? '✓ 禁止を解除' : '🚫 アイテムを禁止'}

@@ -56,6 +56,10 @@ export const STUFFS: StuffProps[] = [
   // アダマン: 最も硬く重い。武具の係数が極めて高い。見た目は地味
   S({ key: 'adamant', short: 'アダマン', color: ['#585a6c', '#2a2a36', '#9a9cb4'], hp: 3, beauty: 0.7, buildWork: 2.2, makeWork: 2.5, flammability: 0, door: 0.6, sharp: 2, blunt: 2.1, cooldown: 1.15, armor: 2.5, magic: 0.9, weight: 2 }),
   S({ key: 'cotton', short: '綿', color: ['#f4f1ea', '#cfc8b8', '#ffffff'], hp: 0.5, beauty: 1, buildWork: 1, makeWork: 1, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.4, weight: 0.05 }),
+  // 布: 樹皮革（木材から裁縫台で作る粗悪な布）・ムーンシルク（作れない。美しい）・エーテルクロス（作れない。最高の布）
+  S({ key: 'barkcloth', short: '樹皮革', color: ['#9a8064', '#6a5440', '#bca488'], hp: 0.4, beauty: 0.8, buildWork: 1, makeWork: 0.9, flammability: 1, door: 1, sharp: 0.25, blunt: 0.25, cooldown: 1, armor: 0.3, cold: 0.85, heat: 0.9, weight: 0.08 }),
+  S({ key: 'moonsilk', short: 'ムーンシルク', color: ['#e4e8fa', '#a8b0d8', '#ffffff'], hp: 0.45, beauty: 2.5, beautyAdd: 3, buildWork: 1.1, makeWork: 1.3, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.45, cold: 0.9, heat: 1.3, magic: 1.1, weight: 0.03 }),
+  S({ key: 'aethercloth', short: 'エーテルクロス', color: ['#8ad8e8', '#4a8aa8', '#d8f8ff'], hp: 1.8, beauty: 3, beautyAdd: 4, buildWork: 1.2, makeWork: 1.5, flammability: 0.4, door: 1, sharp: 0.4, blunt: 0.4, cooldown: 1, armor: 1, cold: 1.8, heat: 1.8, magic: 1.3, weight: 0.02 }),
   // 革（解体で取れる。src/data/animals.ts の体格で種類が決まる）。布といっしょに「生地」
   S({ key: 'lightleather', short: '軽い革', color: ['#d8b088', '#a07850', '#f0d4b0'], hp: 0.55, beauty: 1, beautyAdd: 0.3, buildWork: 1, makeWork: 0.9, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.5, cold: 1.15, weight: 0.06 }),
   S({ key: 'tanned', short: 'なめし革', color: ['#a8683a', '#6e3e1e', '#cc9464'], hp: 0.85, beauty: 1.1, beautyAdd: 1, buildWork: 1, makeWork: 1.1, flammability: 1, door: 1, sharp: 0.3, blunt: 0.35, cooldown: 1, armor: 0.65, cold: 1.3, weight: 0.12 }),
@@ -72,8 +76,8 @@ export const STUFF_GROUPS: StuffGroup[] = [
   { key: '@solid', name: '硬い素材', members: ['wood', 'stone', 'iron', 'manastone', 'jade', 'mithril', 'gold', 'adamant'] },
   { key: '@metal', name: '金属', members: ['iron', 'manastone', 'mithril', 'gold', 'adamant'] },
   // 生地 = 布＋革（衣服・絨毯など）。布だけ・革だけのグループもある
-  { key: '@fabric', name: '生地', members: ['cotton', 'wool', 'lightleather', 'tanned', 'heavyleather', 'humanleather'] },
-  { key: '@cloth', name: '布', members: ['cotton', 'wool'] },
+  { key: '@fabric', name: '生地', members: ['cotton', 'wool', 'barkcloth', 'moonsilk', 'aethercloth', 'lightleather', 'tanned', 'heavyleather', 'humanleather'] },
+  { key: '@cloth', name: '布', members: ['cotton', 'wool', 'barkcloth', 'moonsilk', 'aethercloth'] },
   { key: '@leather', name: '革', members: ['lightleather', 'tanned', 'heavyleather', 'humanleather'] },
 ];
 export const STUFF_GROUP_BY_KEY = Object.fromEntries(STUFF_GROUPS.map((g) => [g.key, g])) as Record<string, StuffGroup>;

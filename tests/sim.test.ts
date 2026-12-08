@@ -7765,3 +7765,118 @@ describe('人革の心情', () => {
     expect(mood(c, w)).toBe(0);
   });
 });
+
+import { REQUEST_CLOTH } from '../src/sim/events';
+import { joyOf as joyOfThing, SEAT_JOY, THINGS as THING_DEFS } from '../src/data/things';
+
+describe('布素材（樹皮革・ムーンシルク・エーテルクロス）', () => {
+  it('どれも布・生地グループ。樹皮革は木材50→10を裁縫台で（縫製の研究）、珍しい布は作れない', () => {
+    for (const k of ['barkcloth', 'moonsilk', 'aethercloth']) {
+      expect(inStuffGroup('@cloth', k)).toBe(true);
+      expect(inStuffGroup('@fabric', k)).toBe(true);
+      expect(inStuffGroup('@leather', k)).toBe(false);
+    }
+    const r = RECIPE_BY_KEY.barkcloth;
+    expect(r.ingredients).toEqual({ wood: 50 });
+    expect(r.count).toBe(10);
+    expect(r.bench).toBe('sew');
+    expect(r.research).toBe('sewing');
+    expect(RECIPES.some((x) => Object.keys(x.ingredients).length && (x.key === 'moonsilk' || x.key === 'aethercloth'))).toBe(false);
+  });
+
+  it('係数: 樹皮革は粗悪、ムーンシルクは見栄えだけ、エーテルクロスは何でも最高。珍しい布は高値で売買できる', () => {
+    const S = STUFF_BY_KEY;
+    for (const p of ['hp', 'beauty', 'armor', 'cold'] as const) expect(S.barkcloth[p] ?? 0).toBeLessThan(S.cotton[p] ?? 0);
+    expect(S.moonsilk.beauty).toBeGreaterThan(S.wool.beauty);
+    expect(S.moonsilk.hp).toBeLessThan(S.cotton.hp);
+    for (const p of ['hp', 'beauty', 'armor', 'cold', 'heat'] as const) {
+      expect(S.aethercloth[p] ?? 0).toBeGreaterThanOrEqual(S.wool[p] ?? 0);
+      expect(S.aethercloth[p] ?? 0).toBeGreaterThanOrEqual(S.moonsilk[p] ?? 0);
+    }
+    expect(itemValue('barkcloth')).toBeLessThan(itemValue('cotton'));
+    expect(itemValue('moonsilk')).toBeGreaterThan(itemValue('wool'));
+    expect(itemValue('aethercloth')).toBeGreaterThan(itemValue('moonsilk'));
+    expect(FACTIONS_BY_KEY.guild.stock!.some(([d]) => d === 'aethercloth')).toBe(true);
+  });
+
+  it('頼みごとのお礼で珍しい布をまとめてもらえる', () => {
+    expect(REQUEST_CLOTH.map((x) => x[0])).toEqual(['moonsilk', 'aethercloth']);
+    const w = World.create(140);
+    w.pendingEvents.push({ id: 998, kind: 'request', title: '', text: '', accept: '', decline: '', expiresAt: w.tick + 100, faction: 'tsukimi', need: 0, reward: 'aethercloth', rewardCount: 8 });
+    resolveChoice(w, 998, true);
+    expect(w.countItem('aethercloth')).toBe(8);
+    // 頼みごとをたくさん起こすと、ときどき布のお礼が付く
+    let cloth = 0;
+    for (let s = 0; s < 80; s++) {
+      const v = World.create(200 + s);
+      fireRandomEvent(v, 'request');
+      const p = v.pendingEvents.find((x) => x.kind === 'request');
+      if (p?.reward === 'moonsilk' || p?.reward === 'aethercloth') {
+        cloth++;
+        expect(p.rewardCount).toBeGreaterThan(1);
+      }
+    }
+    expect(cloth).toBeGreaterThan(0);
+  });
+});
+
+describe('絨毯とソファ', () => {
+  it('絨毯は6種類。家具の下に敷けて、家具も絨毯の上に置ける。絨毯同士・壁の下はだめ', () => {
+    expect(THING_DEFS.filter((d) => d.layer === 'rug').map((d) => d.key)).toEqual(['rug2x2', 'rug2x3', 'rug3x2', 'rug3x3', 'rug4x4', 'rug5x5']);
+    expect(THING_BY_KEY.rug3x3.cost).toEqual({ '@fabric': 45 });
+    const w = World.create(141);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 6, hy + 6);
+    for (let j = -1; j < 6; j++) for (let i = -1; i < 6; i++) {
+      const k = w.idx(x + i, y + j);
+      w.map.tiles[k] = w.map.tiles[w.idx(x, y)];
+      const m = w.mainAt(k);
+      if (m) w.removeThing(m.id);
+    }
+    w.addThing('table', x, y);
+    expect(w.placeProblem('rug3x3', x, y)).toBeNull();
+    const rug = w.addThing('rug3x3', x, y, { stuff: 'cotton' });
+    expect(w.rugAt(w.idx(x + 2, y + 2))?.id).toBe(rug.id);
+    expect(w.mainAt(w.idx(x, y))?.def).toBe('table');
+    expect(w.placeProblem('chair', x + 1, y + 1)).toBeNull();
+    expect(w.placeProblem('rug2x2', x + 2, y + 2)).toMatch('もう絨毯');
+    w.addThing('wall', x + 4, y);
+    expect(w.placeProblem('rug2x2', x + 3, y)).toMatch('壁の下');
+    // セーブ・ロードで残る
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(w2.rugAt(w.idx(x + 1, y + 1))?.def).toBe('rug3x3');
+  });
+
+  it('絨毯で部屋が美しくなり、富は1枚ぶんだけ数える', () => {
+    const w = World.create(142);
+    const [hx, hy] = w.home();
+    const at = rectRoom(w, hx + 8, hy + 8, 3, 3);
+    const [x, y] = w.xy(at);
+    const before = w.roomStatsAt(at)!;
+    w.addThing('rug3x3', x, y, { stuff: 'wool' });
+    w.tick += 100;
+    const after = w.roomStatsAt(at)!;
+    expect(after.beauty).toBeGreaterThan(before.beauty);
+    expect(after.wealth - before.wealth).toBeCloseTo(thingValue('rug3x3', 0, 'wool'));
+  });
+
+  it('ソファは椅子より座り心地がよく見栄えも高い。テーブルの隣ならゆったりくつろげ、食事で気分が上がる', () => {
+    expect(THING_BY_KEY.sofa.seat).toBe(true);
+    expect(THING_BY_KEY.sofa.beauty!).toBeGreaterThan(THING_BY_KEY.chair.beauty ?? 0);
+    expect(joyOfThing('sofa', true)!.perHour).toBeGreaterThan(SEAT_JOY.perHour);
+    expect(joyOfThing('sofa', false)).toBeUndefined();
+    const w = World.create(123);
+    const c = w.colonists[0];
+    const [hx, hy] = w.home();
+    const [x, y] = openPair(w, hx + 4, hy + 3);
+    w.addThing('table', x, y);
+    const so = w.addThing('sofa', x + 1, y, { rot: 1 });
+    expect(w.isSeat(so)).toBe(true);
+    w.dropItem(hx + 1, hy, 'soup', 3);
+    w.resetJobs();
+    for (const k of w.colonists) k.needs.food = k === c ? 0.1 : 1;
+    for (const k of w.colonists) k.needs.joy = 1;
+    for (let t = 0; t < 4000 && c.needs.food < 0.5; t++) w.step();
+    expect(c.thoughts.map((t) => t.key)).toContain('comfySeat');
+  });
+});

@@ -231,6 +231,8 @@ export class MapView {
   private decor = new Container();
   private edges = new Graphics();
   private floors = new Container();
+  /** 絨毯（床の上・汚れと家具の下） */
+  private rugs = new Container();
   private zones = new Graphics();
   /** 汚れ（床の上・物の下） */
   private filthLayer = new Container();
@@ -300,7 +302,7 @@ export class MapView {
     });
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
-      this.terrain, this.decor, this.floors, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.marks, this.labels,
+      this.terrain, this.decor, this.floors, this.rugs, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.marks, this.labels,
       this.units, this.night, this.weather.fireLayer, this.fx, this.weather.boltLayer, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
@@ -635,10 +637,10 @@ export class MapView {
       const rot = d.size ? 0 : th.rot ?? 0; // 大きい物は縦横の絵を使う。1マスの物は絵を回す
       if (e && e.key === key && e.bp === bp && e.stage === stage && e.rot === rot) continue;
       if (!e) {
-        const floor = THING_BY_KEY[th.def].layer === 'floor';
+        const layer = THING_BY_KEY[th.def].layer;
         const s = new Sprite();
         s.cullable = true;
-        (floor ? this.floors : this.thingLayer).addChild(s);
+        (layer === 'floor' ? this.floors : layer === 'rug' ? this.rugs : this.thingLayer).addChild(s);
         e = { s, key: '', bp, stage };
         this.thingSprites.set(th.id, e);
       }
@@ -909,7 +911,7 @@ export class MapView {
     if (now < this.decorCheckAt) return;
     this.decorCheckAt = now + 400;
     const w = this.game.world;
-    for (const [i, d] of this.decorAt) d.visible = !w.mainGrid[i] && !w.floorGrid[i] && !w.cropAt(i);
+    for (const [i, d] of this.decorAt) d.visible = !w.mainGrid[i] && !w.floorGrid[i] && !w.rugGrid[i] && !w.cropAt(i);
   }
 
   /** キャラの絵（タイルより少し大きく、足元がタイル中央より少し下） */
