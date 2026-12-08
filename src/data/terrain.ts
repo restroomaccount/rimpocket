@@ -35,7 +35,7 @@ export const TERRAINS: TerrainDef[] = [
   { id: 7, key: 'rockfloor', name: '岩の地面', color: 0x8f8a80, passable: true, moveCost: 1, beauty: -1, cleanliness: 0 },
   { id: 8, key: 'manavein', name: '魔石の鉱脈', color: 0x6f5a9a, passable: false, moveCost: 0, minable: { manastone: 3, stone: 5 }, hp: 700 },
   { id: 9, key: 'snow', name: '雪原', color: 0xe6edf2, passable: true, moveCost: 1.3, fertility: 0.4, ...NATURAL },
-  { id: 10, key: 'ironvein', name: 'スチールの鉱脈', color: 0x8a6a58, passable: false, moveCost: 0, minable: { iron: 4, stone: 5 }, hp: 800 },
+  { id: 10, key: 'ironvein', name: 'スチールの鉱脈', color: 0x8a6a58, passable: false, moveCost: 0, minable: { iron: 28, stone: 5 }, hp: 800 },
   // 珍しい鉱脈（src/sim/map.ts で岩山の中に生まれる）。銀の鉱脈は掘ると銀貨が出る
   { id: 11, key: 'jadevein', name: 'ヒスイの鉱脈', color: 0x4f9a74, passable: false, moveCost: 0, minable: { jade: 4, stone: 5 }, hp: 700, mineMult: 1.2 },
   { id: 12, key: 'mithrilvein', name: 'ミスリルの鉱脈', color: 0x7a98b8, passable: false, moveCost: 0, minable: { mithril: 3, stone: 5 }, hp: 1100, mineMult: 1.4 },

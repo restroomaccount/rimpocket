@@ -17,7 +17,7 @@ import type { Thing } from '../sim/types';
 import { CROP_BY_KEY } from '../data/crops';
 
 extensions.add(CullerPlugin);
-import { TERRAINS, VEIN_KEYS } from '../data/terrain';
+import { ROCKY, TERRAINS, VEIN_KEYS } from '../data/terrain';
 import { ITEM_BY_KEY, corpseStage, itemStuff, unpackDef } from '../data/items';
 import { toolShape, type Game } from '../game';
 import type { Colonist } from '../sim/types';
@@ -40,6 +40,10 @@ import type { Zone, ZoneKind } from '../sim/zones';
 import { WeatherFx } from './weatherFx';
 
 export const TILE = 32;
+/** 壁の絵がつながる相手（材質違いの壁・土の壁・マナの壁・扉。地形の岩山・鉱脈も） */
+const WALL_LIKE = new Set(['wall', 'earthwall', 'manawall', 'door']);
+/** 傷つくと耐久ゲージの代わりにひび割れを描くもの */
+const CRACKED = new Set(['wall', 'earthwall', 'door']);
 /** 遠景の丸: この倍率から出始めて、ここで完全に丸になる。丸の半径（画面px） */
 /** ゾーンの境目の線の色 */
 const ZONE_EDGE: Record<ZoneKind, number> = { stockpile: 0xf0d070, farm: 0x8a6a3a, pasture: 0x9ed060 };
@@ -619,8 +623,10 @@ export class MapView {
   private isWall(x: number, y: number): boolean {
     const w = this.game.world;
     if (!w.inBounds(x, y)) return false;
-    const t = w.mainAt(w.idx(x, y));
-    return !!t && (t.def === 'wall' || t.def === 'earthwall');
+    const i = w.idx(x, y);
+    if (ROCKY[w.map.tiles[i]]) return true; // 岩山・鉱脈も壁とつなげる
+    const t = w.mainAt(i);
+    return !!t && WALL_LIKE.has(t.def);
   }
 
   /** 誰かが通っている扉は開いた絵にする（毎フレーム） */
@@ -823,7 +829,11 @@ export class MapView {
     for (const th of w.things.values()) {
       if (th.bp && th.bp.progress > 0) m.rect(th.x * TILE + 3, th.y * TILE + TILE - 6, (TILE - 6) * th.bp.progress, 3).fill(0xffe066);
       // 傷ついた物の耐久度
-      if (w.isDamaged(th)) this.drawDurability(m, th.x, th.y, w.thingHp(th) / w.thingMaxHp(th));
+      if (w.isDamaged(th)) {
+        const f = w.thingHp(th) / w.thingMaxHp(th);
+        if (CRACKED.has(th.def) && !th.bp) this.drawCracks(m, th.x, th.y, f);
+        else this.drawDurability(m, th.x, th.y, f);
+      }
     }
     // 禁止の印（赤い丸に斜線。右上）
     const forbidMark = (x: number, y: number) => {
@@ -950,6 +960,57 @@ export class MapView {
   }
 
   /** 耐久度のバー（マスの上の方。減るほど赤く） */
+  /**
+   * 壁・扉のひび割れ（耐久75%以下で細いひび、50%以下で増え、25%以下で大きく割れて欠ける）。
+   * 形はマスの座標のハッシュで決める（乱数は使わない）
+   */
+  private drawCracks(g: Graphics, x: number, y: number, f: number): void {
+    const stage = f <= 0.25 ? 3 : f <= 0.5 ? 2 : f <= 0.75 ? 1 : 0;
+    if (!stage) return;
+    const px = x * TILE, py = y * TILE;
+    const n = (k: number) => tileNoise(x * 7 + k * 131, y * 11 + k * 59);
+    const color = 0x1e1610;
+    // ひび1本: ふちの1点から内側へ折れ線で伸び、途中で枝分かれする
+    const crack = (k: number, len: number, width: number) => {
+      const side = Math.floor(n(k) * 4);
+      const t = 0.2 + n(k + 1) * 0.6;
+      let cx = px + (side === 0 ? t : side === 1 ? 1 : side === 2 ? 1 - t : 0) * TILE;
+      let cy = py + (side === 0 ? 0 : side === 1 ? t : side === 2 ? 1 : 1 - t) * TILE;
+      // 中心へ向かう向き（少しぶれる）
+      let ang = Math.atan2(py + TILE / 2 - cy, px + TILE / 2 - cx) + (n(k + 2) - 0.5) * 1.2;
+      const pts: [number, number][] = [[cx, cy]];
+      const segs = 3 + stage;
+      const step = (len * TILE) / segs;
+      for (let s = 0; s < segs; s++) {
+        ang += (n(k + 3 + s) - 0.5) * 1.3;
+        cx = Math.max(px + 1, Math.min(px + TILE - 1, cx + Math.cos(ang) * step));
+        cy = Math.max(py + 1, Math.min(py + TILE - 1, cy + Math.sin(ang) * step));
+        pts.push([cx, cy]);
+      }
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (const [qx, qy] of pts.slice(1)) g.lineTo(qx, qy);
+      g.stroke({ width, color, alpha: 0.8, cap: 'round', join: 'round' });
+      if (stage >= 2) {
+        const [bx, by] = pts[2];
+        const ba = ang + (n(k + 9) < 0.5 ? 1 : -1) * (0.7 + n(k + 10) * 0.5);
+        g.moveTo(bx, by).lineTo(bx + Math.cos(ba) * step * 1.2, by + Math.sin(ba) * step * 1.2);
+        g.stroke({ width: width * 0.7, color, alpha: 0.75, cap: 'round' });
+      }
+    };
+    crack(1, 0.55, 1.1);
+    if (stage >= 2) crack(20, 0.65, 1.3);
+    if (stage >= 3) {
+      crack(40, 0.8, 1.7);
+      // 角が欠ける
+      const c = Math.floor(n(60) * 4);
+      const sx = c & 1 ? px + TILE : px, sy = c & 2 ? py + TILE : py;
+      const dx = c & 1 ? -1 : 1, dy = c & 2 ? -1 : 1;
+      const a = 6 + n(61) * 4, b = 5 + n(62) * 4;
+      g.moveTo(sx, sy).lineTo(sx + dx * a, sy).lineTo(sx + dx * a * 0.55, sy + dy * b * 0.5).lineTo(sx, sy + dy * b).closePath();
+      g.fill({ color: 0x14100c, alpha: 0.55 });
+    }
+  }
+
   private drawDurability(g: Graphics, x: number, y: number, f: number): void {
     const px = x * TILE + 3, py = y * TILE + 2, wd = TILE - 6;
     g.rect(px - 0.5, py - 0.5, wd + 1, 4).fill({ color: 0x1a1410, alpha: 0.75 });

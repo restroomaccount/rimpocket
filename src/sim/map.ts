@@ -52,11 +52,11 @@ const IRON_THRESHOLD = 0.66;
  * 魔石・スチールの鉱脈でない岩山だけが変わる。上から順に優先。乱数は追加で消費しない
  */
 export const RARE_VEINS: { key: string; dx: number; dy: number; scale: number; th: number }[] = [
-  { key: 'adamantvein', dx: 4100, dy: 2300, scale: 2, th: 0.915 },
-  { key: 'goldvein', dx: 2900, dy: 600, scale: 2.2, th: 0.83 },
+  { key: 'adamantvein', dx: 4100, dy: 2300, scale: 2, th: 0.94 },
+  { key: 'goldvein', dx: 2900, dy: 600, scale: 2.2, th: 0.87 },
   { key: 'silvervein', dx: 700, dy: 3300, scale: 2.2, th: 0.83 },
-  { key: 'mithrilvein', dx: 1900, dy: 2700, scale: 3, th: 0.77 },
-  { key: 'jadevein', dx: 3500, dy: 1300, scale: 3, th: 0.75 },
+  { key: 'mithrilvein', dx: 1900, dy: 2700, scale: 3, th: 0.835 },
+  { key: 'jadevein', dx: 3500, dy: 1300, scale: 3, th: 0.81 },
 ];
 
 function rareVeinAt(noise: ReturnType<typeof makeNoise>, x: number, y: number): string | undefined {

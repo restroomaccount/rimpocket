@@ -5,6 +5,8 @@ import { BANGS_BY_KEY, BUILD_NAME, EAR_SHAPES, EYES_BY_KEY, HAIR_BY_KEY, HEIGHT_
 import type { Colonist } from '../sim/types';
 
 const cache = new Map<string, string>();
+/** 顔の切り抜きの上端（キャンバスの y。背が標準のとき） */
+const FACE_TOP = 11;
 
 /** キャラの絵（UI用の画像）。scale はキャンバス（PAWN_W×PAWN_H）に対する倍率 */
 export function PawnImg({ art, opt, scale = 2, crop }: { art: PawnArt; opt?: PawnOpt; scale?: number; crop?: 'face' }) {
@@ -15,11 +17,12 @@ export function PawnImg({ art, opt, scale = 2, crop }: { art: PawnArt; opt?: Paw
     cache.set(key, src);
   }
   if (crop === 'face') {
-    // 頭のまわり（耳から肩まで）だけ
+    // 頭のまわり（耳から肩まで）だけ。背の高さで頭の位置が上下するのに合わせる
     const w = 28 * scale, h = 30 * scale;
+    const top = FACE_TOP - art.look.height * 0.7;
     return (
       <span class="pawn-face" style={{ width: `${w}px`, height: `${h}px` }}>
-        <img src={src} width={PAWN_W * scale} height={PAWN_H * scale} style={{ marginLeft: `${-6 * scale}px`, marginTop: `${-3 * scale}px` }} alt="" />
+        <img src={src} width={PAWN_W * scale} height={PAWN_H * scale} style={{ marginLeft: `${-6 * scale}px`, marginTop: `${-top * scale}px` }} alt="" />
       </span>
     );
   }

@@ -452,7 +452,7 @@ export function isGridPart(d: ThingDef | undefined): boolean {
 export const AETHER_REACH = 5;
 export function buildCat(d: ThingDef): BuildCat {
   if (d.magic && !d.benchSpeed) return d.magic.fuel ? 'furniture' : 'magic';
-  if (d.antenna || d.reactor || d.layer === 'conduit') return 'magic';
+  if (d.antenna || d.reactor || d.spring || d.layer === 'conduit') return 'magic';
   if (d.joy) return 'joy';
   if (d.workbench || d.researchBench || d.crematorium) return 'production';
   if (d.crafted) return 'joy';
