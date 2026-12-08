@@ -57,6 +57,8 @@ export const GEAR: GearDef[] = [
   { key: 'crossbow', name: 'スチールの弩', slot: 'weapon', color: 0x7a7f8a, role: 'ranged', damage: 17, range: 8, cooldown: 130, accuracy: 0.55 },
   { key: 'coat', name: '胴着', slot: 'armor', color: 0xf0ece0, armor: 0.15, stuff: 'wool' },
   { key: 'plate', name: '鎧', slot: 'armor', color: 0x9aa0ac, armor: 0.42, moveMult: 0.85, stuff: 'iron' },
+  // レザーアーマー: 革50で裁縫台。鎧より守りは低いが軽い
+  { key: 'leatherarmor', name: 'レザーアーマー', slot: 'armor', color: 0xa8683a, armor: 0.28, moveMult: 0.95, stuff: 'tanned' },
   { key: 'charm', name: '守りのお守り', slot: 'accessory', color: 0xff9ad0, evasion: 0.12 },
   { key: 'feather', name: '疾風の羽', slot: 'accessory', color: 0x9fe0ff, moveMult: 1.15 },
   { key: 'ring', name: '魔力の指輪', slot: 'accessory', color: 0xb48cff, magicMult: 1.3 },

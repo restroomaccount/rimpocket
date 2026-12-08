@@ -1169,12 +1169,14 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         th.craft.progress = job.work / need;
         return 'continue';
       }
-      // 解体: 死体からお肉（料理スキルで量が増える。Lv0 75%・Lv10 100%・Lv20 125%）。まわりに血のあとが0〜2個
+      // 解体: 死体からお肉と革（料理スキルで量が増える。Lv0 75%・Lv10 100%・Lv20 125%）。まわりに血のあとが0〜2個
       if (r.butcher) {
         const cd = th.craft.corpse ? ITEM_BY_KEY[th.craft.corpse.def].corpse : undefined;
         billFinished(w, th.craft.bill);
         th.craft = undefined;
-        if (cd) stashProduct(c, w, th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * BUTCHER_MEAT_MULT * (0.75 + c.skills.cooking.level * 0.025))));
+        const skill = 0.75 + c.skills.cooking.level * 0.025;
+        if (cd) stashProduct(c, w, th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * BUTCHER_MEAT_MULT * skill)));
+        if (cd?.leather && cd.leatherCount > 0) stashProduct(c, w, th.x, th.y, cd.leather, Math.max(1, Math.round(cd.leatherCount * BUTCHER_MEAT_MULT * skill)));
         butcherBlood(c, w);
         emote(c, w, '♪');
         return 'done';

@@ -644,6 +644,12 @@ function deviceSvg(col: string, state: 'on' | 'off' | 'empty'): string {
 const plate = (inner: string) => `<ellipse cx="16" cy="20" rx="11" ry="6.5" fill="#f4f0e6" stroke="#bdb4a2" stroke-width="0.8"/>${inner}`;
 const bowl = (c: string, top = '') => `<path d="M6 17 h20 a10 8 0 0 1 -20 0 Z" fill="#e8dcc6" stroke="#a89a80" stroke-width="0.8"/><ellipse cx="16" cy="17" rx="10" ry="3" fill="${c}"/>${top}`;
 
+/** 革（広げた獣の皮を2枚重ね） */
+const hide = (c: string, d: string, l: string, extra = '') => {
+  const one = (x: number, y: number, col: string) =>
+    `<path d="M${x - 8} ${y - 4} q2 -3 4 -1 q4 -3 8 0 q2 -2 4 1 q-1 4 0 8 q-2 3 -4 1 q-4 3 -8 0 q-2 2 -4 -1 q1 -4 0 -8 Z" fill="${col}" stroke="${d}" stroke-width="0.8"/>`;
+  return svg(32, 32, one(14, 15, l) + one(17, 19, c) + `<path d="M11 18 q6 2 12 0" stroke="${d}" stroke-width="0.5" fill="none" opacity="0.6"/>` + extra);
+};
 /** 地金の山（3本） */
 const ingots = (c: string, d: string, l: string) =>
   svg(32, 32, [[9, 22], [19, 22], [14, 16]].map(([x, y]) => `<path d="M${x - 5} ${y + 3} L${x - 3} ${y - 2} H${x + 5} L${x + 7} ${y + 3} Z" fill="${c}" stroke="${d}" stroke-width="0.8"/><path d="M${x - 3} ${y - 2} H${x + 5} L${x + 4} ${y} H${x - 2} Z" fill="${l}"/>`).join(''));
@@ -671,6 +677,11 @@ export const ITEM_ART: Record<string, string> = {
   feast: svg(32, 32, plate('<ellipse cx="13" cy="18" rx="5" ry="3" fill="#d9a35e"/><circle cx="20" cy="18" r="3" fill="#e0603c"/><ellipse cx="17" cy="22" rx="4" ry="1.6" fill="#62b35a"/><circle cx="11" cy="21" r="1.4" fill="#c8304a"/>')),
   iron: svg(32, 32, [[9, 22], [19, 22], [14, 16]].map(([x, y]) => `<path d="M${x - 5} ${y + 3} L${x - 3} ${y - 2} H${x + 5} L${x + 7} ${y + 3} Z" fill="#8a8f9a" stroke="#4a4e58" stroke-width="0.8"/><path d="M${x - 3} ${y - 2} H${x + 5} L${x + 4} ${y} H${x - 2} Z" fill="#c4c8d2"/>`).join('')),
   // 珍しい鉱石: インゴット（ミスリル・ゴールド・アダマン）・原石（ヒスイ）
+  lightleather: hide('#d8b088', '#a07850', '#f0d4b0'),
+  tanned: hide('#a8683a', '#6e3e1e', '#cc9464'),
+  heavyleather: hide('#6a4a34', '#3e2a1c', '#8e6a50'),
+  humanleather: hide('#e0b8a0', '#a8806a', '#f4dcc8', '<path d="M14 15 q2 2 4 0" stroke="#8a5a4a" stroke-width="0.7" fill="none"/>'),
+  leatherarmor: svg(32, 32, '<path d="M9 6 L16 8 L23 6 L27 11 L24 14 L24 28 H8 L8 14 L5 11 Z" fill="#a8683a" stroke="#5a3218" stroke-width="0.9"/><path d="M12.5 9 V22 M19.5 9 V22" stroke="#6e3e1e" stroke-width="0.6" stroke-dasharray="1.2 0.9"/><rect x="8" y="22" width="16" height="2.6" fill="#3a2418"/><rect x="15" y="22.2" width="2.2" height="2.2" fill="#c8a040"/><path d="M5 11 L9 6 L11 9 Z M27 11 L23 6 L21 9 Z" fill="#8a5028"/>'),
   mithril: ingots('#b4d4ee', '#4a6a90', '#eef8ff'),
   gold: ingots('#e8c040', '#8a6410', '#fff4b0'),
   adamant: ingots('#4a4c5e', '#16161e', '#9a9cb8'),

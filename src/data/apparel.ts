@@ -72,7 +72,7 @@ const LIST: A[] = [
 ];
 
 /** 素材の値打ち（銀貨）＋工数ぶん */
-export const MAT_VALUE: Record<string, number> = { cotton: 1.5, wool: 4, wood: 1.2, manastone: 6, berry: 1.5 };
+export const MAT_VALUE: Record<string, number> = { cotton: 1.5, wool: 4, lightleather: 2.2, tanned: 3, heavyleather: 4, humanleather: 6, wood: 1.2, manastone: 6, berry: 1.5 };
 const FABRICS = ['cotton', 'wool'];
 /**
  * 材料の最初の布（綿花・ふわ毛）を布地グループ `@fabric` にして、その布を既定の材質にする（綿のズボン・ふわ毛のズボン）。

@@ -56,6 +56,12 @@ export const STUFFS: StuffProps[] = [
   // アダマン: 最も硬く重い。武具の係数が極めて高い。見た目は地味
   S({ key: 'adamant', short: 'アダマン', color: ['#585a6c', '#2a2a36', '#9a9cb4'], hp: 3, beauty: 0.7, buildWork: 2.2, makeWork: 2.5, flammability: 0, door: 0.6, sharp: 2, blunt: 2.1, cooldown: 1.15, armor: 2.5, magic: 0.9, weight: 2 }),
   S({ key: 'cotton', short: '綿', color: ['#f4f1ea', '#cfc8b8', '#ffffff'], hp: 0.5, beauty: 1, buildWork: 1, makeWork: 1, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.4, weight: 0.05 }),
+  // 革（解体で取れる。src/data/animals.ts の体格で種類が決まる）。布といっしょに「生地」
+  S({ key: 'lightleather', short: '軽い革', color: ['#d8b088', '#a07850', '#f0d4b0'], hp: 0.55, beauty: 1, beautyAdd: 0.3, buildWork: 1, makeWork: 0.9, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.5, cold: 1.15, weight: 0.06 }),
+  S({ key: 'tanned', short: 'なめし革', color: ['#a8683a', '#6e3e1e', '#cc9464'], hp: 0.85, beauty: 1.1, beautyAdd: 1, buildWork: 1, makeWork: 1.1, flammability: 1, door: 1, sharp: 0.3, blunt: 0.35, cooldown: 1, armor: 0.65, cold: 1.3, weight: 0.12 }),
+  S({ key: 'heavyleather', short: '重い革', color: ['#6a4a34', '#3e2a1c', '#8e6a50'], hp: 1.25, beauty: 1, beautyAdd: 0.3, buildWork: 1.1, makeWork: 1.3, flammability: 1, door: 1, sharp: 0.35, blunt: 0.4, cooldown: 1, armor: 0.85, cold: 1.5, heat: 0.9, weight: 0.22 }),
+  // 人革: おぞましい。丈夫さも美しさもない（売ると高い）
+  S({ key: 'humanleather', short: '人革', color: ['#e0b8a0', '#a8806a', '#f4dcc8'], hp: 0.45, beauty: 0.6, buildWork: 1, makeWork: 1, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.4, cold: 1.05, weight: 0.08 }),
   S({ key: 'wool', short: 'ふわ毛', color: ['#efe6d2', '#c8b898', '#fffaf0'], hp: 0.6, beauty: 1, buildWork: 1, makeWork: 1.1, flammability: 0.8, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.45, cold: 1.5, heat: 0.7, weight: 0.1 }),
 ];
 export const STUFF_BY_KEY = Object.fromEntries(STUFFS.map((s) => [s.key, s])) as Record<string, StuffProps>;
@@ -65,7 +71,10 @@ export interface StuffGroup { key: string; name: string; members: string[] }
 export const STUFF_GROUPS: StuffGroup[] = [
   { key: '@solid', name: '硬い素材', members: ['wood', 'stone', 'iron', 'manastone', 'jade', 'mithril', 'gold', 'adamant'] },
   { key: '@metal', name: '金属', members: ['iron', 'manastone', 'mithril', 'gold', 'adamant'] },
-  { key: '@fabric', name: '布地', members: ['cotton', 'wool'] },
+  // 生地 = 布＋革（衣服・絨毯など）。布だけ・革だけのグループもある
+  { key: '@fabric', name: '生地', members: ['cotton', 'wool', 'lightleather', 'tanned', 'heavyleather', 'humanleather'] },
+  { key: '@cloth', name: '布', members: ['cotton', 'wool'] },
+  { key: '@leather', name: '革', members: ['lightleather', 'tanned', 'heavyleather', 'humanleather'] },
 ];
 export const STUFF_GROUP_BY_KEY = Object.fromEntries(STUFF_GROUPS.map((g) => [g.key, g])) as Record<string, StuffGroup>;
 

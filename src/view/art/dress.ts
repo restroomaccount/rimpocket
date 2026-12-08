@@ -71,6 +71,7 @@ const DRESS: Record<string, (p: Pal) => Part[]> = {
   parasol: (p) => [['parasol', 7.5, p.c, p.a]],
   // 防具
   coat: (p) => [['furVest', 8, p.c]],
+  leatherarmor: (p) => [['leatherArmor', 8, STUFF_BY_KEY[p.stuff ?? '']?.color[0] ?? p.c]],
   plate: (p) => [[p.stuff === 'wood' ? 'woodPlate' : 'ironPlate', 8, PLATE_COLOR[p.stuff ?? ''] ?? STUFF_BY_KEY[p.stuff ?? '']?.color[0] ?? p.c]],
 };
 

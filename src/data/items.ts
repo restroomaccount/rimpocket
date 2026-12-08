@@ -1,7 +1,7 @@
 /** アイテム（資源）定義。データ追加で増やせる */
 export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear' | 'furniture' | 'corpse';
 import { GEAR, GEAR_BY_KEY } from './gear';
-import { NATURAL_ANIMALS } from './animals';
+import { NATURAL_ANIMALS, butcherYield } from './animals';
 import { quality } from './quality';
 import { THINGS, THING_BY_KEY } from './things';
 import { resolveCost, stuffName } from './stuff';
@@ -46,7 +46,7 @@ export interface ItemDef {
   /** レシピの材料として、このキーの代わりに使える（人肉 → お肉） */
   ingredientOf?: string;
   /** 死体: 解体で取れる肉・解体の工数・人か動物か */
-  corpse?: { kind: 'human' | 'animal'; meat: number; item: string; work: number };
+  corpse?: { kind: 'human' | 'animal'; meat: number; item: string; work: number; leather: string | null; leatherCount: number };
 }
 
 
@@ -61,12 +61,12 @@ export function corpseStage(rotDays: number): CorpseStage {
 const butcherWork = (mass: number) => Math.round(15 + mass * 0.3);
 /** 魔物の死体（スライムは残らない） */
 const MONSTER_CORPSES = [
-  { key: 'wolf', name: '牙狼', color: 0x7a7480, meat: 25, mass: 35 },
-  { key: 'ogre', name: '大鬼', color: 0x9a5a4a, meat: 60, mass: 150 },
+  { key: 'wolf', name: '牙狼', color: 0x7a7480, mass: 35, ...butcherYield(1, 35) },
+  { key: 'ogre', name: '大鬼', color: 0x9a5a4a, mass: 150, ...butcherYield(3, 150) },
 ];
 
 /** 家具の材料の重さ（梱包した家具の重さの計算用。下の定義と同じ値） */
-const MATERIAL_MASS: Record<string, number> = { wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1, cotton: 0.03, jade: 0.6, mithril: 0.5, gold: 1.6, adamant: 2 };
+const MATERIAL_MASS: Record<string, number> = { lightleather: 0.03, tanned: 0.04, heavyleather: 0.06, humanleather: 0.03, wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1, cotton: 0.03, jade: 0.6, mithril: 0.5, gold: 1.6, adamant: 2 };
 
 /** 住人が一度に運べる重さ（kg）。腕を痛めていると減る */
 export const CARRY_KG = 40;
@@ -77,6 +77,11 @@ export const ITEMS: ItemDef[] = [
   { key: 'manastone', name: '魔石', group: 'material', store: 'mineral', color: 0x9b6cf0, stackMax: 500, mass: 0.5 },
   { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 750, mass: 0.05 },
   { key: 'cotton', name: '綿花', group: 'material', color: 0xfaf8f2, stackMax: 750, mass: 0.03 },
+  // 革（解体で取れる。裁縫の生地）。人革は人の死体から（注文の材料には最初は使わない）
+  { key: 'lightleather', name: '軽い革', group: 'material', color: 0xd8b088, stackMax: 750, mass: 0.03 },
+  { key: 'tanned', name: 'なめし革', group: 'material', color: 0xa8683a, stackMax: 750, mass: 0.04 },
+  { key: 'heavyleather', name: '重い革', group: 'material', color: 0x6a4a34, stackMax: 750, mass: 0.06 },
+  { key: 'humanleather', name: '人革', group: 'material', color: 0xe0b8a0, stackMax: 750, mass: 0.03, human: true },
   { key: 'iron', name: 'スチール', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 750, mass: 1 },
   // 珍しい鉱石（src/data/stuff.ts の係数・src/data/terrain.ts の鉱脈）
   { key: 'jade', name: 'ヒスイ', group: 'material', store: 'mineral', color: 0x5cb88a, stackMax: 500, mass: 0.6 },
@@ -142,10 +147,10 @@ export const ITEMS: ItemDef[] = [
     mass: Math.max(1, Math.round(Object.entries(resolveCost(t.cost, t.stuff)).reduce((a, [k, n]) => a + n * (MATERIAL_MASS[k] ?? 1), 0) * 0.6)),
   })),
   // 死体（1マス1個。新鮮なうちは解体場でお肉に。火葬・埋葬もできる）
-  { key: 'corpse_human', name: '人の死体', group: 'corpse', color: 0xd8b8a0, stackMax: 1, mass: 60, corpse: { kind: 'human', meat: 40, item: 'humanmeat', work: butcherWork(60) } },
+  { key: 'corpse_human', name: '人の死体', group: 'corpse', color: 0xd8b8a0, stackMax: 1, mass: 60, corpse: { kind: 'human', item: 'humanmeat', work: butcherWork(60), ...butcherYield(1, 60, undefined, true) } },
   ...[...NATURAL_ANIMALS, ...MONSTER_CORPSES].map((a): ItemDef => ({
     key: corpseKey(a.key), name: `${a.name}の死体`, group: 'corpse', color: a.color, stackMax: 1, mass: a.mass,
-    corpse: { kind: 'animal', meat: a.meat, item: 'meat', work: butcherWork(a.mass) },
+    corpse: { kind: 'animal', meat: a.meat, item: 'meat', work: butcherWork(a.mass), leather: a.leather ?? null, leatherCount: a.leatherCount },
   })),
 ];
 

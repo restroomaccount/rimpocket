@@ -31,6 +31,7 @@ const FAMILY: Record<string, (h: number, s: number, l: number) => boolean> = {
   stone: (_h, s, l) => s <= 0.16 && l >= 0.25 && l <= 0.92,
   iron: (_h, s, l) => s <= 0.2 && l >= 0.25 && l <= 0.9,
   manastone: (h, s) => h >= 240 && h <= 295 && s >= 0.3,
+  tanned: (h, s, l) => h >= 10 && h <= 45 && s >= 0.2 && l >= 0.1 && l <= 0.75,
   wool: () => true,
   cotton: () => true,
 };

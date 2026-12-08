@@ -651,6 +651,20 @@ const APPAREL_ART: Record<string, ApparelArt> = {
     },
     top: (g, a) => pauldrons(g, a.color),
   },
+  /** レザーアーマー: 革の胴当て（縫い目）とベルト、小さな肩当て */
+  leatherArmor: {
+    fill: (g, a) => band('cT', g.shY - 0.2, g.hipY + 0.4, a.color),
+    over: (g, a) => {
+      const d = darkOf(a.color, 0.35);
+      let b = band('cT', g.waistY + 0.5, g.waistY + 1.3, '#3a2418');
+      if (g.view === 'front') {
+        b += `<path d="M${g.cx - 1.6} ${g.shY + 0.8} V${g.waistY + 0.3} M${g.cx + 1.6} ${g.shY + 0.8} V${g.waistY + 0.3}" stroke="${d}" stroke-width="0.3" stroke-dasharray="0.5 0.4"/>`;
+        b += `<rect x="${g.cx - 0.5}" y="${g.waistY + 0.55}" width="1" height="0.7" fill="#c8a040"/>`;
+      }
+      return b;
+    },
+    top: (g, a) => pauldrons(g, a.color),
+  },
   /** 鉄の鎧: 金属の胸当て、肩当て、鋲 */
   ironPlate: {
     fill: (g, a) => band('cT', g.neckY - 0.4, g.hipY + 1.2, a.color),

@@ -52,6 +52,8 @@ export const RECIPES: RecipeDef[] = [
   { key: 'staff', ingredients: { '@solid': 10, manastone: 5 }, work: 60, bench: 'craft', research: 'manastone', stuff: 'wood', stuffResearch: SMITH },
   { key: 'coat', ingredients: { '@fabric': 20 }, work: 50, bench: 'craft', stuff: 'wool' },
   { key: 'plate', ingredients: { '@solid': 35 }, work: 100, bench: 'craft', stuff: 'iron', stuffResearch: SMITH },
+  // 裁縫台: レザーアーマー（革なら何でも）
+  { key: 'leatherarmor', ingredients: { '@leather': 50 }, work: 70, bench: 'sew', stuff: 'tanned' },
   { key: 'charm', ingredients: { wool: 5, manastone: 2 }, work: 40, bench: 'craft' },
   { key: 'feather', ingredients: { wool: 5, manastone: 3 }, work: 40, bench: 'craft' },
   { key: 'ring', ingredients: { stone: 5, manastone: 6 }, work: 50, bench: 'craft', research: 'manastone' },

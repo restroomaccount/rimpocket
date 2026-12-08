@@ -19,7 +19,7 @@ import { freeUndead, undeadStats, undeadStatus } from '../sim/necro';
 import { fmtHours } from '../sim/magic';
 import { fortuneOf } from '../sim/astro';
 import { assignBed, bedOwner, canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
-import { CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
+import { BUTCHER_MEAT_MULT, CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
 import { activeThoughts, activityLabel, carryKg, colonistBuild } from '../sim/colonist';
@@ -465,7 +465,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
         {d.produce
           ? `産物：${ITEM_BY_KEY[d.produce.item].name}×${d.produce.count}（${d.produce.days}日ごと・${d.produce.mode === 'auto' ? '自動' : `${d.produce.verb}が必要`}）`
           : '産物なし'}
-        ・解体するとお肉 約{d.meat}個
+        ・解体するとお肉 約{d.meat * BUTCHER_MEAT_MULT}個{d.leather && d.leatherCount ? `・${ITEM_BY_KEY[d.leather].name} 約${d.leatherCount * BUTCHER_MEAT_MULT}個` : ''}
         <br />
         格闘：{d.attack.name} {d.attack.damage}・{temperLabel(d.revenge)}{d.predator ? '・捕食者（おなかがすくと小さい動物を襲う）' : ''}
         {a.tame && (fights(d) ? '・敵が来たら戦う' : '・敵が来たら逃げる')}
@@ -1046,7 +1046,7 @@ function CorpseInfoView({ game, i, s }: { game: Game; i: number; s: ItemStack })
         {when}
       </p>
       <p class="small muted">
-        {st === 'fresh' ? `新鮮なうちは解体場で${ITEM_BY_KEY[cd.item].name}に（約${cd.meat}個）${cd.kind === 'human' ? '。人の死体の解体は生産管理で注文' : ''}` : '腐った死体・白骨は解体できない'}
+        {st === 'fresh' ? `新鮮なうちは解体場で${ITEM_BY_KEY[cd.item].name}（約${cd.meat * BUTCHER_MEAT_MULT}個）${cd.leather ? `と${ITEM_BY_KEY[cd.leather].name}（約${cd.leatherCount * BUTCHER_MEAT_MULT}個）` : ''}に${cd.kind === 'human' ? '。人の死体の解体は生産管理で注文' : ''}` : '腐った死体・白骨は解体できない'}
         {cd.kind === 'human' && `・近く（${CORPSE_SIGHT}マス・同じ部屋）で見た入植者の気分が下がる${st === 'fresh' ? '' : '（腐乱・白骨はより重い）'}`}
         {k.order === 'cremate' && '・火葬の指示あり'}
         {k.order === 'bury' && `・埋葬の指示あり${k.grave ? '（お墓を指定）' : ''}`}

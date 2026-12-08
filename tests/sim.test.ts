@@ -2430,7 +2430,8 @@ describe('狩猟・死体・解体・弔い', () => {
     w.dropCorpse(x + 2, y + 2, 'corpse_deer');
     run(w, 6000);
     expect(corpses(w).length).toBe(0);
-    expect(w.countItem('meat')).toBeGreaterThan(50); // 角鹿 50 × 2倍 × スキル補正
+    expect(w.countItem('meat')).toBeGreaterThan(50); // 角鹿 49 × 2倍 × スキル補正
+    expect(w.countItem('tanned')).toBeGreaterThan(15); // 角鹿（体格1.4）はなめし革 20 × 2倍 × スキル補正
   });
 
   it('腐った死体は解体しない・人の死体は目標数が0なら解体しない', () => {
@@ -2768,6 +2769,7 @@ describe('生き物の体・トドメ・手なずけ', () => {
 });
 
 import { ANIMALS, WILD_POP_BY_SEASON, habitatWeight } from '../src/data/animals';
+import { STUFF_BY_KEY, inStuffGroup } from '../src/data/stuff';
 import { isHostileAnimal, tickWildlife } from '../src/sim/animals';
 
 describe('野生の動物の出入り・動物の格闘', () => {
@@ -7671,5 +7673,72 @@ describe('珍しい鉱石', () => {
     d.map.tiles = old.serialize().map.tiles;
     const b = World.deserialize(d);
     expect(Array.from(b.map.tiles)).toEqual(Array.from(w.map.tiles));
+  });
+});
+
+describe('革', () => {
+  it('肉の量と革の種類・量は体格で決まる（革は肉の25〜60%）', () => {
+    const a = (k: string) => ANIMALS.find((x) => x.key === k)!;
+    expect(a('hare').leather).toBe('lightleather');
+    expect(a('deer').leather).toBe('tanned');
+    expect(a('elephant').leather).toBe('heavyleather');
+    expect(a('mofubee').leather).toBeNull();
+    expect(a('elephant').meat).toBeGreaterThan(a('cow').meat);
+    expect(a('cow').meat).toBeGreaterThan(a('deer').meat);
+    expect(a('deer').meat).toBeGreaterThan(a('hare').meat);
+    for (const x of ANIMALS) if (x.leather) {
+      expect(x.leatherCount / x.meat).toBeGreaterThanOrEqual(0.25 - 0.1);
+      expect(x.leatherCount / x.meat).toBeLessThanOrEqual(0.6 + 0.1);
+    }
+    expect(ITEM_BY_KEY.corpse_human.corpse!.leather).toBe('humanleather');
+    expect(ITEM_BY_KEY.corpse_ogre.corpse!.leather).toBe('heavyleather');
+  });
+
+  it('生地グループは布でも革でも使え、革グループは革だけ', () => {
+    expect(inStuffGroup('@fabric', 'cotton')).toBe(true);
+    expect(inStuffGroup('@fabric', 'tanned')).toBe(true);
+    expect(inStuffGroup('@leather', 'cotton')).toBe(false);
+    expect(inStuffGroup('@cloth', 'heavyleather')).toBe(false);
+  });
+
+  it('係数: 軽い革は脆く軽い・重い革は丈夫で重い・人革は丈夫さも美しさもないが高く売れる', () => {
+    const S = STUFF_BY_KEY;
+    expect(S.lightleather.hp).toBeLessThan(S.tanned.hp);
+    expect(S.heavyleather.hp).toBeGreaterThan(S.tanned.hp);
+    expect(S.lightleather.weight).toBeLessThan(S.heavyleather.weight);
+    expect(S.tanned.beautyAdd).toBeGreaterThan(S.lightleather.beautyAdd);
+    expect(S.humanleather.hp).toBeLessThan(S.lightleather.hp);
+    expect(S.humanleather.beauty).toBeLessThan(1);
+    expect(itemValue('humanleather')).toBeGreaterThan(itemValue('heavyleather'));
+    const la = (s: string) => gearOf({ def: 'leatherarmor', stuff: s });
+    expect(la('heavyleather').armor!).toBeGreaterThan(la('tanned').armor!);
+    expect(la('tanned').armor!).toBeLessThan(gearOf({ def: 'plate' }).armor!);
+    expect(la('tanned').moveMult!).toBeGreaterThan(gearOf({ def: 'plate' }).moveMult!);
+    expect(la('tanned').name).toBe('なめし革のレザーアーマー');
+  });
+
+  it('裁縫台で革50からレザーアーマーを作る。人革は注文で許可しないと使わない', () => {
+    const w = World.create(91);
+    const c = w.colonists[0];
+    openGround(w, c, 12);
+    w.items.clear();
+    for (const o of w.colonists) {
+      o.needs.food = o.needs.rest = o.needs.joy = 1;
+      for (const k of Object.keys(o.priorities)) o.priorities[k as keyof typeof o.priorities] = 0;
+    }
+    w.colonists = [c];
+    c.priorities.crafting = 1;
+    c.priorities.hauling = 1;
+    c.skills.crafting.level = 10;
+    expect(RECIPE_BY_KEY.leatherarmor.ingredients).toEqual({ '@leather': 50 });
+    w.addThing('sewbench', c.x + 2, c.y + 2);
+    w.dropItem(c.x - 2, c.y, 'humanleather', 60);
+    const b = addBill(w, 'leatherarmor', 'count', 1);
+    expect(w.canMake(RECIPE_BY_KEY.leatherarmor.ingredients, allowOf(w, b))).toBe(false);
+    w.dropItem(c.x - 2, c.y + 2, 'heavyleather', 60);
+    run(w, TICKS_PER_HOUR * 10);
+    const made = [...w.items.values(), ...(c.inv ?? [])].find((s) => s.def === 'leatherarmor');
+    expect(made?.keep?.stuff).toBe('heavyleather');
+    expect(w.countItem('humanleather')).toBe(60);
   });
 });

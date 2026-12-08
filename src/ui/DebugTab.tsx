@@ -124,6 +124,7 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => give({ manastone: 30 }, '魔石30')}>魔石+30</button>
         <button class="tool" onClick={() => give({ iron: 40 }, 'スチール40')}>スチール+40</button>
         <button class="tool" onClick={() => give({ jade: 30, mithril: 30, gold: 30, adamant: 30 }, '珍しい鉱石各30')}>珍しい鉱石 各+30</button>
+        <button class="tool" onClick={() => give({ lightleather: 60, tanned: 60, heavyleather: 60 }, '革各60')}>革 各+60</button>
         <button class="tool" onClick={() => give({ egg: 20, milk: 20 }, '卵・ミルク各20')}>卵・ミルク+20</button>
       </div>
       <h3>研究・家畜</h3>
