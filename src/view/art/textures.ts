@@ -2,7 +2,7 @@ import { Texture } from 'pixi.js';
 import { TERRAINS } from '../../data/terrain';
 import { CROPS } from '../../data/crops';
 import { ITEMS, unpackDef } from '../../data/items';
-import { buildArtKey, buildSvg, stuffArtKey } from './icons';
+import { buildArtKey, buildSvg, gearSvg, stuffArtKey } from './icons';
 import {
   ANIMAL_ART, BUILD, DECOR, FILTH_ART, ITEM_ART, MONSTER, TERRAIN_VARIANTS, bushSvg, cropSvg, packSvg, terrainSvg, treeSvg,
 } from './svg';
@@ -47,7 +47,7 @@ export function hasT(key: string): boolean {
 function packedSvg(k: string): string | undefined {
   const at = k.indexOf('@');
   const packed = unpackDef(k.slice(0, at));
-  if (!packed) return undefined;
+  if (!packed) return gearSvg(k.slice(0, at), k.slice(at + 1));
   const s = buildSvg(stuffArtKey(packed, buildArtKey(packed), k.slice(at + 1)));
   return s && packSvg(s);
 }

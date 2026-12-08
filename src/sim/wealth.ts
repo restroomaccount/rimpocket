@@ -94,7 +94,7 @@ export function recoverAdaptation(w: World, dt: number): void {
 }
 
 /** 敵1体のコスト（素の強さ + 武器・防具の値打ちの2割） */
-export function enemyPoints(def: string, weapon: string | null, armor: string | null): number {
+export function enemyPoints(def: string, weapon: string | null, armor: string | null, weaponStuff?: string, armorStuff?: string): number {
   const d = ENEMY_BY_KEY[def];
-  return d.points + ((weapon ? itemValue(weapon) : 0) + (armor ? itemValue(armor) : 0)) * GEAR_POINTS_PER_VALUE;
+  return d.points + ((weapon ? itemValue(weapon, 0, weaponStuff) : 0) + (armor ? itemValue(armor, 0, armorStuff) : 0)) * GEAR_POINTS_PER_VALUE;
 }

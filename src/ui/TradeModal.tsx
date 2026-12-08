@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { FACTION_BY_KEY, goodwillLabel, itemValue } from '../data/factions';
-import { ITEMS, ITEM_BY_KEY, stackName } from '../data/items';
+import { ITEMS, ITEM_BY_KEY, itemStuff, stackName } from '../data/items';
 import { TICKS_PER_HOUR } from '../core/time';
 import { buy, buyPrice, gift, haggle, negotiatorOf, sell, sellPrice, sendNegotiator, silverAvailable, tradeStock, traderSilver, type Visitor } from '../sim/visitors';
 import type { World } from '../sim/world';
@@ -12,12 +12,13 @@ type Mode = 'buy' | 'sell' | 'gift';
 const ITEM_INDEX = Object.fromEntries(ITEMS.map((d, i) => [d.key, i])) as Record<string, number>;
 
 /** 備蓄所にある（予約されていない）品物を種類・品質ごとにまとめる */
-function storedList(w: World): { def: string; q: number; count: number }[] {
-  const m = new Map<string, { def: string; q: number; count: number }>();
+function storedList(w: World): { def: string; q: number; count: number; stuff?: string; keep?: { stuff?: string } }[] {
+  const m = new Map<string, { def: string; q: number; count: number; stuff?: string; keep?: { stuff?: string } }>();
   for (const [i, s] of w.items) {
     if (!w.isStockpile(i) || s.def === 'silver' || s.keep?.corpse || w.reservations.has(`item:${i}`)) continue;
-    const k = `${s.def}:${s.q ?? 0}`;
-    const e = m.get(k) ?? { def: s.def, q: s.q ?? 0, count: 0 };
+    const stuff = itemStuff(s);
+    const k = `${s.def}:${s.q ?? 0}:${stuff ?? ''}`;
+    const e = m.get(k) ?? { def: s.def, q: s.q ?? 0, count: 0, ...(stuff ? { stuff, keep: { stuff } } : {}) };
     e.count += s.count;
     m.set(k, e);
   }
@@ -102,7 +103,7 @@ function BuyList({ w, v, run }: { w: World; v: Visitor; run: (err: string | null
   return (
     <ul class="research trade">
       {stock.map((s) => {
-        const p = buyPrice(w, v, s.def, s.q);
+        const p = buyPrice(w, v, s.def, s.q, itemStuff(s));
         return (
           <li>
             <div class="grow">
@@ -110,7 +111,7 @@ function BuyList({ w, v, run }: { w: World; v: Visitor; run: (err: string | null
               <div class="muted small">在庫{s.count} ・ 1個{fmt(p)}</div>
             </div>
             {[1, 10].filter((n) => n === 1 || s.count > 1).map((n) => (
-              <button class="step mini" onClick={() => run(buy(w, v, s.def, s.q ?? 0, n), `${stackName(s)}を買った`)}>
+              <button class="step mini" onClick={() => run(buy(w, v, s.def, s.q ?? 0, n, itemStuff(s)), `${stackName(s)}を買った`)}>
                 ×{Math.min(n, s.count)}
               </button>
             ))}
@@ -131,7 +132,7 @@ function StoreList({ w, v, mode, run }: { w: World; v: Visitor; mode: 'sell' | '
           <div class="grow">
             <b>{stackName(s)}</b>
             <div class="muted small">
-              備蓄{s.count} ・ {mode === 'sell' ? `1個${fmt(sellPrice(w, v, s.def, s.q))}` : `価値${fmt(itemValue(s.def, s.q))}`}
+              備蓄{s.count} ・ {mode === 'sell' ? `1個${fmt(sellPrice(w, v, s.def, s.q, s.stuff))}` : `価値${fmt(itemValue(s.def, s.q, s.stuff))}`}
             </div>
           </div>
           {[1, 10, s.count].filter((n, k) => k === 0 || (n > 1 && (k === 1 ? s.count > 10 : true))).map((n, k) => (
@@ -139,7 +140,7 @@ function StoreList({ w, v, mode, run }: { w: World; v: Visitor; mode: 'sell' | '
               class="step mini"
               onClick={() =>
                 run(
-                  mode === 'sell' ? sell(w, v, s.def, s.q, n) : gift(w, v, s.def, s.q, n),
+                  mode === 'sell' ? sell(w, v, s.def, s.q, n, s.stuff) : gift(w, v, s.def, s.q, n, s.stuff),
                   mode === 'sell' ? `${stackName(s)}を売った` : `${stackName(s)}を贈った。喜んでいる！`,
                 )
               }

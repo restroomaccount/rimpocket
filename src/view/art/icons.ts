@@ -2,6 +2,7 @@
 import { ANIMAL_ART, BUILD, ITEM_ART, cropSvg, packSvg, svg, treeSvg } from './svg';
 import { itemStuff, unpackDef } from '../../data/items';
 import { THING_BY_KEY } from '../../data/things';
+import { GEAR_BY_KEY } from '../../data/gear';
 import { recolorSvg, splitStuffKey } from './stuffArt';
 
 const cache = new Map<string, string>();
@@ -66,8 +67,25 @@ export function buildSvg(key: string): string | undefined {
 /** アイテムのアイコン（梱包した家具は木箱つき。stuff: 材質） */
 export function itemIcon(def: string, stuff?: string): string {
   const packed = unpackDef(def);
-  const st = packed ? stuff ?? itemStuff({ def }) : undefined;
-  return url(`i:${def}@${st ?? ''}`, () => (packed ? packSvg(buildSvg(stuffArtKey(packed, buildArtKey(packed), st)) ?? '') : ITEM_ART[def]));
+  const st = stuff ?? itemStuff({ def });
+  return url(`i:${def}@${st ?? ''}`, () => (packed ? packSvg(buildSvg(stuffArtKey(packed, buildArtKey(packed), st)) ?? '') : gearSvg(def, st) ?? ITEM_ART[def]));
+}
+
+/** 材質ごとの装備の絵があるもの（木の剣・木の鎧） */
+const GEAR_STUFF_ART: Record<string, string> = { 'sword@wood': 'sword_wood', 'plate@wood': 'plate_wood' };
+/**
+ * 材質つきの装備の絵。硬い素材の装備は既定の材質の絵を塗り分ける（布の装備は服の色のまま）。
+ * 材質のない装備・既定の材質なら undefined（ふつうの絵を使う）
+ */
+export function gearSvg(def: string, stuff: string | undefined): string | undefined {
+  const g = GEAR_BY_KEY[def];
+  if (!g?.stuff || !stuff || stuff === g.stuff) return undefined;
+  const own = GEAR_STUFF_ART[`${def}@${stuff}`];
+  if (own) return ITEM_ART[own];
+  if (g.stuff === 'wool' || g.stuff === 'cotton') return undefined;
+  // 木の絵を元にすると木目の色しか変わらないので、木以外は鉄（または既定）の絵を元にする
+  const base = ITEM_ART[def];
+  return base && recolorSvg(base, g.stuff, stuff);
 }
 
 export function buildIcon(def: string, stuff?: string): string {
@@ -84,7 +102,7 @@ export function miscIcon(key: string): string {
     switch (key) {
       case 'cut': return treeSvg('round', 0);
       case 'mine': return ITEM_ART.stone;
-      case 'deconstruct': return ITEM_ART.stonehammer;
+      case 'deconstruct': return ITEM_ART.hammer;
       case 'uninstall': return packSvg(BUILD.chair);
       case 'cancel':
       case 'clear': return cross;

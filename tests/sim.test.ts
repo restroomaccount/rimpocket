@@ -2,7 +2,7 @@ import { addBill, allowOf, billsFromTargets } from '../src/sim/bills';
 import { describe, expect, it } from 'vitest';
 import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core/time';
 import { generateMap } from '../src/sim/map';
-import { World, migrateStuff } from '../src/sim/world';
+import { World, migrateStuff, OLD_GEAR_DEFS } from '../src/sim/world';
 import { baseBeauty, maxHp as stuffMaxHp, thingPassCost, thingWork } from '../src/data/things';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
 import { spawnHerd } from '../src/sim/animals';
@@ -405,7 +405,7 @@ describe('家畜の餌', () => {
 });
 
 import { spawnRaid } from '../src/sim/enemies';
-import { orderEquip, setDrafted } from '../src/sim/colonist';
+import { orderEquip, setDrafted, unequip } from '../src/sim/colonist';
 import { statsOf } from '../src/sim/combat';
 
 describe('M4a 戦闘・ダウン・捕縛', () => {
@@ -2060,8 +2060,8 @@ describe('品質（7段階）', () => {
   });
 
   it('値打ちは品質で増え、家具は材料＋工数ぶん', () => {
-    expect(itemValue('ironsword', 1)).toBeCloseTo(itemValue('ironsword') * 1.25);
-    expect(itemValue('ironsword', -2)).toBeCloseTo(itemValue('ironsword') * 0.5);
+    expect(itemValue('sword', 1)).toBeCloseTo(itemValue('sword') * 1.25);
+    expect(itemValue('sword', -2)).toBeCloseTo(itemValue('sword') * 0.5);
     expect(thingValue('bed')).toBeCloseTo(25 * 1.2 + 50 * 0.2);
     expect(itemValue(packKeyQ('bed'), 2)).toBeCloseTo(thingValue('bed', 2));
   });
@@ -2344,7 +2344,7 @@ describe('狩猟・死体・解体・弔い', () => {
   it('近接武器や素手でも、近づいて殴って狩猟できる', () => {
     const w = World.create(502);
     only(w, 'hunting');
-    for (const c of w.colonists) c.gear.weapon = { def: 'woodsword', q: 0 };
+    for (const c of w.colonists) c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
     const [x, y] = near(w);
     const a = spawnHerd(w, 'hare')[0];
     Object.assign(a, { x, y, fromX: x, fromY: y, path: [], huntWanted: true });
@@ -2886,7 +2886,7 @@ describe('野生の動物の出入り・動物の格闘', () => {
     w.animals = [];
     const c = w.colonists[0];
     setDrafted(c, w, true);
-    c.gear.weapon = { def: 'woodsword', q: 0 };
+    c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
     const a = spawnHerd(w, 'deer')[0];
     w.animals = [a];
     put(a, spot(w, 3));
@@ -3847,7 +3847,8 @@ describe('天気・雷・火事・雪', () => {
 
 import { THREAT_GAP_DAYS, threatBlocked, tickStoryteller } from '../src/sim/storyteller';
 import { EVENTS } from '../src/sim/events';
-import { GEAR_BY_KEY } from '../src/data/gear';
+import { GEAR_BY_KEY, gearOf } from '../src/data/gear';
+import { stackName } from '../src/data/items';
 import { RECIPE_BY_KEY } from '../src/data/recipes';
 import { ENEMY_BY_KEY } from '../src/data/enemies';
 import { isRaider } from '../src/sim/enemies';
@@ -3898,7 +3899,7 @@ describe('襲撃の改修（語り部・弱い武器・家畜・略奪）', () =
     for (const k of ['club', 'knife', 'spear', 'smallbow', 'twigstaff']) {
       expect(GEAR_BY_KEY[k]?.slot).toBe('weapon');
       expect(RECIPE_BY_KEY[k]).toBeTruthy();
-      expect(GEAR_BY_KEY[k].damage!).toBeLessThan(GEAR_BY_KEY.woodsword.damage! + 0.1);
+      expect(GEAR_BY_KEY[k].damage!).toBeLessThan(GEAR_BY_KEY.sword.damage! + 0.1);
     }
     expect(GEAR_BY_KEY.smallbow.name).toBe('ショートボウ');
     expect(ENEMY_BY_KEY.bandit.weapons).toContain('club');
@@ -4069,7 +4070,7 @@ describe('資産価値と脅威ポイント', () => {
   });
 
   it('襲撃の編成は敵のコストで予算を使い切る（強い武器ほど高い）', () => {
-    expect(enemyPoints('bandit', 'ironsword', 'ironarmor')).toBeGreaterThan(enemyPoints('bandit', 'club', null));
+    expect(enemyPoints('bandit', 'sword', 'plate')).toBeGreaterThan(enemyPoints('bandit', 'club', null));
     const w = World.create(914);
     quietAll(w);
     const cost = () => w.enemies.reduce((s, e) => s + enemyPoints(e.def, e.weapon, e.armor), 0);
@@ -4306,7 +4307,7 @@ describe('魔法とジョブ', () => {
     const c = w.colonists[0];
     takeJob(c, w, 'apprentice');
     addJobXp(c, w, 6000);
-    c.gear.weapon = { def: 'woodsword', q: 0 };
+    c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
     const before = statsOf(c), kg = carryKg(c);
     c.magic!.mana = 30;
     expect(castSpell(c, w, 'boost')).toBe(true);
@@ -4566,7 +4567,7 @@ describe('魔法とジョブ（その2: 狙う魔法・魔導士）', () => {
     openGround(w, c);
     const a = placeFoe(w, c.x + 2, c.y);
     const b = placeFoe(w, c.x + 6, c.y);
-    b.armor = 'ironarmor';
+    b.armor = 'plate';
     const off = placeFoe(w, c.x + 3, c.y + 3);
     expect(castSpell(c, w, 'prism', { x: c.x + 1, y: c.y })).toBe(true);
     expect(injSum(a.health)).toBeGreaterThan(0);
@@ -7041,9 +7042,9 @@ describe('禁止・目標数の一時停止・ベッドの持ち主', () => {
     w.addThing('stove', c.x - 3, c.y);
     w.dropItem(c.x, c.y - 2, 'humanmeat', 40);
     w.dropItem(c.x + 1, c.y - 2, 'potato', 10);
-    expect(w.canMake(RECIPE_BY_KEY.steak.ingredients, allowOf(addBill(w, 'steak', 'forever')))).toBe(false);
+    expect(w.canMake(RECIPE_BY_KEY.steak.ingredients, allowOf(w, addBill(w, 'steak', 'forever')))).toBe(false);
     w.bills[0].allow = { meat: ['meat', 'humanmeat'] };
-    expect(w.canMake(RECIPE_BY_KEY.steak.ingredients, allowOf(w.bills[0]))).toBe(true);
+    expect(w.canMake(RECIPE_BY_KEY.steak.ingredients, allowOf(w, w.bills[0]))).toBe(true);
   });
   it('生産管理: 古いセーブの目標数は注文に移る（数のあるものが先・無制限は後・一時停止はそのまま）', () => {
     const bs = billsFromTargets({ soup: -1, steak: 5, meatball: 0 }, ['steak'], true, RECIPES);
@@ -7489,5 +7490,94 @@ describe('材質', () => {
     expect(d.things[3].craft).toMatchObject({ recipe: 'pack_sculpt_small', stuff: 'stone' });
     expect(d.items[0][1]).toMatchObject({ def: 'pack_sculpt_small', keep: { stuff: 'stone' } });
     expect(d.cookTargets).toEqual({ pack_sculpt_small: 3 });
+  });
+});
+
+describe('材質（装備・衣服）', () => {
+  const setup = (seed: number) => {
+    const w = World.create(seed);
+    const c = w.colonists[0];
+    openGround(w, c, 12);
+    w.items.clear();
+    for (const o of w.colonists) {
+      o.needs.food = o.needs.rest = o.needs.joy = 1;
+      for (const k of Object.keys(o.priorities)) o.priorities[k as keyof typeof o.priorities] = 0;
+    }
+    w.colonists = [c];
+    c.priorities.hauling = 1;
+    return { w, c };
+  };
+
+  it('材質で性能が変わる: 木の剣は鉄の剣より弱く、魔石の杖は魔法が強い、ふわ毛の服は暖かい', () => {
+    const wood = gearOf({ def: 'sword', stuff: 'wood' }), iron = gearOf({ def: 'sword' });
+    expect(wood.name).toBe('木の剣');
+    expect(wood.damage!).toBeLessThan(iron.damage!);
+    expect(gearOf({ def: 'staff', stuff: 'manastone' }).damage!).toBeGreaterThan(gearOf({ def: 'staff' }).damage!);
+    expect(gearOf({ def: 'plate', stuff: 'wood' }).armor!).toBeLessThan(gearOf({ def: 'plate' }).armor!);
+    expect(gearOf({ def: 'sweater', stuff: 'cotton' }).cold!).toBeLessThan(gearOf({ def: 'sweater' }).cold!);
+    // 石の大槌（殴る）は木でも威力が落ちにくい。剣（斬る）は大きく落ちる
+    expect(gearOf({ def: 'hammer', stuff: 'wood' }).damage! / GEAR_BY_KEY.hammer.damage!).toBeGreaterThan(wood.damage! / iron.damage!);
+    expect(itemValue('sword', 0, 'wood')).toBeLessThan(itemValue('sword', 0, 'iron'));
+  });
+
+  it('工作台は注文で許した素材で作り、できた装備に材質が付く。鉄は鍛冶の研究がいる', () => {
+    const { w, c } = setup(91);
+    c.priorities.crafting = 1;
+    c.skills.crafting.level = 10;
+    w.addThing('craftbench', c.x + 2, c.y + 2);
+    w.dropItem(c.x - 2, c.y, 'iron', 20);
+    w.dropItem(c.x - 2, c.y + 2, 'wood', 30);
+    const b = addBill(w, 'sword', 'count', 1, { '@solid': ['iron', 'stone'] });
+    expect(w.canMake(RECIPE_BY_KEY.sword.ingredients, allowOf(w, b))).toBe(w.isResearched('smithing'));
+    w.research.done.push('smithing');
+    expect(w.isResearched('smithing')).toBe(true);
+    run(w, TICKS_PER_HOUR * 8);
+    const made = [...w.items.values()].find((s) => s.def === 'sword');
+    expect(made?.keep?.stuff).toBe('iron');
+    expect(stackName(made!)).toContain('鉄の剣');
+    expect(w.bills).toEqual([]);
+  });
+
+  it('装備すると材質が装備に移り、外すとアイテムに戻る', () => {
+    const { w, c } = setup(92);
+    c.gear.weapon = null;
+    w.dropItem(c.x + 2, c.y, 'sword', 1, 0, 0, { stuff: 'manastone' });
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'sword')![0];
+    orderEquip(c, w, i);
+    run(w, 1500);
+    expect(c.gear.weapon).toMatchObject({ def: 'sword', stuff: 'manastone' });
+    expect(statsOf(c).weaponName).toBe('魔石の剣');
+    unequip(c, w, 'weapon');
+    expect([...w.items.values()].find((s) => s.def === 'sword')?.keep?.stuff).toBe('manastone');
+  });
+
+  it('精鋭は鉄の剣・木や鉄の鎧で来て、倒すと材質つきで落とす', () => {
+    const w = World.create(93);
+    spawnRaid(w, 'elite', 12);
+    const sw = w.enemies.find((e) => e.def === 'raider' && e.weapon === 'sword');
+    if (sw) {
+      expect(sw.weaponStuff).toBe('iron');
+      w.killEnemy(sw);
+      expect([...w.items.values()].some((s) => s.def === 'sword' && s.keep?.stuff === 'iron')).toBe(true);
+    }
+    expect(sw).toBeTruthy();
+    for (const e of w.enemies) if (e.armor === 'plate') expect(['wood', 'iron']).toContain(e.armorStuff);
+  });
+
+  it('古いセーブ: 木の剣・鉄の鎧・ふわ毛の胴着などは1つの定義＋材質に', () => {
+    const d = {
+      items: [[1, { def: 'woodsword', count: 1 }]],
+      colonists: [{ gear: { weapon: { def: 'ironsword', q: 1 }, armor: { def: 'woodarmor', q: 0 } } }],
+      enemies: [{ weapon: 'stonehammer', armor: 'ironarmor' }],
+      bills: [{ id: 1, recipe: 'woodsword', mode: 'until', n: 2, done: 0 }],
+      things: [{ craft: { recipe: 'woolcoat', delivered: {} } }],
+    };
+    migrateStuff(d, OLD_GEAR_DEFS);
+    expect(d.items[0][1]).toMatchObject({ def: 'sword', keep: { stuff: 'wood' } });
+    expect(d.colonists[0].gear.weapon).toMatchObject({ def: 'sword', q: 1, stuff: 'iron' });
+    expect(d.colonists[0].gear.armor).toMatchObject({ def: 'plate', stuff: 'wood' });
+    expect(d.enemies[0]).toMatchObject({ weapon: 'hammer', weaponStuff: 'stone', armor: 'plate', armorStuff: 'iron' });
+    expect(d.bills[0]).toMatchObject({ recipe: 'sword', allow: { '@solid': ['wood'] } });
+    expect(d.things[0].craft).toMatchObject({ recipe: 'coat', stuff: 'wool' });
   });
 });

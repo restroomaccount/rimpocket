@@ -33,7 +33,7 @@ import { ANIMAL_BY_KEY } from '../data/animals';
 import { guardShot, hasLOS } from './combat';
 import { addThought } from './colonist';
 import { DOWN_PAIN, painBonus, healthDown, healthFromFrac, healthFromHp, injure, injureHealth, newHealth, PART_BY_KEY, partName, pickPart, shouldDown, syncHp, untended, type HitResult, type PartKey, type WoundKind } from './health';
-import type { Role } from '../data/gear';
+import { gearFromKey, type Role } from '../data/gear';
 import { dressStarter, emptyGear } from './apparel';
 import { FACTIONS, FACTION_BY_KEY } from '../data/factions';
 import { tickVisitor, type Visitor } from './visitors';
@@ -63,7 +63,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 48;
+export const SAVE_VERSION = 49;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -1004,8 +1004,9 @@ export class World implements PathGrid {
   private dropEnemyLoot(e: Enemy): void {
     dropStolen(e, this);
     if (e.weapon) {
-      this.dropItem(e.x, e.y, e.weapon, 1);
+      this.dropItem(e.x, e.y, e.weapon, 1, 0, 0, e.weaponStuff ? { stuff: e.weaponStuff } : undefined);
       e.weapon = null;
+      delete e.weaponStuff;
     }
     // 魔物は体内の魔石を落とす（1回だけ）
     const ms = ENEMY_BY_KEY[e.def].manastone;
@@ -1029,7 +1030,7 @@ export class World implements PathGrid {
   }
   killColonist(c: Colonist, cause = ''): void {
     releaseJob(c, this);
-    for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q);
+    for (const g of Object.values(c.gear)) if (g) this.dropItem(c.x, c.y, g.def, 1, g.q, 0, g.stuff ? { stuff: g.stuff } : undefined);
     this.colonists = this.colonists.filter((o) => o !== c);
     this.dropCorpse(c.x, c.y, 'corpse_human', c.name, 0, { look: c.look, species: c.species, colonist: true, pawn: corpsePawn(c) });
     dropAllInv(this, c);
@@ -1085,21 +1086,22 @@ export class World implements PathGrid {
     return outdoorTemp(this.tick, this.biome) + (this.weather?.offset ?? 0);
   }
   /** 予約されていないアイテムを数える（storedOnly: 備蓄所の上だけ。q を指定するとその品質だけ） */
-  countFree(f: (def: string) => boolean, storedOnly: boolean, q?: number): number {
+  countFree(f: (def: string) => boolean, storedOnly: boolean, q?: number, st?: { stuff?: string }): number {
     let n = 0;
     for (const [i, s] of this.items) {
       if (storedOnly && !this.isStockpile(i)) continue;
-      if (!f(s.def) || (q !== undefined && (s.q ?? 0) !== q) || s.forbid || this.reservations.has(`item:${i}`)) continue;
+      if (!f(s.def) || (q !== undefined && (s.q ?? 0) !== q) || (st && itemStuff(s) !== st.stuff) || s.forbid || this.reservations.has(`item:${i}`)) continue;
       n += s.count;
     }
     return n;
   }
   /** 予約されていないアイテムを n 個消す。消せた数を返す */
-  removeFree(def: string, n: number, q: number | undefined, storedOnly: boolean): number {
+  /** st: 材質も合わせる（材質のない物は stuff 省略） */
+  removeFree(def: string, n: number, q: number | undefined, storedOnly: boolean, st?: { stuff?: string }): number {
     let left = n;
     for (const [i, s] of [...this.items]) {
       if (left <= 0) break;
-      if (s.def !== def || (storedOnly && !this.isStockpile(i)) || (q !== undefined && (s.q ?? 0) !== q)) continue;
+      if (s.def !== def || (storedOnly && !this.isStockpile(i)) || (q !== undefined && (s.q ?? 0) !== q) || (st && itemStuff(s) !== st.stuff)) continue;
       if (s.forbid || this.reservations.has(`item:${i}`)) continue;
       left -= this.takeItem(i, left)?.count ?? 0;
     }
@@ -1330,6 +1332,19 @@ export class World implements PathGrid {
   }
 
   // ---------- 魔法設備 ----------
+  /** 動いている魔法設備の一覧を作り直す（ロード直後。魔石は使わない。セーブには持たない） */
+  rebuildActiveMagic(): void {
+    const last = this.tick - (this.tick % PLANT_INTERVAL); // 最後に updateMagic した時刻
+    const dark = darkness((last % TICKS_PER_DAY) / TICKS_PER_DAY);
+    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [], bench: [] };
+    for (const th of this.things.values()) {
+      const m = THING_BY_KEY[th.def].magic;
+      if (!m || th.bp || (th.fuel ?? 0) <= 0 || m.effect === 'bench') continue;
+      const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
+      if (m.effect === 'light' ? indoor || dark > LIGHT_ON_DARKNESS : m.effect === 'climate' ? indoor : true) next[m.effect].push(th);
+    }
+    this.activeMagic = next;
+  }
   private updateMagic(): void {
     const dark = darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
     const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [], bench: [] };
@@ -2209,6 +2224,7 @@ export class World implements PathGrid {
       w.dropItem(cx + 2, cy, 'wood', 80);
       w.dropItem(cx - 2, cy, 'berry', 40);
     }
+    w.rebuildActiveMagic(); // 守りの魔晶などがロード直後から動くように
     return w;
   }
 
@@ -2233,7 +2249,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
     health: newHealth(),
     skills, priorities, schedule: defaultSchedule(), thoughts: [], job: null, carry: null, thinkCooldown: 0, asleep: false, emote: null,
     ...combatDefaults(),
-    gear: { ...emptyGear(), weapon: { def: w.rng.pick(['woodsword', 'shortbow', 'staff']), q: 0 } },
+    gear: { ...emptyGear(), weapon: gearFromKey(w.rng.pick(['sword:wood', 'shortbow', 'staff'])) },
     rel: {}, partner: 0,
     traits: rollTraits(w.seed, id),
   };
@@ -2243,7 +2259,7 @@ export function newColonist(w: World, name: string, species: string, x: number, 
 
 function combatDefaults(): Pick<Colonist, 'gear' | 'drafted' | 'order' | 'cooldown' | 'downed' | 'tended' | 'carriedBy' | 'bedId'> {
   return {
-    gear: { ...emptyGear(), weapon: { def: 'woodsword', q: 0 } },
+    gear: { ...emptyGear(), weapon: { def: 'sword', q: 0, stuff: 'wood' } },
     drafted: false, order: null, cooldown: 0, downed: false, tended: false, carriedBy: 0, bedId: 0,
   };
 }
@@ -2308,6 +2324,7 @@ function migrate(raw: unknown): SaveData {
   let out = d;
   if (out.version < 27) out = JSON.parse(JSON.stringify(out).replaceAll('"herbstew"', '"nikujaga"')) as SaveData;
   if (out.version < 47) migrateStuff(out);
+  if (out.version < 49) migrateStuff(out, OLD_GEAR_DEFS);
   return out;
 }
 
@@ -2319,24 +2336,31 @@ for (const z of ['small', 'large', 'grand']) for (const m of ['wood', 'stone', '
   OLD_STUFF_DEFS[`sculpt_${z}_${m}`] = [`sculpt_${z}`, m];
   OLD_STUFF_DEFS[packKey(`sculpt_${z}_${m}`)] = [packKey(`sculpt_${z}`), m];
 }
-export function migrateStuff(root: unknown): void {
+export function migrateStuff(root: unknown, map: Record<string, [string, string]> = OLD_STUFF_DEFS): void {
   const walk = (v: unknown): unknown => {
-    if (typeof v === 'string') return OLD_STUFF_DEFS[v]?.[0] ?? v;
+    if (typeof v === 'string') return map[v]?.[0] ?? v;
     if (Array.isArray(v)) {
       for (let i = 0; i < v.length; i++) v[i] = walk(v[i]);
       return v;
     }
     if (!v || typeof v !== 'object') return v;
     const o = v as Record<string, unknown>;
-    // 物（設置物）・アイテムの山・作業台の作りかけ
-    const old = typeof o.def === 'string' ? OLD_STUFF_DEFS[o.def] : typeof o.recipe === 'string' ? OLD_STUFF_DEFS[o.recipe] : undefined;
+    // 物（設置物）・アイテムの山・装備・作業台の作りかけ・生産管理の注文
+    const old = typeof o.def === 'string' ? map[o.def] : typeof o.recipe === 'string' ? map[o.recipe] : undefined;
     if (old) {
-      if (typeof o.recipe === 'string') o.stuff = old[1];
+      if (typeof o.recipe === 'string' && typeof o.mode === 'string') {
+        // 注文: 元の材質だけを使う
+        const group = Object.keys(RECIPE_BY_KEY[old[0]]?.ingredients ?? {}).find(isStuffGroup);
+        if (group) o.allow = { ...(o.allow as object | undefined), [group]: [old[1]] };
+      } else if (typeof o.recipe === 'string') o.stuff = old[1];
       else if (typeof o.count === 'number') o.keep = { ...(o.keep as object | undefined), stuff: old[1] };
       else o.stuff = old[1];
     }
+    // 敵の武器・防具（キーの文字列）
+    if (typeof o.weapon === 'string' && map[o.weapon]) o.weaponStuff = map[o.weapon][1];
+    if (typeof o.armor === 'string' && map[o.armor]) o.armorStuff = map[o.armor][1];
     for (const k of Object.keys(o)) {
-      const nk = OLD_STUFF_DEFS[k]?.[0];
+      const nk = map[k]?.[0];
       const val = walk(o[k]);
       if (nk) {
         delete o[k];
@@ -2348,6 +2372,11 @@ export function migrateStuff(root: unknown): void {
   };
   walk(root);
 }
+/** v48以前: 材質違いの装備（木の剣・鉄の剣・石の大槌・木の鎧・鉄の鎧・ふわ毛の胴着）→ 1つの定義＋材質 */
+export const OLD_GEAR_DEFS: Record<string, [string, string]> = {
+  woodsword: ['sword', 'wood'], ironsword: ['sword', 'iron'], stonehammer: ['hammer', 'stone'],
+  woodarmor: ['plate', 'wood'], ironarmor: ['plate', 'iron'], woolcoat: ['coat', 'wool'],
+};
 
 /** 決まった材料を先に、分類（「野菜なら何でも」）の材料を後に */
 function sortIngredients(ing: Record<string, number>): [string, number][] {

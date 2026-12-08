@@ -5,6 +5,7 @@
 import { ITEM_BY_KEY, humanVariant } from '../data/items';
 import { RECIPE_BY_KEY, ingredientChoices, productOf, type RecipeDef } from '../data/recipes';
 import type { Bench } from '../data/things';
+import { isStuffGroup } from '../data/stuff';
 import type { Thing } from './types';
 import type { World } from './world';
 
@@ -33,7 +34,16 @@ export function billAllows(b: Bill | undefined, k: string, item: string): boolea
   const list = b?.allow?.[k];
   return list ? list.includes(item) : defaultAllowed(item);
 }
-export const allowOf = (b: Bill | undefined) => (k: string, item: string) => billAllows(b, k, item);
+/** 素材の研究がすんでいるか（鉄の剣は鍛冶） */
+export function stuffUnlocked(w: World, r: RecipeDef | undefined, item: string): boolean {
+  const res = r?.stuffResearch?.[item];
+  return !res || w.isResearched(res);
+}
+/** 注文で使ってよい材料の判定（注文の許可＋素材の研究） */
+export const allowOf = (w: World, b: Bill | undefined) => {
+  const r = b && RECIPE_BY_KEY[b.recipe];
+  return (k: string, item: string) => billAllows(b, k, item) && (!isStuffGroup(k) || stuffUnlocked(w, r, item));
+};
 
 /** 作業台の作りかけの注文 */
 export function billOf(w: World, th: Thing): Bill | undefined {
@@ -71,7 +81,7 @@ export function pickBill(w: World, bench: Bench): Bill | null {
   for (const b of w.bills) {
     const r = RECIPE_BY_KEY[b.recipe];
     if (!r || (r.bench ?? 'stove') !== bench || !billWanted(w, b)) continue;
-    if (w.canMake(r.ingredients, allowOf(b))) return b;
+    if (w.canMake(r.ingredients, allowOf(w, b))) return b;
   }
   return null;
 }

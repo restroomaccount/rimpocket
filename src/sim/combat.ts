@@ -1,4 +1,4 @@
-import { FISTS, GEAR_BY_KEY, type GearDef, type Role } from '../data/gear';
+import { FISTS, GEAR_BY_KEY, gearOf, type GearDef, type Role } from '../data/gear';
 import { quality } from '../data/quality';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import type { Colonist, Thing } from './types';
@@ -38,10 +38,9 @@ export interface CombatStats {
 }
 
 /** 武器・攻撃の種類から怪我の種類を決める（魔法=やけど、鈍器・素手・体当たり=打撲、刃物・矢・牙=切り傷） */
-const BLUNT = new Set(['stonehammer', 'club', 'fists']);
 function woundOf(role: Role, weapon: string | null, def?: string): WoundKind {
   if (role === 'magic') return 'burn';
-  if (weapon) return BLUNT.has(weapon) ? 'bruise' : 'cut';
+  if (weapon) return (weapon === 'fists' ? FISTS : GEAR_BY_KEY[weapon])?.dmgType === 'blunt' ? 'bruise' : 'cut';
   return def === 'slime' ? 'burn' : def === 'ogre' ? 'bruise' : 'cut';
 }
 
@@ -51,13 +50,13 @@ const ROLE_SKILL = { melee: 'melee', ranged: 'shooting', magic: 'magic' } as con
 export function statsOf(u: Unit): CombatStats {
   if (isColonist(u)) {
     const wq = u.gear.weapon;
-    const wd: GearDef = wq ? GEAR_BY_KEY[wq.def] : FISTS;
-    const ad = u.gear.armor ? GEAR_BY_KEY[u.gear.armor.def] : null;
+    const wd: GearDef = wq ? gearOf(wq) : FISTS;
+    const ad = u.gear.armor ? gearOf(u.gear.armor) : null;
     const xd = u.gear.accessory ? GEAR_BY_KEY[u.gear.accessory.def] : null;
     const role = wd.role ?? 'melee';
     const lv = u.skills[ROLE_SKILL[role]].level;
     const wp = quality(wq?.q).weapon;
-    const hd = u.gear.head ? GEAR_BY_KEY[u.gear.head.def] : null;
+    const hd = u.gear.head ? gearOf(u.gear.head) : null;
     const magic = role === 'magic' ? (xd?.magicMult ?? 1) * (hd?.magicMult ?? 1) : 1;
     const h = u.health;
     // 特性: 魔力感受性・格闘家・慎重な射手・早撃ち・身軽・足の速さ
@@ -81,7 +80,7 @@ export function statsOf(u: Unit): CombatStats {
     };
   }
   const d = ENEMY_BY_KEY[u.def];
-  const wd = u.weapon ? GEAR_BY_KEY[u.weapon] : null;
+  const wd = u.weapon ? gearOf({ def: u.weapon, stuff: u.weaponStuff }) : null;
   // 武器も素の攻撃もない人型（武器を落とした襲撃者など）は素手
   const atk = wd ? { damage: wd.damage!, range: wd.range!, cooldown: wd.cooldown!, accuracy: wd.accuracy! * 0.85 } : d.attack ?? { damage: FISTS.damage!, range: FISTS.range!, cooldown: FISTS.cooldown!, accuracy: FISTS.accuracy! * 0.85 };
   const boost = boostOf(u);
@@ -93,7 +92,7 @@ export function statsOf(u: Unit): CombatStats {
     damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
     accuracy: atk.accuracy * curseAcc(u),
     cooldown: Math.round(atk.cooldown * quickCooldown(u) * (erole === 'melee' ? enhanceCd(u) : 1)),
-    armor: u.armor ? GEAR_BY_KEY[u.armor].armor ?? 0 : 0,
+    armor: u.armor ? gearOf({ def: u.armor, stuff: u.armorStuff }).armor ?? 0 : 0,
     evasion: 0,
     moveMult: (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
     wound: woundOf(wd?.role ?? 'melee', u.weapon, u.def),

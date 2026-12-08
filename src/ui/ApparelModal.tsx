@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { APPAREL, TIER_RESEARCH, type ApparelTier } from '../data/apparel';
 import { GEAR, GEAR_BY_KEY, canWear, slotsOf, type GearDef } from '../data/gear';
-import { ITEM_BY_KEY } from '../data/items';
+import { ingredientName } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { comfortRange, emptyGear, putOn } from '../sim/apparel';
 import type { Colonist } from '../sim/types';
@@ -89,7 +89,7 @@ export function ApparelModal({ game }: { game: Game }) {
             d.magicMult ? `魔法+${Math.round((d.magicMult - 1) * 100)}%` : '',
             d.fancy ? 'ハレの日' : '',
             d.sex ? (d.sex === 'female' ? '女性用' : '男性用') : '共用',
-            a && Object.entries(a.cost).map(([k, n]) => `${ITEM_BY_KEY[k]?.name ?? k}${n}`).join('・'),
+            a && Object.entries(a.cost).map(([k, n]) => `${ingredientName(k)}${n}`).join('・'),
           ].filter(Boolean).join('・');
           const worn = Object.values(model.gear).some((g) => g?.def === d.key);
           return (

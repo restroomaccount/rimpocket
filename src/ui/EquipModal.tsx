@@ -1,13 +1,13 @@
 import type { Game } from '../game';
-import { GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, canWear, slotsOf } from '../data/gear';
+import { GEAR_BY_KEY, ROLE_NAME, gearOf, SLOT_NAME, canWear, slotsOf } from '../data/gear';
 import { stackName } from '../data/items';
 import { quality } from '../data/quality';
 import { orderEquip } from '../sim/colonist';
 
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
 
-function gearDesc(def: string, q = 0): string {
-  const g = GEAR_BY_KEY[def];
+function gearDesc(def: string, q = 0, stuff?: string): string {
+  const g = gearOf({ def, stuff });
   const parts: string[] = [];
   if (g.covers) parts.push(slotsOf(g).map((s) => SLOT_NAME[s]).join('＋'));
   if (g.role) parts.push(`${ROLE_NAME[g.role]} 攻撃${g.damage} 射程${g.range}`);
@@ -51,7 +51,7 @@ export function EquipModal({ game }: { game: Game }) {
             <li>
               <div class="grow">
                 <b>{stackName(s)}</b>
-                <div class="muted small">{gearDesc(s.def, s.q)}</div>
+                <div class="muted small">{gearDesc(s.def, s.q, s.keep?.stuff)}</div>
               </div>
               <button
                 class="btn small-btn"

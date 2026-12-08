@@ -2,21 +2,26 @@
  * 衣服のルール: 着る・脱ぐ・快適温度・はじめの服。
  */
 import { APPAREL } from '../data/apparel';
-import { CLOTHES_SLOTS, GEAR_BY_KEY, canWear, slotsOf, type Slot } from '../data/gear';
+import { CLOTHES_SLOTS, GEAR_BY_KEY, gearOf, canWear, slotsOf, type Slot } from '../data/gear';
 import { Rng, hashString } from '../core/rng';
 import { quality } from '../data/quality';
 import { SPECIES_BY_KEY } from '../data/species';
-import type { Colonist, Gear } from './types';
+import type { Colonist, Gear, ThingKeep } from './types';
 
 /** 何も着ていないときの快適温度（種族の定義がないとき） */
 export const BARE_COMFORT: [number, number] = [12, 30];
+
+/** 装備をアイテムに戻すときの keep（材質） */
+export function gearKeep(g: Gear): ThingKeep | undefined {
+  return g.stuff ? { stuff: g.stuff } : undefined;
+}
 
 /** 快適温度 [下限, 上限]（種族の素の範囲 ＋ 着ている衣服の耐寒・耐暑） */
 export function comfortRange(c: Colonist): [number, number] {
   let [lo, hi] = SPECIES_BY_KEY[c.species]?.comfort ?? BARE_COMFORT;
   for (const s of CLOTHES_SLOTS) {
     const g = c.gear[s];
-    const d = g && GEAR_BY_KEY[g.def];
+    const d = g && gearOf(g);
     if (!d) continue;
     const k = quality(g.q).insul;
     // マイナス（暑い服の耐暑−）は品質で軽くなる

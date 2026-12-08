@@ -37,7 +37,7 @@ import type { Enemy } from './enemies';
 /** トドメを刺すのにかかる時間 */
 const FINISH_TICKS = 90;
 import { GEAR_BY_KEY, canWear } from '../data/gear';
-import { comfortRange, putOn, wearsFancy } from './apparel';
+import { comfortRange, gearKeep, putOn, wearsFancy } from './apparel';
 import { attack, attackAnimal, dist, hasLOS, inReach, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
 import { BEAT_TICKS, beatFire } from './fire';
@@ -503,7 +503,7 @@ export function unequip(c: Colonist, w: World, slot: keyof Colonist['gear']): vo
   const g = c.gear[slot];
   if (!g) return;
   c.gear[slot] = null;
-  w.dropItem(c.x, c.y, g.def, 1, g.q);
+  w.dropItem(c.x, c.y, g.def, 1, g.q, 0, gearKeep(g));
 }
 
 /** 出血していると足元に血のあと */
@@ -1388,10 +1388,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const got = w.takeItem(job.target, 1)!;
       const d = GEAR_BY_KEY[got.def];
       if (!canWear(d, c.gender)) {
-        w.dropItem(c.x, c.y, got.def, 1, got.q);
+        w.dropItem(c.x, c.y, got.def, 1, got.q, 0, got.keep);
         return 'fail';
       }
-      for (const old of putOn(c, { def: got.def, q: got.q ?? 0 })) w.dropItem(c.x, c.y, old.def, 1, old.q);
+      for (const old of putOn(c, { def: got.def, q: got.q ?? 0, ...(got.keep?.stuff ? { stuff: got.keep.stuff } : {}) })) w.dropItem(c.x, c.y, old.def, 1, old.q, 0, gearKeep(old));
       emote(c, w, d.slot === 'weapon' || d.slot === 'armor' ? '装備した！' : '着替えた！');
       return 'done';
     }

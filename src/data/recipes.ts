@@ -20,6 +20,8 @@ export interface RecipeDef {
   count?: number;
   /** 素材グループの材料の既定の素材（工数はこの素材のときの値。src/data/stuff.ts） */
   stuff?: string;
+  /** 素材ごとに必要な研究（鉄の剣は鍛冶） */
+  stuffResearch?: Record<string, string>;
 }
 
 /** 目標数の「無制限」（材料がある限り作り続ける） */
@@ -29,36 +31,37 @@ export const TARGET_UNLIMITED = -1;
 export const CORPSE_ANIMAL = '@corpse_animal';
 export const CORPSE_HUMAN = '@corpse_human';
 
+/** 鉄で作るには鍛冶の研究が要る */
+const SMITH = { iron: 'smithing' };
+
 export const RECIPES: RecipeDef[] = [
   // 調理台（料理・デザート。src/data/foods.ts）
   ...MEALS.map((m): RecipeDef => ({ key: m.key, ingredients: m.ingredients, work: m.work, ...(m.research ? { research: m.research } : {}) })),
   // 石臼（料理係）: 小麦を小麦粉に
   { key: 'flour', name: '小麦を挽く', ingredients: FLOUR_RECIPE.ingredients, count: FLOUR_RECIPE.count, work: FLOUR_RECIPE.work, bench: 'mill' },
   // 工作台（装備）
-  { key: 'club', ingredients: { wood: 10 }, work: 20, bench: 'craft' },
-  { key: 'knife', ingredients: { stone: 6, wood: 2 }, work: 25, bench: 'craft' },
-  { key: 'spear', ingredients: { wood: 12, stone: 4 }, work: 30, bench: 'craft' },
+  { key: 'club', ingredients: { '@solid': 10 }, work: 20, bench: 'craft', stuff: 'wood', stuffResearch: SMITH },
+  { key: 'knife', ingredients: { '@solid': 6, wood: 2 }, work: 25, bench: 'craft', stuff: 'stone', stuffResearch: SMITH },
+  { key: 'spear', ingredients: { wood: 12, '@solid': 4 }, work: 30, bench: 'craft', stuff: 'stone', stuffResearch: SMITH },
   { key: 'smallbow', ingredients: { wood: 14 }, work: 30, bench: 'craft' },
   { key: 'twigstaff', ingredients: { wood: 6, manastone: 2 }, work: 35, bench: 'craft' },
-  { key: 'woodsword', ingredients: { wood: 15 }, work: 40, bench: 'craft' },
-  { key: 'stonehammer', ingredients: { stone: 20, wood: 5 }, work: 60, bench: 'craft' },
+  { key: 'sword', ingredients: { '@solid': 12, wood: 3 }, work: 60, bench: 'craft', stuff: 'iron', stuffResearch: SMITH },
+  { key: 'hammer', ingredients: { '@solid': 20, wood: 5 }, work: 60, bench: 'craft', stuff: 'stone', stuffResearch: SMITH },
   { key: 'shortbow', ingredients: { wood: 20, wool: 3 }, work: 50, bench: 'craft' },
   { key: 'longbow', ingredients: { wood: 25, wool: 10 }, work: 70, bench: 'craft' },
-  { key: 'staff', ingredients: { wood: 10, manastone: 5 }, work: 60, bench: 'craft', research: 'manastone' },
-  { key: 'woolcoat', ingredients: { wool: 20 }, work: 50, bench: 'craft' },
-  { key: 'woodarmor', ingredients: { wood: 35 }, work: 70, bench: 'craft' },
+  { key: 'staff', ingredients: { '@solid': 10, manastone: 5 }, work: 60, bench: 'craft', research: 'manastone', stuff: 'wood', stuffResearch: SMITH },
+  { key: 'coat', ingredients: { '@fabric': 20 }, work: 50, bench: 'craft', stuff: 'wool' },
+  { key: 'plate', ingredients: { '@solid': 35 }, work: 100, bench: 'craft', stuff: 'iron', stuffResearch: SMITH },
   { key: 'charm', ingredients: { wool: 5, manastone: 2 }, work: 40, bench: 'craft' },
   { key: 'feather', ingredients: { wool: 5, manastone: 3 }, work: 40, bench: 'craft' },
   { key: 'ring', ingredients: { stone: 5, manastone: 6 }, work: 50, bench: 'craft', research: 'manastone' },
-  { key: 'ironsword', ingredients: { iron: 12, wood: 3 }, work: 70, bench: 'craft', research: 'smithing' },
   { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 80, bench: 'craft', research: 'smithing' },
-  { key: 'ironarmor', ingredients: { iron: 30 }, work: 100, bench: 'craft', research: 'smithing' },
   // マナベリーを凝縮した種（使うと魔法に目覚める）
   { key: 'awakenseed', ingredients: { manaberry: 200 }, work: 80, bench: 'craft', research: 'awakening' },
   { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, bench: 'craft', research: 'medicine' },
   { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, bench: 'craft', research: 'prosthetics' },
   // 裁縫台（製作係）: 衣服
-  ...APPAREL.map((a): RecipeDef => ({ key: a.key, ingredients: a.cost, work: TIER_WORK[a.tier], bench: 'sew', research: TIER_RESEARCH[a.tier] })),
+  ...APPAREL.map((a): RecipeDef => ({ key: a.key, ingredients: a.cost, work: TIER_WORK[a.tier], bench: 'sew', research: TIER_RESEARCH[a.tier], ...(a.stuff ? { stuff: a.stuff } : {}) })),
   // 解体場（料理係）: 新鮮な死体をお肉に。目標数はお肉の数（人の死体ははじめ0 = しない）
   { key: 'butcher_animal', name: '動物を解体', product: 'meat', butcher: 'animal', ingredients: { [CORPSE_ANIMAL]: 1 }, work: 0, bench: 'butcher' },
   { key: 'butcher_human', name: '人の死体を解体', product: 'humanmeat', butcher: 'human', ingredients: { [CORPSE_HUMAN]: 1 }, work: 0, bench: 'butcher' },

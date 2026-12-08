@@ -378,7 +378,7 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
     // 注文が消えた・一時停止した・もう足りている注文も、材料を運び込む前なら選び直す
     if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && !th.craft.corpse) {
       const b = billOf(w, th);
-      if (!b || !billWanted(w, b, th) || !w.canMake(Object.fromEntries(w.materialNeeds(th)), allowOf(b))) {
+      if (!b || !billWanted(w, b, th) || !w.canMake(Object.fromEntries(w.materialNeeds(th)), allowOf(w, b))) {
         th.craft = undefined;
         w.version++;
       }
@@ -387,7 +387,7 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
       const b = pickBill(w, bench);
       if (!b) continue;
       // 素材グループの材料は、ここで使う素材を1つに決める
-      const stuff = w.pickStuff(RECIPE_BY_KEY[b.recipe].ingredients, allowOf(b));
+      const stuff = w.pickStuff(RECIPE_BY_KEY[b.recipe].ingredients, allowOf(w, b));
       th.craft = { recipe: b.recipe, bill: b.id, delivered: {}, progress: 0, ...(stuff ? { stuff } : {}) };
       w.version++;
     }

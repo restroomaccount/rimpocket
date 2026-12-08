@@ -2,7 +2,7 @@
  * 狙う魔法の効果（マナバレット・ブリンク・イグナイト・フリーズ・ライトニング・チェインボルト・プリズムランス）と、
  * 戦闘中の自動使用。ダメージは敵だけに当たる（住人の魔法なら襲撃者、襲撃者の魔法なら住人）。
  */
-import { GEAR_BY_KEY } from '../data/gear';
+import { gearOf } from '../data/gear';
 import {
   SPELL_BY_KEY, SUMMON_SPELLS, TICKS_PER_SEC, bulletEffect, chainEffect, freezeEffect, igniteEffect, lightningEffect, prismEffect, spellRadius, spellRange,
 } from '../data/spells';
@@ -69,8 +69,8 @@ function alliesOf(w: World, u: Unit): Unit[] {
 export function spellPower(u: Unit): number {
   if (!isColonist(u)) return 1;
   const lv = u.skills.magic.level;
-  const xd = u.gear.accessory ? GEAR_BY_KEY[u.gear.accessory.def] : null;
-  const hd = u.gear.head ? GEAR_BY_KEY[u.gear.head.def] : null;
+  const xd = u.gear.accessory ? gearOf(u.gear.accessory) : null;
+  const hd = u.gear.head ? gearOf(u.gear.head) : null;
   return (0.9 + lv * 0.02) * (xd?.magicMult ?? 1) * (hd?.magicMult ?? 1) * traitMagicMult(u);
 }
 

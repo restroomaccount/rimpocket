@@ -181,7 +181,7 @@ export function DebugTab({ game }: { game: Game }) {
           右腕を失う
         </button>
         <button class="tool" onClick={() => give({ prosthetic: 2 }, '魔導義肢')}>魔導義肢</button>
-        <button class="tool" onClick={() => give({ woodsword: 1, shortbow: 1, staff: 1, woodarmor: 1, charm: 1 }, '装備セット')}>
+        <button class="tool" onClick={() => give({ sword: 1, shortbow: 1, staff: 1, plate: 1, charm: 1 }, '装備セット')}>
           装備セット
         </button>
       </div>

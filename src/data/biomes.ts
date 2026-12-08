@@ -55,7 +55,7 @@ export const BIOMES: BiomeDef[] = [
     key: 'tundra', name: '白銀の雪原', icon: '❄', difficulty: 3,
     desc: '長い冬に閉ざされた雪の大地。夏は短く、暖房と食料の備蓄が生き残りのかぎ',
     tempMean: -3, tempAmp: 15, water: 0.28, rock: 0.7, mana: 0.64, forestMoist: 0.62, soilMoist: 0.28, ground: 'snow',
-    trees: 0.6, bushes: 0.35, fauna: 0.7, extra: { berry: 40, wood: 60, manastone: 15, woolcoat: 3 },
+    trees: 0.6, bushes: 0.35, fauna: 0.7, extra: { berry: 40, wood: 60, manastone: 15, coat: 3 },
   },
 ];
 

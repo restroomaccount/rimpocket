@@ -33,7 +33,8 @@ import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf, statsOf } from '../sim/combat';
 import { DIRS, THING_BY_KEY, bedHead, footprint, hasStuff, stuffOf } from '../data/things';
-import { stuffArtKey } from './art/icons';
+import { gearSvg, stuffArtKey } from './art/icons';
+import { GEAR_BY_KEY } from '../data/gear';
 import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
 import { WeatherFx } from './weatherFx';
@@ -715,9 +716,9 @@ export class MapView {
       const n = d.stackMax <= 1 ? 1 : s.count >= 50 ? 3 : s.count >= 10 ? 2 : 1;
       // 死体: 腐ると緑っぽく、白骨は骨の絵
       const cs = s.keep?.corpse ? corpseStage(s.keep.corpse.rot) : null;
-      const st = d.group === 'furniture' ? itemStuff(s) : undefined;
+      const st = d.group === 'furniture' || d.group === 'gear' ? itemStuff(s) : undefined;
       const pk = unpackDef(s.def);
-      const tex = cs === 'bones' ? `i:bones_${d.corpse?.kind === 'human' ? 'human' : 'animal'}` : `i:${s.def}${pk && st && st !== THING_BY_KEY[pk]?.stuff ? `@${st}` : ''}`;
+      const tex = cs === 'bones' ? `i:bones_${d.corpse?.kind === 'human' ? 'human' : 'animal'}` : `i:${s.def}${st && st !== (pk ? THING_BY_KEY[pk]?.stuff : GEAR_BY_KEY[s.def]?.stuff) && (pk || gearSvg(s.def, st)) ? `@${st}` : ''}`;
       const stale = (s.age ?? 0) >= STALE_AGE || cs === 'rotten'; // 傷みかけは茶色っぽく
       const key = `${s.def}:${n}${stale ? ':s' : ''}:${cs ?? ''}:${st ?? ''}${T(tex) === Texture.EMPTY ? ':wait' : ''}`;
       let e = this.itemSprites.get(i);

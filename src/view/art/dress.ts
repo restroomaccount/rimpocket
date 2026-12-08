@@ -5,6 +5,7 @@
  * - 何も着ていなければ空（素体のまま）
  */
 import { GEAR_BY_KEY, CLOTHES_SLOTS } from '../../data/gear';
+import { STUFF_BY_KEY } from '../../data/stuff';
 import type { Colonist } from '../../sim/types';
 import type { Apparel } from './body';
 import { hex, mix } from './svg';
@@ -23,6 +24,8 @@ interface Pal {
   /** 住人の差し色（パステル） */
   a: string;
   fem: boolean;
+  /** 材質（防具の塗り分け） */
+  stuff?: string;
 }
 
 /** 重ね順: 下着0 < 靴下1 < 靴2 < 下3 < 上4 < ワンピース5 < 外套6 < 飾り7 < 防具8 */
@@ -67,9 +70,8 @@ const DRESS: Record<string, (p: Pal) => Part[]> = {
   muffler: (p) => [['muffler', 7, p.c]],
   parasol: (p) => [['parasol', 7.5, p.c, p.a]],
   // 防具
-  woolcoat: (p) => [['furVest', 8, p.c]],
-  woodarmor: (p) => [['woodPlate', 8, p.c]],
-  ironarmor: (p) => [['ironPlate', 8, p.c]],
+  coat: (p) => [['furVest', 8, p.c]],
+  plate: (p) => [[p.stuff === 'wood' ? 'woodPlate' : 'ironPlate', 8, PLATE_COLOR[p.stuff ?? ''] ?? STUFF_BY_KEY[p.stuff ?? '']?.color[0] ?? p.c]],
 };
 
 /** 頭にのせるもの（体の部品ではなく、頭の絵に重ねる） */
@@ -83,16 +85,19 @@ const HEAD_ITEMS: Record<string, (p: Pal) => Part> = {
   headdress: (p) => ['headdress', 9, p.c, '#2a2228'],
 };
 
+/** 鎧の材質ごとの色（木・鉄は元の絵の色。ほかは材質の色） */
+const PLATE_COLOR: Record<string, string> = { wood: '#9a6a3a', iron: '#9aa0ac' };
+
 const dk = (c: string, t: number) => mix(parseInt(c.slice(1), 16), 0x140c18, t);
 
 /** 住人の着ている衣服の絵の部品（drafted なら防具も） */
 export function colonistApparel(c: Colonist, outfit: string): Apparel[] {
   const base: Pal = { c: '', o: outfit, a: hex(c.look.accent), fem: c.look.fem };
   const out: Apparel[] = [];
-  const add = (def: string) => {
+  const add = (def: string, stuff?: string) => {
     const d = GEAR_BY_KEY[def];
     if (!d) return;
-    const p = { ...base, c: hex(d.color) };
+    const p = { ...base, c: hex(d.color), stuff: stuff ?? d.stuff };
     const parts = [...(DRESS[def]?.(p) ?? []), ...(HEAD_ITEMS[def] ? [HEAD_ITEMS[def](p)] : [])];
     for (const [key, layer, color, accent, accent2] of parts) out.push({ key, layer, color: color ?? p.c, accent: accent ?? p.a, ...(accent2 ? { accent2 } : {}) });
   };
@@ -100,13 +105,13 @@ export function colonistApparel(c: Colonist, outfit: string): Apparel[] {
     const g = c.gear[s];
     if (g) add(g.def);
   }
-  if (c.drafted && c.gear.armor) add(c.gear.armor.def);
+  if (c.drafted && c.gear.armor) add(c.gear.armor.def, c.gear.armor.stuff);
   return out;
 }
 
 /** 見た目が変わったかを調べるキー */
 export function apparelSig(c: Colonist): string {
-  let s = c.drafted && c.gear.armor ? c.gear.armor.def : '';
+  let s = c.drafted && c.gear.armor ? `${c.gear.armor.def}@${c.gear.armor.stuff ?? ''}` : '';
   for (const k of CLOTHES_SLOTS) s += `|${c.gear[k]?.def ?? ''}`;
   return s;
 }

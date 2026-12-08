@@ -30,7 +30,7 @@ import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, OBED
 import { animalStatus } from './animalStatus';
 import { ZonePanel } from './ZonePanel';
 import { ENEMY_BY_KEY } from '../data/enemies';
-import { CLOTHES_SLOTS, GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, type Slot } from '../data/gear';
+import { CLOTHES_SLOTS, ROLE_NAME, gearOf, gearStuff, SLOT_NAME, type Slot } from '../data/gear';
 import { comfortRange, coveredBy } from '../sim/apparel';
 import { orderPickup, setDrafted, setItemForbid, setThingForbid, unequip } from '../sim/colonist';
 import { statsOf } from '../sim/combat';
@@ -157,7 +157,7 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
       </div>
       <MagicSummary m={e.magic} />
       <p class="muted small" style={{ display: e.state === 'prisoner' || e.state === 'downed' ? 'none' : undefined }}>
-        {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${GEAR_BY_KEY[e.armor].name}`}
+        {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${gearOf({ def: e.armor, stuff: e.armorStuff }).name}`}
       </p>
       {hasLoot(e) && <p class="small neg">物資を奪った（倒せば取り返せます）</p>}
       {e.steal && !hasLoot(e) && <p class="small neg">物資を奪おうとしている</p>}
@@ -206,12 +206,12 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
 function GearRow({ game, c, slot }: { game: Game; c: Colonist; slot: Slot }) {
   const g = c.gear[slot];
   const by = coveredBy(c, slot);
-  const d = g && GEAR_BY_KEY[g.def];
+  const d = g && gearOf(g);
   const temp = d && (d.cold || d.heat) ? `（${[d.cold ? `寒${d.cold > 0 ? '+' : ''}${d.cold}` : '', d.heat ? `暑${d.heat > 0 ? '+' : ''}${d.heat}` : ''].filter(Boolean).join(' ')}）` : '';
   return (
     <div class="gear-row">
       <span class="muted small">{SLOT_NAME[slot]}</span>
-      <span class="grow small">{g ? `${itemName(g.def, g.q)}${temp}` : by ? <span class="muted">（{c.gear[by] ? itemName(c.gear[by]!.def) : ''}）</span> : 'なし'}</span>
+      <span class="grow small">{g ? `${itemName(g.def, g.q, gearStuff(g))}${temp}` : by ? <span class="muted">（{c.gear[by] ? itemName(c.gear[by]!.def, 0, gearStuff(c.gear[by]!)) : ''}）</span> : 'なし'}</span>
       <button
         class="step mini"
         onClick={() => {

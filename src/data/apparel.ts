@@ -23,14 +23,14 @@ type A = Omit<ApparelDef, 'value'> & { value?: number };
 
 const LIST: A[] = [
   // 下着
-  { key: 'underM', name: '綿のトランクス', slot: 'under', sex: 'male', tier: 'simple', color: 0x8aa8d0, cold: 1, cost: { cotton: 10 } },
+  { key: 'underM', name: 'トランクス', slot: 'under', sex: 'male', tier: 'simple', color: 0x8aa8d0, cold: 1, cost: { cotton: 10 } },
   { key: 'underF', name: '綿の下着', slot: 'under', sex: 'female', tier: 'simple', color: 0xf8d4e0, cold: 1, cost: { cotton: 10 } },
   { key: 'trunks', name: '海パン', slot: 'under', sex: 'male', tier: 'complex', color: 0x3a7ad0, heat: 3, cost: { cotton: 10 } },
   { key: 'bikini', name: 'ビキニ', slot: 'under', sex: 'female', tier: 'complex', color: 0xf07a9a, heat: 3, cost: { cotton: 10 } },
   { key: 'lingerie', name: 'ランジェリー', slot: 'under', sex: 'female', tier: 'special', color: 0x6a2a5a, cold: 1, heat: 1, cost: { cotton: 15 }, fancy: true },
   // 頭
   { key: 'strawhat', name: '麦わら帽子', slot: 'head', tier: 'simple', color: 0xe8c870, heat: 8, cost: { cotton: 15 } },
-  { key: 'knitcap', name: '毛糸の帽子', slot: 'head', tier: 'simple', color: 0xd86a6a, cold: 7, heat: -1, cost: { wool: 20 } },
+  { key: 'knitcap', name: 'ニット帽', slot: 'head', tier: 'simple', color: 0xd86a6a, cold: 7, heat: -1, cost: { wool: 20 } },
   { key: 'beret', name: 'ベレー帽', slot: 'head', tier: 'complex', color: 0x7a3a4a, cold: 3, heat: 1, cost: { cotton: 20 } },
   { key: 'flowercrown', name: '花かんむり', slot: 'head', tier: 'special', color: 0xf0a0c0, heat: 1, cost: { cotton: 5, berry: 10 }, fancy: true },
   { key: 'witchhat', name: 'とんがり帽子', slot: 'head', tier: 'special', color: 0x3a2a5a, cold: 2, magicMult: 1.1, cost: { cotton: 20, manastone: 2 } },
@@ -45,11 +45,11 @@ const LIST: A[] = [
   { key: 'duffle', name: 'ダッフルコート', slot: 'top', tier: 'complex', color: 0xb08a5a, cold: 18, heat: -6, cost: { wool: 70, cotton: 20 } },
   { key: 'longcoat', name: 'ロングコート', slot: 'top', sex: 'male', tier: 'complex', color: 0x3a3048, cold: 15, heat: -5, cost: { wool: 60, cotton: 20 } },
   // 下
-  { key: 'pants', name: '綿のズボン', slot: 'bottom', tier: 'simple', color: 0x4a5a7a, cold: 4, cost: { cotton: 30 } },
+  { key: 'pants', name: 'ズボン', slot: 'bottom', tier: 'simple', color: 0x4a5a7a, cold: 4, cost: { cotton: 30 } },
   { key: 'shorts', name: '半ズボン', slot: 'bottom', tier: 'simple', color: 0x6a5a48, heat: 4, cost: { cotton: 20 } },
   { key: 'skirt', name: 'スカート', slot: 'bottom', sex: 'female', tier: 'simple', color: 0x5a6a9a, cold: 2, heat: 2, cost: { cotton: 25 } },
   { key: 'shortsknee', name: '短パンニーソ', slot: 'bottom', tier: 'simple', color: 0x3a4a6a, cold: 2, heat: 2, cost: { cotton: 30 } },
-  { key: 'woolpants', name: '毛のズボン', slot: 'bottom', tier: 'complex', color: 0x6a5a4a, cold: 8, heat: -2, cost: { wool: 40 } },
+  { key: 'woolpants', name: '厚手のズボン', slot: 'bottom', tier: 'complex', color: 0x6a5a4a, cold: 8, heat: -2, cost: { wool: 40 } },
   { key: 'hakama', name: '袴', slot: 'bottom', sex: 'male', tier: 'complex', color: 0x4a4a5a, cold: 4, heat: 2, cost: { cotton: 45 } },
   { key: 'jumperskirt', name: 'ジャンパースカート', slot: 'bottom', sex: 'female', tier: 'complex', color: 0x4a2a4a, cold: 3, heat: 1, cost: { cotton: 45 } },
   // 上下（ワンピースなど）
@@ -72,8 +72,19 @@ const LIST: A[] = [
 ];
 
 /** 素材の値打ち（銀貨）＋工数ぶん */
-const MAT_VALUE: Record<string, number> = { cotton: 1.5, wool: 4, wood: 1.2, manastone: 6, berry: 1.5 };
-export const APPAREL: ApparelDef[] = LIST.map((a) => ({
-  ...a,
-  value: a.value ?? Math.round(Object.entries(a.cost).reduce((s, [k, n]) => s + (MAT_VALUE[k] ?? 2) * n, 0) + TIER_WORK[a.tier] * 0.4),
-}));
+export const MAT_VALUE: Record<string, number> = { cotton: 1.5, wool: 4, wood: 1.2, manastone: 6, berry: 1.5 };
+const FABRICS = ['cotton', 'wool'];
+/**
+ * 材料の最初の布（綿花・ふわ毛）を布地グループ `@fabric` にして、その布を既定の材質にする（綿のズボン・ふわ毛のズボン）。
+ * 値打ちは既定の材質のときの値
+ */
+export const APPAREL: ApparelDef[] = LIST.map((a) => {
+  const main = Object.keys(a.cost).find((k) => FABRICS.includes(k));
+  const cost = main ? Object.fromEntries(Object.entries(a.cost).map(([k, n]) => [k === main ? '@fabric' : k, n])) : a.cost;
+  return {
+    ...a,
+    cost,
+    ...(main ? { stuff: main } : {}),
+    value: a.value ?? Math.round(Object.entries(a.cost).reduce((s, [k, n]) => s + (MAT_VALUE[k] ?? 2) * n, 0) + TIER_WORK[a.tier] * 0.4),
+  };
+});

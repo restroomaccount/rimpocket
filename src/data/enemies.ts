@@ -26,11 +26,11 @@ export interface EnemyDef {
 export const ENEMIES: EnemyDef[] = [
   { key: 'slime', points: 20, name: 'スライム', humanoid: false, body: 'slime', bodySize: 0.5, build: 0.5, speed: 0.6, color: 0x7ad86a, manastone: 1, attack: { damage: 5, range: 1.5, cooldown: 80, accuracy: 0.7 } },
   { key: 'wolf', points: 35, name: '牙狼', humanoid: false, body: 'quadruped', bodySize: 0.9, build: 1, speed: 1.4, color: 0x7a7480, manastone: 1, attack: { damage: 8, range: 1.5, cooldown: 70, accuracy: 0.75 } },
-  { key: 'bandit', points: 30, name: '盗賊', humanoid: true, body: 'humanlike', bodySize: 1, build: 1, speed: 1.0, color: 0xc0543c, weapons: ['club', 'knife', 'spear', 'smallbow', 'club', 'woodsword', 'stonehammer', 'shortbow'], armorChance: 0.3 },
+  { key: 'bandit', points: 30, name: '盗賊', humanoid: true, body: 'humanlike', bodySize: 1, build: 1, speed: 1.0, color: 0xc0543c, weapons: ['club', 'knife', 'spear', 'smallbow', 'club', 'sword:wood', 'hammer', 'shortbow'], armorChance: 0.3 },
   { key: 'ogre', points: 120, name: '大鬼', humanoid: false, body: 'humanlike', bodySize: 2.4, build: 3, speed: 0.7, color: 0x9a5a4a, weight: 3, manastone: 5, attack: { damage: 18, range: 1.5, cooldown: 130, accuracy: 0.7 } },
   {
     key: 'raider', points: 50, name: '黒爪の精鋭', humanoid: true, body: 'humanlike', bodySize: 1.15, build: 1, speed: 1.0, color: 0x3a3440, weight: 1.5,
-    weapons: ['ironsword', 'crossbow', 'longbow'], armorChance: 0.7, armors: ['woodarmor', 'ironarmor'],
+    weapons: ['sword:iron', 'crossbow', 'longbow'], armorChance: 0.7, armors: ['plate:wood', 'plate:iron'],
   },
   { key: 'rogueMage', points: 30, name: 'はぐれ魔術師', humanoid: true, body: 'humanlike', bodySize: 0.9, build: 1, speed: 0.95, color: 0x7a4ab0, weapons: ['twigstaff', 'twigstaff', 'staff'], armorChance: 0.1 },
 ];

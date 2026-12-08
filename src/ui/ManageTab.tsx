@@ -1,7 +1,8 @@
 import type { Game } from '../game';
 import { useState } from 'preact/hooks';
 import { RECIPES, RECIPE_BY_KEY, ingredientChoices, ingredientName, productOf, recipeLabel, recipeStuffGroup, type RecipeDef } from '../data/recipes';
-import { addBill, billAllows, billWanted, moveBill, removeBill, type Bill, type BillMode } from '../sim/bills';
+import { addBill, billAllows, billWanted, moveBill, removeBill, stuffUnlocked, type Bill, type BillMode } from '../sim/bills';
+import { isStuffGroup } from '../data/stuff';
 import { workLabel } from '../data/work';
 import type { World } from '../sim/world';
 import { MEAL_TIERS } from '../data/foods';
@@ -338,7 +339,8 @@ function BillEditor({ game, recipe, bill, onClose }: { game: Game; recipe: strin
             <div class="pick-chips">
               {ingredientChoices(k).map((it) => (
                 <button class={`pick-chip ${allow[k].includes(it) ? 'on' : ''}`} onClick={() => toggle(k, it)}>
-                  {ITEM_BY_KEY[it]?.name ?? it}<small> {w.countIngredient(it)}</small>
+                  {ITEM_BY_KEY[it]?.name ?? it}
+                  {isStuffGroup(k) && !stuffUnlocked(w, r, it) ? <small> 🔒{RESEARCH_BY_KEY[r.stuffResearch![it]]?.name}</small> : <small> {w.countIngredient(it)}</small>}
                 </button>
               ))}
             </div>

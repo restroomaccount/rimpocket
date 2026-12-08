@@ -1,6 +1,6 @@
 /** アイテム（資源）定義。データ追加で増やせる */
 export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear' | 'furniture' | 'corpse';
-import { GEAR } from './gear';
+import { GEAR, GEAR_BY_KEY } from './gear';
 import { NATURAL_ANIMALS } from './animals';
 import { quality } from './quality';
 import { THINGS, THING_BY_KEY } from './things';
@@ -177,11 +177,12 @@ export const ITEM_GROUPS: { key: ItemGroup; name: string }[] = [
 export function itemName(def: string, q = 0, stuff?: string): string {
   return `${quality(q).prefix}${stuffName(ITEM_BY_KEY[def]?.name ?? def, stuff)}`;
 }
-/** アイテムの材質（梱包した家具は中身の材質。省略時は家具の既定の材質） */
+/** アイテムの材質（装備・梱包した家具。省略時は既定の材質） */
 export function itemStuff(s: { def: string; keep?: { stuff?: string } }): string | undefined {
-  if (s.keep?.stuff) return s.keep.stuff;
+  const g = GEAR_BY_KEY[s.def];
+  if (g) return g.stuff ? s.keep?.stuff ?? g.stuff : undefined;
   const p = unpackDef(s.def);
-  return p ? THING_BY_KEY[p]?.stuff : undefined;
+  return p && THING_BY_KEY[p]?.stuff ? s.keep?.stuff ?? THING_BY_KEY[p].stuff : undefined;
 }
 /** アイテムの名前（品質・材質つき） */
 export function stackName(s: { def: string; q?: number; keep?: { stuff?: string } }): string {

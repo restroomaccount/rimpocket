@@ -2,6 +2,9 @@ import { ITEM_BY_KEY, unpackDef } from './items';
 import { MEALS } from './foods';
 import { APPAREL } from './apparel';
 import { quality } from './quality';
+import { GEAR_BY_KEY } from './gear';
+import { RECIPE_BY_KEY } from './recipes';
+import { isStuffGroup } from './stuff';
 import { THING_BY_KEY, thingCost, thingWork } from './things';
 /** 周辺の勢力（外交）。友好度 -100..100 */
 export interface FactionDef {
@@ -26,7 +29,7 @@ export const FACTIONS: FactionDef[] = [
   {
     key: 'guild', name: '旅商ギルド', desc: '各地をめぐる商人たちの組合。資材も装備もなんでも売り買いする',
     color: 0x5aa0d0, species: ['neko', 'inu', 'kitsune', 'usagi'], start: 10, trades: true, raids: false,
-    stock: [['wood', 80], ['stone', 60], ['manastone', 25], ['iron', 30], ['wool', 25], ['salve', 4], ['club', 1], ['knife', 1], ['spear', 1], ['smallbow', 1], ['twigstaff', 1], ['woodsword', 1], ['stonehammer', 1], ['shortbow', 1], ['longbow', 1], ['staff', 1], ['woolcoat', 1], ['woodarmor', 1], ['ring', 1], ['cotton', 40], ['dressshirt', 1], ['pants', 1], ['hoodie', 1], ['skirt', 1], ['sweater', 1], ['underM', 1], ['underF', 1], ['magebook', 1], ['healbook', 1], ['naturebook', 1], ['enchantbook', 1], ['summonbook', 1], ['darkbook', 1], ['chronobook', 1], ['blastbook', 1], ['starbook', 1], ['swordbook', 1], ['heavybook', 1], ['holybook', 1], ['shadowbook', 1], ['commandbook', 1], ['redbook', 1], ['lightbook', 1]],
+    stock: [['wood', 80], ['stone', 60], ['manastone', 25], ['iron', 30], ['wool', 25], ['salve', 4], ['club', 1], ['knife', 1], ['spear', 1], ['smallbow', 1], ['twigstaff', 1], ['sword:wood', 1], ['hammer', 1], ['shortbow', 1], ['longbow', 1], ['staff', 1], ['coat', 1], ['plate:wood', 1], ['ring', 1], ['cotton', 40], ['dressshirt', 1], ['pants', 1], ['hoodie', 1], ['skirt', 1], ['sweater', 1], ['underM', 1], ['underF', 1], ['magebook', 1], ['healbook', 1], ['naturebook', 1], ['enchantbook', 1], ['summonbook', 1], ['darkbook', 1], ['chronobook', 1], ['blastbook', 1], ['starbook', 1], ['swordbook', 1], ['heavybook', 1], ['holybook', 1], ['shadowbook', 1], ['commandbook', 1], ['redbook', 1], ['lightbook', 1]],
   },
   {
     key: 'kurozume', name: '黒爪団', desc: '荒野をうろつく盗賊団。捕虜を解放してやると態度がやわらぐ',
@@ -51,8 +54,8 @@ export const ITEM_VALUE: Record<string, number> = {
   silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4, iron: 4, salve: 18,
   berry: 1.5, potato: 1.2, rice: 1.2, wheat: 0.8, flour: 1.4, herb: 15, cacao: 3, manaberry: 4, egg: 3, milk: 3, honey: 4,
   meat: 1.5, humanmeat: 0.5, cotton: 1.5,
-  club: 20, knife: 25, spear: 32, smallbow: 30, twigstaff: 50, woodsword: 45, stonehammer: 70, shortbow: 60, longbow: 110, staff: 120,
-  woolcoat: 70, woodarmor: 90, ironsword: 120, crossbow: 140, ironarmor: 180, awakenseed: 900, magebook: 2500, healbook: 2500, naturebook: 2500, enchantbook: 2500, summonbook: 2500, darkbook: 2500, chronobook: 2500, blastbook: 2500, starbook: 2500, swordbook: 2500, heavybook: 2500, holybook: 2500, shadowbook: 2500, commandbook: 2500, redbook: 2500, lightbook: 2500, charm: 80, feather: 100, ring: 130,
+  club: 20, knife: 25, spear: 32, smallbow: 30, twigstaff: 50, hammer: 70, shortbow: 60, longbow: 110, staff: 120,
+  coat: 70, sword: 120, crossbow: 140, plate: 180, awakenseed: 900, magebook: 2500, healbook: 2500, naturebook: 2500, enchantbook: 2500, summonbook: 2500, darkbook: 2500, chronobook: 2500, blastbook: 2500, starbook: 2500, swordbook: 2500, heavybook: 2500, holybook: 2500, shadowbook: 2500, commandbook: 2500, redbook: 2500, lightbook: 2500, charm: 80, feather: 100, ring: 130,
 };
 for (const a of APPAREL) ITEM_VALUE[a.key] ??= a.value;
 // 料理・デザート: 簡単8・手の込んだ13・豪華26・デザート14（人肉入りは1/4）
@@ -65,7 +68,16 @@ export function itemValue(def: string, q = 0, stuff?: string): number {
   const packed = unpackDef(def);
   if (packed) return thingValue(packed, q, stuff);
   if (ITEM_BY_KEY[def]?.group === 'corpse') return 0; // 死体は売り買いしない
-  return (ITEM_VALUE[def] ?? 2) * quality(q).value;
+  return gearStuffValue(def, stuff) * quality(q).value;
+}
+/** 装備の値打ち（材質が既定と違えば、材質になる材料の値打ちの差を足す。最低でも既定の3割） */
+function gearStuffValue(def: string, stuff?: string): number {
+  const base = ITEM_VALUE[def] ?? 2;
+  const g = GEAR_BY_KEY[def];
+  if (!g?.stuff || !stuff || stuff === g.stuff) return base;
+  const r = RECIPE_BY_KEY[def];
+  const amt = Object.entries(r?.ingredients ?? {}).find(([k]) => isStuffGroup(k))?.[1] ?? 0;
+  return Math.max(base * 0.3, base + ((ITEM_VALUE[stuff] ?? 2) - (ITEM_VALUE[g.stuff] ?? 2)) * amt);
 }
 
 /** 工数1あたりの値打ち（RimWorld: 作業1tick ≒ 0.0036銀 → 工数1 ≒ 0.2） */

@@ -71,6 +71,9 @@ export interface Enemy {
   /** 捕虜が飢えている日数（3日で力尽きる） */
   starve?: number;
   weapon: string | null;
+  /** 武器・防具の材質（省略は既定の材質） */
+  weaponStuff?: string;
+  armorStuff?: string;
   /** ヒドゥンハンドで落とした武器（拾いに行く） */
   dropped?: string;
   armor: string | null;
@@ -132,9 +135,10 @@ export function spawnRaid(w: World, typeKey?: string, size?: number, points?: nu
   const used = new Set(w.enemies.map((e) => e.name));
   for (let k = 0, spent = 0; spent < budget && k < MAX_RAIDERS * 2 && spawned < MAX_RAIDERS; k++) {
     const def = ENEMY_BY_KEY[type.members[k % type.members.length]];
-    const weapon = def.weapons ? w.rng.pick(def.weapons) : null;
-    const armor = def.armorChance && w.rng.next() < def.armorChance ? (def.armors ? w.rng.pick(def.armors) : 'woolcoat') : null;
-    const cost = size !== undefined ? def.weight ?? 1 : enemyPoints(def.key, weapon, armor);
+    // 定義の武器・防具は「キー:材質」と書ける（sword:iron）
+    const [weapon = null, weaponStuff] = def.weapons ? w.rng.pick(def.weapons).split(':') : [];
+    const [armor = null, armorStuff] = def.armorChance && w.rng.next() < def.armorChance ? (def.armors ? w.rng.pick(def.armors) : 'coat').split(':') : [];
+    const cost = size !== undefined ? def.weight ?? 1 : enemyPoints(def.key, weapon, armor, weaponStuff, armorStuff);
     if (size === undefined && spawned > 0 && spent + cost > budget * 1.1) break;
     spent += cost;
     const entry = w.edgeTile(side);
@@ -147,6 +151,8 @@ export function spawnRaid(w: World, typeKey?: string, size?: number, points?: nu
       id: w.nextId++, def: def.key, name, x, y, fromX: x, fromY: y, moveProgress: 1, stepTicks: 1, path: [],
       health: newHealth(def.body, def.bodySize),
       weapon, armor,
+      ...(weaponStuff ? { weaponStuff } : {}),
+      ...(armorStuff ? { armorStuff } : {}),
       state: 'raid', group, targetId: 0, cooldown: 60, bleedAt: 0, recoverAt: 0, tended: false,
       captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: w.tick + TICKS_PER_DAY, emote: null,
       ...(faction ? { faction, species: w.rng.pick(FACTION_BY_KEY[faction].species) } : {}),
@@ -262,8 +268,10 @@ function pickupWeapon(e: Enemy, w: World): boolean {
   }
   if (best < 0) return void delete e.dropped, false;
   if (best === w.idx(e.x, e.y) && e.moveProgress >= 1) {
-    w.takeItem(best, 1);
+    const got = w.takeItem(best, 1);
     e.weapon = def;
+    if (got?.keep?.stuff) e.weaponStuff = got.keep.stuff;
+    else delete e.weaponStuff;
     delete e.dropped;
     e.emote = { text: '🗡', until: w.tick + 60 };
     return true;

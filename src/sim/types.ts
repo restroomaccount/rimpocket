@@ -215,6 +215,8 @@ export interface Colonist {
 export interface Gear {
   def: string;
   q: number;
+  /** 材質（省略は既定の材質） */
+  stuff?: string;
 }
 
 /** 思い。label/mood があれば定義より優先（料理の品質など動的なもの） */

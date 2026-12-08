@@ -109,7 +109,7 @@ export function applyShadowSpell(mage: Mage, w: World, key: string, p: number, t
       for (const f of foesAll(w, u)) {
         if (gone(f) || Math.abs(f.x - t.x) > e.radius || Math.abs(f.y - t.y) > e.radius) continue;
         if (isEnemy(f) && f.weapon) {
-          w.dropItem(f.x, f.y, f.weapon, 1);
+          w.dropItem(f.x, f.y, f.weapon, 1, 0, 0, f.weaponStuff ? { stuff: f.weaponStuff } : undefined);
           f.dropped = f.weapon;
           f.weapon = null;
           w.onLog(`🖐 ${f.name}の武器が影の手にはたき落とされた`);
