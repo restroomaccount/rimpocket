@@ -1,3 +1,4 @@
+import { Sheet } from './Sheet';
 import type { Game } from '../game';
 import { useState } from 'preact/hooks';
 import { RECIPES, RECIPE_BY_KEY, ingredientChoices, ingredientName, productOf, recipeLabel, recipeStuffGroup, type RecipeDef } from '../data/recipes';
@@ -329,6 +330,7 @@ function BillEditor({ game, recipe, bill, onClose }: { game: Game; recipe: strin
   const empty = slots.some((k) => allow[k].length === 0);
   const step = benchStep(bench);
   return (
+    <Sheet>
     <div class="modal-back" onClick={onClose}>
       <div class="modal bill-editor" onClick={(e) => e.stopPropagation()}>
         <h3><img class="ricon" src={itemIcon(productOf(r))} alt="" /> {recipeLabel(r)}{bill ? 'の注文' : 'を注文'}</h3>
@@ -368,6 +370,7 @@ function BillEditor({ game, recipe, bill, onClose }: { game: Game; recipe: strin
         </div>
       </div>
     </div>
+    </Sheet>
   );
 }
 

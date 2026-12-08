@@ -141,7 +141,8 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .emote { background: #fff; border-radius: 8px; padding: 0 5px; border: 1px solid var(--panel-2); }
 .close.static { position: static; }
 
-#modal-root { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#modal-root, #sheet-root { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#sheet-root { z-index: 11; }
 .modal-back {
   position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); pointer-events: auto;
   display: flex; align-items: flex-end; justify-content: center;
@@ -480,6 +481,7 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 
 /* 材質を選ぶシート */
 .stuff-sheet h3 { margin: 4px 0 2px; font-size: 16px; }
+.stuff-sheet > .btn { position: sticky; bottom: 0; width: 100%; box-shadow: 0 8px 0 8px var(--panel), 0 -6px 10px 2px var(--panel); }
 .stuff-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
 .stuff-row {
   display: grid; grid-template-columns: 28px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;

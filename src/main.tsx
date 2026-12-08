@@ -6,7 +6,7 @@ import { Hud, Modals, Notices, Panel } from './ui/App';
 
 async function main() {
   const app = document.getElementById('app')!;
-  app.innerHTML = '<div id="map"></div><div id="notice-root"></div><div id="hud-root"></div><div id="panel-root"></div><div id="modal-root"></div>';
+  app.innerHTML = '<div id="map"></div><div id="notice-root"></div><div id="hud-root"></div><div id="panel-root"></div><div id="modal-root"></div><div id="sheet-root"></div>';
   const game = await Game.boot();
   const view = new MapView(game, document.getElementById('map')!);
   await view.init();

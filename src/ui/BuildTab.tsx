@@ -1,3 +1,4 @@
+import { Sheet } from './Sheet';
 import { NIGHT_LIGHT_SHARE } from '../sim/world';
 import { workLabel } from '../data/work';
 import type { Game, Tool } from '../game';
@@ -145,6 +146,7 @@ export function StuffSheet({ game, def, onClose }: { game: Game; def: string; on
     onClose();
   };
   return (
+    <Sheet>
     <div class="modal-back" onClick={onClose}>
       <div class="modal stuff-sheet" onClick={(e) => e.stopPropagation()}>
         <h3>{d.name}の材質</h3>
@@ -174,6 +176,7 @@ export function StuffSheet({ game, def, onClose }: { game: Game; def: string; on
         <button class="btn" onClick={onClose}>やめる</button>
       </div>
     </div>
+    </Sheet>
   );
 }
 
