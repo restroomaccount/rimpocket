@@ -5,6 +5,7 @@ import { THING_BY_KEY } from '../../data/things';
 import { GEAR_BY_KEY } from '../../data/gear';
 import { recolorSvg, splitStuffKey } from './stuffArt';
 
+const svgInner = (src: string) => src.slice(src.indexOf('>') + 1, src.lastIndexOf('</svg>'));
 const cache = new Map<string, string>();
 const url = (key: string, make: () => string | undefined): string => {
   let u = cache.get(key);
@@ -29,6 +30,7 @@ export function buildArtKey(def: string): string {
     case 'manaresearch':
     case 'manasew': return `${def}_off_lit`;
     case 'trough': return 'trough_3';
+    case 'conduit': return 'conduit';
     case 'spiketrap': return 'spiketrap_ready';
     case 'grave': return 'grave_full';
     case 'wall': return 'wall_1';
@@ -104,6 +106,8 @@ export function miscIcon(key: string): string {
       case 'mine': return ITEM_ART.stone;
       case 'deconstruct': return ITEM_ART.hammer;
       case 'uninstall': return packSvg(BUILD.chair);
+      case 'deconduit': return svg(32, 32, svgInner(BUILD.conduit_6) + '<g transform="translate(10 8) scale(0.65)">' + svgInner(ITEM_ART.hammer) + '</g>');
+      case 'unfloor': return svg(32, 32, svgInner(BUILD.woodfloor) + '<path d="M4 28 L20 12 L28 4" stroke="#5a3a20" stroke-width="3" stroke-linecap="round"/><path d="M22 6 l6 -2 l-2 6" fill="#8a8f9a" stroke="#4a4e58" stroke-width="1"/>');
       case 'cancel':
       case 'clear': return cross;
       case 'stockpile': return crate;

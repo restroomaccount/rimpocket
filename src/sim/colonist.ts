@@ -17,7 +17,7 @@ import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, WEED_EYE_SHARE, cropThingKey, cropYieldMult, harvestYieldMult, weedEyeApplies } from '../data/crops';
 import { RECIPE_BY_KEY, benchSkill, productOf, recipeLabel } from '../data/recipes';
-import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf, stuffOf } from '../data/things';
+import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelSpec, fuelsOf, joyOf, stuffOf } from '../data/things';
 import { stuffRatio } from '../data/stuff';
 import { billFinished } from './bills';
 import type { Thing, ThingKeep } from './types';
@@ -40,6 +40,7 @@ import { GEAR_BY_KEY, canWear } from '../data/gear';
 import { comfortRange, gearKeep, humanLeatherWorn, putOn, wearsFancy } from './apparel';
 import { attack, attackAnimal, dist, hasLOS, inReach, statsOf, type Unit } from './combat';
 import type { Colonist, Job } from './types';
+import { DECON_DESIGNATIONS } from './types';
 import { BEAT_TICKS, beatFire } from './fire';
 import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
 import { armMult, bleedRate, canGetUp, healthTick, missingParts, pain, PART_BY_KEY, shouldDown, tendAll, tendHealth, untended, type PartKey } from './health';
@@ -1468,7 +1469,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
 
     case 'refuel': {
       const th = w.things.get(job.targetId!);
-      const m = th && THING_BY_KEY[th.def].magic;
+      const m = th && fuelSpec(THING_BY_KEY[th.def]);
       if (!th || !m || th.bp) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
@@ -1637,7 +1638,8 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     case 'deconstruct':
     case 'uninstall': {
       const th = w.things.get(job.targetId!);
-      if (!th || th.bp || w.designations.get(job.target) !== job.kind) return 'fail';
+      const des = w.designations.get(job.target);
+      if (!th || th.bp || !des || (job.kind === 'uninstall' ? des !== 'uninstall' : !DECON_DESIGNATIONS.includes(des))) return 'fail';
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';

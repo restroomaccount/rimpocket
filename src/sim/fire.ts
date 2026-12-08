@@ -195,7 +195,8 @@ export function tickFires(w: World): void {
         if (fl && thingFlammable(fl.def, stuffOf(fl))) burnThing(w, fl, f, dmg);
       }
       const s = w.items.get(i);
-      if (s && itemFlammable(s.def)) {
+      if (s && ITEM_BY_KEY[s.def].explosive) manaBlast(w, i, s.count);
+      else if (s && itemFlammable(s.def)) {
         const corpse = !!ITEM_BY_KEY[s.def].corpse;
         if (w.rng.next() < f.size * (corpse ? 0.08 : s.count > 1 ? 0.6 : 0.25)) w.takeItem(i, Math.max(1, Math.round(s.count * 0.15)));
       }
@@ -225,6 +226,46 @@ export function tickFires(w: World): void {
     w.fires.alerted = true;
     w.notice('🔥 火事だ！ 住人が消火に向かう');
   } else if (!inHome) w.fires.alerted = false;
+}
+
+/** 液化マナの爆発の半径（量が多いほど広い）とダメージ */
+export function manaBlastSize(count: number): { r: number; dmg: number } {
+  return { r: count >= 400 ? 3 : count >= 100 ? 2 : 1, dmg: 8 + Math.min(30, count * 0.06) };
+}
+
+/** 液化マナに火がついて爆発する（山はなくなる。周りの人・物を傷つけ、燃える物に火をつける。隣の液化マナにも引火） */
+export function manaBlast(w: World, i: number, count: number): void {
+  w.items.delete(i);
+  w.version++;
+  const [x, y] = w.xy(i);
+  const { r, dmg } = manaBlastSize(count);
+  const near = (p: { x: number; y: number }) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y));
+  const hit = (d: number) => Math.max(1, Math.round(dmg * (1 - (0.5 * d) / (r + 1))));
+  for (const c of [...w.colonists]) {
+    const d = near(c);
+    if (d <= r && !c.carriedBy) w.hurtColonist(c, hit(d), 'burn');
+  }
+  for (const e of [...w.enemies]) {
+    const d = near(e);
+    if (d <= r && !e.gone && !e.carriedBy) w.hurtEnemy(e, hit(d), 'burn');
+  }
+  for (const a of [...w.animals]) {
+    const d = near(a);
+    if (d <= r && !a.gone) hurtAnimal(w, a, hit(d), undefined, 'burn');
+  }
+  for (const th of [...w.things.values()]) {
+    if (th.bp || !w.things.has(th.id) || near(th) > r) continue;
+    if (w.thingMaxHp(th)) w.damageThing(th, hit(near(th)) * 3);
+  }
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (!w.inBounds(x + dx, y + dy)) continue;
+    const j = w.idx(x + dx, y + dy);
+    const s = w.items.get(j);
+    if (s && ITEM_BY_KEY[s.def].explosive) ignite(w, j, 1);
+    else if (w.rng.next() < 0.6) ignite(w, j, 0.5);
+  }
+  w.effects.push({ x1: x, y1: y, x2: x, y2: y, kind: 'explosion', until: w.tick + 60, r });
+  w.notice(`💥 液化マナ${count}個に火がついて爆発した！`);
 }
 
 /** マップの火の状態（World.fires） */

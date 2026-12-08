@@ -3,15 +3,19 @@ import { NIGHT_LIGHT_SHARE } from '../sim/world';
 import { workLabel } from '../data/work';
 import type { Game, Tool } from '../game';
 import { useState } from 'preact/hooks';
-import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, baseBeauty, buildCat, footprint, fuelsOf, hasStuff, maxHp, thingName, thingWork, type ThingDef } from '../data/things';
+import { AETHER_REACH, BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, baseBeauty, buildCat, footprint, fuelsOf, hasStuff, maxHp, thingName, thingWork, type ThingDef } from '../data/things';
 import { STUFF_BY_KEY, STUFF_GROUP_BY_KEY, isStuffGroup, stuffGroupOf } from '../data/stuff';
 
-/** 置く前の燃料の見込み（明かりは屋外なら夜だけ） */
-function fuelText(d: ThingDef): string {
-  const m = d.magic!;
-  if (m.effect === 'light') return `約${Math.round(m.perDay * NIGHT_LIGHT_SHARE * 10) / 10}個（屋外・夜だけ）〜${m.perDay}個（部屋の中）`;
-  if (m.effect === 'climate') return `${m.perDay}個（部屋の中で動く）`;
-  return `${m.perDay}個${m.effect === 'guard' ? '＋1発ごとに0.12個' : ''}`;
+/** 置く前の燃料・エーテルの見込み（明かりは屋外なら夜だけ） */
+function energyText(d: ThingDef): string | null {
+  if (d.reactor) return `燃料：${ITEM_BY_KEY[d.reactor.fuel].name}（最大${d.reactor.max}）・${d.reactor.output}Etを供給（全力で1日${d.reactor.perDay}個。負荷に比例）`;
+  if (d.layer === 'conduit') return `魔力炉とつないで魔力網を広げる（壁や家具の下にも置ける）。網から${AETHER_REACH}マス以内の設備にエーテルが届く`;
+  if (d.et) return `必要エーテル ${d.et}Et（魔力網から${AETHER_REACH}マス以内に置く）${d.magic?.effect === 'light' ? '・屋外は夜だけ' : d.magic?.effect === 'climate' ? '・部屋の中で動く' : ''}`;
+  const m = d.magic;
+  if (!m?.fuel || !m.perDay) return null;
+  const fuel = `燃料：${fuelsOf(d).map((k) => ITEM_BY_KEY[k].name).join('か')} 1日`;
+  if (m.effect === 'light') return `${fuel}約${Math.round(m.perDay * NIGHT_LIGHT_SHARE * 10) / 10}個（屋外・夜だけ）〜${m.perDay}個（部屋の中）`;
+  return `${fuel}${m.perDay}個`;
 }
 import { buildIcon, itemIcon, miscIcon } from '../view/art/icons';
 import type { World } from '../sim/world';
@@ -24,7 +28,7 @@ import { RESEARCH_BY_KEY } from '../data/research';
 function toolName(t: Tool): string {
   switch (t.kind) {
     case 'build': return `${THING_BY_KEY[t.def] ? thingName({ def: t.def, stuff: t.stuff }) : ''}${t.moveId ? 'の再設置' : t.pack ? 'を設置' : ''}`;
-    case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '解体指定', uninstall: '撤去指定' }[t.type];
+    case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '解体指定', uninstall: '撤去指定', deconduit: '魔導線解体', unfloor: '床を剥がす' }[t.type];
     case 'cancel': return '指定の取り消し';
     case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : `${ZONE_KIND_NAME[t.zone]}${t.extend ? 'の拡張' : ''}`;
     case 'template': return TEMPLATES.find((x) => x.key === t.key)?.name ?? '';
@@ -57,7 +61,9 @@ const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] =
       { t: { kind: 'designate', type: 'cut' }, label: '伐採', icon: miscIcon('cut'), sub: '木や作物を切る' },
       { t: { kind: 'designate', type: 'mine' }, label: '採掘', icon: miscIcon('mine'), sub: '岩山を掘る' },
       { t: { kind: 'designate', type: 'uninstall' }, label: '撤去', icon: miscIcon('uninstall'), sub: '家具を梱包する' },
-      { t: { kind: 'designate', type: 'deconstruct' }, label: '解体', icon: miscIcon('deconstruct'), sub: '材料が半分戻る' },
+      { t: { kind: 'designate', type: 'deconstruct' }, label: '解体', icon: miscIcon('deconstruct'), sub: '材料が半分戻る（床は剥がさない）' },
+      { t: { kind: 'designate', type: 'deconduit' }, label: '魔導線解体', icon: miscIcon('deconduit'), sub: '魔導線だけを解体' },
+      { t: { kind: 'designate', type: 'unfloor' }, label: '床を剥がす', icon: miscIcon('unfloor'), sub: '床だけを剥がす' },
       { t: { kind: 'cancel' }, label: '取消', icon: miscIcon('cancel'), sub: '指定・建設予定' },
     ],
   },
@@ -202,9 +208,7 @@ export function ToolBanner({ game }: { game: Game }) {
             <b>{toolName(tool)}</b>
             {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> {workLabel(thingWork(tool.def, tool.stuff))}</span>}
             {tool.kind === 'build' && !tool.pack && !tool.moveId && <SkillNote game={game} def={tool.def} />}
-            {tool.kind === 'build' && THING_BY_KEY[tool.def].magic && (
-              <span class="small"> ・ 燃料：{fuelsOf(THING_BY_KEY[tool.def]).map((k) => ITEM_BY_KEY[k].name).join('か')} 1日{fuelText(THING_BY_KEY[tool.def])}</span>
-            )}
+            {tool.kind === 'build' && energyText(THING_BY_KEY[tool.def]) && <span class="small"> ・ {energyText(THING_BY_KEY[tool.def])}</span>}
             <div class="small">
               {tool.kind === 'build' && game.pending
                 ? (game.pendingProblem() ? `⚠ ${game.pendingProblem()}` : 'もう一度タップか「置く」で確定（別の所をタップで移動）')

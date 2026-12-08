@@ -41,6 +41,8 @@ export interface ItemDef {
   foodCat?: FoodCat;
   /** 生肉（そのまま食べると「生肉を食べた」と食中毒のおそれ。ほかの食べ物を優先） */
   rawMeat?: boolean;
+  /** 火がつくと爆発する（液化マナ。src/sim/fire.ts の manaBlast） */
+  explosive?: boolean;
   /** 人肉、または人肉が入った料理（食べると「人肉を食べた」） */
   human?: boolean;
   /** レシピの材料として、このキーの代わりに使える（人肉 → お肉） */
@@ -75,6 +77,8 @@ export const ITEMS: ItemDef[] = [
   { key: 'wood', name: '木材', group: 'material', color: 0xa0703c, stackMax: 750, mass: 0.5 },
   { key: 'stone', name: '石材', group: 'material', store: 'mineral', color: 0xa9a9b0, stackMax: 750, mass: 1 },
   { key: 'manastone', name: '魔石', group: 'material', store: 'mineral', color: 0x9b6cf0, stackMax: 500, mass: 0.5 },
+  // 液化マナ: 魔力炉の燃料（魔石・マナベリーから精製、魔力の泉から湧く）。火がつくと爆発する
+  { key: 'liquidmana', name: '液化マナ', group: 'material', color: 0x6ab8ff, stackMax: 750, mass: 0.02, explosive: true },
   { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 750, mass: 0.05 },
   { key: 'cotton', name: '綿花', group: 'material', color: 0xfaf8f2, stackMax: 750, mass: 0.03 },
   // 布: 樹皮革（木材から）・ムーンシルクとエーテルクロス（作れない。頼みごとのお礼・贈り物・行商人で手に入る）

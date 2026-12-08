@@ -2,7 +2,7 @@ import type { Slot } from './data/gear';
 import { Emitter } from './core/emitter';
 import { storage } from './core/storage';
 import { formatDate, minuteStamp, toCalendar, TICKS_PER_SECOND, type Speed } from './core/time';
-import { THING_BY_KEY, thingName } from './data/things';
+import { THING_BY_KEY, isEtDevice, isGridPart, thingName } from './data/things';
 import { World } from './sim/world';
 import { BIOME_BY_KEY } from './data/biomes';
 import type { Designation } from './sim/types';
@@ -95,6 +95,16 @@ export class Game {
   /** 今マップにコロニーゾーンを出すか */
   homeVisible(): boolean {
     return this.showHome || this.tool?.kind === 'home';
+  }
+  /** 今マップにエーテル網の届く範囲を出すか（魔力炉・魔導線・エーテル設備を置く/選んでいる・魔導線解体の指定中） */
+  aetherVisible(): boolean {
+    const t = this.tool;
+    if (t?.kind === 'build') return isGridPart(THING_BY_KEY[t.def]) || isEtDevice(THING_BY_KEY[t.def]);
+    if (t?.kind === 'designate') return t.type === 'deconduit';
+    const s = this.selection;
+    if (s?.kind !== 'tile' || !this.world.inBounds(s.x, s.y)) return false;
+    const i = this.world.idx(s.x, s.y);
+    return [this.world.mainAt(i), this.world.conduitAt(i)].some((th) => !!th && (isGridPart(THING_BY_KEY[th.def]) || isEtDevice(THING_BY_KEY[th.def])));
   }
   /** タブごとに開いているカテゴリ */
   tabCategory: Record<string, string> = {};

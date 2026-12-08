@@ -1,4 +1,4 @@
-import { THING_BY_KEY, bedHead, fuelsOf, joyOf, type Bench } from '../data/things';
+import { THING_BY_KEY, bedHead, fuelSpec, fuelsOf, joyOf, type Bench } from '../data/things';
 import { ITEM_BY_KEY } from '../data/items';
 import { hasTrait } from './traits';
 import { TERRAINS } from '../data/terrain';
@@ -8,6 +8,7 @@ import { RECIPE_BY_KEY, recipeSkill } from '../data/recipes';
 import { allowOf, billOf, billWanted, pickBill } from './bills';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
+import { DECON_DESIGNATIONS } from './types';
 import type { Animal } from './animals';
 import type { World } from './world';
 import { FOOD_KIT, cargoIndex, isKitFood, kitCount } from './inventory';
@@ -129,12 +130,13 @@ function findConstruct(c: Colonist, w: World): Job | null {
     cands.push({ i: ti, adjacent: true, make: () => makeJob('repair', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
   }
   for (const [i, t] of w.designations) {
-    if ((t !== 'deconstruct' && t !== 'uninstall') || w.isReserved(`tile:${i}`, c.id)) continue;
-    // 指定は物の左上のマス。そこが左上の物（家具 → 絨毯 → 床の順）
+    if ((t !== 'uninstall' && !DECON_DESIGNATIONS.includes(t)) || w.isReserved(`tile:${i}`, c.id)) continue;
+    // 指定は物の左上のマス。そこが左上の物（家具 → 絨毯 → 魔導線の順。魔導線解体・床を剥がすはその層だけ）
     const [dx, dy] = w.xy(i);
-    const th = [w.mainAt(i), w.rugAt(i), w.floorAt(i)].find((t) => t && t.x === dx && t.y === dy) ?? w.mainAt(i) ?? w.rugAt(i) ?? w.floorAt(i);
+    const layers = t === 'deconduit' ? [w.conduitAt(i)] : t === 'unfloor' ? [w.floorAt(i)] : t === 'uninstall' ? [w.mainAt(i), w.rugAt(i)] : [w.mainAt(i), w.rugAt(i), w.conduitAt(i)];
+    const th = layers.find((t) => t && t.x === dx && t.y === dy) ?? layers.find((t) => t);
     if (!th || th.bp) continue;
-    cands.push({ i, adjacent: true, make: () => makeJob(t, i, { targetId: th.id, reserve: [`tile:${i}`] }) });
+    cands.push({ i, adjacent: true, make: () => makeJob(t === 'uninstall' ? 'uninstall' : 'deconstruct', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
   }
   return pickReachable(c, w, cands);
 }
@@ -172,7 +174,7 @@ export function findMining(c: Worker, w: World): Job | null {
 /** 優先したい材料（牧草）の候補に付ける距離の割引（マス換算。マップより十分大きい） */
 const PREFER_BONUS = 10000;
 
-/** 燃料で動く設備に燃料（魔石・木材）を補充（運搬の仕事。半分を切ったら） */
+/** 燃料で動く設備に燃料（液化マナ・木材）を補充（運搬の仕事。半分を切ったら） */
 function findRefuel(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   const fuels = new Map<string, [number, ItemStack][]>();
@@ -182,7 +184,7 @@ function findRefuel(c: Colonist, w: World): Job | null {
     return l;
   };
   for (const th of w.things.values()) {
-    const m = THING_BY_KEY[th.def].magic;
+    const m = fuelSpec(THING_BY_KEY[th.def]);
     if (!m || th.bp || (th.fuel ?? 0) > m.max * 0.5 || w.isReserved(`thing:${th.id}`, c.id)) continue;
     const ti = w.idx(th.x, th.y);
     const need = Math.ceil(m.max - (th.fuel ?? 0));

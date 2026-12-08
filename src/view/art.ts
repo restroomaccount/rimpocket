@@ -11,7 +11,7 @@ export function drawField(g: Graphics, px: number, py: number, T: number): void 
 }
 
 export function drawDesignation(g: Graphics, kind: string, px: number, py: number, T: number): void {
-  const color = kind === 'cut' ? 0xffd34d : kind === 'mine' ? 0x9fe0ff : kind === 'uninstall' ? 0xc49aff : 0xff6b5a;
+  const color = kind === 'cut' ? 0xffd34d : kind === 'mine' ? 0x9fe0ff : kind === 'uninstall' ? 0xc49aff : kind === 'deconduit' ? 0x4aa0f0 : kind === 'unfloor' ? 0xffa24d : 0xff6b5a;
   g.rect(px + 2, py + 2, T - 4, T - 4).stroke({ width: 2, color, alpha: 0.95 });
   g.circle(px + T - 7, py + 7, 4).fill(color);
 }

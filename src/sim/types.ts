@@ -10,7 +10,7 @@ export interface ItemStack {
   count: number;
   q?: number; // 品質 -2..4（0/省略 = 標準。装備など。src/data/quality.ts）
   age?: number; // 傷み具合 0..1（1で腐ってなくなる。傷む物だけ）
-  keep?: ThingKeep; // 梱包した家具の中身（魔石の残り・餌箱の中身）
+  keep?: ThingKeep; // 梱包した家具の中身（燃料の残り・餌箱の中身）
   /** 禁止（住人は持てない・運べない・使えない） */
   forbid?: boolean;
   /** インベントリの中だけ: 手で拾わせた物（備蓄所へ下ろさない。手動で下ろす） */
@@ -73,12 +73,12 @@ export interface Thing {
   bp?: { delivered: Record<string, number>; progress: number; from?: number; held?: Thing; /** 梱包アイテムから設置 */ pack?: boolean; keep?: ThingKeep; /** 壁の上に置いたドア: 下の壁の id（完成時に壁を解体。それまでマスは壁のもの） */ onWall?: number };
   /** 作業台で作っているもの（材料を運び込んでから調理） */
   craft?: { recipe: string; delivered: Record<string, number>; progress: number; /** 素材グループに使う素材（決めたら変えない） */ stuff?: string; /** 生産管理の注文のID */ bill?: number; /** 解体する死体（運び込んだもの） */ corpse?: ItemStack };
-  fuel?: number; // 魔法設備の魔石残量
+  fuel?: number; // 燃料の残り（たいまつの木材・魔力炉の液化マナ）
   feed?: number; // 餌箱の中身（満腹何回分か）
   meatFeed?: number; // 餌箱の肉の餌（肉食・雑食が食べる）
   prisoner?: boolean; // 捕虜用ベッド
   cool?: number; // 罠・守りの魔晶が次に動ける tick
-  acc?: number; // 魔力の泉にたまった魔石（1以上で地面に出す）
+  acc?: number; // 魔力の泉にたまった液化マナ（1以上で地面に出す）・魔石錬成釜の進み
   q?: number; // 品質 -2..4（家具・彫刻。省略 = 標準。src/data/quality.ts）
   rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
   /** 耐久度（省略 = 満タン。src/data/things.ts の maxHp） */
@@ -89,7 +89,10 @@ export interface Thing {
   buried?: { name: string; def: string; at: number };
 }
 
-export type Designation = 'cut' | 'mine' | 'deconstruct' | 'uninstall';
+/** 指定。deconduit: 魔導線だけ解体、unfloor: 床を剥がす（ふつうの解体では床は剥がさない） */
+export type Designation = 'cut' | 'mine' | 'deconstruct' | 'uninstall' | 'deconduit' | 'unfloor';
+/** 物を壊す指定（解体の仕事になる） */
+export const DECON_DESIGNATIONS: Designation[] = ['deconstruct', 'deconduit', 'unfloor'];
 
 export type JobKind =
   | 'wander' | 'idle' | 'eat' | 'sleep' | 'clean'

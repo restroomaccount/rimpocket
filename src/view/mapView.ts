@@ -233,6 +233,8 @@ export class MapView {
   private floors = new Container();
   /** 絨毯（床の上・汚れと家具の下） */
   private rugs = new Container();
+  /** 魔導線（絨毯の上・壁や家具の下） */
+  private conduits = new Container();
   private zones = new Graphics();
   /** 汚れ（床の上・物の下） */
   private filthLayer = new Container();
@@ -257,6 +259,11 @@ export class MapView {
   private nightAt = 0;
   /** コロニーゾーン（1マス1ピクセルの画像。表示ボタンか塗る道具のときだけ見える） */
   private homeLayer = new Sprite();
+  /** エーテル網の届く範囲（魔力炉・魔導線を置く/選んでいる間だけ） */
+  private aetherLayer = new Sprite();
+  private aetherCanvas = document.createElement('canvas');
+  private aetherTex: Texture | null = null;
+  private drawnAether = -1;
   private homeCanvas = document.createElement('canvas');
   private homeTex: Texture | null = null;
   private drawnHome = -1;
@@ -302,7 +309,7 @@ export class MapView {
     });
     this.thingLayer.sortableChildren = true;
     this.root.addChild(
-      this.terrain, this.decor, this.floors, this.rugs, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.marks, this.labels,
+      this.terrain, this.decor, this.floors, this.rugs, this.conduits, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.aetherLayer, this.marks, this.labels,
       this.units, this.night, this.weather.fireLayer, this.fx, this.weather.boltLayer, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
@@ -402,6 +409,7 @@ export class MapView {
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     this.drawnHome = -1;
+    this.drawnAether = -1;
     const w = this.game.world;
     this.cam.boundsW = w.width * TILE;
     this.cam.boundsH = w.height * TILE;
@@ -558,8 +566,18 @@ export class MapView {
       case 'fridge':
       case 'freezer':
       case 'guard':
-      case 'manaforge':
-        return `b:${th.def}_${th.bp ? 'off' : (th.fuel ?? 0) > 0 ? 'on' : 'empty'}`;
+      case 'manaforge': {
+        // エーテル設備: 動いていれば点灯、エーテルが来ていて待機中なら消灯、来ていなければ「！」
+        const w = this.game.world;
+        const m = THING_BY_KEY[th.def].magic!;
+        return `b:${th.def}_${th.bp ? 'off' : w.activeMagic[m.effect].includes(th) ? 'on' : w.aether.powered.has(th.id) || (w.aether.netOf.has(th.id) && !w.etWants(th)) ? 'off' : 'empty'}`;
+      }
+      case 'manareactor':
+        return `b:manareactor_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : (this.game.world.aether.net(this.game.world.aether.netAt[this.game.world.idx(th.x, th.y)])?.load ?? 0) > 0 ? 'on' : 'off'}`;
+      case 'conduit': {
+        const m = (this.isGrid(th.x, th.y + 1) ? 1 : 0) | (this.isGrid(th.x - 1, th.y) ? 2 : 0) | (this.isGrid(th.x + 1, th.y) ? 4 : 0) | (this.isGrid(th.x, th.y - 1) ? 8 : 0);
+        return `b:conduit_${m}`;
+      }
       case 'torch':
         return `b:torch_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : this.game.world.activeMagic.light.includes(th) ? 'on' : 'off'}`;
       case 'spiketrap':
@@ -569,7 +587,7 @@ export class MapView {
       case 'manaresearch':
       case 'manasew': {
         const v = th.def === 'manasew' && footprint(th.def, th.rot)[0] < 2 ? '_v' : '';
-        return `b:${th.def}${v}_${th.craft && !th.bp ? 'on' : 'off'}_${th.bp || (th.fuel ?? 0) > 0 ? 'lit' : 'empty'}`;
+        return `b:${th.def}${v}_${th.craft && !th.bp ? 'on' : 'off'}_${th.bp || this.game.world.aether.powered.has(th.id) ? 'lit' : 'empty'}`;
       }
       case 'butcher':
       case 'sewbench':
@@ -590,6 +608,13 @@ export class MapView {
     }
   }
 
+  /** 魔導線の絵をつなげる先（魔導線・魔力炉。設計図も） */
+  private isGrid(x: number, y: number): boolean {
+    const w = this.game.world;
+    if (!w.inBounds(x, y)) return false;
+    const i = w.idx(x, y);
+    return !!w.conduitGrid[i] || !!THING_BY_KEY[w.mainAt(i)?.def ?? '']?.reactor;
+  }
   private isWall(x: number, y: number): boolean {
     const w = this.game.world;
     if (!w.inBounds(x, y)) return false;
@@ -640,7 +665,7 @@ export class MapView {
         const layer = THING_BY_KEY[th.def].layer;
         const s = new Sprite();
         s.cullable = true;
-        (layer === 'floor' ? this.floors : layer === 'rug' ? this.rugs : this.thingLayer).addChild(s);
+        (layer === 'floor' ? this.floors : layer === 'rug' ? this.rugs : layer === 'conduit' ? this.conduits : this.thingLayer).addChild(s);
         e = { s, key: '', bp, stage };
         this.thingSprites.set(th.id, e);
       }
@@ -851,6 +876,46 @@ export class MapView {
     this.homeTex.source.update();
   }
 
+  /** エーテル網: 網のマスは濃い青、届く範囲は薄い水色（網が足りていなければ橙） */
+  private drawAether(): void {
+    const w = this.game.world;
+    const vis = this.game.aetherVisible();
+    this.aetherLayer.visible = vis;
+    if (!vis) return;
+    const a = w.aether;
+    a.rebuild(w);
+    const key = a.shapeVersion * 7919 + a.powered.size;
+    if (this.drawnAether === key && this.aetherTex) return;
+    this.drawnAether = key;
+    const cv = this.aetherCanvas;
+    if (cv.width !== w.width || cv.height !== w.height || !this.aetherTex) {
+      cv.width = w.width;
+      cv.height = w.height;
+      this.aetherTex?.destroy(true);
+      this.aetherTex = Texture.from(cv);
+      this.aetherTex.source.scaleMode = 'nearest';
+      this.aetherLayer.texture = this.aetherTex;
+      this.aetherLayer.width = w.width * TILE;
+      this.aetherLayer.height = w.height * TILE;
+    }
+    const ctx = cv.getContext('2d')!;
+    const img = ctx.createImageData(w.width, w.height);
+    const d = img.data;
+    for (let i = 0; i < a.reach.length; i++) {
+      const net = a.net(a.reach[i]);
+      if (!net) continue;
+      const k = i * 4;
+      const short = net.demand > net.supply;
+      const grid = a.netAt[i] !== 0;
+      d[k] = short ? 255 : 80;
+      d[k + 1] = short ? 170 : 190;
+      d[k + 2] = short ? 80 : 255;
+      d[k + 3] = grid ? 150 : 60;
+    }
+    ctx.putImageData(img, 0, 0);
+    this.aetherTex.source.update();
+  }
+
   /** マスごとの暗さ（日光・部屋・明かり）を画像にして重ねる。数百msごとに描き直す */
   private drawNight(): void {
     const now = performance.now();
@@ -911,7 +976,7 @@ export class MapView {
     if (now < this.decorCheckAt) return;
     this.decorCheckAt = now + 400;
     const w = this.game.world;
-    for (const [i, d] of this.decorAt) d.visible = !w.mainGrid[i] && !w.floorGrid[i] && !w.rugGrid[i] && !w.cropAt(i);
+    for (const [i, d] of this.decorAt) d.visible = !w.mainGrid[i] && !w.floorGrid[i] && !w.rugGrid[i] && !w.conduitGrid[i] && !w.cropAt(i);
   }
 
   /** キャラの絵（タイルより少し大きく、足元がタイル中央より少し下） */
@@ -1234,6 +1299,7 @@ export class MapView {
       this.drawObjects();
     }
     this.drawHome();
+    this.drawAether();
     this.updateDoors();
 
     const now = performance.now() / 1000;

@@ -4,7 +4,8 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { BENCH_ENERGY_PER_HOUR, DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, buildCat, footprint, hasStuff, maxHp, stuffOf, thingCost, thingName, thingPassCost, type ThingDef } from '../data/things';
+import { DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, buildCat, footprint, fuelSpec, hasStuff, isEtDevice, isGridPart, maxHp, stuffOf, thingCost, thingName, thingPassCost, type ThingDef } from '../data/things';
+import { AetherState, updateAether } from './aether';
 import { STUFF_GROUP_BY_KEY, inStuffGroup, isStuffGroup, resolveCost, stuffGroupOf } from '../data/stuff';
 import { buildInitialHome, expandHomeForThing, setHomeTiles } from './home';
 import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, itemStuff, packKey, unpackDef } from '../data/items';
@@ -65,11 +66,39 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 50;
+export const SAVE_VERSION = 51;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
 const LIGHT_ON_DARKNESS = 0.2;
+/**
+ * v50以前: 魔法設備は魔石を燃料にしていた → エーテル設備になったので魔石の残りを捨てる（梱包品・設計図の預かりも）。
+ * 床だけのマスの解体指定は「床を剥がす」に（ふつうの解体では床を剥がさなくなった）
+ */
+function migrateAether(w: World): void {
+  const noFuel = (def: string | null | undefined) => !fuelSpec(THING_BY_KEY[def ?? '']);
+  const dropKeep = (s: { def: string; keep?: ThingKeep } | null | undefined) => {
+    if (!s?.keep || s.keep.fuel === undefined || !noFuel(unpackDef(s.def))) return;
+    delete s.keep.fuel;
+    if (!Object.keys(s.keep).length) delete s.keep;
+  };
+  for (const th of w.things.values()) {
+    if (th.fuel !== undefined && noFuel(th.def)) delete th.fuel;
+    if (th.bp?.held?.fuel !== undefined && noFuel(th.bp.held.def)) delete th.bp.held.fuel;
+    if (th.bp?.keep?.fuel !== undefined && noFuel(th.def)) delete th.bp.keep.fuel;
+  }
+  for (const s of w.items.values()) dropKeep(s);
+  for (const c of w.colonists) for (const s of [c.carry, ...(c.inv ?? [])]) dropKeep(s);
+  for (const [i, t] of w.designations) if (t === 'deconstruct' && !w.mainAt(i) && !w.rugAt(i) && w.floorAt(i)) w.designations.set(i, 'unfloor');
+}
+
+/** 指定が、ある層の物に向いているか（その物がなくなったら指定も消す） */
+function designationHits(des: Designation, layer: ThingDef['layer']): boolean {
+  if (des === 'deconduit') return layer === 'conduit';
+  if (des === 'unfloor') return layer === 'floor';
+  if (des === 'cut' || des === 'mine') return layer === 'main';
+  return layer !== 'floor';
+}
 /** 屋外の明かりが1日のうち灯っている割合 */
 export const NIGHT_LIGHT_SHARE = (() => {
   let on = 0;
@@ -188,7 +217,6 @@ type MagicEffect = NonNullable<ThingDef['magic']>['effect'];
 const PLANT_INTERVAL = 60;
 const GUARD_COOLDOWN = 80;
 const SPROUT_TRIES = 6; // 1時間あたりに芽吹きを試すマス数
-const GUARD_SHOT_FUEL = 0.12;
 const ROOM_INTERVAL = 250;
 
 /** ゲーム状態（描画に依存しない純粋データ＋ルール） */
@@ -201,6 +229,10 @@ export class World implements PathGrid {
   /** 絨毯（床の上・家具の下）。1マスに1枚 */
   rugGrid: Int32Array;
   floorGrid: Int32Array;
+  /** 魔導線（壁や家具の下にも置ける） */
+  conduitGrid: Int32Array;
+  /** エーテル網（セーブには持たない。src/sim/aether.ts） */
+  aether: AetherState;
   items = new Map<number, ItemStack>();
   designations = new Map<number, Designation>();
   /** ゾーン（備蓄所・農業ゾーン・放牧地）。zoneGrid: マス → ゾーンID（0 はなし） */
@@ -296,6 +328,8 @@ export class World implements PathGrid {
     this.mainGrid = new Int32Array(n);
     this.rugGrid = new Int32Array(n);
     this.floorGrid = new Int32Array(n);
+    this.conduitGrid = new Int32Array(n);
+    this.aether = new AetherState(n);
     this.zoneGrid = new Int32Array(n);
     this.homeArea = new Uint8Array(n);
     this.snow = new Float32Array(n);
@@ -496,7 +530,7 @@ export class World implements PathGrid {
     }
   }
   private canSprout(i: number, maxNear: number): boolean {
-    if (this.mainGrid[i] || this.floorGrid[i] || this.rugGrid[i] || this.items.has(i) || this.zoneGrid[i]) return false;
+    if (this.mainGrid[i] || this.floorGrid[i] || this.rugGrid[i] || this.conduitGrid[i] || this.items.has(i) || this.zoneGrid[i]) return false;
     if (this.designations.has(i) || this.roomAt(i) || growthTempFactor(this.tempAt(i)) <= 0) return false;
     if (this.colonists.some((c) => this.idx(c.x, c.y) === i)) return false;
     const [x, y] = this.xy(i);
@@ -628,6 +662,7 @@ export class World implements PathGrid {
     const g = this.grid(d);
     for (const i of this.tilesOf(th)) g[i] = th.id;
     if (!th.bp && d.category === 'structure') this.structureVersion++;
+    this.touchAether(d);
     this.decorVersion++;
     this.version++;
     return th;
@@ -665,9 +700,11 @@ export class World implements PathGrid {
     const g = this.grid(d);
     for (const i of this.tilesOf(th)) {
       if (g[i] === id) g[i] = 0;
-      this.designations.delete(i);
+      const des = this.designations.get(i);
+      if (des && designationHits(des, d.layer)) this.designations.delete(i);
     }
     this.things.delete(id);
+    this.touchAether(d);
     this.decorVersion++;
     if (!th.bp && d.category === 'structure') this.structureVersion++;
     // 再設置の予定があった家具がなくなったら、行き先の設計図も消す
@@ -697,7 +734,11 @@ export class World implements PathGrid {
     return m;
   }
   private grid(d: ThingDef): Int32Array {
-    return d.layer === 'floor' ? this.floorGrid : d.layer === 'rug' ? this.rugGrid : this.mainGrid;
+    return d.layer === 'floor' ? this.floorGrid : d.layer === 'rug' ? this.rugGrid : d.layer === 'conduit' ? this.conduitGrid : this.mainGrid;
+  }
+  /** 魔力網・エーテル設備が変わったら、網を作り直す */
+  touchAether(d: ThingDef | undefined): void {
+    if (isGridPart(d) || isEtDevice(d)) this.aether.version++;
   }
   mainAt(i: number): Thing | undefined {
     const id = this.mainGrid[i];
@@ -717,6 +758,10 @@ export class World implements PathGrid {
   }
   rugAt(i: number): Thing | undefined {
     const id = this.rugGrid[i];
+    return id ? this.things.get(id) : undefined;
+  }
+  conduitAt(i: number): Thing | undefined {
+    const id = this.conduitGrid[i];
     return id ? this.things.get(id) : undefined;
   }
 
@@ -959,10 +1004,10 @@ export class World implements PathGrid {
       }
     }
   }
-  /** 守りの魔晶: 範囲内の襲撃者を魔法で撃つ（1発ごとに魔石を少し使う） */
+  /** 守りの魔晶: 範囲内の襲撃者を魔法で撃つ（エーテルが来ている間） */
   private fireGuards(): void {
     for (const th of this.activeMagic.guard) {
-      if ((th.cool ?? 0) > this.tick || (th.fuel ?? 0) <= 0) continue;
+      if ((th.cool ?? 0) > this.tick) continue;
       const r = THING_BY_KEY[th.def].magic!.radius;
       let best: Enemy | null = null, bestD = Infinity;
       for (const e of this.enemies) {
@@ -972,8 +1017,6 @@ export class World implements PathGrid {
       }
       if (!best) continue;
       th.cool = this.tick + GUARD_COOLDOWN;
-      th.fuel = Math.max(0, (th.fuel ?? 0) - GUARD_SHOT_FUEL);
-      if (th.fuel <= 0) this.version++;
       guardShot(this, th, best);
     }
   }
@@ -1332,16 +1375,32 @@ export class World implements PathGrid {
     }
     return g;
   }
-  /** 燃料で動く設備の1日あたりの見込み消費（明かりは屋外なら夜の分だけ、温調は部屋の中だけ） */
+  /** 燃料で動く設備（たいまつ）の1日あたりの見込み消費（明かりは屋外なら夜の分だけ） */
   fuelPerDay(th: Thing): number {
     const m = THING_BY_KEY[th.def].magic;
-    if (!m) return 0;
+    if (!m?.fuel || !m.perDay) return 0;
     const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
-    if (m.effect === 'light' && !indoor) {
-      return m.perDay * NIGHT_LIGHT_SHARE;
-    }
+    if (m.effect === 'light' && !indoor) return m.perDay * NIGHT_LIGHT_SHARE;
     if (m.effect === 'climate' && !indoor) return 0;
     return m.perDay;
+  }
+  /** 設備を動かしたいか（明かりは屋外なら夜だけ、温調は部屋の中だけ）。dark: いまの暗さ */
+  private wantsRun(th: Thing, dark: number): boolean {
+    const m = THING_BY_KEY[th.def].magic;
+    if (!m) return true;
+    const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
+    return m.effect === 'light' ? indoor || dark > LIGHT_ON_DARKNESS : m.effect === 'climate' ? indoor : true;
+  }
+  /**
+   * エーテル設備がエーテルを欲しがるか: 'run' 動かす（消費する）、'idle' 枠だけ取る（魔石作業台が作業していない間）、null 要らない
+   */
+  etWants(th: Thing): 'run' | 'idle' | null {
+    const d = THING_BY_KEY[th.def];
+    if (d.benchSpeed) {
+      const used = this.aether.benchUsed.get(th.id);
+      return used !== undefined && this.tick - used <= PLANT_INTERVAL * 2 ? 'run' : 'idle';
+    }
+    return this.wantsRun(th, darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY)) ? 'run' : null;
   }
   private updateRoomTemps(): void {
     this.ensureRooms();
@@ -1364,45 +1423,45 @@ export class World implements PathGrid {
   }
 
   // ---------- 魔法設備 ----------
-  /** 動いている魔法設備の一覧を作り直す（ロード直後。魔石は使わない。セーブには持たない） */
+  /** 動いている魔法設備の一覧を作り直す（ロード直後。燃料は使わない。セーブには持たない） */
   rebuildActiveMagic(): void {
-    const last = this.tick - (this.tick % PLANT_INTERVAL); // 最後に updateMagic した時刻
-    const dark = darkness((last % TICKS_PER_DAY) / TICKS_PER_DAY);
-    const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [], bench: [] };
-    for (const th of this.things.values()) {
-      const m = THING_BY_KEY[th.def].magic;
-      if (!m || th.bp || (th.fuel ?? 0) <= 0 || m.effect === 'bench') continue;
-      const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
-      if (m.effect === 'light' ? indoor || dark > LIGHT_ON_DARKNESS : m.effect === 'climate' ? indoor : true) next[m.effect].push(th);
-    }
-    this.activeMagic = next;
+    updateAether(this, false, 0);
+    this.activeMagic = this.collectActiveMagic(false);
   }
-  private updateMagic(): void {
+  /** 動いている設備を集める。consume: たいまつの燃料を減らし、錬成釜を進める */
+  private collectActiveMagic(consume: boolean): World['activeMagic'] {
     const dark = darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
     const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [], bench: [] };
     for (const th of this.things.values()) {
+      const m = THING_BY_KEY[th.def].magic;
+      if (!m || th.bp || m.effect === 'bench') continue; // 魔石作業台は作業している間だけ（benchEnergy）
+      if (m.fuel) {
+        // 燃料（木材）で動く設備
+        if (th.fuel === undefined) th.fuel = 0;
+        if (th.fuel <= 0 || !this.wantsRun(th, dark)) continue;
+        if (consume) {
+          th.fuel = Math.max(0, th.fuel - ((m.perDay ?? 0) * PLANT_INTERVAL) / TICKS_PER_DAY);
+          if (th.fuel <= 0) this.version++;
+        }
+      } else if (!this.aether.powered.has(th.id) || !this.wantsRun(th, dark)) continue;
+      next[m.effect].push(th);
+      if (consume && m.effect === 'forge') this.tickForge(th);
+    }
+    return next;
+  }
+  private updateMagic(): void {
+    for (const th of this.things.values()) {
       // 罠の再装填が終わったら絵を戻す
       if (th.cool && th.cool > this.tick - PLANT_INTERVAL && th.cool <= this.tick) this.version++;
-      const sp = THING_BY_KEY[th.def].spring;
-      if (sp && !th.bp) this.tickSpring(th);
-      const m = THING_BY_KEY[th.def].magic;
-      if (!m || th.bp) continue;
-      if (th.fuel === undefined) th.fuel = 0;
-      if (th.fuel <= 0 || m.effect === 'bench') continue; // 魔石作業台は作業している間だけ使う
-      const indoor = this.roomAt(this.idx(th.x, th.y)) !== 0;
-      const active = m.effect === 'light' ? indoor || dark > LIGHT_ON_DARKNESS : m.effect === 'climate' ? indoor : true;
-      if (!active) continue;
-      const before = th.fuel;
-      th.fuel = Math.max(0, th.fuel - (m.perDay * PLANT_INTERVAL) / TICKS_PER_DAY);
-      if (before > 0 && th.fuel <= 0) this.version++;
-      next[m.effect].push(th);
-      if (m.effect === 'forge') this.tickForge(th);
+      if (THING_BY_KEY[th.def].spring && !th.bp) this.tickSpring(th);
     }
+    if (updateAether(this, true, PLANT_INTERVAL)) this.version++;
+    const next = this.collectActiveMagic(true);
     const changed = (Object.keys(next) as MagicEffect[]).some((k) => next[k].length !== this.activeMagic[k].length);
     this.activeMagic = next;
     if (changed) this.version++;
   }
-  /** 魔力の泉: 1日あたりの湧く量（近くの魔石の鉱脈で増える） */
+  /** 魔力の泉: 1日あたりの液化マナの湧く量（近くの魔石の鉱脈で増える） */
   springRate(th: Thing): number {
     const sp = THING_BY_KEY[th.def].spring!;
     let veins = 0;
@@ -1418,16 +1477,15 @@ export class World implements PathGrid {
     if (th.acc >= 1) {
       const n = Math.floor(th.acc);
       th.acc -= n;
-      this.dropItem(th.x, th.y, 'manastone', n);
+      this.dropItem(th.x, th.y, 'liquidmana', n);
     }
   }
-  /** 魔石作業台で1tick作業したときの速さの倍率（燃料があれば使って速くなる。なければ1） */
+  /** 魔石作業台で1tick作業したときの速さの倍率（エーテルが来ていれば速い。来ていなければ1） */
   benchEnergy(th: Thing): number {
     const d = THING_BY_KEY[th.def];
-    if (!d.benchSpeed || th.bp || (th.fuel ?? 0) <= 0) return 1;
-    th.fuel = Math.max(0, th.fuel! - BENCH_ENERGY_PER_HOUR / TICKS_PER_HOUR);
-    if (th.fuel <= 0) this.version++;
-    return d.benchSpeed;
+    if (!d.benchSpeed || th.bp) return 1;
+    this.aether.benchUsed.set(th.id, this.tick);
+    return this.aether.powered.has(th.id) ? d.benchSpeed : 1;
   }
   /** 魔石錬成釜に隣接している（上下左右）完成済みのマナ収集アンテナの数 */
   forgeAntennas(th: Thing): number {
@@ -1553,6 +1611,10 @@ export class World implements PathGrid {
         if (m && m.id !== ignoreId && THING_BY_KEY[m.def].category === 'structure' && THING_BY_KEY[m.def].blocks) return '壁の下には床を置けません';
         continue;
       }
+      if (d.layer === 'conduit') {
+        if (this.conduitGrid[i] && this.conduitGrid[i] !== ignoreId) return 'もう魔導線があります';
+        continue;
+      }
       if (d.layer === 'rug') {
         if (this.rugGrid[i] && this.rugGrid[i] !== ignoreId) return 'もう絨毯があります';
         const m = this.mainAt(i);
@@ -1636,7 +1698,8 @@ export class World implements PathGrid {
     } else if (type === 'mine') {
       if (!TERRAINS[this.map.get(x, y)].minable) return false;
     } else {
-      const m = this.mainAt(i) ?? this.rugAt(i) ?? this.floorAt(i);
+      // 解体: 壁・家具 → 絨毯 → 魔導線の順（床は「床を剥がす」でだけ）
+      const m = type === 'deconduit' ? this.conduitAt(i) : type === 'unfloor' ? this.floorAt(i) : type === 'uninstall' ? this.mainAt(i) ?? this.rugAt(i) : this.mainAt(i) ?? this.rugAt(i) ?? this.conduitAt(i);
       return !!m && this.designateThing(m, type);
     }
     this.designations.set(i, type);
@@ -1644,7 +1707,7 @@ export class World implements PathGrid {
     return true;
   }
   /** 物を指定して解体・撤去（設計図なら取り消す）。家具の下の絨毯など、マスの一番上でない物にも使う */
-  designateThing(m: Thing, type: 'deconstruct' | 'uninstall'): boolean {
+  designateThing(m: Thing, type: 'deconstruct' | 'uninstall' | 'deconduit' | 'unfloor'): boolean {
     if (m.bp) return this.cancelBlueprint(m), true;
     const dw = this.doorOnWall(m.id);
     if (dw) return this.cancelBlueprint(dw), true;
@@ -1718,6 +1781,7 @@ export class World implements PathGrid {
     const g = this.grid(THING_BY_KEY[th.def]);
     for (const i of this.tilesOf(th)) g[i] = th.id;
     if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
+    this.touchAether(THING_BY_KEY[th.def]);
     this.decorVersion++;
     this.version++;
   }
@@ -1729,7 +1793,7 @@ export class World implements PathGrid {
     // 大きい物の指定は左上のマスにある
     const top = this.mainAt(i) ?? this.rugAt(i);
     if (!changed && top) changed = this.designations.delete(this.idx(top.x, top.y));
-    for (const th of [this.mainAt(i), this.rugAt(i), this.floorAt(i)]) if (th?.bp) (this.cancelBlueprint(th), (changed = true));
+    for (const th of [this.mainAt(i), this.rugAt(i), this.floorAt(i), this.conduitAt(i)]) if (th?.bp) (this.cancelBlueprint(th), (changed = true));
     if (changed) this.version++;
     return changed;
   }
@@ -1926,7 +1990,8 @@ export class World implements PathGrid {
     th.bp = undefined;
     const d = THING_BY_KEY[th.def];
     if (d.category === 'structure') this.structureVersion++;
-    if (d.magic) th.fuel = 0;
+    this.touchAether(d);
+    if (fuelSpec(d)) th.fuel = 0;
     // 梱包品から設置: 品質・魔石の残り・餌箱の中身を戻す
     if (bp?.pack) {
       if (bp.keep?.fuel !== undefined) th.fuel = bp.keep.fuel;
@@ -2270,6 +2335,7 @@ export class World implements PathGrid {
       w.dropItem(cx + 2, cy, 'wood', 80);
       w.dropItem(cx - 2, cy, 'berry', 40);
     }
+    if (d.version < 51) migrateAether(w);
     w.rebuildActiveMagic(); // 守りの魔晶などがロード直後から動くように
     return w;
   }

@@ -63,6 +63,9 @@ export const RECIPES: RecipeDef[] = [
   { key: 'feather', ingredients: { wool: 5, manastone: 3 }, work: 40, bench: 'craft' },
   { key: 'ring', ingredients: { stone: 5, manastone: 6 }, work: 50, bench: 'craft', research: 'manastone' },
   { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 80, bench: 'craft', research: 'smithing' },
+  // 液化マナの精製（魔石学）: 魔石1 → 20、マナベリー10 → 2
+  { key: 'liquidmana', name: '魔石から液化マナを精製', ingredients: { manastone: 1 }, count: 20, work: 12, bench: 'craft', research: 'manastone' },
+  { key: 'liquidmana_berry', name: 'マナベリーから液化マナを精製', product: 'liquidmana', ingredients: { manaberry: 10 }, count: 2, work: 8, bench: 'craft', research: 'manastone' },
   // マナベリーを凝縮した種（使うと魔法に目覚める）
   { key: 'awakenseed', ingredients: { manaberry: 200 }, work: 80, bench: 'craft', research: 'awakening' },
   { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, bench: 'craft', research: 'medicine' },
@@ -89,7 +92,7 @@ export const RECIPE_SKILL: Record<string, number> = {
   // 製作（製作スキル）
   club: 0, knife: 2, spear: 2, smallbow: 2, twigstaff: 3, coat: 3, charm: 3, feather: 3, shortbow: 4, salve: 4,
   sword: 5, hammer: 5, longbow: 6, staff: 6, plate: 6, ring: 6, crossbow: 7, awakenseed: 8, prosthetic: 10,
-  barkcloth: 2, leatherarmor: 4,
+  barkcloth: 2, leatherarmor: 4, liquidmana: 2, liquidmana_berry: 2,
   // 彫刻（芸術スキル）
   pack_sculpt_small: 3, pack_sculpt_large: 6, pack_sculpt_grand: 9,
 };

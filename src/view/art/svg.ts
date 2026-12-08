@@ -482,6 +482,41 @@ function manaforgeSvg(state: 'on' | 'off' | 'empty'): string {
   return svg(64, 64, b);
 }
 for (const st of ['on', 'off', 'empty'] as const) BUILD[`manaforge_${st}`] = manaforgeSvg(st);
+
+/** 低出力魔力炉: 鉄の炉の中で液化マナが青く燃える */
+function reactorSvg(state: 'on' | 'off' | 'empty'): string {
+  const lit = state === 'on';
+  let b = '<ellipse cx="16" cy="29" rx="12" ry="2.6" fill="#000" opacity="0.2"/>';
+  if (lit) b += '<circle cx="16" cy="15" r="14" fill="#6ab8ff" opacity="0.22"/>';
+  b += '<rect x="5" y="8" width="22" height="20" rx="3" fill="#6a6e78" stroke="#383b42" stroke-width="1.2"/>';
+  b += '<rect x="5" y="8" width="22" height="4" rx="2" fill="#8e939e"/>';
+  b += '<path d="M7 26 H25" stroke="#4e5158" stroke-width="1.4"/>';
+  b += `<rect x="10" y="13" width="12" height="10" rx="5" fill="${lit ? '#2a5a9a' : '#2e2a3a'}" stroke="#383b42" stroke-width="1"/>`;
+  if (lit) b += '<path d="M12 22 q1 -6 3 -3 q1 -6 2 0 q1 -5 3 -1 q1 3 0 4 Z" fill="#9ad8ff"/><circle cx="16" cy="19" r="1.6" fill="#ffffff" opacity="0.85"/>';
+  else if (state === 'off') b += '<ellipse cx="16" cy="21" rx="4" ry="1.4" fill="#4a7ab8" opacity="0.7"/>';
+  b += '<rect x="13" y="2" width="6" height="7" rx="1" fill="#55585f" stroke="#383b42" stroke-width="0.8"/>';
+  if (lit) b += '<circle cx="15" cy="1.5" r="1.4" fill="#bfe4ff" opacity="0.8"/><circle cx="18" cy="0.8" r="1" fill="#bfe4ff" opacity="0.6"/>';
+  b += '<circle cx="8" cy="10" r="0.9" fill="#383b42"/><circle cx="24" cy="10" r="0.9" fill="#383b42"/>';
+  if (state === 'empty') b += '<circle cx="25" cy="6" r="4" fill="#d0544a" stroke="#fff" stroke-width="1"/><path d="M25 3.8 V6.6 M25 8 V8.2" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>';
+  return svg(32, 32, b);
+}
+for (const st of ['on', 'off', 'empty'] as const) BUILD[`manareactor_${st}`] = reactorSvg(st);
+
+/** 魔導線: 隣の魔導線・魔力炉とつながる（mask: 1=下 2=左 4=右 8=上） */
+function conduitSvg(mask: number): string {
+  const segs: string[] = [];
+  if (mask & 1) segs.push('M16 16 V32');
+  if (mask & 2) segs.push('M16 16 H0');
+  if (mask & 4) segs.push('M16 16 H32');
+  if (mask & 8) segs.push('M16 16 V0');
+  const d = segs.join(' ');
+  let b = '';
+  if (d) b += `<path d="${d}" stroke="#2a3a5a" stroke-width="5.5" stroke-linecap="butt"/><path d="${d}" stroke="#7a8aa8" stroke-width="3.4"/><path d="${d}" stroke="#9ad8ff" stroke-width="1.2" opacity="0.9"/>`;
+  b += '<circle cx="16" cy="16" r="4" fill="#4a5a7a" stroke="#2a3a5a" stroke-width="1"/><circle cx="16" cy="16" r="1.8" fill="#9ad8ff"/>';
+  return svg(32, 32, b);
+}
+for (let m = 0; m < 16; m++) BUILD[`conduit_${m}`] = conduitSvg(m);
+BUILD.conduit = BUILD.conduit_6;
 BUILD.manaantenna = svg(32, 32, '<ellipse cx="16" cy="28" rx="8" ry="2.6" fill="#000" opacity="0.2"/><path d="M10 29 L13 18 H19 L22 29 Z" fill="#6a6e78" stroke="#383b42" stroke-width="0.8"/><rect x="15" y="6" width="2" height="13" fill="#8e939e" stroke="#4e5158" stroke-width="0.5"/>' +
   '<path d="M8 12 q8 5 16 0" stroke="#9a9fa8" stroke-width="1.4" fill="none"/><path d="M10 8 q6 4 12 0" stroke="#9a9fa8" stroke-width="1.2" fill="none"/>' +
   '<circle cx="16" cy="4.5" r="3.2" fill="#9b6cf0" stroke="#e8dcff" stroke-width="0.8"/><circle cx="15" cy="3.6" r="1" fill="#fff"/>' +
@@ -673,6 +708,8 @@ export const ITEM_ART: Record<string, string> = {
     `<rect x="${x - 3}" y="${y - 9}" width="6" height="14" rx="3" fill="#a0703c" stroke="#6e4626" stroke-width="0.8" transform="rotate(90 ${x} ${y})"/><circle cx="${x + 7}" cy="${y}" r="2.8" fill="#d8b080" stroke="#6e4626" stroke-width="0.6"/>`).join('')),
   stone: svg(32, 32, '<path d="M5 24 L8 15 L16 13 L18 24 Z" fill="#a9a9b0" stroke="#6e6e76"/><path d="M15 25 L17 17 L25 16 L28 25 Z" fill="#9a9aa2" stroke="#6e6e76"/><path d="M9 15 L16 13 L14 17 Z" fill="#c8c8cf"/>'),
   manastone: svg(32, 32, '<path d="M16 6 L22 16 L16 27 L10 16 Z" fill="#9b6cf0" stroke="#5a2cb0"/><path d="M16 6 L10 16 L16 14 Z" fill="#d8c4ff"/><path d="M22 18 L26 22 L23 27 L19 23 Z" fill="#b48cff" stroke="#5a2cb0" stroke-width="0.7"/>'),
+  // 液化マナ: ガラス瓶に入った青く光る液体（2本）
+  liquidmana: svg(32, 32, [[11, 0.9], [20, 1]].map(([x, k]) => `<g transform="translate(${x} 4) scale(${k})"><rect x="-2" y="0" width="4" height="4" rx="0.8" fill="#a07850"/><path d="M-2 4 V9 Q-7 12 -7 18 V22 Q-7 25 -4 25 H4 Q7 25 7 22 V18 Q7 12 2 9 V4 Z" fill="#e8f4ff" fill-opacity="0.45" stroke="#5a7aa8" stroke-width="0.9"/><path d="M-6.2 15 Q0 13 6.2 15 V22 Q6.2 24.2 4 24.2 H-4 Q-6.2 24.2 -6.2 22 Z" fill="#4aa0f0"/><path d="M-5 16 Q0 15 5 16" stroke="#bfe4ff" stroke-width="1" fill="none"/><circle cx="-2.5" cy="19" r="1" fill="#e8f6ff"/></g>`).join('') + '<circle cx="16" cy="18" r="11" fill="#6ab8ff" opacity="0.12"/>'),
   wool: svg(32, 32, [[11, 19], [19, 18], [15, 14], [15, 22], [21, 23], [10, 24]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#f8f5ee" stroke="#d8d2c4" stroke-width="0.7"/>`).join('')),
   silver: svg(32, 32, [[12, 22], [20, 22], [16, 17]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="6" ry="4" fill="#c8cdd6" stroke="#8a909c"/><ellipse cx="${x}" cy="${y - 0.6}" rx="3.6" ry="2.2" fill="#e8ecf2"/>`).join('')),
   berry: svg(32, 32, [[12, 18], [18, 17], [15, 22], [21, 22], [10, 23]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#c8304a"/><circle cx="${x - 1}" cy="${y - 1}" r="1" fill="#ffa0b0"/>`).join('') + '<path d="M15 14 q2 -4 6 -4" stroke="#4f8a3c" stroke-width="1.2" fill="none"/>'),

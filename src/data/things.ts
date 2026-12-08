@@ -4,7 +4,8 @@ import { STUFF_BY_KEY, resolveCost, stuffGroupOf, stuffName, stuffRatio } from '
 
 /**
  * マップ上の物体（植物・建物・家具）の定義。
- * layer: 'main' は1マス1つ（木・壁・ベッド等）, 'floor' は床, 'rug' は床の上・家具の下に敷く絨毯。
+ * layer: 'main' は1マス1つ（木・壁・ベッド等）, 'floor' は床, 'rug' は床の上・家具の下に敷く絨毯,
+ * 'conduit' は魔導線（壁や家具の下にも置ける）。
  * 見た目は view/art.ts で key から引く（後でスプライトに差し替え）。
  */
 export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill' | 'sew';
@@ -12,8 +13,8 @@ export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill' | 'sew';
 export interface ThingDef {
   key: string;
   name: string;
-  layer: 'main' | 'floor' | 'rug';
-  category: 'plant' | 'crop' | 'structure' | 'furniture' | 'floor' | 'defense';
+  layer: 'main' | 'floor' | 'rug' | 'conduit';
+  category: 'plant' | 'crop' | 'structure' | 'furniture' | 'floor' | 'defense' | 'conduit';
   blocks: boolean; // 通行不可
   /** 向きを変えられる（椅子は向いている先のテーブルに座る） */
   rotatable?: boolean;
@@ -52,23 +53,27 @@ export interface ThingDef {
   /** 家畜の寝る場所: spot=寝床（場所の指定だけ）, bed=ベッド（眠りと傷の治りが早い） */
   animalBed?: 'spot' | 'bed';
   research?: string; // 建てるのに必要な研究
-  /** 魔石で動く設備: 最大燃料と1日あたり消費量、効果と範囲 */
   /**
-   * 燃料で動く設備。fuel: 燃料のアイテム（省略時は魔石）。perDay: 動いている間の1日あたりの消費。
+   * 効果のある設備（効果と範囲）。fuel があれば燃料（木材など）で動き、max: 最大燃料・perDay: 動いている間の1日あたりの消費。
+   * fuel がなければエーテル設備（et: 必要エーテル量。魔力網から供給されている間だけ動く）。
    * light: 明かり（屋外は夜だけ・部屋の中はいつも灯る）。heat: 周りを暖める（部屋なら部屋全体をわずかに、屋外は半径2マスを+heat℃）
    */
-  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard' | 'forge' | 'bench'; max: number; perDay: number; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; heat?: number };
+  magic?: { effect: 'light' | 'climate' | 'growth' | 'heal' | 'guard' | 'forge' | 'bench'; radius: number; target?: number /* climate: 目標温度 */; fuel?: string; max?: number; perDay?: number; heat?: number };
+  /** エーテル設備の必要エーテル量（Et）。魔力網（魔力炉と魔導線）から5マス以内なら接続される */
+  et?: number;
+  /** 魔力炉: 燃料（液化マナ）がある間 output Et を供給。max: 最大燃料、perDay: 全力で供給したときの1日あたりの消費（負荷に比例） */
+  reactor?: { output: number; fuel: string; max: number; perDay: number };
   /** 椅子: テーブルの隣に置くと、着席して食事・くつろぐ場所になる */
   seat?: boolean;
   /** 座り心地（椅子 = 1）。くつろぐ娯楽の速さに掛かり、1より大きければ座って食べると気分が上がる */
   comfort?: number;
   /** テーブル */
   table?: boolean;
-  /** 魔石を生む（1日あたりの基本量、近くの魔石の鉱脈1マスごとの上乗せ、上乗せの上限、数える半径） */
+  /** 液化マナが湧く（1日あたりの基本量、近くの魔石の鉱脈1マスごとの上乗せ、上乗せの上限、数える半径） */
   spring?: { perDay: number; perVein: number; maxBonus: number; radius: number };
-  /** 魔石錬成釜: 燃料がある間 interval 日ごとに魔石 amount 個。隣のアンテナ1本ごとに boost 日短縮（最短 minInterval 日） */
+  /** 魔石錬成釜: エーテルが来ている間 interval 日ごとに魔石 amount 個。隣のアンテナ1本ごとに boost 日短縮（最短 minInterval 日） */
   forge?: { interval: number; amount: number; boost: number; minInterval: number };
-  /** 魔石作業台: 魔石の燃料がある間、作業速度がこの倍率（燃料は作業している間だけ減る） */
+  /** 魔石作業台: エーテルが来ている間、作業速度がこの倍率 */
   benchSpeed?: number;
   /** 魔石作業台のもとになった作業台（ふつうの作業台の代わりになる） */
   upgradeOf?: string;
@@ -195,10 +200,20 @@ export const THINGS: ThingDef[] = [
     key: 'animalbed', name: '家畜のベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.3,
     cost: { '@solid': 30 }, stuff: 'wood', work: 30, paint: 'path', research: 'husbandry', animalBed: 'bed', beauty: 0.5,
   },
+  // エーテル網: 魔力炉（液化マナで500Et）と魔導線（壁や家具の下にも置ける）
+  {
+    key: 'manareactor', name: '低出力魔力炉', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { iron: 60, manastone: 10 }, work: 160, paint: 'path', research: 'manastone',
+    reactor: { output: 500, fuel: 'liquidmana', max: 200, perDay: 50 },
+  },
+  {
+    key: 'conduit', name: '魔導線', layer: 'conduit', category: 'conduit', blocks: false, passCost: 1,
+    cost: { iron: 1 }, work: 4, paint: 'path', research: 'manastone', hp: 60,
+  },
   {
     key: 'lamp', name: '魔法灯', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 10, manastone: 2 }, stuff: 'wood', work: 20, paint: 'path', research: 'manastone',
-    magic: { effect: 'light', max: 10, perDay: 0.6, radius: 6 }, beauty: 2,
+    magic: { effect: 'light', radius: 6 }, et: 30, beauty: 2,
   },
   {
     key: 'torch', name: 'たいまつ', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
@@ -208,42 +223,42 @@ export const THINGS: ThingDef[] = [
   {
     key: 'climate', name: '温調の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 20, manastone: 4 }, stuff: 'stone', work: 140, paint: 'path', research: 'climate',
-    magic: { effect: 'climate', max: 12, perDay: 1.5, radius: 0 },
+    magic: { effect: 'climate', radius: 0 }, et: 150,
   },
   {
     key: 'fridge', name: '冷蔵の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 20, manastone: 4 }, stuff: 'stone', work: 140, paint: 'path', research: 'cooling',
-    magic: { effect: 'climate', max: 12, perDay: 1.2, radius: 0, target: 3 },
+    magic: { effect: 'climate', radius: 0, target: 3 }, et: 120,
   },
   {
     key: 'freezer', name: '冷凍の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 20, manastone: 6 }, stuff: 'stone', work: 160, paint: 'path', research: 'cooling',
-    magic: { effect: 'climate', max: 12, perDay: 1.8, radius: 0, target: -8 },
+    magic: { effect: 'climate', radius: 0, target: -8 }, et: 200,
   },
   {
     key: 'growth', name: '豊穣の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 20, manastone: 5 }, stuff: 'stone', work: 140, paint: 'path', research: 'growth',
-    magic: { effect: 'growth', max: 12, perDay: 1, radius: 4 }, beauty: 3,
+    magic: { effect: 'growth', radius: 4 }, et: 200, beauty: 3,
   },
   {
     key: 'healing', name: '癒しの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 20, manastone: 5 }, stuff: 'stone', work: 140, paint: 'path', research: 'healing',
-    magic: { effect: 'heal', max: 12, perDay: 1, radius: 4 },
+    magic: { effect: 'heal', radius: 4 }, et: 100,
   },
   {
     key: 'guard', name: '守りの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 20, iron: 15, manastone: 6 }, stuff: 'stone', work: 170, paint: 'path', research: 'warding',
-    magic: { effect: 'guard', max: 12, perDay: 0.3, radius: 8 },
+    magic: { effect: 'guard', radius: 8 }, et: 120,
   },
   {
     key: 'manawell', name: '魔力の泉', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 30, manastone: 8 }, stuff: 'stone', work: 220, paint: 'path', research: 'manawell',
-    spring: { perDay: 1, perVein: 0.15, maxBonus: 1.5, radius: 4 }, beauty: 5,
+    spring: { perDay: 20, perVein: 3, maxBonus: 30, radius: 4 }, beauty: 5,
   },
   {
     key: 'manaforge', name: '魔石錬成釜', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@metal': 120, manastone: 15 }, stuff: 'iron', work: 300, paint: 'single', size: [2, 2], research: 'massmana',
-    magic: { effect: 'forge', max: 12, perDay: 1, radius: 0 },
+    magic: { effect: 'forge', radius: 0 }, et: 300,
     forge: { interval: 5, amount: 30, boost: 0.5, minInterval: 1 },
   },
   {
@@ -312,20 +327,18 @@ const costWork = (t: ThingDef, stuff: string | undefined) =>
 const COST_WORK = new Set(THINGS.filter(workFromCost).map((t) => t.key));
 for (const t of THINGS) if (COST_WORK.has(t.key)) t.work = costWork(t, t.stuff);
 
-/** 魔石作業台の燃料: 作業1時間あたりの魔石 */
-export const BENCH_ENERGY_PER_HOUR = 0.25;
-/** 魔石作業台シリーズ（研究「魔石利用」）: ふつうの作業台の上位互換。魔石があれば作業が速い */
-const MAGIC_BENCHES: { base: string; key: string; name: string; speed: number; cost: Record<string, number>; stuff: string; work: number }[] = [
-  { base: 'stove', key: 'manastove', name: '魔石調理台', speed: 1.5, cost: { '@solid': 30, iron: 40, manastone: 10 }, stuff: 'stone', work: 110 },
-  { base: 'craftbench', key: 'manacraft', name: '魔石工作台', speed: 1.75, cost: { '@solid': 20, iron: 60, manastone: 12 }, stuff: 'stone', work: 120 },
-  { base: 'researchbench', key: 'manaresearch', name: '魔石研究机', speed: 2, cost: { '@solid': 40, iron: 30, manastone: 15 }, stuff: 'wood', work: 110 },
-  { base: 'sewbench', key: 'manasew', name: '魔石裁縫台', speed: 1.75, cost: { '@solid': 40, iron: 30, manastone: 10 }, stuff: 'wood', work: 100 },
+/** 魔石作業台シリーズ（研究「魔石利用」）: ふつうの作業台の上位互換。エーテルが来ていれば作業が速い */
+const MAGIC_BENCHES: { base: string; key: string; name: string; speed: number; et: number; cost: Record<string, number>; stuff: string; work: number }[] = [
+  { base: 'stove', key: 'manastove', name: '魔石調理台', speed: 1.5, et: 100, cost: { '@solid': 30, iron: 40, manastone: 10 }, stuff: 'stone', work: 110 },
+  { base: 'craftbench', key: 'manacraft', name: '魔石工作台', speed: 1.75, et: 150, cost: { '@solid': 20, iron: 60, manastone: 12 }, stuff: 'stone', work: 120 },
+  { base: 'researchbench', key: 'manaresearch', name: '魔石研究机', speed: 2, et: 150, cost: { '@solid': 40, iron: 30, manastone: 15 }, stuff: 'wood', work: 110 },
+  { base: 'sewbench', key: 'manasew', name: '魔石裁縫台', speed: 1.75, et: 120, cost: { '@solid': 40, iron: 30, manastone: 10 }, stuff: 'wood', work: 100 },
 ];
 for (const m of MAGIC_BENCHES) {
   const b = THINGS.find((t) => t.key === m.base)!;
   THINGS.splice(THINGS.indexOf(b) + 1, 0, {
     ...b, key: m.key, name: m.name, cost: m.cost, stuff: m.stuff, work: m.work, research: 'manause',
-    magic: { effect: 'bench', max: 10, perDay: 0, radius: 0 }, benchSpeed: m.speed, upgradeOf: m.base,
+    magic: { effect: 'bench', radius: 0 }, et: m.et, benchSpeed: m.speed, upgradeOf: m.base,
   });
 }
 
@@ -337,7 +350,7 @@ export const BUILD_SKILL: Record<string, number> = {
   stove: 3, craftbench: 3, researchbench: 3, boardgame: 3, table2x2: 3, table2x3: 3, bookshelf: 3, swing: 3, animalbed: 3, butcher: 3, millstone: 3,
   table3x3: 4, sofa: 4, sewbench: 4, artbench: 4, lamp: 4, spiketrap: 4,
   crematorium: 5, manastove: 6, manacraft: 6, manaresearch: 6, manasew: 6, hotspring: 6, climate: 6, fridge: 6, growth: 6, healing: 6,
-  freezer: 7, guard: 7, manawell: 9, manaantenna: 9, manaforge: 10,
+  freezer: 7, guard: 7, manawell: 9, manaantenna: 9, manaforge: 10, conduit: 2, manareactor: 6,
 };
 for (const t of THINGS) if (BUILD_SKILL[t.key]) t.skill = BUILD_SKILL[t.key];
 
@@ -399,20 +412,36 @@ export const BUILD_CATS: { key: BuildCat; name: string }[] = [
   { key: 'magic', name: '魔法設備' },
   { key: 'defense', name: '防衛' },
 ];
-/** 燃料のアイテム（魔石の設備なら manastone） */
-export function fuelOf(d: ThingDef): string {
-  return d.magic?.fuel ?? 'manastone';
+/** 燃料を入れて動く設備（たいまつ・魔力炉）の燃料と最大量。エーテル設備などは undefined */
+export function fuelSpec(d: ThingDef | undefined): { fuel: string; max: number } | undefined {
+  if (d?.reactor) return { fuel: d.reactor.fuel, max: d.reactor.max };
+  if (d?.magic?.fuel) return { fuel: d.magic.fuel, max: d.magic.max ?? 0 };
+  return undefined;
+}
+/** 燃料のアイテム（燃料のない設備は undefined） */
+export function fuelOf(d: ThingDef): string | undefined {
+  return fuelSpec(d)?.fuel;
 }
 /** 代わりに使える燃料（先に書いたものを優先）。木材の設備は牧草を先に使う */
 const FUEL_SUBSTITUTES: Record<string, string[]> = { wood: ['hay'] };
-/** 使える燃料のアイテム（優先順） */
+/** 使える燃料のアイテム（優先順。燃料のない設備は空） */
 export function fuelsOf(d: ThingDef): string[] {
   const f = fuelOf(d);
-  return [...(FUEL_SUBSTITUTES[f] ?? []), f];
+  return f ? [...(FUEL_SUBSTITUTES[f] ?? []), f] : [];
 }
+/** エーテル設備か（魔力網から供給を受けて動く） */
+export function isEtDevice(d: ThingDef | undefined): boolean {
+  return !!d?.et;
+}
+/** 魔力網の一部か（魔力炉・魔導線。つながったものが1つの網になる） */
+export function isGridPart(d: ThingDef | undefined): boolean {
+  return !!d && (!!d.reactor || d.layer === 'conduit');
+}
+/** 魔力網から機材へ届く距離（マス） */
+export const AETHER_REACH = 5;
 export function buildCat(d: ThingDef): BuildCat {
-  if (d.magic && !d.benchSpeed) return fuelOf(d) === 'manastone' ? 'magic' : 'furniture';
-  if (d.antenna) return 'magic';
+  if (d.magic && !d.benchSpeed) return d.magic.fuel ? 'furniture' : 'magic';
+  if (d.antenna || d.reactor || d.layer === 'conduit') return 'magic';
   if (d.joy) return 'joy';
   if (d.workbench || d.researchBench || d.crematorium) return 'production';
   if (d.crafted) return 'joy';

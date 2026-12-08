@@ -7,7 +7,7 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { PawnImg, colonistArt, lookLabel } from './PawnImg';
-import { BENCH_ENERGY_PER_HOUR, THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, hasStuff, maxHp, stuffOf, thingCost, thingName as stuffThingName, thingWork } from '../data/things';
+import { AETHER_REACH, THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, hasStuff, maxHp, stuffOf, thingCost, thingName as stuffThingName, thingWork } from '../data/things';
 import { resolveCost } from '../data/stuff';
 import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, itemStuff, packKey, stackName, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel, recipeSkill } from '../data/recipes';
@@ -23,7 +23,8 @@ import { BUTCHER_MEAT_MULT, CORPSE_SIGHT, corpseName, craftWork } from '../sim/c
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, SKILL_NAME, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
 import { activeThoughts, activityLabel, carryKg, colonistBuild } from '../sim/colonist';
-import type { Colonist, ItemStack, Thing } from '../sim/types';
+import type { Colonist, Designation, ItemStack, Thing } from '../sim/types';
+import { reactorPerDay, type AetherNet } from '../sim/aether';
 import { DARK_LIGHT, type World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
 import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, OBEDIENCE_DECAY_DAYS, TRAINS, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance } from '../data/animals';
@@ -693,10 +694,37 @@ function freshness(w: World, i: number, s: ItemStack): string {
   return `${label}${rate < 1 ? '・冷蔵' : ''}（あと約${days < 1 ? `${Math.max(1, Math.round(days * 24))}時間` : `${Math.round(days)}日`}で腐る）`;
 }
 
+/** 魔力網の供給・使用（「供給500Et／使用180Et」） */
+function netLine(net: AetherNet): string {
+  return `魔力網：供給${net.supply}Et／使用${net.load}Et${net.demand > net.supply ? `／必要${net.demand}Et ⚠ 足りない` : ''}（魔力炉${net.reactors.length}・設備${net.devices.length}）`;
+}
+/** エーテル設備・魔力炉・魔導線の状態（それ以外は null）。active: 設備が動いているか */
+function aetherStatus(w: World, th: Thing, active = false): string | null {
+  const d = THING_BY_KEY[th.def];
+  const a = w.aether;
+  if (d.reactor) {
+    const net = a.net(a.netAt[w.idx(th.x, th.y)]);
+    const fuel = th.fuel ?? 0;
+    const perDay = reactorPerDay(w, th);
+    const use = perDay > 0 ? `1日に約${Math.round(perDay * 10) / 10}個（もつのは約${(fuel / perDay).toFixed(1)}日）` : '使われていない（燃料は減らない）';
+    return `液化マナ ${fuel.toFixed(1)}/${d.reactor.max} ・ ${fuel > 0 ? `${d.reactor.output}Etを供給 ・ ${use}` : '燃料切れ（液化マナを補充する）'}${net ? ` ・ ${netLine(net)}` : ''}`;
+  }
+  if (d.layer === 'conduit') {
+    const net = a.net(a.netAt[w.idx(th.x, th.y)]);
+    return net ? `${netLine(net)} ・ 網から${AETHER_REACH}マス以内の設備にエーテルが届く` : '';
+  }
+  if (!d.et) return null;
+  const net = a.net(a.netOf.get(th.id));
+  if (!net) return `必要${d.et}Et ・ ⚠ 魔力網につながっていない（魔力炉・魔導線から${AETHER_REACH}マス以内に置く）`;
+  const powered = a.powered.has(th.id);
+  const state = !powered ? (w.etWants(th) ? '⚠ エーテル不足で停止' : '待機中') : d.benchSpeed ? `エーテル供給中：作業速度+${Math.round((d.benchSpeed - 1) * 100)}%` : active ? '稼働中' : '待機中';
+  return `必要${d.et}Et ・ ${state} ・ ${netLine(net)}`;
+}
+
 function thingStatus(w: World, th: Thing): string {
   const d = THING_BY_KEY[th.def];
-  // 魔石作業台: 魔石の残りと速さ
-  const energy = d.benchSpeed ? `魔石 ${(th.fuel ?? 0).toFixed(1)}/${d.magic!.max}（${(th.fuel ?? 0) > 0 ? `作業速度+${Math.round((d.benchSpeed - 1) * 100)}%` : '魔石切れ：ふつうの速さ'}・作業1時間に${BENCH_ENERGY_PER_HOUR}個） ・ ` : '';
+  // 魔石作業台: エーテルが来ているか（来ていなければふつうの速さ）
+  const energy = d.benchSpeed && !th.bp ? `${aetherStatus(w, th)}${w.aether.powered.has(th.id) ? '' : '（ふつうの速さ）'} ・ ` : '';
   if (th.bp?.from) return th.bp.held ? '再設置の行き先（運んでいる途中）' : '再設置の行き先（取り外し待ち）';
   if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? '設置中（梱包品は運び込み済み）' : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
@@ -706,20 +734,22 @@ function thingStatus(w: World, th: Thing): string {
     return `設計図（${mats}・${workLabel(thingWork(th.def, stuffOf(th)))}${skill}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
   }
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
+  if (d.reactor || d.layer === 'conduit') return aetherStatus(w, th) ?? '';
   if (d.magic && d.magic.effect !== 'bench') {
     const active = w.activeMagic[d.magic.effect].includes(th);
+    const note = { light: `周りを照らす（屋外は夜だけ・部屋の中はいつも${d.magic.heat ? '。周りを少し暖める' : ''}）`, climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ`, forge: d.forge ? `${w.forgeInterval(th).toFixed(1)}日ごとに魔石${d.forge.amount}個を生む（隣のマナ収集アンテナ1本ごとに${d.forge.boost}日短縮・いま${w.forgeAntennas(th)}本）。進み ${Math.floor((th.acc ?? 0) * 100)}%` : '' }[d.magic.effect];
+    if (!d.magic.fuel) return `${aetherStatus(w, th, active)}（${note}）`;
     const fuels = fuelsOf(d);
     const fuel = fuels.length > 1 ? '燃料' : ITEM_BY_KEY[fuels[0]].name;
     const perDay = w.fuelPerDay(th);
-    const note = { light: `周りを照らす（屋外は夜だけ・部屋の中はいつも${d.magic.heat ? '。周りを少し暖める' : ''}）`, climate: `部屋の温度を${d.magic.target ?? 21}℃に近づける（壁で囲んだ部屋の中に置く${d.magic.target !== undefined && d.magic.target <= 5 ? '。5℃以下で冷蔵・0℃以下で冷凍' : ''}）`, growth: '周りの作物の成長1.5倍', heal: '周りのベッドで深く眠れる', guard: `範囲${d.magic.radius}マスに入った敵を魔法で撃つ（1発ごとに魔石を少し使う）`, forge: d.forge ? `${w.forgeInterval(th).toFixed(1)}日ごとに魔石${d.forge.amount}個を生む（隣のマナ収集アンテナ1本ごとに${d.forge.boost}日短縮・いま${w.forgeAntennas(th)}本）。進み ${Math.floor((th.acc ?? 0) * 100)}%` : '' }[d.magic.effect];
-    const use = perDay > 0 ? `1日に約${perDay < 1 ? perDay.toFixed(1) : Math.round(perDay * 10) / 10}個${d.magic.effect === 'guard' ? '＋1発ごとに0.12個' : ''}（もつのは約${((th.fuel ?? 0) / perDay).toFixed(1)}日）` : 'ここでは動かない';
+    const use = perDay > 0 ? `1日に約${perDay < 1 ? perDay.toFixed(1) : Math.round(perDay * 10) / 10}個（もつのは約${((th.fuel ?? 0) / perDay).toFixed(1)}日）` : 'ここでは動かない';
     return `${fuel} ${(th.fuel ?? 0).toFixed(1)}/${d.magic.max} ・ ${active ? '稼働中' : (th.fuel ?? 0) <= 0 ? `${fuel}切れ` : '待機中'} ・ ${use}（${note}${fuels.length > 1 ? `。燃料は${fuels.map((k) => ITEM_BY_KEY[k].name).join('→')}の順に使う` : ''}）`;
   }
   if (d.seat) return w.isSeat(th) ? '座って食事ができる・娯楽「くつろぐ」（娯楽が1時間に18%回復）' : 'テーブルの方を向けて隣に置くと、座って食事・くつろげる（↻で向きを変える）';
   if (d.table) return 'テーブルの方を向いた椅子を隣に置くと、座って食事・くつろげる';
   if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
   if (d.antenna) return '魔石錬成釜の隣（上下左右）に置くと、釜の生産間隔が0.5日縮む（燃料は不要）';
-  if (d.spring) return `1日に魔石 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
+  if (d.spring) return `1日に液化マナ 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
   if (d.animalBed) {
     const user = w.animals.find((a) => a.tame && !a.gone && a.bedId === th.id);
@@ -822,15 +852,17 @@ function RoomInfo({ game, i }: { game: Game; i: number }) {
   );
 }
 
+const DES_NAME: Record<Designation, string> = { cut: '伐採', mine: '採掘', deconstruct: '解体', uninstall: '撤去（梱包）', deconduit: '魔導線解体', unfloor: '床を剥がす' };
+
 function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
   const w = game.world;
   const i = w.idx(x, y);
   const t = TERRAINS[w.map.get(x, y)];
-  const main = w.mainAt(i), floor = w.floorAt(i), rug = w.rugAt(i);
+  const main = w.mainAt(i), floor = w.floorAt(i), rug = w.rugAt(i), conduit = w.conduitAt(i);
   // 家具の下の絨毯（家具がなければ絨毯がマスの一番上）
   const rugDes = rug && w.designations.get(w.idx(rug.x, rug.y));
   // 複製: 建築メニューで今選べる物（材料で建てられて研究済み）なら同じ物を置く道具にする
-  const dup = [main, rug, floor].find((th) => th && THING_BY_KEY[th.def].cost && !THING_BY_KEY[th.def].crafted && w.canBuild(th.def, stuffOf(th)));
+  const dup = [main, rug, conduit, floor].find((th) => th && THING_BY_KEY[th.def].cost && !THING_BY_KEY[th.def].crafted && w.canBuild(th.def, stuffOf(th)));
   const item = w.items.get(i);
   const des = w.designations.get(i) ?? (main ? w.designations.get(w.idx(main.x, main.y)) : rugDes);
   const c = w.colonistAt(x, y);
@@ -839,7 +871,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
     fn();
     game.changed.emit();
   };
-  const title = main ? thingName(main) : rug ? thingName(rug) : floor ? thingName(floor) : t.name;
+  const title = main ? thingName(main) : rug ? thingName(rug) : conduit ? thingName(conduit) : floor ? thingName(floor) : t.name;
   const filth = w.filth.get(i);
   return (
     <>
@@ -847,7 +879,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       <p class="muted small">
         {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''}{t.hp ? `（耐久度${Math.ceil(w.rockHpAt(i))}/${t.hp}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''}{w.inHome(i) ? ' ・ コロニーゾーン' : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃ ・ {lightLabel(w.lightAt(i))}
       </p>
-      {[main, rug, floor].filter(Boolean).map((th) => {
+      {[main, rug, conduit, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);
         const look = decorLine(th!);
         return s || look ? <p class="small">{thingName(th!)}：{[s, look].filter(Boolean).join(' ・ ')}</p> : null;
@@ -862,14 +894,14 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           {stackName(item)}{ITEM_BY_KEY[item.def].mealTier ? `（${MEAL_TIER_NAME[ITEM_BY_KEY[item.def].mealTier!]}）` : ''} ×{item.count}
           {` ・ ${fmtKg(ITEM_BY_KEY[item.def].mass * item.count)}（1個${fmtKg(ITEM_BY_KEY[item.def].mass)}・1回で${carryLimit(item.def)}個まで運べる）`}
           {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
-          {item.keep?.fuel !== undefined && ` ・ ${ITEM_BY_KEY[fuelOf(THING_BY_KEY[unpackDef(item.def) ?? ''] ?? {})].name} ${item.keep.fuel.toFixed(1)}`}
+          {item.keep?.fuel !== undefined && ` ・ ${ITEM_BY_KEY[fuelOf(THING_BY_KEY[unpackDef(item.def) ?? '']) ?? '']?.name ?? '燃料'} ${item.keep.fuel.toFixed(1)}`}
           {item.keep?.feed !== undefined && ` ・ 餌 ${Math.round(item.keep.feed)}`}
         </p>
       )}
       {item?.forbid && <p class="small neg">🚫 禁止中のアイテム（住人は持てない・運べない・使えない）</p>}
       {main?.forbid && <p class="small neg">🚫 禁止中の{main.def === 'door' ? 'ドア（住人・家畜は通れない）' : '設備（住人は使えない）'}</p>}
-      {des && <p class="small">指定: {{ cut: '伐採', mine: '採掘', deconstruct: '解体', uninstall: '撤去（梱包）' }[des]}</p>}
-      {rugDes && rugDes !== des && <p class="small">絨毯の指定: {{ cut: '伐採', mine: '採掘', deconstruct: '解体', uninstall: '撤去（梱包）' }[rugDes]}</p>}
+      {des && <p class="small">指定: {DES_NAME[des]}</p>}
+      {rugDes && rugDes !== des && <p class="small">絨毯の指定: {DES_NAME[rugDes]}</p>}
       <div class="btn-row">
         {main && THING_BY_KEY[main.def].rotatable && (
           <button class="btn ghost" onClick={act(() => !w.rotateThing(main) && game.addLog('回した先に空きがないため回せません'))}>
@@ -896,12 +928,14 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           <button class="btn" onClick={act(() => w.designate('cut', x, y))}>伐採する</button>
         )}
         {t.minable && !des && <button class="btn" onClick={act(() => w.designate('mine', x, y))}>採掘する</button>}
-        {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (rug && !rug.bp) || (floor && !floor.bp)) && !des && (
+        {((main && !main.bp && !['plant', 'crop'].includes(THING_BY_KEY[main.def].category)) || (rug && !rug.bp) || (conduit && !conduit.bp)) && !des && (
           <>
             {(main ?? rug) && w.canReinstall((main ?? rug)!) && <button class="btn" onClick={act(() => w.designate('uninstall', x, y))}>撤去する（梱包）</button>}
             <button class="btn ghost" onClick={act(() => w.designate('deconstruct', x, y))}>解体する</button>
           </>
         )}
+        {conduit && !conduit.bp && (main || rug) && !des && <button class="btn ghost" onClick={act(() => w.designate('deconduit', x, y))}>魔導線を解体</button>}
+        {floor && !floor.bp && !des && <button class="btn ghost" onClick={act(() => w.designate('unfloor', x, y))}>床を剥がす</button>}
         {main && rug && !rug.bp && !rugDes && (
           <>
             {w.canReinstall(rug) && <button class="btn" onClick={act(() => w.designateThing(rug, 'uninstall'))}>絨毯を撤去（梱包）</button>}
@@ -911,7 +945,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
         {item && unpackDef(item.def) && (
           <button class="btn" onClick={() => game.setTool({ kind: 'build', def: unpackDef(item.def)!, pack: true, stuff: itemStuff(item) })}>設置する</button>
         )}
-        {(des || main?.bp || rug?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
+        {(des || main?.bp || rug?.bp || floor?.bp || conduit?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
         {item && (
           <button class={`btn ${item.forbid ? '' : 'ghost'}`} onClick={act(() => setItemForbid(w, i, !item.forbid))}>
             {item.forbid ? '✓ 禁止を解除' : '🚫 アイテムを禁止'}

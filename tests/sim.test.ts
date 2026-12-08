@@ -12,7 +12,7 @@ import { findPath } from '../src/sim/pathfind';
 import { lyingBedId, needsBedRest, assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed, productCount } from '../src/sim/jobs';
 import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
-import type { Colonist } from '../src/sim/types';
+import type { Colonist, Thing } from '../src/sim/types';
 
 /** 特性を外す（特性の効果で数値が変わらないように確かめたいとき） */
 const noTraits = (w: World) => {
@@ -150,6 +150,22 @@ function fertileNear(w: World, n: number): [number, number][] {
   return out;
 }
 
+/** エーテル設備のそばに燃料の入った魔力炉を置く（設備から2〜5マス。テスト用）。魔力炉を返す */
+function powerNear(w: World, th: { x: number; y: number }, fuel = 200): Thing {
+  for (let r = 2; r <= 5; r++)
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || dx * dx + dy * dy > 25) continue;
+        const x = th.x + dx, y = th.y + dy;
+        if (!w.inBounds(x, y) || w.placeProblem('manareactor', x, y, 0, -1) || w.items.has(w.idx(x, y)) || w.roomAt(w.idx(x, y))) continue;
+        if (w.colonists.some((c) => c.x === x && c.y === y)) continue;
+        const re = w.addThing('manareactor', x, y, { fuel });
+        w.rebuildActiveMagic();
+        return re;
+      }
+  throw new Error('魔力炉を置く場所がない');
+}
+
 describe('M3a 農業・料理', () => {
   it('畑は元手なしで種まき→成長→収穫できる', () => {
     const w = World.create(21);
@@ -237,22 +253,21 @@ describe('M3b 気温・部屋・魔法設備', () => {
     expect(w.roomAt(w.idx(cx, cy))).not.toBe(0);
     expect(w.roomAt(w.idx(cx + 5, cy))).toBe(0);
     const dev = w.addThing('climate', cx, cy);
-    dev.fuel = 12;
+    const re = powerNear(w, dev);
     for (let i = 0; i < 4000; i++) w.step();
     expect(w.tempAt(w.idx(cx + 1, cy))).toBeGreaterThan(18);
     expect(w.tempAt(w.idx(cx + 5, cy))).toBeLessThan(10);
-    expect(dev.fuel!).toBeLessThan(12);
+    expect(re.fuel!).toBeLessThan(200);
   });
 
-  it('魔石が減った設備に住人が補充する', () => {
+  it('液化マナが減った魔力炉に住人が補充する', () => {
     const w = World.create(12);
     const c = w.colonists[0];
     const [x, y] = fertileNear(w, 1)[0];
-    const lamp = w.addThing('lamp', x, y);
-    lamp.fuel = 0;
-    w.dropItem(c.x, c.y, 'manastone', 20);
+    const re = w.addThing('manareactor', x, y, { fuel: 0 });
+    w.dropItem(c.x, c.y, 'liquidmana', 300);
     run(w, TICKS_PER_DAY / 4);
-    expect(lamp.fuel!).toBeGreaterThan(5);
+    expect(re.fuel!).toBeGreaterThan(100);
   });
 });
 
@@ -287,12 +302,14 @@ describe('魔石作業台', () => {
     const w = World.create(14);
     const [x, y] = fertileNear(w, 1)[0];
     const b = w.addThing('manastove', x, y);
-    expect(w.benchEnergy(b)).toBe(1); // 燃料なし: ふつうの速さ
-    b.fuel = 10;
+    w.colonists.length = 0;
+    expect(w.benchEnergy(b)).toBe(1); // エーテルなし: ふつうの速さ
+    const re = powerNear(w, b);
     run(w, TICKS_PER_DAY / 2);
-    expect(b.fuel).toBe(10); // 置いているだけでは減らない
+    expect(re.fuel!).toBeGreaterThan(199.9); // 置いているだけではほとんど減らない
     expect(w.benchEnergy(b)).toBe(1.5);
-    expect(b.fuel).toBeLessThan(10);
+    run(w, 600);
+    expect(re.fuel).toBeLessThan(200); // 作業していると減る
   });
 
   it('魔石研究机は魔石があると研究が2倍の速さで進む', () => {
@@ -300,18 +317,18 @@ describe('魔石作業台', () => {
       const w = World.create(14);
       const [x, y] = fertileNear(w, 1)[0];
       const t = w.addThing(def, x, y);
-      t.fuel = fuel;
+      const re = fuel ? powerNear(w, t, fuel) : undefined;
       w.research.current = 'cooling';
       run(w, TICKS_PER_DAY / 4);
-      return [w.research.progress.cooling ?? 0, t.fuel ?? 0];
+      return [w.research.progress.cooling ?? 0, re?.fuel ?? 0];
     };
     const [base] = pts('researchbench', 0);
     const [plain] = pts('manaresearch', 0);
-    const [fast, left] = pts('manaresearch', 10);
+    const [fast, left] = pts('manaresearch', 200);
     expect(base).toBeGreaterThan(0);
     expect(plain).toBeCloseTo(base, 0);
     expect(fast).toBeGreaterThan(base * 1.8);
-    expect(left).toBeLessThan(10);
+    expect(left).toBeLessThan(200);
   });
 });
 
@@ -692,7 +709,7 @@ describe('M6 中盤の備え', () => {
     expect(c.needs.hp).toBe(chp);
   });
 
-  it('守りの魔晶は範囲内の敵を撃ち、魔石を使う', () => {
+  it('守りの魔晶はエーテルが来ていれば範囲内の敵を撃つ', () => {
     const w = World.create(43);
     spawnRaid(w, 'monsters', 1);
     const e = w.enemies[0];
@@ -700,11 +717,11 @@ describe('M6 中盤の備え', () => {
     e.x = e.fromX = x; e.y = e.fromY = y;
     e.leaveAt = w.tick + TICKS_PER_DAY;
     const g = w.addThing('guard', x + 1, y);
-    g.fuel = 12;
+    const re = powerNear(w, g);
     const hp = hpPct(e.health);
     run(w, 1200);
     expect(hpPct(e.health) < hp || e.state !== 'raid').toBe(true);
-    expect(g.fuel!).toBeLessThan(12);
+    expect(re.fuel!).toBeLessThan(200);
   });
 
   it('薬草軟膏があると手当てで大きく回復する', () => {
@@ -739,7 +756,7 @@ describe('M6 中盤の備え', () => {
     const a = World.create(45);
     const [hx, hy] = a.home();
     a.addThing('spiketrap', hx + 3, hy + 3);
-    a.addThing('guard', hx - 3, hy + 3).fuel = 6;
+    powerNear(a, a.addThing('guard', hx - 3, hy + 3), 6);
     spawnRaid(a, 'elite', 4);
     run(a, 2000);
     const b = World.deserialize(JSON.parse(JSON.stringify(a.serialize())));
@@ -779,20 +796,20 @@ describe('要望対応（操作まわり）', () => {
 });
 
 describe('魔石の継続入手', () => {
-  it('魔力の泉は毎日魔石を生み、鉱脈の近くほど多い', () => {
+  it('魔力の泉は毎日液化マナを生み、鉱脈の近くほど多い', () => {
     const w = World.create(61);
     const [hx, hy] = w.home();
     const [x, y] = w.findWalkableNear(hx + 3, hy + 3);
     const well = w.addThing('manawell', x, y);
-    const before = w.countItem('manastone');
+    const before = w.countItem('liquidmana');
     run(w, TICKS_PER_DAY * 2 + 60);
-    expect(w.countItem('manastone') - before).toBeGreaterThanOrEqual(2);
+    expect(w.countItem('liquidmana') - before).toBeGreaterThanOrEqual(40);
     const base = w.springRate(well);
     w.map.set(x + 1, y + 1, TERRAIN_BY_KEY.manavein.id);
     expect(w.springRate(well)).toBeGreaterThan(base);
   });
 
-  it('魔石錬成釜は燃料があれば5日ごとに魔石30個、隣のアンテナ1本ごとに0.5日早まる', () => {
+  it('魔石錬成釜はエーテルが来ていれば5日ごとに魔石30個、隣のアンテナ1本ごとに0.5日早まる', () => {
     const w = World.create(63);
     const [hx, hy] = w.home();
     const x = hx + 4, y = hy + 4;
@@ -808,34 +825,18 @@ describe('魔石の継続入手', () => {
     w.addThing('manaantenna', x - 1, y - 1); // 斜めは数えない
     expect(w.forgeAntennas(forge)).toBe(2);
     expect(w.forgeInterval(forge)).toBe(4);
-    // 燃料なしでは動かない
-    forge.fuel = 0;
+    // エーテルなしでは動かない
     w.colonists.length = 0;
     w.nextThreatAt = w.nextEventAt = Infinity; // 襲撃・出来事で魔石が増えないように
     const before = w.countItem('manastone');
     run(w, TICKS_PER_DAY);
     expect(forge.acc ?? 0).toBe(0);
-    forge.fuel = 1000;
+    powerNear(w, forge, 1000);
     run(w, TICKS_PER_DAY * 4 + 600);
     expect(w.countItem('manastone') - before).toBe(30);
     expect(RES.massmana.requires).toContain('manawell');
     expect(THING_BY_KEY.manaforge.research).toBe('massmana');
     expect(THING_BY_KEY.manaantenna.magic).toBeUndefined();
-  });
-
-  it('魔石錬成釜（2×2）にも住人が魔石の燃料を入れに来る', () => {
-    const w = World.create(64);
-    const [hx, hy] = w.home();
-    const x = hx + 4, y = hy + 4;
-    for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) {
-      w.map.set(x + dx, y + dy, TERRAIN_BY_KEY.grass.id);
-      const m = w.mainAt(w.idx(x + dx, y + dy));
-      if (m) w.removeThing(m.id);
-    }
-    const forge = w.addThing('manaforge', x, y);
-    w.dropItem(hx, hy, 'manastone', 20);
-    run(w, TICKS_PER_DAY / 2);
-    expect(forge.fuel ?? 0).toBeGreaterThan(6);
   });
 
   it('魔物を倒すと魔石を落とす（1回だけ）', () => {
@@ -1097,7 +1098,7 @@ describe('冷蔵・冷凍と食卓', () => {
       const [cx, cy] = [20, 20];
       buildRoom(w, cx, cy, 3);
       const dev = w.addThing(def, cx, cy);
-      dev.fuel = 12;
+      powerNear(w, dev);
       run(w, 6000);
       expect(w.tempAt(w.idx(cx + 1, cy))).toBeLessThanOrEqual(max);
     }
@@ -1587,48 +1588,48 @@ describe('家具の撤去（梱包）と設置', () => {
     w.research.done.push('manastone');
     for (const k of w.colonists) k.priorities.construction = 1;
     const c = w.colonists[0];
-    const lamp = w.addThing('lamp', c.x + 3, c.y, { fuel: 7 });
+    const lamp = w.addThing('manareactor', c.x + 3, c.y, { fuel: 7 });
     return { w, c, lamp, x0: c.x + 3, y0: c.y };
   };
 
-  it('撤去すると梱包アイテムになり、魔石の残りも持っている', () => {
+  it('撤去すると梱包アイテムになり、燃料の残りも持っている', () => {
     const { w, lamp, x0, y0 } = setup();
     expect(w.designate('uninstall', x0, y0)).toBe(true);
-    run(w, 2000);
+    run(w, 6000);
     expect(w.things.has(lamp.id)).toBe(false);
-    const packs = [...w.items.values()].filter((s) => s.def === 'pack_lamp');
+    const packs = [...w.items.values()].filter((s) => s.def === 'pack_manareactor');
     expect(packs).toHaveLength(1);
     expect(packs[0].keep?.fuel).toBeGreaterThan(6.5);
-    expect(w.countItem('wood')).toBe(0); // 材料は戻らない（解体ではない）
+    expect(w.countItem('iron')).toBe(0); // 材料は戻らない（解体ではない）
   });
 
-  it('梱包アイテムから設置すると、魔石の残りがそのまま戻る', () => {
+  it('梱包アイテムから設置すると、燃料の残りがそのまま戻る', () => {
     const { w, lamp, x0, y0 } = setup(82);
     w.uninstallToItem(lamp);
-    expect(w.packsAvailable('lamp')).toBe(1);
-    expect(w.placeInstall('lamp', x0 + 3, y0 + 3)).toBe(true);
-    expect(w.packsAvailable('lamp')).toBe(0);
-    expect(w.placeInstall('lamp', x0 - 3, y0 + 3)).toBe(false); // しまってある分しか置けない
+    expect(w.packsAvailable('manareactor')).toBe(1);
+    expect(w.placeInstall('manareactor', x0 + 3, y0 + 3)).toBe(true);
+    expect(w.packsAvailable('manareactor')).toBe(0);
+    expect(w.placeInstall('manareactor', x0 - 3, y0 + 3)).toBe(false); // しまってある分しか置けない
     run(w, 3000);
-    const placed = [...w.things.values()].find((t) => t.def === 'lamp')!;
+    const placed = [...w.things.values()].find((t) => t.def === 'manareactor')!;
     expect(placed.bp).toBeUndefined();
     expect([placed.x, placed.y]).toEqual([x0 + 3, y0 + 3]);
     expect(placed.fuel).toBeGreaterThan(6.5);
-    expect(w.countItem('pack_lamp')).toBe(0);
+    expect(w.countItem('pack_manareactor')).toBe(0);
   });
 
   it('設置をやめると、運び込んだ梱包アイテムは中身ごと戻る。セーブしても中身は残る', () => {
     const { w, lamp, x0, y0 } = setup(83);
     w.uninstallToItem(lamp);
-    w.placeInstall('lamp', x0 + 3, y0 + 3);
+    w.placeInstall('manareactor', x0 + 3, y0 + 3);
     const bp = [...w.things.values()].find((t) => t.bp?.pack)!;
-    const [i] = [...w.items.entries()].find(([, s]) => s.def === 'pack_lamp')!;
+    const [i] = [...w.items.entries()].find(([, s]) => s.def === 'pack_manareactor')!;
     const s = w.takeItem(i, 1)!;
-    bp.bp!.delivered.pack_lamp = 1;
+    bp.bp!.delivered.pack_manareactor = 1;
     bp.bp!.keep = s.keep;
     w.cancelBlueprint(bp);
     const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
-    const back = [...b.items.values()].find((x) => x.def === 'pack_lamp')!;
+    const back = [...b.items.values()].find((x) => x.def === 'pack_manareactor')!;
     expect(back.keep?.fuel).toBe(7);
   });
 
@@ -7953,5 +7954,156 @@ describe('必要スキル', () => {
     run(w, TICKS_PER_HOUR);
     expect(bench.craft).toBeUndefined();
     expect(c.job?.kind).not.toBe('cook');
+  });
+});
+
+describe('エーテル網（魔力炉・魔導線）', () => {
+  /** 更地の上で、住人・出来事なし */
+  const flat = (seed: number, keepOne = false) => {
+    const w = World.create(seed);
+    w.colonists.length = keepOne ? 1 : 0;
+    w.nextThreatAt = w.nextEventAt = Infinity;
+    const [hx, hy] = w.home();
+    for (let y = hy - 12; y <= hy + 12; y++) for (let x = hx - 12; x <= hx + 12; x++) {
+      if (!w.inBounds(x, y)) continue;
+      w.map.set(x, y, TERRAIN_BY_KEY.grass.id);
+      const i = w.idx(x, y);
+      const m = w.mainAt(i);
+      if (m) w.removeThing(m.id);
+      w.items.delete(i);
+    }
+    w.structureVersion++;
+    return { w, hx, hy };
+  };
+
+  it('魔導線でつないだ網から5マス以内の設備にだけエーテルが届く', () => {
+    const { w, hx, hy } = flat(901);
+    const re = w.addThing('manareactor', hx - 8, hy, { fuel: 200 });
+    for (let x = hx - 7; x <= hx; x++) w.addThing('conduit', x, hy);
+    const near = w.addThing('lamp', hx + 5, hy); // 網の端から5マス
+    const far = w.addThing('lamp', hx + 6, hy + 1); // 6マス以上
+    run(w, 120);
+    expect(w.aether.nets).toHaveLength(1);
+    expect(w.aether.powered.has(near.id)).toBe(true);
+    expect(w.aether.powered.has(far.id)).toBe(false);
+    expect(w.aether.netOf.has(far.id)).toBe(false);
+    // 魔導線を1本抜くと網が切れて、炉から遠い設備には届かない
+    w.removeThing(w.conduitAt(w.idx(hx - 3, hy))!.id);
+    run(w, 120);
+    expect(w.aether.nets).toHaveLength(2);
+    expect(w.aether.powered.has(near.id)).toBe(false);
+    expect(re.fuel).toBeLessThanOrEqual(200);
+  });
+
+  it('供給が足りないと後から置いた設備から止まり、燃料は負荷に比例して減る', () => {
+    const { w, hx, hy } = flat(902);
+    const re = w.addThing('manareactor', hx, hy, { fuel: 200 });
+    const a = w.addThing('growth', hx + 2, hy); // 200Et
+    const b = w.addThing('growth', hx - 2, hy); // 200Et
+    const c = w.addThing('growth', hx, hy + 2); // 200Et → 合計600 > 500
+    run(w, 120);
+    expect(w.aether.powered.has(a.id)).toBe(true);
+    expect(w.aether.powered.has(b.id)).toBe(true);
+    expect(w.aether.powered.has(c.id)).toBe(false);
+    const net = w.aether.net(w.aether.netAt[w.idx(re.x, re.y)])!;
+    expect(net.supply).toBe(500);
+    expect(net.load).toBe(400);
+    expect(net.demand).toBe(600);
+    const f0 = re.fuel!;
+    run(w, TICKS_PER_DAY);
+    // 全力で1日50個 → 400/500 で約40個
+    expect(f0 - re.fuel!).toBeGreaterThan(38);
+    expect(f0 - re.fuel!).toBeLessThan(42);
+    // 燃料が切れると全部止まる
+    re.fuel = 0;
+    run(w, 120);
+    expect(w.aether.powered.size).toBe(0);
+    expect(w.activeMagic.growth).toHaveLength(0);
+  });
+
+  it('魔導線は壁や家具の下にも置け、解体では壁が先・魔導線解体は魔導線だけ・床は「床を剥がす」だけ', () => {
+    const { w, hx, hy } = flat(903, true);
+    const c = w.colonists[0];
+    c.x = c.fromX = hx + 6; c.y = c.fromY = hy + 6;
+    w.research.done.push('manastone');
+    const wall = w.addThing('wall', hx, hy);
+    expect(w.canPlace('conduit', hx, hy)).toBe(true);
+    const cd = w.addThing('conduit', hx, hy);
+    expect(w.canPlace('conduit', hx, hy)).toBe(false);
+    // ふつうの解体は壁から
+    expect(w.designate('deconstruct', hx, hy)).toBe(true);
+    w.deconstruct(wall);
+    expect(w.things.has(cd.id)).toBe(true);
+    expect(w.designations.has(w.idx(hx, hy))).toBe(false);
+    // 壁がなくなれば魔導線が解体される
+    expect(w.designate('deconstruct', hx, hy)).toBe(true);
+    w.cancelAt(hx, hy);
+    // 床だけのマスはふつうの解体では指定できない
+    const fl = w.addThing('floor', hx + 1, hy);
+    expect(w.designate('deconstruct', hx + 1, hy)).toBe(false);
+    expect(w.designate('deconduit', hx + 1, hy)).toBe(false);
+    expect(w.designate('unfloor', hx + 1, hy)).toBe(true);
+    // 魔導線解体は壁があっても魔導線だけ
+    const wall2 = w.addThing('wall', hx, hy);
+    expect(w.designate('deconduit', hx, hy)).toBe(true);
+    for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = 0;
+    c.priorities.construct = 1;
+    c.schedule = c.schedule.map(() => 'work');
+    c.needs.joy = c.needs.rest = c.needs.food = 1;
+    run(w, 2000);
+    expect(w.things.has(cd.id)).toBe(false);
+    expect(w.things.has(wall2.id)).toBe(true);
+    expect(w.things.has(fl.id)).toBe(false);
+  });
+
+  it('液化マナは魔石1→20・マナベリー10→2で精製でき（魔石学）、魔力の泉から湧く', () => {
+    const a = RECIPE_BY_KEY.liquidmana, b = RECIPE_BY_KEY.liquidmana_berry;
+    expect(a.ingredients).toEqual({ manastone: 1 });
+    expect(a.count).toBe(20);
+    expect(b.ingredients).toEqual({ manaberry: 10 });
+    expect(b.count).toBe(2);
+    expect(b.product).toBe('liquidmana');
+    expect(a.research).toBe('manastone');
+    expect(b.research).toBe('manastone');
+    expect(ITEM_BY_KEY.liquidmana.stackMax).toBe(750);
+    for (const k of ['manareactor', 'conduit']) expect(THING_BY_KEY[k].research).toBe('manastone');
+    expect(THING_BY_KEY.conduit.cost).toEqual({ iron: 1 });
+    expect(Object.keys(THING_BY_KEY.manareactor.cost!).sort()).toEqual(['iron', 'manastone']);
+    // 魔石を燃料にする設備はもうない
+    for (const t of Object.values(THING_BY_KEY)) expect(t.magic?.fuel === 'manastone').toBe(false);
+  });
+
+  it('液化マナに火がつくと爆発して、山がなくなり周りが傷つく', () => {
+    const w = World.create(904);
+    const c = w.colonists[0];
+    const [x, y] = w.findWalkableNear(c.x + 1, c.y);
+    w.dropItem(x, y, 'liquidmana', 300);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'liquidmana')![0];
+    const [ix, iy] = w.xy(i);
+    c.x = c.fromX = ix + 1; c.y = c.fromY = iy;
+    const hp = hpPct(c.health);
+    expect(ignite(w, i)).toBe(true);
+    tickFires(w);
+    expect(w.items.get(i)?.def).not.toBe('liquidmana');
+    expect(hpPct(c.health)).toBeLessThan(hp);
+    expect(w.effects.some((e) => e.kind === 'explosion')).toBe(true);
+  });
+
+  it('古いセーブ（v50）の魔法設備の魔石の残りは捨て、セーブ→ロードしても網は同じに動く', () => {
+    const w = World.create(905);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 4, hy + 4);
+    const lamp = w.addThing('lamp', x, y, { fuel: 7 });
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 50;
+    const b = World.deserialize(d);
+    expect(b.things.get(lamp.id)!.fuel).toBeUndefined();
+    // 網込みでセーブ→ロードしても同じように進む
+    powerNear(w, lamp);
+    const c = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    run(w, 3000);
+    run(c, 3000);
+    const strip = (v: World) => ({ ...v.serialize(), savedAt: 0 });
+    expect(strip(c)).toEqual(strip(w));
   });
 });
