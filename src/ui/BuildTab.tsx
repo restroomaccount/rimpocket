@@ -45,7 +45,7 @@ function rotLabel(def: string, rot: number): string {
 const same = (a: Tool | null, b: Tool) =>
   a?.kind === 'build' && b.kind === 'build' ? a.def === b.def && !!a.pack === !!b.pack && !a.moveId && (!a.pack || a.stuff === b.stuff) : JSON.stringify(a) === JSON.stringify(b);
 
-type Card = { t: Tool; label: string; icon: string; sub?: string; lock?: string };
+type Card = { t: Tool; label: string; icon: string; sub?: string; lock?: string; /** 必要な建設スキル */ skill?: number };
 const matName = (k: string) => (isStuffGroup(k) ? STUFF_GROUP_BY_KEY[k].name : ITEM_BY_KEY[k]?.name ?? k);
 const costText = (cost?: Record<string, number>) => Object.entries(cost ?? {}).map(([k, n]) => `${matName(k)}${n}`).join(' ');
 
@@ -64,7 +64,7 @@ const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] =
   ...BUILD_CATS.map((c) => ({
     key: c.key, name: c.name,
     cards: () => BUILDABLE.filter((b) => buildCat(b) === c.key).map((b): Card => ({
-      t: { kind: 'build', def: b.key }, label: b.name, icon: buildIcon(b.key), sub: costText(b.cost) || '材料なし', lock: b.research,
+      t: { kind: 'build', def: b.key }, label: b.name, icon: buildIcon(b.key), sub: costText(b.cost) || '材料なし', lock: b.research, skill: b.skill,
     })),
   })),
   {
@@ -117,6 +117,7 @@ export function BuildTab({ game }: { game: Game }) {
             return (
               <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => tap(c, on)}>
                 <img src={c.icon} alt="" />
+                {!!c.skill && <i class={`bskill ${w.bestSkill('construction') < c.skill ? 'warn' : ''}`}>Lv{c.skill}</i>}
                 <span class="bname">{c.label}</span>
                 <small>{locked ? `🔒${RESEARCH_BY_KEY[c.lock!].name}` : c.sub ?? ''}</small>
               </button>
@@ -180,6 +181,14 @@ export function StuffSheet({ game, def, onClose }: { game: Game; def: string; on
   );
 }
 
+/** 必要な建設スキル（足りる住人がいなければ警告） */
+function SkillNote({ game, def }: { game: Game; def: string }) {
+  const need = THING_BY_KEY[def].skill ?? 0;
+  if (!need) return null;
+  const best = game.world.bestSkill('construction');
+  return <span class={`small ${best < need ? 'warn' : ''}`}> ・ 建設Lv{need}以上{best < need ? `（建てられる住人がいない：最高Lv${best}）` : ''}</span>;
+}
+
 /** 道具を選んでいるときの帯（何を置くか・向き・確定・終了） */
 export function ToolBanner({ game }: { game: Game }) {
   const tool = game.tool;
@@ -192,6 +201,7 @@ export function ToolBanner({ game }: { game: Game }) {
           <div>
             <b>{toolName(tool)}</b>
             {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> {workLabel(thingWork(tool.def, tool.stuff))}</span>}
+            {tool.kind === 'build' && !tool.pack && !tool.moveId && <SkillNote game={game} def={tool.def} />}
             {tool.kind === 'build' && THING_BY_KEY[tool.def].magic && (
               <span class="small"> ・ 燃料：{fuelsOf(THING_BY_KEY[tool.def]).map((k) => ITEM_BY_KEY[k].name).join('か')} 1日{fuelText(THING_BY_KEY[tool.def])}</span>
             )}

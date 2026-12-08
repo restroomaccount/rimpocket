@@ -16,7 +16,7 @@ import { CARRY_KG, ITEM_BY_KEY, corpseStage, hasQuality, humanVariant, itemName 
 import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, WEED_EYE_SHARE, cropThingKey, cropYieldMult, harvestYieldMult, weedEyeApplies } from '../data/crops';
-import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
+import { RECIPE_BY_KEY, benchSkill, productOf, recipeLabel } from '../data/recipes';
 import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf, stuffOf } from '../data/things';
 import { stuffRatio } from '../data/stuff';
 import { billFinished } from './bills';
@@ -1173,7 +1173,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       }
       const r = RECIPE_BY_KEY[th.craft.recipe];
       const bench = THING_BY_KEY[th.def].workbench;
-      const skill: SkillKey = bench === 'craft' || bench === 'sew' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
+      const skill: SkillKey = benchSkill(bench);
       const need = craftWork(th) * WORK_UNIT;
       if (!work(c, w, job, need, skill, bench === 'art' ? null : skill, th)) {
         th.craft.progress = job.work / need;

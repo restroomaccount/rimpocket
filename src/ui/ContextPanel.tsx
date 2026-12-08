@@ -10,7 +10,7 @@ import { PawnImg, colonistArt, lookLabel } from './PawnImg';
 import { BENCH_ENERGY_PER_HOUR, THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, hasStuff, maxHp, stuffOf, thingCost, thingName as stuffThingName, thingWork } from '../data/things';
 import { resolveCost } from '../data/stuff';
 import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, itemStuff, packKey, stackName, unpackDef } from '../data/items';
-import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
+import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel, recipeSkill } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
 import { summonerOf, summonHoursLeft, summonStats, summonStatus } from '../sim/summon';
@@ -21,7 +21,7 @@ import { fortuneOf } from '../sim/astro';
 import { assignBed, bedOwner, canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { BUTCHER_MEAT_MULT, CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
-import { DIRECT_SPEED_SKILLS, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
+import { DIRECT_SPEED_SKILLS, SKILL_NAME, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
 import { activeThoughts, activityLabel, carryKg, colonistBuild } from '../sim/colonist';
 import type { Colonist, ItemStack, Thing } from '../sim/types';
 import { DARK_LIGHT, type World } from '../sim/world';
@@ -701,7 +701,9 @@ function thingStatus(w: World, th: Thing): string {
   if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? '設置中（梱包品は運び込み済み）' : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
     const mats = Object.entries(thingCost(th.def, stuffOf(th))).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
-    return `設計図（${mats}・${workLabel(thingWork(th.def, stuffOf(th)))}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
+    const need = d.skill ?? 0;
+    const skill = need ? `・建設Lv${need}以上${w.bestSkill('construction') < need ? '（建てられる住人がいない）' : ''}` : '';
+    return `設計図（${mats}・${workLabel(thingWork(th.def, stuffOf(th)))}${skill}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
   }
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic && d.magic.effect !== 'bench') {
@@ -731,14 +733,16 @@ function thingStatus(w: World, th: Thing): string {
   if (d.workbench) {
     if (!th.craft) return energy + (d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（管理→生産管理の注文を上から作る）');
     const r = RECIPE_BY_KEY[th.craft.recipe];
+    const rs = recipeSkill(r);
+    const noOne = rs.level > w.bestSkill(rs.skill) ? ` ・ ⚠ ${SKILL_NAME[rs.skill]}Lv${rs.level}以上の住人がいないため止まっている` : '';
     const verb = d.workbench === 'craft' || d.workbench === 'sew' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
     if (r.butcher) {
       const cp = th.craft.corpse;
-      return energy + (cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`);
+      return energy + (cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`) + noOne;
     }
     const ing = resolveCost(r.ingredients, th.craft.stuff);
     const mats = Object.entries(ing).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, ing, th.craft!.delivered)}/${n}`).join('・');
-    return energy + (`${ITEM_BY_KEY[productOf(r)] ? itemName(productOf(r), 0, th.craft.stuff) : recipeLabel(r)}を準備中（${mats}・${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`);
+    return energy + (`${ITEM_BY_KEY[productOf(r)] ? itemName(productOf(r), 0, th.craft.stuff) : recipeLabel(r)}を準備中（${mats}・${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`) + noOne;
   }
   if (d.grave) {
     if (!th.buried) return '空いているお墓（死体を選んで「埋葬する」か、下の一覧から選ぶ）';
@@ -881,6 +885,9 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           <button class="btn ghost" onClick={() => game.setTool({ kind: 'build', def: main.def, rot: main.rot ?? 0, moveId: main.id })}>
             ⇄ {w.reinstallOf(main.id) ? '行き先を変える' : '再設置'}
           </button>
+        )}
+        {main?.craft && !main.bp && (
+          <button class="btn danger" onClick={act(() => w.cancelCraft(main))}>作業を中止</button>
         )}
         {main && w.reinstallOf(main.id) && (
           <button class="btn danger" onClick={act(() => w.cancelBlueprint(w.reinstallOf(main.id)!))}>再設置をやめる</button>

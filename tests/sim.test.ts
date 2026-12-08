@@ -7880,3 +7880,78 @@ describe('絨毯とソファ', () => {
     expect(c.thoughts.map((t) => t.key)).toContain('comfySeat');
   });
 });
+
+import { BUILD_SKILL } from '../src/data/things';
+import { RECIPE_SKILL, recipeSkill } from '../src/data/recipes';
+
+describe('必要スキル', () => {
+  it('寝床やすぐできる物は0・壁や床は2・高度な設備は9以上。表のキーはどれも実在する', () => {
+    for (const k of Object.keys(BUILD_SKILL)) expect(THING_BY_KEY[k], k).toBeDefined();
+    for (const k of Object.keys(RECIPE_SKILL)) expect(RECIPE_BY_KEY[k], k).toBeDefined();
+    expect(THING_BY_KEY.bed.skill ?? 0).toBe(0);
+    expect(THING_BY_KEY.animalspot.skill ?? 0).toBe(0);
+    expect(THING_BY_KEY.wall.skill).toBe(2);
+    expect(THING_BY_KEY.floor.skill).toBe(2);
+    expect(THING_BY_KEY.manaforge.skill!).toBeGreaterThanOrEqual(9);
+    expect(recipeSkill(RECIPE_BY_KEY.soup)).toEqual({ skill: 'cooking', level: 0 });
+    expect(recipeSkill(RECIPE_BY_KEY.sword)).toEqual({ skill: 'crafting', level: 5 });
+    expect(recipeSkill(RECIPE_BY_KEY.pack_sculpt_grand).skill).toBe('art');
+    expect(RECIPE_BY_KEY.wedding.skill).toBe(6);
+  });
+
+  it('建設スキルが足りない住人は設計図を建てない（材料は運ぶ）', () => {
+    const build = (lv: number) => {
+      const w = World.create(5);
+      for (const c of w.colonists) c.skills.construction.level = lv;
+      const c = w.colonists[0];
+      let placed = 0;
+      for (let x = -2; x <= 2; x++) placed += +w.placeBlueprint('wall', c.x + x, c.y + 3);
+      run(w, TICKS_PER_DAY / 2);
+      const walls = [...w.things.values()].filter((t) => t.def === 'wall');
+      return { placed, done: walls.filter((t) => !t.bp).length, delivered: walls.filter((t) => t.bp && (t.bp.delivered.wood ?? 0) > 0).length };
+    };
+    const low = build(1);
+    expect(low.done).toBe(0);
+    expect(low.delivered).toBeGreaterThan(0);
+    const ok = build(2);
+    expect(ok.done).toBe(ok.placed);
+  });
+
+  it('製作スキルが足りない注文は飛ばして、作れる注文を作る。作業を中止すると材料を降ろして注文を止める', () => {
+    const w = World.create(91);
+    const c = w.colonists[0];
+    openGround(w, c, 12);
+    w.items.clear();
+    for (const o of w.colonists) {
+      o.needs.food = o.needs.rest = o.needs.joy = 1;
+      for (const k of Object.keys(o.priorities)) o.priorities[k as keyof typeof o.priorities] = 0;
+    }
+    w.colonists = [c];
+    c.priorities.crafting = 1;
+    c.priorities.hauling = 1;
+    c.skills.crafting.level = 3;
+    const bench = w.addThing('craftbench', c.x + 2, c.y + 2);
+    w.dropItem(c.x - 2, c.y, 'wood', 200);
+    const sword = addBill(w, 'sword', 'count', 1); // Lv5
+    const club = addBill(w, 'club', 'count', 1); // Lv0
+    run(w, TICKS_PER_HOUR * 6);
+    const made = (k: string) => [...w.items.values(), ...(c.inv ?? [])].filter((s) => s.def === k).length;
+    expect(made('club')).toBe(1);
+    expect(made('sword')).toBe(0);
+    expect(w.bills).toContain(sword);
+    expect(w.bills).not.toContain(club);
+    // 上達すると作る。途中で中止
+    c.skills.crafting.level = 5;
+    for (let t = 0; t < TICKS_PER_HOUR * 3 && !(bench.craft && Object.values(bench.craft.delivered).some((n) => n > 0)); t++) w.step();
+    expect(bench.craft?.recipe).toBe('sword');
+    const before = w.countItem('wood');
+    const inBench = Object.values(bench.craft!.delivered).reduce((s, n) => s + n, 0);
+    w.cancelCraft(bench);
+    expect(bench.craft).toBeUndefined();
+    expect(sword.paused).toBe(true);
+    expect(w.countItem('wood')).toBe(before + inBench);
+    run(w, TICKS_PER_HOUR);
+    expect(bench.craft).toBeUndefined();
+    expect(c.job?.kind).not.toBe('cook');
+  });
+});

@@ -4,7 +4,7 @@ import { hasTrait } from './traits';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { cropThingKey } from '../data/crops';
-import { RECIPE_BY_KEY } from '../data/recipes';
+import { RECIPE_BY_KEY, recipeSkill } from '../data/recipes';
 import { allowOf, billOf, billWanted, pickBill } from './bills';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
@@ -114,7 +114,8 @@ function findConstruct(c: Colonist, w: World): Job | null {
       continue;
     }
     if (w.materialNeeds(th).length === 0) {
-      cands.push({ i: ti, adjacent: true, make: () => makeJob('build', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
+      // 建てるのは建設スキルが足りる住人だけ（材料運びと梱包品の据え付けは誰でも）
+      if (th.bp.pack || canBuildSkill(c, th.def)) cands.push({ i: ti, adjacent: true, make: () => makeJob('build', ti, { targetId: th.id, reserve: [`thing:${th.id}`] }) });
       continue;
     }
     const d = deliveryCandidate(c, w, th, stacks);
@@ -371,6 +372,18 @@ function findGrowing(c: Colonist, w: World): Job | null {
 /** 「N個まで」で数える数（src/sim/bills.ts） */
 export { productCount } from './bills';
 
+/** 建設スキルが足りるか */
+export function canBuildSkill(c: Colonist, def: string): boolean {
+  return c.skills.construction.level >= (THING_BY_KEY[def]?.skill ?? 0);
+}
+/** このレシピを作れるスキルがあるか */
+export function canMakeSkill(c: Colonist, recipe: string): boolean {
+  const r = RECIPE_BY_KEY[recipe];
+  if (!r) return false;
+  const { skill, level } = recipeSkill(r);
+  return c.skills[skill].level >= level;
+}
+
 function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   const cands: Candidate[] = [];
   const stacks = [...w.items.entries()];
@@ -386,13 +399,15 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
       }
     }
     if (!th.craft) {
-      const b = pickBill(w, bench);
+      const b = pickBill(w, bench, (r) => canMakeSkill(c, r));
       if (!b) continue;
       // 素材グループの材料は、ここで使う素材を1つに決める
       const stuff = w.pickStuff(RECIPE_BY_KEY[b.recipe].ingredients, allowOf(w, b));
       th.craft = { recipe: b.recipe, bill: b.id, delivered: {}, progress: 0, ...(stuff ? { stuff } : {}) };
       w.version++;
     }
+    // スキルが足りない注文の作業台はほかの住人にまかせる（材料も運ばない）
+    if (!canMakeSkill(c, th.craft.recipe)) continue;
     if (w.materialNeeds(th).length === 0) {
       const sp = w.benchSpot(th);
       cands.push({ i: sp.i, adjacent: sp.adjacent, make: () => makeJob('cook', sp.i, { targetId: th.id, reserve: [`thing:${th.id}`] }) });

@@ -63,6 +63,8 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
+/** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
+export const START_CONSTRUCTION = 2;
 export const SAVE_VERSION = 50;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
@@ -314,6 +316,11 @@ export class World implements PathGrid {
       c.thoughts.push({ key: 'newColony', until: w.tick + 3 * 60000 });
       w.colonists.push(c);
     }
+    // 壁・床（建設Lv2）を建てられる住人が必ず1人いるように（乱数は使わない）
+    if (w.bestSkill('construction') < START_CONSTRUCTION) {
+      const best = w.colonists.reduce((m, c) => (c.skills.construction.level > m.skills.construction.level ? c : m));
+      best.skills.construction.level = START_CONSTRUCTION;
+    }
     w.dropItem(cx + 2, cy, 'wood', 80);
     w.dropItem(cx + 2, cy + 2, 'stone', 20);
     w.dropItem(cx - 2, cy, 'berry', 40);
@@ -433,6 +440,24 @@ export class World implements PathGrid {
     let n = 0;
     for (const s of this.items.values()) if (!s.forbid && this.ingredientFits(k, s)) n += s.count;
     return n;
+  }
+  /** 住人のなかでいちばん高いスキルのレベル（必要スキルを満たす人がいるかの表示用） */
+  bestSkill(skill: SkillKey): number {
+    let n = 0;
+    for (const c of this.colonists) n = Math.max(n, c.skills[skill]?.level ?? 0);
+    return n;
+  }
+  /**
+   * 作業台の作業を中止する: 運び込んだ材料をその場に降ろし、その注文を一時停止する
+   * （止めないとすぐ同じ注文を始めるため。生産管理で再開できる）。作業中の住人は次の判断で別の仕事へ
+   */
+  cancelCraft(th: Thing): void {
+    const cr = th.craft;
+    if (!cr) return;
+    const b = cr.bill ? this.bills.find((x) => x.id === cr.bill) : undefined;
+    if (b) b.paused = true;
+    this.dropCraftContents(th);
+    this.version++;
   }
   /** 作業台の作りかけ（材料・解体中の死体）をその場に落とす */
   dropCraftContents(th: Thing): void {

@@ -43,6 +43,7 @@ export const SKILLS = [
   { key: 'magic', name: '魔法' },
 ] as const;
 export type SkillKey = (typeof SKILLS)[number]['key'];
+export const SKILL_NAME = Object.fromEntries(SKILLS.map((s) => [s.key, s.name])) as Record<SkillKey, string>;
 
 /** 優先度: 1(最優先)〜4, 0 = 無効 */
 export type Priority = 0 | 1 | 2 | 3 | 4;

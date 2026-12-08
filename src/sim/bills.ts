@@ -77,10 +77,10 @@ export function billWanted(w: World, b: Bill, exclude?: Thing): boolean {
 }
 
 /** この作業台で今作る注文（キューの上から、作る必要があって材料がそろうもの） */
-export function pickBill(w: World, bench: Bench): Bill | null {
+export function pickBill(w: World, bench: Bench, can?: (recipe: string) => boolean): Bill | null {
   for (const b of w.bills) {
     const r = RECIPE_BY_KEY[b.recipe];
-    if (!r || (r.bench ?? 'stove') !== bench || !billWanted(w, b)) continue;
+    if (!r || (r.bench ?? 'stove') !== bench || !billWanted(w, b) || (can && !can(b.recipe))) continue;
     if (w.canMake(r.ingredients, allowOf(w, b))) return b;
   }
   return null;

@@ -33,6 +33,8 @@ export interface ThingDef {
   paint?: 'path' | 'rect' | 'single'; // ドラッグ時の塗り方
   crop?: string; // 作物なら CropDef の key
   workbench?: Bench; // 作業台（どのレシピを作るか）
+  /** 建てるのに必要な建設スキルのレベル（足りない住人は建てない。BUILD_SKILL で設定） */
+  skill?: number;
   /** 美しさ（RimWorld と同じ単位。品質で倍率。1つの物は1回だけ数える） */
   beauty?: number;
   /** 床の清潔さ（床だけ。0 が基準） */
@@ -326,6 +328,18 @@ for (const m of MAGIC_BENCHES) {
     magic: { effect: 'bench', max: 10, perDay: 0, radius: 0 }, benchSpeed: m.speed, upgradeOf: m.base,
   });
 }
+
+/**
+ * 建てるのに必要な建設スキル（目安: すぐできる・寝床 0・簡単 2・標準 3〜4・難しい 5〜8・高度 9〜12）。載っていないものは0
+ */
+export const BUILD_SKILL: Record<string, number> = {
+  wall: 2, door: 2, floor: 2, carpet: 2, table: 2, chair: 2, trough: 2, rug2x2: 2, rug2x3: 2, rug3x2: 2, rug3x3: 2, rug4x4: 3, rug5x5: 3,
+  stove: 3, craftbench: 3, researchbench: 3, boardgame: 3, table2x2: 3, table2x3: 3, bookshelf: 3, swing: 3, animalbed: 3, butcher: 3, millstone: 3,
+  table3x3: 4, sofa: 4, sewbench: 4, artbench: 4, lamp: 4, spiketrap: 4,
+  crematorium: 5, manastove: 6, manacraft: 6, manaresearch: 6, manasew: 6, hotspring: 6, climate: 6, fridge: 6, growth: 6, healing: 6,
+  freezer: 7, guard: 7, manawell: 9, manaantenna: 9, manaforge: 10,
+};
+for (const t of THINGS) if (BUILD_SKILL[t.key]) t.skill = BUILD_SKILL[t.key];
 
 export const THING_BY_KEY = Object.fromEntries(THINGS.map((t) => [t.key, t])) as Record<string, ThingDef>;
 export const BUILDABLE = THINGS.filter((t) => t.cost && !t.crafted);

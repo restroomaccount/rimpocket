@@ -374,9 +374,11 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .bitems > p { margin: 8px 0; }
 .bcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .bcard {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; height: 86px; padding: 5px 3px 4px;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; height: 86px; padding: 5px 3px 4px;
   border: 1.5px solid var(--panel-2); border-radius: 10px; background: #fff; color: var(--ink);
 }
+.bcard .bskill { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 9px; font-weight: 700; color: var(--muted); }
+.bcard .bskill.warn { color: #c0543c; }
 .bcard img { width: 32px; height: 32px; flex: none; object-fit: contain; }
 .bcard .bname {
   font-size: 12px; font-weight: 700; line-height: 1.2; text-align: center; width: 100%;

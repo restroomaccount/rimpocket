@@ -1,10 +1,10 @@
 import { Sheet } from './Sheet';
 import type { Game } from '../game';
 import { useState } from 'preact/hooks';
-import { RECIPES, RECIPE_BY_KEY, ingredientChoices, ingredientName, productOf, recipeLabel, recipeStuffGroup, type RecipeDef } from '../data/recipes';
+import { RECIPES, RECIPE_BY_KEY, ingredientChoices, ingredientName, productOf, recipeLabel, recipeSkill, recipeStuffGroup, type RecipeDef } from '../data/recipes';
 import { addBill, billAllows, billWanted, moveBill, removeBill, stuffUnlocked, type Bill, type BillMode } from '../sim/bills';
 import { isStuffGroup } from '../data/stuff';
-import { workLabel } from '../data/work';
+import { SKILL_NAME, workLabel } from '../data/work';
 import type { World } from '../sim/world';
 import { MEAL_TIERS } from '../data/foods';
 import { GEAR_BY_KEY, SLOT_NAME } from '../data/gear';
@@ -256,6 +256,7 @@ function TargetsView({ game }: { game: Game }) {
                 <div class="muted small">
                   {x.paused ? <span class="neg">一時停止中・</span> : !wanted && x.mode === 'until' ? <span>足りている・</span> : null}
                   {billProgress(w, x, r)}・{billMaterials(r, x)}
+                  <SkillNeed w={w} recipe={r} />
                 </div>
               </div>
               <button class="step mini" disabled={i === 0} onClick={act(() => moveBill(w, x, -w.bills.indexOf(x) + w.bills.indexOf(queue[i - 1])))} aria-label="上へ">↑</button>
@@ -280,7 +281,7 @@ function TargetsView({ game }: { game: Game }) {
                     <img class="ricon" src={itemIcon(productOf(r))} alt="" />
                     <div class="grow">
                       <b>{recipeLabel(r)}</b>
-                      <div class="muted small">在庫{productCount(w, productOf(r))}{!r.butcher && `・${billMaterials(r)}`}</div>
+                      <div class="muted small">在庫{productCount(w, productOf(r))}{!r.butcher && `・${billMaterials(r)}`}<SkillNeed w={w} recipe={r} /></div>
                     </div>
                     <span class="step mini">＋</span>
                   </li>
@@ -294,6 +295,14 @@ function TargetsView({ game }: { game: Game }) {
       {edit && <BillEditor game={game} recipe={edit.recipe} bill={edit.bill} onClose={() => (setEdit(null), setAdding(false))} />}
     </>
   );
+}
+
+/** 必要スキル（足りる住人がいなければ赤で） */
+function SkillNeed({ w, recipe }: { w: World; recipe: RecipeDef }) {
+  const { skill, level } = recipeSkill(recipe);
+  if (!level) return null;
+  const ng = w.bestSkill(skill) < level;
+  return <span class={ng ? 'neg' : ''}>・{SKILL_NAME[skill]}Lv{level}以上{ng ? '（作れる住人がいない）' : ''}</span>;
 }
 
 /** 注文の設定（材料・方式・数）。bill があれば編集、なければ新しい注文 */
@@ -334,7 +343,7 @@ function BillEditor({ game, recipe, bill, onClose }: { game: Game; recipe: strin
     <div class="modal-back" onClick={onClose}>
       <div class="modal bill-editor" onClick={(e) => e.stopPropagation()}>
         <h3><img class="ricon" src={itemIcon(productOf(r))} alt="" /> {recipeLabel(r)}{bill ? 'の注文' : 'を注文'}</h3>
-        <p class="small muted">材料：{Object.entries(r.ingredients).map(([k, x]) => `${ingredientName(k)}${x}`).join('・') || 'なし'}・{workLabel(r.work)}</p>
+        <p class="small muted">材料：{Object.entries(r.ingredients).map(([k, x]) => `${ingredientName(k)}${x}`).join('・') || 'なし'}・{workLabel(r.work)}<SkillNeed w={w} recipe={r} /></p>
         {slots.map((k) => (
           <div class="bill-slot">
             <div class="small"><b>{ingredientName(k)}</b>{k === stuffGroup ? '（材質になる）' : ''}に使ってよい材料</div>

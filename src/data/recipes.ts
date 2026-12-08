@@ -3,6 +3,7 @@ import { SCULPTURES, THING_BY_KEY, type Bench } from './things';
 import { APPAREL, TIER_RESEARCH, TIER_WORK } from './apparel';
 import { FLOUR_RECIPE, FOOD_CAT_NAME, MEALS, keyCat } from './foods';
 import { STUFF_GROUP_BY_KEY, isStuffGroup, stuffGroupOf } from './stuff';
+import type { SkillKey } from './work';
 
 /** 料理レシピ（調理台で作る） */
 export interface RecipeDef {
@@ -22,6 +23,8 @@ export interface RecipeDef {
   stuff?: string;
   /** 素材ごとに必要な研究（スチールの剣は鍛冶） */
   stuffResearch?: Record<string, string>;
+  /** 必要なスキルのレベル（スキルは作業台で決まる: benchSkill）。足りない住人は作らない */
+  skill?: number;
 }
 
 /** 目標数の「無制限」（材料がある限り作り続ける） */
@@ -73,7 +76,37 @@ export const RECIPES: RecipeDef[] = [
   ...SCULPTURES.map((s): RecipeDef => ({ key: packKey(s.key), ingredients: { '@solid': s.amount }, stuff: 'wood', work: s.work, bench: 'art' })),
 ];
 
+/**
+ * 必要スキル（目安: すぐできる 0・簡単 2・標準 3〜4・難しい 5〜8・高度 9〜12）。
+ * 衣服は段階ごと（簡単な服2・手の込んだ服4・特別な服6）。載っていないものは0
+ */
+export const RECIPE_SKILL: Record<string, number> = {
+  // 料理（料理スキル）
+  soup: 0, onigiri: 0, porridge: 0, meatball: 2, omelette: 2, bread: 2, nikuman: 2, dango: 2,
+  steak: 3, nikujaga: 3, friedrice: 3, takikomi: 3, cookie: 3, pudding: 3,
+  meatpie: 4, pizza: 4, pie: 4, honeycake: 4, chocolate: 4,
+  chococake: 6, omurice: 6, creamstew: 6, gratin: 6, churrasco: 6, curry: 6, feast: 7, gozen: 7,
+  // 製作（製作スキル）
+  club: 0, knife: 2, spear: 2, smallbow: 2, twigstaff: 3, coat: 3, charm: 3, feather: 3, shortbow: 4, salve: 4,
+  sword: 5, hammer: 5, longbow: 6, staff: 6, plate: 6, ring: 6, crossbow: 7, awakenseed: 8, prosthetic: 10,
+  barkcloth: 2, leatherarmor: 4,
+  // 彫刻（芸術スキル）
+  pack_sculpt_small: 3, pack_sculpt_large: 6, pack_sculpt_grand: 9,
+};
+const TIER_SKILL: Record<string, number> = { simple: 2, complex: 4, special: 6 };
+for (const a of APPAREL) RECIPE_SKILL[a.key] ??= TIER_SKILL[a.tier];
+for (const r of RECIPES) if (RECIPE_SKILL[r.key]) r.skill = RECIPE_SKILL[r.key];
+
 export const RECIPE_BY_KEY = Object.fromEntries(RECIPES.map((r) => [r.key, r])) as Record<string, RecipeDef>;
+
+/** 作業台で使うスキル（工作台・裁縫台は製作、彫刻台は芸術、ほかは料理） */
+export function benchSkill(bench: Bench | undefined): SkillKey {
+  return bench === 'craft' || bench === 'sew' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
+}
+/** レシピの必要スキル */
+export function recipeSkill(r: RecipeDef): { skill: SkillKey; level: number } {
+  return { skill: benchSkill(r.bench ?? 'stove'), level: r.skill ?? 0 };
+}
 
 /** できるアイテム */
 export function productOf(r: RecipeDef): string {
