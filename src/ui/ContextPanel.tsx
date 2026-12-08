@@ -7,8 +7,9 @@ import type { Game } from '../game';
 import { TERRAINS } from '../data/terrain';
 import { SPECIES_BY_KEY } from '../data/species';
 import { PawnImg, colonistArt, lookLabel } from './PawnImg';
-import { BENCH_ENERGY_PER_HOUR, THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, maxHp } from '../data/things';
-import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, packKey, unpackDef } from '../data/items';
+import { BENCH_ENERGY_PER_HOUR, THING_BY_KEY, DIR_NAME, footprint, fuelOf, fuelsOf, hasStuff, maxHp, stuffOf, thingCost, thingName as stuffThingName, thingWork } from '../data/things';
+import { resolveCost } from '../data/stuff';
+import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, itemStuff, packKey, stackName, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
@@ -699,8 +700,8 @@ function thingStatus(w: World, th: Thing): string {
   if (th.bp?.from) return th.bp.held ? '再設置の行き先（運んでいる途中）' : '再設置の行き先（取り外し待ち）';
   if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) ? '設置中（梱包品は運び込み済み）' : '設置待ち（しまってある家具を運び込む）';
   if (th.bp) {
-    const mats = Object.entries(d.cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
-    return `設計図（${mats}・${workLabel(d.work ?? 1)}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
+    const mats = Object.entries(thingCost(th.def, stuffOf(th))).map(([k, n]) => `${ITEM_BY_KEY[k].name} ${th.bp!.delivered[k] ?? 0}/${n}`).join('・');
+    return `設計図（${mats}・${workLabel(thingWork(th.def, stuffOf(th)))}）${th.bp.progress > 0 ? ` 進捗${Math.round(th.bp.progress * 100)}%` : ''}`;
   }
   if (d.crop) return (th.growth ?? 0) >= 1 ? '収穫できる' : `成長中 ${Math.round((th.growth ?? 0) * 100)}%`;
   if (d.magic && d.magic.effect !== 'bench') {
@@ -735,8 +736,9 @@ function thingStatus(w: World, th: Thing): string {
       const cp = th.craft.corpse;
       return energy + (cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`);
     }
-    const mats = Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, r.ingredients, th.craft!.delivered)}/${n}`).join('・');
-    return energy + (`${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を準備中（${mats}・${workLabel(r.work)}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`);
+    const ing = resolveCost(r.ingredients, th.craft.stuff);
+    const mats = Object.entries(ing).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, ing, th.craft!.delivered)}/${n}`).join('・');
+    return energy + (`${ITEM_BY_KEY[productOf(r)] ? itemName(productOf(r), 0, th.craft.stuff) : recipeLabel(r)}を準備中（${mats}・${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`);
   }
   if (d.grave) {
     if (!th.buried) return '空いているお墓（死体を選んで「埋葬する」か、下の一覧から選ぶ）';
@@ -769,7 +771,7 @@ function lightLabel(l: number): string {
 
 /** 品質つきの名前（標準は付けない） */
 function thingName(th: Thing): string {
-  return `${quality(th.q).prefix}${THING_BY_KEY[th.def].name}`;
+  return `${quality(th.q).prefix}${stuffThingName(th)}`;
 }
 
 /** 美しさ・値打ち（家具・床など設置物） */
@@ -777,11 +779,11 @@ function decorLine(th: Thing): string {
   const d = THING_BY_KEY[th.def];
   if (th.bp || !d.cost) return '';
   const parts: string[] = [];
-  const m = maxHp(th.def);
+  const m = maxHp(th.def, stuffOf(th));
   if (m) parts.push(`耐久度${Math.ceil(th.hp ?? m)}/${m}`);
   if (d.quality) parts.push(`品質：${quality(th.q).name}`);
-  if (d.beauty) parts.push(`美しさ${fmtNum(thingBeauty(th))}`);
-  parts.push(`値打ち${Math.round(thingValue(th.def, th.q))}`);
+  if (d.beauty !== undefined && thingBeauty(th)) parts.push(`美しさ${fmtNum(thingBeauty(th))}`);
+  parts.push(`値打ち${Math.round(thingValue(th.def, th.q, stuffOf(th)))}`);
   return parts.join('・');
 }
 const fmtNum = (v: number) => (Math.abs(v) >= 10 ? String(Math.round(v)) : String(Math.round(v * 100) / 100));
@@ -822,7 +824,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
   const t = TERRAINS[w.map.get(x, y)];
   const main = w.mainAt(i), floor = w.floorAt(i);
   // 複製: 建築メニューで今選べる物（材料で建てられて研究済み）なら同じ物を置く道具にする
-  const dup = [main, floor].find((th) => th && THING_BY_KEY[th.def].cost && w.canBuild(th.def));
+  const dup = [main, floor].find((th) => th && THING_BY_KEY[th.def].cost && !THING_BY_KEY[th.def].crafted && w.canBuild(th.def, stuffOf(th)));
   const item = w.items.get(i);
   const des = w.designations.get(i) ?? (w.mainAt(i) ? w.designations.get(w.idx(w.mainAt(i)!.x, w.mainAt(i)!.y)) : undefined);
   const c = w.colonistAt(x, y);
@@ -851,7 +853,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
       {item?.keep?.corpse && <CorpseInfoView game={game} i={i} s={item} />}
       {item && !item.keep?.corpse && (
         <p class="small">
-          {itemName(item.def, item.q)}{ITEM_BY_KEY[item.def].mealTier ? `（${MEAL_TIER_NAME[ITEM_BY_KEY[item.def].mealTier!]}）` : ''} ×{item.count}
+          {stackName(item)}{ITEM_BY_KEY[item.def].mealTier ? `（${MEAL_TIER_NAME[ITEM_BY_KEY[item.def].mealTier!]}）` : ''} ×{item.count}
           {` ・ ${fmtKg(ITEM_BY_KEY[item.def].mass * item.count)}（1個${fmtKg(ITEM_BY_KEY[item.def].mass)}・1回で${carryLimit(item.def)}個まで運べる）`}
           {ITEM_BY_KEY[item.def].spoilDays && ` ・ ${freshness(w, i, item)}`}
           {item.keep?.fuel !== undefined && ` ・ ${ITEM_BY_KEY[fuelOf(THING_BY_KEY[unpackDef(item.def) ?? ''] ?? {})].name} ${item.keep.fuel.toFixed(1)}`}
@@ -868,7 +870,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           </button>
         )}
         {dup && (
-          <button class="btn ghost" onClick={() => game.setTool({ kind: 'build', def: dup.def, rot: THING_BY_KEY[dup.def].rotatable ? dup.rot ?? 0 : undefined })}>
+          <button class="btn ghost" onClick={() => game.setTool({ kind: 'build', def: dup.def, rot: THING_BY_KEY[dup.def].rotatable ? dup.rot ?? 0 : undefined, ...(hasStuff(dup.def) ? { stuff: stuffOf(dup) } : {}) })}>
             ⧉ 複製
           </button>
         )}
@@ -891,7 +893,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           </>
         )}
         {item && unpackDef(item.def) && (
-          <button class="btn" onClick={() => game.setTool({ kind: 'build', def: unpackDef(item.def)!, pack: true })}>設置する</button>
+          <button class="btn" onClick={() => game.setTool({ kind: 'build', def: unpackDef(item.def)!, pack: true, stuff: itemStuff(item) })}>設置する</button>
         )}
         {(des || main?.bp || floor?.bp) && <button class="btn danger" onClick={act(() => w.cancelAt(x, y))}>取り消し</button>}
         {item && (
@@ -934,7 +936,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
               el.value = '';
               if (!o) return;
               const why = orderPickup(o, w, i);
-              game.addLog(why ? `${o.name}: ${why}` : `${o.name}が${itemName(item.def, item.q)}を拾いに行く`);
+              game.addLog(why ? `${o.name}: ${why}` : `${o.name}が${stackName(item)}を拾いに行く`);
               game.changed.emit();
             }}
           >
@@ -985,7 +987,7 @@ function InvView({ game, u, kg, drop }: { game: Game; u: HasInv & { x: number; y
           <li>
             <img class="ricon" src={itemIcon(u.carry.def)} alt="" />
             <span class="grow">
-              {itemName(u.carry.def, u.carry.q)}×{u.carry.count}
+              {stackName(u.carry)}×{u.carry.count}
               <span class="muted small">（手に持っている）</span>
             </span>
           </li>
@@ -997,7 +999,7 @@ function InvView({ game, u, kg, drop }: { game: Game; u: HasInv & { x: number; y
           <li>
             <img class="ricon" src={itemIcon(s.def)} alt="" />
             <span class="grow">
-              {itemName(s.def, s.q)}×{s.count}
+              {stackName(s)}×{s.count}
               <span class="muted small">{tag(s)}{!s.pinned && !s.stolen && isKitFood(s.def) ? '（食料）' : ''}</span>
             </span>
             {drop && (

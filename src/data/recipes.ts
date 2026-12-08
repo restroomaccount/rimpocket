@@ -2,6 +2,7 @@ import { ITEM_BY_KEY, packKey, unpackDef } from './items';
 import { SCULPTURES, THING_BY_KEY, type Bench } from './things';
 import { APPAREL, TIER_RESEARCH, TIER_WORK } from './apparel';
 import { FLOUR_RECIPE, FOOD_CAT_NAME, MEALS, keyCat } from './foods';
+import { STUFF_GROUP_BY_KEY, isStuffGroup } from './stuff';
 
 /** 料理レシピ（調理台で作る） */
 export interface RecipeDef {
@@ -17,6 +18,8 @@ export interface RecipeDef {
   name?: string;
   /** 1回でできる数（省略時は1） */
   count?: number;
+  /** 素材グループの材料の既定の素材（工数はこの素材のときの値。src/data/stuff.ts） */
+  stuff?: string;
 }
 
 /** 目標数の「無制限」（材料がある限り作り続ける） */
@@ -60,7 +63,7 @@ export const RECIPES: RecipeDef[] = [
   { key: 'butcher_animal', name: '動物を解体', product: 'meat', butcher: 'animal', ingredients: { [CORPSE_ANIMAL]: 1 }, work: 0, bench: 'butcher' },
   { key: 'butcher_human', name: '人の死体を解体', product: 'humanmeat', butcher: 'human', ingredients: { [CORPSE_HUMAN]: 1 }, work: 0, bench: 'butcher' },
   // 彫刻台（芸術）: 梱包された彫刻ができる
-  ...SCULPTURES.map((s): RecipeDef => ({ key: packKey(s.key), ingredients: { [s.material]: s.amount }, work: s.work, bench: 'art' })),
+  ...SCULPTURES.map((s): RecipeDef => ({ key: packKey(s.key), ingredients: { '@solid': s.amount }, stuff: 'wood', work: s.work, bench: 'art' })),
 ];
 
 export const RECIPE_BY_KEY = Object.fromEntries(RECIPES.map((r) => [r.key, r])) as Record<string, RecipeDef>;
@@ -73,6 +76,7 @@ export function productOf(r: RecipeDef): string {
 export function ingredientName(k: string): string {
   const cat = keyCat(k);
   if (cat) return `${FOOD_CAT_NAME[cat]}（何でも）`;
+  if (isStuffGroup(k)) return `${STUFF_GROUP_BY_KEY[k].name}（1種類）`;
   return k === CORPSE_ANIMAL ? '新鮮な動物の死体' : k === CORPSE_HUMAN ? '新鮮な人の死体' : ITEM_BY_KEY[k]?.name ?? k;
 }
 

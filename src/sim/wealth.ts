@@ -8,7 +8,8 @@
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { ENEMY_BY_KEY, GEAR_POINTS_PER_VALUE } from '../data/enemies';
 import { itemValue, thingValue } from '../data/factions';
-import { ITEM_BY_KEY } from '../data/items';
+import { ITEM_BY_KEY, itemStuff } from '../data/items';
+import { stuffOf } from '../data/things';
 import { TICKS_PER_DAY } from '../core/time';
 import type { World } from './world';
 
@@ -30,12 +31,12 @@ export function animalValue(def: string): number {
 /** コロニーの資産価値（内訳つき） */
 export function colonyWealth(w: World): Wealth {
   let items = 0, buildings = 0, gear = 0, animals = 0;
-  for (const s of w.items.values()) if (ITEM_BY_KEY[s.def]?.group !== 'corpse') items += itemValue(s.def, s.q ?? 0) * s.count;
-  for (const t of w.things.values()) if (!t.bp) buildings += thingValue(t.def, t.q ?? 0);
+  for (const s of w.items.values()) if (ITEM_BY_KEY[s.def]?.group !== 'corpse') items += itemValue(s.def, s.q ?? 0, itemStuff(s)) * s.count;
+  for (const t of w.things.values()) if (!t.bp) buildings += thingValue(t.def, t.q ?? 0, stuffOf(t));
   for (const c of w.colonists) {
     for (const g of Object.values(c.gear)) if (g) gear += itemValue(g.def, g.q ?? 0);
-    if (c.carry) items += itemValue(c.carry.def, c.carry.q ?? 0) * c.carry.count;
-    for (const st of c.inv ?? []) items += itemValue(st.def, st.q ?? 0) * st.count;
+    if (c.carry) items += itemValue(c.carry.def, c.carry.q ?? 0, itemStuff(c.carry)) * c.carry.count;
+    for (const st of c.inv ?? []) items += itemValue(st.def, st.q ?? 0, itemStuff(st)) * st.count;
   }
   for (const a of w.animals) if (a.tame && !a.gone && !a.summon) animals += animalValue(a.def);
   return { items, buildings, gear, animals, total: items + buildings + gear + animals };

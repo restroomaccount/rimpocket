@@ -17,8 +17,9 @@ import { quality, rollQuality } from '../data/quality';
 import { FILTHS, impressiveTier } from './roomStats';
 import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, WEED_EYE_SHARE, cropThingKey, cropYieldMult, harvestYieldMult, weedEyeApplies } from '../data/crops';
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
-import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf } from '../data/things';
-import type { Thing } from './types';
+import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf, stuffOf } from '../data/things';
+import { stuffRatio } from '../data/stuff';
+import type { Thing, ThingKeep } from './types';
 import { invAdd, invOf, invRoom, invTake, isKitFood } from './inventory';
 import { haulStep, unloadStep } from './haul';
 import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, painThought, roomThoughtLabel, spaceThought } from '../data/thoughts';
@@ -1051,7 +1052,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!th || !box) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
-        if (!s || !w.ingredientFits(job.def!, s)) return 'fail';
+        if (!s || !w.ingredientFits(job.def!, s, w.packStuff(th))) return 'fail';
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
@@ -1065,7 +1066,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         if (c.carry) {
-          const need = w.materialNeeds(th).find(([k]) => w.ingredientFits(k, c.carry!))?.[1] ?? 0;
+          const need = w.materialNeeds(th).find(([k]) => w.ingredientFits(k, c.carry!, w.packStuff(th)))?.[1] ?? 0;
           const n = Math.min(need, c.carry.count);
           box[c.carry.def] = (box[c.carry.def] ?? 0) + n;
           // 解体する死体は情報ごと預ける
@@ -1083,7 +1084,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       // 0: 元の家具へ 1: 取り外し 2: 行き先へ 3: 据え付け
       const bp = w.things.get(job.targetId!);
       if (!bp?.bp?.from) return 'fail';
-      const half = buildTicks(bp.def, 0.4); // 取り外しは建設の4割
+      const half = buildTicks(bp.def, 0.4, stuffOf(bp)); // 取り外しは建設の4割
       if (job.stage === 0 && bp.bp.held) job.stage = 2;
       if (job.stage <= 1) {
         const orig = w.things.get(bp.bp.from);
@@ -1117,7 +1118,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     case 'build': {
       const th = w.things.get(job.targetId!);
       if (!th?.bp) return 'fail';
-      const need = th.bp.pack ? 0 : buildTicks(th.def); // 梱包品の据え付けは手間なし
+      const need = th.bp.pack ? 0 : buildTicks(th.def, 1, stuffOf(th)); // 梱包品の据え付けは手間なし
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, true);
         if (g === 'fail') return 'fail';
@@ -1182,9 +1183,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       // 料理には品質なし。装備などは製作スキルで7段階の品質
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
       const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus) : 0;
+      const stuff = th.craft.stuff;
       th.craft = undefined;
-      stashProduct(c, w, th.x, th.y, product, r.count ?? 1, q);
-      if (q >= 3) w.onLog(`${c.name}が${itemName(product, q)}を作った！`);
+      stashProduct(c, w, th.x, th.y, product, r.count ?? 1, q, stuff ? { stuff } : undefined);
+      if (q >= 3) w.onLog(`${c.name}が${itemName(product, q, stuff)}を作った！`);
       emote(c, w, q >= 1 ? '✨' : q < 0 ? '…' : '♪');
       return 'done';
     }
@@ -1627,7 +1629,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      if (!work(c, w, job, buildTicks(th.def, 0.4), 'construction')) return 'continue'; // 撤去・解体は建設の4割
+      if (!work(c, w, job, buildTicks(th.def, 0.4, stuffOf(th)), 'construction')) return 'continue'; // 撤去・解体は建設の4割
       if (job.kind === 'uninstall') w.uninstallToItem(th);
       else w.deconstruct(th);
       return 'done';
@@ -1714,10 +1716,10 @@ function runJob(c: Colonist, w: World, job: Job): Status {
 /**
  * 作業でできた物をインベントリに入れる（このあと荷下ろしで備蓄所へ運ぶ）。入りきらない分は (x,y) に置く
  */
-function stashProduct(c: Colonist, w: World, x: number, y: number, def: string, count: number, q = 0): void {
+function stashProduct(c: Colonist, w: World, x: number, y: number, def: string, count: number, q = 0, keep?: ThingKeep): void {
   const n = Math.min(count, invRoom(c, def, carryKg(c)));
-  if (n > 0) invAdd(c, q && hasQuality(def) ? { def, count: n, q } : { def, count: n });
-  if (count > n) w.dropItem(x, y, def, count - n, q);
+  if (n > 0) invAdd(c, { ...(q && hasQuality(def) ? { def, count: n, q } : { def, count: n }), ...(keep ? { keep } : {}) });
+  if (count > n) w.dropItem(x, y, def, count - n, q, 0, keep);
   w.version++;
 }
 
@@ -1735,7 +1737,7 @@ export function corpseName(def: string, name?: string): string {
 /** 作業台で今作っているものの工数（解体は死体ごと） */
 export function craftWork(th: Thing): number {
   const r = RECIPE_BY_KEY[th.craft!.recipe];
-  if (!r.butcher) return r.work;
+  if (!r.butcher) return r.work * stuffRatio('makeWork', th.craft!.stuff, r.stuff);
   return (th.craft!.corpse ? ITEM_BY_KEY[th.craft!.corpse.def].corpse?.work : undefined) ?? 20;
 }
 

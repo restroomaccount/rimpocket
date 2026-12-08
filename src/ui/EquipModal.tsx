@@ -1,6 +1,6 @@
 import type { Game } from '../game';
 import { GEAR_BY_KEY, ROLE_NAME, SLOT_NAME, canWear, slotsOf } from '../data/gear';
-import { itemName } from '../data/items';
+import { stackName } from '../data/items';
 import { quality } from '../data/quality';
 import { orderEquip } from '../sim/colonist';
 
@@ -50,7 +50,7 @@ export function EquipModal({ game }: { game: Game }) {
           {items.map(([i, s]) => (
             <li>
               <div class="grow">
-                <b>{itemName(s.def, s.q)}</b>
+                <b>{stackName(s)}</b>
                 <div class="muted small">{gearDesc(s.def, s.q)}</div>
               </div>
               <button

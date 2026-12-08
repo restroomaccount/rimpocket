@@ -1,6 +1,8 @@
 /** UI 用のアイコン（SVG を data URL にしたもの）。描画用テクスチャと同じ絵を使う */
 import { ANIMAL_ART, BUILD, ITEM_ART, cropSvg, packSvg, svg, treeSvg } from './svg';
-import { unpackDef } from '../../data/items';
+import { itemStuff, unpackDef } from '../../data/items';
+import { THING_BY_KEY } from '../../data/things';
+import { recolorSvg, splitStuffKey } from './stuffArt';
 
 const cache = new Map<string, string>();
 const url = (key: string, make: () => string | undefined): string => {
@@ -28,18 +30,48 @@ export function buildArtKey(def: string): string {
     case 'trough': return 'trough_3';
     case 'spiketrap': return 'spiketrap_ready';
     case 'grave': return 'grave_full';
+    case 'wall': return 'wall_1';
+    case 'floor': return 'woodfloor';
+    case 'sculpt_small':
+    case 'sculpt_large':
+    case 'sculpt_grand': return `${def}_wood`;
     default: return BUILD[`${def}_on`] ? `${def}_on` : def;
   }
 }
 
-/** アイテムのアイコン（梱包した家具は木箱つき） */
-export function itemIcon(def: string): string {
-  const packed = unpackDef(def);
-  return url(`i:${def}`, () => (packed ? packSvg(BUILD[buildArtKey(packed)]) : ITEM_ART[def]));
+/**
+ * 材質を考えた絵のキー（BUILD のキー）。壁・床・彫刻は材質ごとの絵、
+ * ほかは既定の材質の絵を塗り分ける（`キー@既定>材質`）
+ */
+export function stuffArtKey(def: string, key: string, stuff: string | undefined): string {
+  const d = THING_BY_KEY[def];
+  const s = stuff ?? d?.stuff;
+  if (!d?.stuff || !s) return key;
+  if (def === 'wall' || def === 'floor') {
+    if (s === 'wood') return def === 'floor' ? 'woodfloor' : key;
+    const stoneKey = def === 'wall' ? key.replace(/^wall/, 'stonewall') : 'stonefloor';
+    return s === 'stone' ? stoneKey : `${stoneKey}@stone>${s}`;
+  }
+  if (def.startsWith('sculpt_')) return `${def}_${s}`;
+  return s === d.stuff ? key : `${key}@${d.stuff}>${s}`;
+}
+/** BUILD の絵（材質の塗り分けキーにも対応） */
+export function buildSvg(key: string): string | undefined {
+  const sp = splitStuffKey(key);
+  if (!sp) return BUILD[key];
+  const base = BUILD[sp.base];
+  return base && recolorSvg(base, sp.from, sp.to);
 }
 
-export function buildIcon(def: string): string {
-  return url(`b:${def}`, () => BUILD[buildArtKey(def)]);
+/** アイテムのアイコン（梱包した家具は木箱つき。stuff: 材質） */
+export function itemIcon(def: string, stuff?: string): string {
+  const packed = unpackDef(def);
+  const st = packed ? stuff ?? itemStuff({ def }) : undefined;
+  return url(`i:${def}@${st ?? ''}`, () => (packed ? packSvg(buildSvg(stuffArtKey(packed, buildArtKey(packed), st)) ?? '') : ITEM_ART[def]));
+}
+
+export function buildIcon(def: string, stuff?: string): string {
+  return url(`b:${def}@${stuff ?? ''}`, () => buildSvg(stuffArtKey(def, buildArtKey(def), stuff)));
 }
 
 const cross = svg(32, 32, '<path d="M9 9 L23 23 M23 9 L9 23" stroke="#b84a3a" stroke-width="4" stroke-linecap="round"/>');

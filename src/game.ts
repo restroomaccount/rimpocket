@@ -2,7 +2,7 @@ import type { Slot } from './data/gear';
 import { Emitter } from './core/emitter';
 import { storage } from './core/storage';
 import { formatDate, minuteStamp, toCalendar, TICKS_PER_SECOND, type Speed } from './core/time';
-import { THING_BY_KEY } from './data/things';
+import { THING_BY_KEY, thingName } from './data/things';
 import { World } from './sim/world';
 import { BIOME_BY_KEY } from './data/biomes';
 import type { Designation } from './sim/types';
@@ -19,7 +19,7 @@ export type Selection =
 
 /** 建築タブで選ぶ道具 */
 export type Tool =
-  | { kind: 'build'; def: string; rot?: number; /** 家具の再設置: 動かす家具のID */ moveId?: number; /** 梱包した家具から設置 */ pack?: boolean }
+  | { kind: 'build'; def: string; rot?: number; /** 家具の再設置: 動かす家具のID */ moveId?: number; /** 梱包した家具から設置 */ pack?: boolean; /** 材質（素材グループのある物） */ stuff?: string }
   | { kind: 'designate'; type: Designation }
   | { kind: 'cancel' }
   | { kind: 'zone'; zone: ZoneKind | 'clear'; /** 拡張: このゾーンにつながるマスはここへ合流させる */ extend?: number }
@@ -57,6 +57,15 @@ const MIN_STEPS_CAP = 120;
  * ゲーム進行の司令塔。シミュレーション(World)を固定tickで進め、
  * UIへは変化通知(changed)だけを送る。描画は view 側が world を読む。
  */
+const STUFF_PREF_KEY = 'rimpocket.stuffPref';
+function loadStuffPref(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(STUFF_PREF_KEY) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 export class Game {
   world!: World;
   speed: Speed = 1;
@@ -209,6 +218,17 @@ export class Game {
     this.changed.emit();
   }
 
+  /** 設置物ごとに最後に選んだ材質（次に選ぶときの初期値。端末に覚える） */
+  stuffPref: Record<string, string> = loadStuffPref();
+  setStuffPref(def: string, stuff: string): void {
+    this.stuffPref[def] = stuff;
+    try {
+      localStorage.setItem(STUFF_PREF_KEY, JSON.stringify(this.stuffPref));
+    } catch {
+      // 保存できなくても動く
+    }
+  }
+
   setTool(t: Tool | null): void {
     // 同じ物の向きを変えただけならプレビューはそのまま
     if (!(t?.kind === 'build' && this.tool?.kind === 'build' && t.def === this.tool.def)) this.pending = null;
@@ -229,8 +249,8 @@ export class Game {
   pendingProblem(): string | null {
     const t = this.tool, p = this.pending;
     if (!p || t?.kind !== 'build') return null;
-    if (t.pack && this.world.packsAvailable(t.def) <= 0) return `しまってある${THING_BY_KEY[t.def].name}がありません`;
-    return this.world.placeProblem(t.def, p.x, p.y, t.rot ?? 0, t.moveId || t.pack ? -1 : 0);
+    if (t.pack && this.world.packsAvailable(t.def, t.stuff) <= 0) return `しまってある${thingName({ def: t.def, stuff: t.stuff })}がありません`;
+    return this.world.placeProblem(t.def, p.x, p.y, t.rot ?? 0, t.moveId || t.pack ? -1 : 0, t.stuff);
   }
   confirmPending(): void {
     const p = this.pending;
@@ -245,7 +265,7 @@ export class Game {
       if (th) this.selection = { kind: 'tile', x: th.x, y: th.y };
     }
     // 梱包品から設置: しまってある分がなくなったら終わり
-    if (t?.kind === 'build' && t.pack && this.world.packsAvailable(t.def) <= 0) this.tool = null;
+    if (t?.kind === 'build' && t.pack && this.world.packsAvailable(t.def, t.stuff) <= 0) this.tool = null;
     this.changed.emit();
   }
 
@@ -282,7 +302,7 @@ export class Game {
     let n = 0;
     for (const [x, y] of tiles) {
       switch (t.kind) {
-        case 'build': n += +(t.moveId ? w.placeReinstall(t.moveId, x, y, t.rot ?? 0) : t.pack ? w.placeInstall(t.def, x, y, t.rot ?? 0) : w.placeBlueprint(t.def, x, y, t.rot ?? 0)); break;
+        case 'build': n += +(t.moveId ? w.placeReinstall(t.moveId, x, y, t.rot ?? 0) : t.pack ? w.placeInstall(t.def, x, y, t.rot ?? 0, t.stuff) : w.placeBlueprint(t.def, x, y, t.rot ?? 0, t.stuff)); break;
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
         case 'zone':

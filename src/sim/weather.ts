@@ -1,7 +1,7 @@
 import { TICKS_PER_HOUR } from '../core/time';
 import { BIOME_BY_KEY } from '../data/biomes';
 import { TERRAINS } from '../data/terrain';
-import { THING_BY_KEY } from '../data/things';
+import { THING_BY_KEY, thingName } from '../data/things';
 import {
   LIGHTNING_BURN, LIGHTNING_DAMAGE, SKIES, SKY_BY_KEY, SNOW_BACK_TEMP, SNOW_MAX, SNOW_TEMP, isRainy, type SkyKind,
 } from '../data/weather';
@@ -88,7 +88,7 @@ export function strikeLightning(w: World, i: number): void {
   const th = w.mainAt(i);
   let hit = '';
   if (th && !th.bp && w.thingHp(th) > 0) {
-    hit = THING_BY_KEY[th.def].name;
+    hit = thingName(th);
     w.damageThing(th, LIGHTNING_DAMAGE, '落雷');
   } else if (TERRAINS[w.map.tiles[i]].hp) w.damageRock(i, LIGHTNING_DAMAGE);
   const burn = () => LIGHTNING_BURN[0] + w.rng.int(LIGHTNING_BURN[1] - LIGHTNING_BURN[0] + 1);

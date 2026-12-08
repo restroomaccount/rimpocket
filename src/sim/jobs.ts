@@ -4,7 +4,7 @@ import { hasTrait } from './traits';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { cropThingKey } from '../data/crops';
-import { RECIPES, TARGET_UNLIMITED, productOf, type RecipeDef } from '../data/recipes';
+import { RECIPES, RECIPE_BY_KEY, TARGET_UNLIMITED, productOf, type RecipeDef } from '../data/recipes';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { Animal } from './animals';
@@ -79,7 +79,7 @@ function deliveryCandidate(c: Colonist, w: World, th: Thing, stacks: [number, It
   for (const [def, need] of w.materialNeeds(th)) {
     let best = -1, bestD = Infinity;
     for (const [si, s] of stacks) {
-      if (!w.ingredientFits(def, s) || w.isReserved(`item:${si}`, c.id)) continue;
+      if (!w.ingredientFits(def, s, w.packStuff(th)) || w.isReserved(`item:${si}`, c.id)) continue;
       const dd = octile(w, si, ti);
       if (dd < bestD) (bestD = dd), (best = si);
     }
@@ -409,7 +409,9 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
     if (!th.craft) {
       const r = pickRecipe(w, bench);
       if (!r) continue;
-      th.craft = { recipe: r, delivered: {}, progress: 0 };
+      // 素材グループの材料は、ここで使う素材を1つに決める
+      const stuff = w.pickStuff(RECIPE_BY_KEY[r].ingredients);
+      th.craft = { recipe: r, delivered: {}, progress: 0, ...(stuff ? { stuff } : {}) };
       w.version++;
     }
     if (w.materialNeeds(th).length === 0) {

@@ -26,6 +26,8 @@ export interface ThingKeep {
   /** 品質（設置の設計図が預かっている梱包品の品質） */
   q?: number;
   corpse?: CorpseInfo;
+  /** 材質（梱包した家具・彫刻。src/data/stuff.ts） */
+  stuff?: string;
 }
 
 /** 死体の情報 */
@@ -70,7 +72,7 @@ export interface Thing {
    */
   bp?: { delivered: Record<string, number>; progress: number; from?: number; held?: Thing; /** 梱包アイテムから設置 */ pack?: boolean; keep?: ThingKeep; /** 壁の上に置いたドア: 下の壁の id（完成時に壁を解体。それまでマスは壁のもの） */ onWall?: number };
   /** 作業台で作っているもの（材料を運び込んでから調理） */
-  craft?: { recipe: string; delivered: Record<string, number>; progress: number; /** 解体する死体（運び込んだもの） */ corpse?: ItemStack };
+  craft?: { recipe: string; delivered: Record<string, number>; progress: number; /** 素材グループに使う素材（決めたら変えない） */ stuff?: string; /** 解体する死体（運び込んだもの） */ corpse?: ItemStack };
   fuel?: number; // 魔法設備の魔石残量
   feed?: number; // 餌箱の中身（満腹何回分か）
   meatFeed?: number; // 餌箱の肉の餌（肉食・雑食が食べる）
@@ -81,6 +83,8 @@ export interface Thing {
   rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
   /** 耐久度（省略 = 満タン。src/data/things.ts の maxHp） */
   hp?: number;
+  /** 材質（素材グループのある物。省略 = 定義の既定の材質。src/data/stuff.ts） */
+  stuff?: string;
   /** お墓に埋葬した死体（at: 埋葬した tick。1年で土に還る） */
   buried?: { name: string; def: string; at: number };
 }

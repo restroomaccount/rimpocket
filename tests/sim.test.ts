@@ -2,7 +2,8 @@ import { TARGET_UNLIMITED } from '../src/data/recipes';
 import { describe, expect, it } from 'vitest';
 import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core/time';
 import { generateMap } from '../src/sim/map';
-import { World } from '../src/sim/world';
+import { World, migrateStuff } from '../src/sim/world';
+import { baseBeauty, maxHp as stuffMaxHp, thingPassCost, thingWork } from '../src/data/things';
 import { ITEMS, ITEM_BY_KEY, STORE_CATEGORIES, corpseStage, storeCat } from '../src/data/items';
 import { spawnHerd } from '../src/sim/animals';
 import { BED_HEAL, activityLabel, activeThoughts, observeCorpses, orderPickup, releaseJob, setItemForbid, setThingForbid } from '../src/sim/colonist';
@@ -1236,7 +1237,7 @@ describe('作業台の立ち位置', () => {
     w.placeBlueprint('researchbench', x, y, 1);
     // 置いた後は立ち位置に物を置けない（床はよい）
     expect(w.placeProblem('chair', x - 1, y)).toMatch('立ち位置');
-    expect(w.canPlace('woodfloor', x - 1, y)).toBe(true);
+    expect(w.canPlace('floor', x - 1, y)).toBe(true);
     expect(w.canPlace('chair', x + 1, y)).toBe(true);
   });
 
@@ -1351,8 +1352,8 @@ describe('ゾーン', () => {
   it('壁の下には床を置けず、床の上には壁を置ける', () => {
     const w = flat();
     expect(w.placeBlueprint('wall', 20, 20)).toBe(true);
-    expect(w.placeProblem('woodfloor', 20, 20, 0, -1)).toBe('壁の下には床を置けません');
-    expect(w.placeBlueprint('woodfloor', 21, 20)).toBe(true);
+    expect(w.placeProblem('floor', 20, 20, 0, -1)).toBe('壁の下には床を置けません');
+    expect(w.placeBlueprint('floor', 21, 20)).toBe(true);
     expect(w.placeBlueprint('wall', 21, 20)).toBe(true);
   });
 
@@ -2071,13 +2072,13 @@ describe('品質（7段階）', () => {
     const w = World.create(6);
     const [hx, hy] = w.home();
     const [x, y] = w.findWalkableNear(hx + 4, hy + 4);
-    const th = w.addThing('sculpt_small_wood', x, y, { q: 3 });
+    const th = w.addThing('sculpt_small', x, y, { q: 3 });
     w.uninstallToItem(th);
-    const s = [...w.items.values()].find((it) => it.def === packKeyQ('sculpt_small_wood'))!;
+    const s = [...w.items.values()].find((it) => it.def === packKeyQ('sculpt_small'))!;
     expect(s.q).toBe(3);
-    expect(w.placeInstall('sculpt_small_wood', x, y)).toBe(true);
+    expect(w.placeInstall('sculpt_small', x, y)).toBe(true);
     run(w, TICKS_PER_DAY / 2);
-    const placed = [...w.things.values()].find((t) => t.def === 'sculpt_small_wood' && !t.bp);
+    const placed = [...w.things.values()].find((t) => t.def === 'sculpt_small' && !t.bp);
     expect(placed?.q).toBe(3);
   });
 
@@ -2087,9 +2088,9 @@ describe('品質（7段階）', () => {
     const [x, y] = w.findWalkableNear(hx + 3, hy);
     w.addThing('artbench', x, y);
     w.dropItem(hx, hy, 'wood', 60);
-    w.cookTargets[packKeyQ('sculpt_small_wood')] = 1;
+    w.cookTargets[packKeyQ('sculpt_small')] = 1;
     run(w, TICKS_PER_DAY * 1.5);
-    expect(w.countItem(packKeyQ('sculpt_small_wood'))).toBe(1);
+    expect(w.countItem(packKeyQ('sculpt_small'))).toBe(1);
   });
 });
 
@@ -2125,7 +2126,7 @@ describe('部屋の評価', () => {
     expect(st.cleanliness).toBeCloseTo(-1);
     expect(st.beauty).toBeCloseTo((-3 * 9) / (20 + 9 / 2));
     const [x, y] = w.xy(at);
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) w.addThing('woodfloor', x + i, y + j);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) w.addThing('floor', x + i, y + j);
     w.tick += 100;
     st = w.roomStatsAt(at)!;
     expect(st.cleanliness).toBeCloseTo(0);
@@ -2142,12 +2143,12 @@ describe('部屋の評価', () => {
     const [hx, hy] = w.home();
     const at = rectRoom(w, hx - 14, hy + 8, 4, 4);
     const [x, y] = w.xy(at);
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) w.addThing('woodfloor', x + i, y + j);
-    const s = w.addThing('sculpt_small_stone', x + 1, y + 1, { q: 1 });
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) w.addThing('floor', x + i, y + j);
+    const s = w.addThing('sculpt_small', x + 1, y + 1, { q: 1, stuff: 'stone' });
     w.tick += 100;
     const st = w.roomStatsAt(at)!;
     expect(st.beauty).toBeCloseTo(100 / (20 + 8));
-    expect(st.wealth).toBeGreaterThan(thingValue('sculpt_small_stone', 1));
+    expect(st.wealth).toBeGreaterThan(thingValue('sculpt_small', 1, 'stone'));
     expect(w.beautyAt(w.idx(s.x, s.y))).toBeCloseTo(100);
   });
 
@@ -2156,7 +2157,7 @@ describe('部屋の評価', () => {
     const [hx, hy] = w.home();
     const at = rectRoom(w, hx + 10, hy + 2, 4, 5);
     const [x, y] = w.xy(at);
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 4; i++) w.addThing('woodfloor', x + i, y + j);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 4; i++) w.addThing('floor', x + i, y + j);
     const bed = w.addThing('bed', x + 1, y + 1);
     const c = w.colonists[0];
     w.colonists = [c];
@@ -2202,7 +2203,7 @@ describe('部屋の評価', () => {
     const [x, y] = w.xy(at);
     w.removeThing(w.mainAt(w.idx(x + 1, y - 1))!.id);
     w.addThing('door', x + 1, y - 1);
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) w.addThing('woodfloor', x + i, y + j);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) w.addThing('floor', x + i, y + j);
     w.addFilth(at, 'dirt', 3);
     w.addFilth(w.idx(x + 2, y + 2), 'blood');
     w.setHome([...w.filth.keys()], true); // 掃除するのはコロニーゾーンの中だけ
@@ -2257,7 +2258,7 @@ describe('部屋の評価', () => {
     const [hx, hy] = w.home();
     for (let i = 0; i < 40; i++) {
       const [x, y] = w.findWalkableNear(hx + i % 8, hy + 5);
-      if (!w.floorAt(w.idx(x, y))) w.addThing('woodfloor', x, y);
+      if (!w.floorAt(w.idx(x, y))) w.addThing('floor', x, y);
     }
     w.map.tiles.fill(7); // 岩の地面（汚れを拾わない）
     w.terrainVersion++;
@@ -2271,11 +2272,12 @@ describe('部屋の評価', () => {
 
   it('美しい場所にいると美しさの欲求が上がり、思いが付く', () => {
     const w = World.create(14);
+    w.items.clear();
     const [hx, hy] = w.home();
     const at = rectRoom(w, hx + 6, hy - 10, 5, 5);
     const [x, y] = w.xy(at);
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) w.addThing('woodfloor', x + i, y + j);
-    w.addThing('sculpt_large_manastone', x + 2, y + 2);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) w.addThing('floor', x + i, y + j);
+    w.addThing('sculpt_large', x + 2, y + 2, { stuff: 'manastone' });
     const c = w.colonists[0];
     w.colonists = [c];
     c.x = c.fromX = x;
@@ -2288,6 +2290,7 @@ describe('部屋の評価', () => {
 
   it('セーブ・ロードで汚れと品質が残る。古いセーブ（v19）は芸術スキルが補われ、料理の品質が外れる', () => {
     const w = World.create(15);
+    w.items.clear();
     const [hx, hy] = w.home();
     w.addFilth(w.idx(hx, hy), 'blood', 2);
     w.addThing('chair', hx + 2, hy + 2, { q: 2 });
@@ -2540,7 +2543,7 @@ describe('狩猟・死体・解体・弔い', () => {
   it('お墓は土の地面にだけ掘れる', () => {
     const w = World.create(513);
     const [x, y] = near(w);
-    w.addThing('woodfloor', x, y);
+    w.addThing('floor', x, y);
     expect(w.placeProblem('grave', x, y)).toMatch('土の地面');
   });
 
@@ -3340,7 +3343,7 @@ describe('家畜の世話と調教', () => {
     const a = pet(w, 'cow');
     a.train!.clean = 5;
     const [hx, hy] = w.home();
-    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) w.addThing('woodfloor', hx + x, hy + y);
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) w.addThing('floor', hx + x, hy + y);
     a.zone = 'none';
     w.filth.clear();
     w.colonists = [];
@@ -3517,7 +3520,7 @@ describe('コロニーゾーン・耐久度・壁破り', () => {
     w.map.tiles[w.idx(x, y)] = 3;
     const bed = w.addThing('bed', x, y);
     expect(maxHp('bed')).toBeGreaterThan(0);
-    expect(maxHp('woodfloor')).toBe(0);
+    expect(maxHp('floor')).toBe(0);
     expect(w.damageThing(bed, 10)).toBe(false);
     expect(w.isDamaged(bed)).toBe(true);
     // ゾーンの外なので修理しない
@@ -3672,9 +3675,9 @@ describe('天気・雷・火事・雪', () => {
     expect(thingFlammable('wall')).toBe(true);
     expect(thingFlammable('bed')).toBe(true);
     expect(thingFlammable('tree')).toBe(true);
-    expect(thingFlammable('woodfloor')).toBe(true);
-    expect(thingFlammable('stonewall')).toBe(false);
-    expect(thingFlammable('stonefloor')).toBe(false);
+    expect(thingFlammable('floor')).toBe(true);
+    expect(thingFlammable('wall', 'stone')).toBe(false);
+    expect(thingFlammable('floor', 'stone')).toBe(false);
     expect(itemFlammable('wood')).toBe(true);
     expect(itemFlammable('stone')).toBe(false);
     expect(itemFlammable('silver')).toBe(false);
@@ -3694,7 +3697,7 @@ describe('天気・雷・火事・雪', () => {
     expect(w.fires.map.has(w.idx(cx, cy))).toBe(true);
     // 斜め隣の木の壁へ飛び火する。石の壁には燃え移らない
     const diag = w.addThing('wall', cx + 1, cy + 1);
-    const stone = w.addThing('stonewall', cx - 1, cy);
+    const stone = w.addThing('wall', cx - 1, cy, { stuff: 'stone' });
     let spread = false;
     for (let k = 0; k < 3000 && !spread; k++) {
       w.step();
@@ -7267,7 +7270,7 @@ describe('隕石・汚れ・作業ゲージ', () => {
     const w = World.create(72);
     const c = w.colonists[0];
     openGround(w, c);
-    w.addThing('woodfloor', c.x + 1, c.y);
+    w.addThing('floor', c.x + 1, c.y);
     expect(meteorite(w, [c.x, c.y])).toBe(false);
   });
 
@@ -7353,5 +7356,109 @@ describe('ベッドでの休息', () => {
     expect(bed.dmg).toBeLessThan(none.dmg);
     expect(bed.poison).toBeLessThan(none.poison);
     expect(BED_HEAL).toBeGreaterThan(2);
+  });
+});
+
+describe('材質', () => {
+  /** 物も落ちている物もない、壁を置ける場所 */
+  const openSpot = (w: World, dx: number, dy: number): [number, number] => {
+    const [hx, hy] = w.home();
+    for (let r = 0; r < 20; r++) for (let y = hy + dy - r; y <= hy + dy + r; y++) for (let x = hx + dx - r; x <= hx + dx + r; x++) {
+      if (w.canPlace('wall', x, y) && w.canPlace('wall', x + 1, y) && !w.items.has(w.idx(x, y)) && !w.items.has(w.idx(x + 1, y)) && !w.floorAt(w.idx(x + 1, y))) return [x, y];
+    }
+    throw new Error('no spot');
+  };
+  it('壁を石で置くと材料は石材・耐久が高く・燃えず・解体で石材が戻る', () => {
+    const w = World.create(11);
+    w.items.clear();
+    const [x, y] = openSpot(w, 6, 6);
+    w.research.done.push('masonry');
+    expect(w.placeBlueprint('wall', x, y, 0, 'stone')).toBe(true);
+    const bp = w.mainAt(w.idx(x, y))!;
+    expect(bp.stuff).toBe('stone');
+    expect(w.materialNeeds(bp)).toEqual([['stone', 5]]);
+    expect(stuffMaxHp('wall', 'stone')).toBeGreaterThan(stuffMaxHp('wall', 'wood'));
+    expect(thingWork('wall', 'stone')).toBeGreaterThan(thingWork('wall', 'wood'));
+    w.finishBlueprint(bp);
+    expect(w.thingMaxHp(bp)).toBe(stuffMaxHp('wall', 'stone'));
+    w.deconstruct(bp);
+    expect(w.countItem('stone')).toBeGreaterThanOrEqual(2);
+    expect(w.countItem('wood')).toBe(0);
+  });
+
+  it('石の壁・石の床は研究「石工」が要る。グループにない素材は既定の材質になる', () => {
+    const w = World.create(12);
+    const [x, y] = openSpot(w, 6, -6);
+    w.research.done = w.research.done.filter((k) => k !== 'masonry');
+    expect(w.canBuild('wall', 'stone')).toBe(false);
+    expect(w.placeBlueprint('wall', x, y, 0, 'stone')).toBe(false);
+    expect(w.placeBlueprint('wall', x, y, 0, 'iron')).toBe(true);
+    expect(w.placeBlueprint('carpet', x + 1, y, 0, 'stone')).toBe(true);
+    expect(w.floorAt(w.idx(x + 1, y))!.stuff).toBe('wool');
+  });
+
+  it('扉は材質で通りやすさが変わる・魔石の家具は美しい', () => {
+    expect(thingPassCost('door', 'stone')).toBeGreaterThan(thingPassCost('door', 'wood'));
+    expect(thingPassCost('door', 'wood')).toBeCloseTo(THING_BY_KEY.door.passCost);
+    expect(baseBeauty('chair', 'manastone')).toBeGreaterThan(baseBeauty('chair', 'wood'));
+    expect(baseBeauty('chair', 'wood')).toBe(THING_BY_KEY.chair.beauty);
+  });
+
+  it('撤去すると材質が梱包品に残り、同じ材質で設置し直せる', () => {
+    const w = World.create(13);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 4, hy + 4);
+    const th = w.addThing('chair', x, y, { stuff: 'iron' });
+    w.uninstallToItem(th);
+    const s = [...w.items.values()].find((it) => it.def === packKeyQ('chair'))!;
+    expect(s.keep?.stuff).toBe('iron');
+    expect(w.packsAvailable('chair', 'iron')).toBe(1);
+    expect(w.packsAvailable('chair', 'wood')).toBe(0);
+    expect(w.placeInstall('chair', x, y, 0, 'wood')).toBe(false);
+    expect(w.placeInstall('chair', x, y, 0, 'iron')).toBe(true);
+    run(w, TICKS_PER_DAY / 2);
+    const placed = [...w.things.values()].find((t) => t.def === 'chair' && !t.bp);
+    expect(placed?.stuff).toBe('iron');
+  });
+
+  it('作業台の素材グループは1種類の素材でそろえる（足りない分を混ぜない）', () => {
+    const w = World.create(14);
+    w.items.clear();
+    const [hx, hy] = w.home();
+    expect(w.canMake({ '@solid': 50 })).toBe(false);
+    w.dropItem(hx, hy, 'wood', 30);
+    w.dropItem(hx, hy + 2, 'stone', 30);
+    expect(w.canMake({ '@solid': 50 })).toBe(false);
+    expect(w.pickStuff({ '@solid': 20 })).not.toBeNull();
+    w.dropItem(hx + 2, hy, 'stone', 30);
+    expect(w.pickStuff({ '@solid': 50 })).toBe('stone');
+  });
+
+  it('彫刻台は在庫のある素材で彫刻を作り、材質が付く', () => {
+    const w = World.create(15);
+    w.items.clear();
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 3, hy);
+    w.addThing('artbench', x, y);
+    w.dropItem(hx, hy, 'manastone', 60);
+    w.cookTargets[packKeyQ('sculpt_small')] = 1;
+    run(w, TICKS_PER_DAY * 3);
+    const all = [...w.items.values(), ...w.colonists.flatMap((c) => c.inv ?? [])];
+    expect(all.find((it) => it.def === packKeyQ('sculpt_small'))?.keep?.stuff).toBe('manastone');
+  });
+
+  it('古いセーブ: 石の壁・木の床・彫刻9種は1つの定義＋材質になる', () => {
+    const d = {
+      things: [{ id: 1, def: 'stonewall', x: 0, y: 0 }, { id: 2, def: 'woodfloor', x: 1, y: 0 }, { id: 3, def: 'sculpt_large_manastone', x: 2, y: 0 }, { id: 4, def: 'artbench', x: 3, y: 0, craft: { recipe: 'pack_sculpt_small_stone', delivered: { stone: 10 }, progress: 0 } }],
+      items: [[5, { def: 'pack_sculpt_small_stone', count: 1 }]],
+      cookTargets: { pack_sculpt_small_wood: 1, pack_sculpt_small_stone: 3 },
+    };
+    migrateStuff(d);
+    expect(d.things[0]).toMatchObject({ def: 'wall', stuff: 'stone' });
+    expect(d.things[1]).toMatchObject({ def: 'floor', stuff: 'wood' });
+    expect(d.things[2]).toMatchObject({ def: 'sculpt_large', stuff: 'manastone' });
+    expect(d.things[3].craft).toMatchObject({ recipe: 'pack_sculpt_small', stuff: 'stone' });
+    expect(d.items[0][1]).toMatchObject({ def: 'pack_sculpt_small', keep: { stuff: 'stone' } });
+    expect(d.cookTargets).toEqual({ pack_sculpt_small: 3 });
   });
 });

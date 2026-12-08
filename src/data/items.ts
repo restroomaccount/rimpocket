@@ -3,7 +3,8 @@ export type ItemGroup = 'material' | 'ingredient' | 'meal' | 'gear' | 'furniture
 import { GEAR } from './gear';
 import { NATURAL_ANIMALS } from './animals';
 import { quality } from './quality';
-import { THINGS } from './things';
+import { THINGS, THING_BY_KEY } from './things';
+import { resolveCost, stuffName } from './stuff';
 import { MEALS, TIER_STATS, usesMeat, type FoodCat, type MealTier } from './foods';
 export { MEAL_TIER_NAME, type MealTier } from './foods';
 
@@ -133,7 +134,7 @@ export const ITEMS: ItemDef[] = [
   ...THINGS.filter((t) => t.cost && !t.fixed && (t.category === 'furniture' || t.category === 'defense')).map((t): ItemDef => ({
     key: packKey(t.key), name: `${t.name}（梱包）`, group: 'furniture', store: 'furniture', color: 0xb98b56, stackMax: 1,
     // 材料の重さの6割（最低1kg）
-    mass: Math.max(1, Math.round(Object.entries(t.cost!).reduce((a, [k, n]) => a + n * (MATERIAL_MASS[k] ?? 1), 0) * 0.6)),
+    mass: Math.max(1, Math.round(Object.entries(resolveCost(t.cost, t.stuff)).reduce((a, [k, n]) => a + n * (MATERIAL_MASS[k] ?? 1), 0) * 0.6)),
   })),
   // 死体（1マス1個。新鮮なうちは解体場でお肉に。火葬・埋葬もできる）
   { key: 'corpse_human', name: '人の死体', group: 'corpse', color: 0xd8b8a0, stackMax: 1, mass: 60, corpse: { kind: 'human', meat: 40, item: 'humanmeat', work: butcherWork(60) } },
@@ -173,8 +174,18 @@ export const ITEM_GROUPS: { key: ItemGroup; name: string }[] = [
 ];
 
 /** 品質（-2 粗悪 〜 0 標準 〜 4 幻の一品。src/data/quality.ts）を付けた名前 */
-export function itemName(def: string, q = 0): string {
-  return `${quality(q).prefix}${ITEM_BY_KEY[def]?.name ?? def}`;
+export function itemName(def: string, q = 0, stuff?: string): string {
+  return `${quality(q).prefix}${stuffName(ITEM_BY_KEY[def]?.name ?? def, stuff)}`;
+}
+/** アイテムの材質（梱包した家具は中身の材質。省略時は家具の既定の材質） */
+export function itemStuff(s: { def: string; keep?: { stuff?: string } }): string | undefined {
+  if (s.keep?.stuff) return s.keep.stuff;
+  const p = unpackDef(s.def);
+  return p ? THING_BY_KEY[p]?.stuff : undefined;
+}
+/** アイテムの名前（品質・材質つき） */
+export function stackName(s: { def: string; q?: number; keep?: { stuff?: string } }): string {
+  return itemName(s.def, s.q ?? 0, itemStuff(s));
 }
 
 /** 品質があるアイテム（装備・梱包した家具）。料理や資材にはない */

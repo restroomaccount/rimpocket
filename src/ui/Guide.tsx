@@ -7,7 +7,7 @@ const built = (w: World, def: string) => [...w.things.values()].some((t) => (t.d
 const STEPS: { label: string; hint: string; done: (w: World) => boolean }[] = [
   { label: '備蓄所を作る', hint: '建築→ゾーン→備蓄所。資材や食べ物がここに集まります', done: (w) => w.hasZone('stockpile') },
   { label: '人数分のベッドを置く', hint: '建築→家具→ベッド。地べたで寝ると気分が下がります', done: (w) => [...w.things.values()].filter((t) => t.def === 'bed' && !t.bp && !t.prisoner).length >= w.colonists.length },
-  { label: '壁で囲んで部屋を作る', hint: '建築→壁・扉→壁と扉。部屋は外より気温が安定します', done: (w) => (built(w, 'wall') || built(w, 'stonewall')) && w.roomSizes.size > 0 },
+  { label: '壁で囲んで部屋を作る', hint: '建築→壁・扉→壁と扉。部屋は外より気温が安定します', done: (w) => built(w, 'wall') && w.roomSizes.size > 0 },
   { label: '農業ゾーンを作る', hint: '建築→ゾーン→農業ゾーン。作物はゾーンを選んで変えられます。0℃以下では育ちません', done: (w) => w.hasZone('farm') },
   { label: '調理台を建てる', hint: '料理は生の食材よりずっと気分が上がります', done: (w) => built(w, 'stove') },
   { label: '研究を始める', hint: '研究机を建てて、管理→研究からテーマを選ぶ', done: (w) => !!w.research.current || w.research.done.length > 0 },

@@ -10,7 +10,7 @@
  * 美しさはマスごとの値（beautyGrid）にまとめてから使う。1つの物は置いたマス（左上）でだけ数える。
  */
 import { TERRAINS } from '../data/terrain';
-import { THING_BY_KEY, type ThingDef } from '../data/things';
+import { THING_BY_KEY, baseBeauty, stuffOf, type ThingDef } from '../data/things';
 import { thingValue } from '../data/factions';
 import { qualityBeauty } from '../data/quality';
 import type { Thing } from './types';
@@ -117,13 +117,13 @@ export interface RoomStats {
 // ---------- マスの美しさ・清潔さ ----------
 export function thingBeauty(th: Thing): number {
   const d = THING_BY_KEY[th.def];
-  return th.bp || !d.beauty ? 0 : qualityBeauty(d.beauty, th.q);
+  return th.bp || d.beauty === undefined ? 0 : qualityBeauty(baseBeauty(th.def, stuffOf(th)), th.q);
 }
 
 /** 床（なければ地形）の美しさ。屋外の地形は 0 */
 function groundBeauty(w: World, i: number, indoor: boolean): number {
   const fl = w.floorAt(i);
-  if (fl && !fl.bp) return THING_BY_KEY[fl.def].beauty ?? 0;
+  if (fl && !fl.bp) return baseBeauty(fl.def, stuffOf(fl));
   return indoor ? TERRAINS[w.map.tiles[i]].beauty ?? 0 : 0;
 }
 export function groundCleanliness(w: World, i: number): number {
@@ -227,11 +227,11 @@ export function computeRoomStats(w: World, beautyGrid: Float32Array): Map<number
       const md = m && !m.bp ? THING_BY_KEY[m.def] : undefined;
       a.space += md && occupies(md) ? 0.5 : 1.4;
       const fl = w.floorAt(i);
-      if (fl && !fl.bp) a.wealth += thingValue(fl.def, fl.q);
+      if (fl && !fl.bp) a.wealth += thingValue(fl.def, fl.q, stuffOf(fl));
       if (m && !m.bp && !counted.has(m.id)) {
         counted.add(m.id);
         a.things.push(m);
-        a.wealth += thingValue(m.def, m.q);
+        a.wealth += thingValue(m.def, m.q, stuffOf(m));
       }
       continue;
     }
@@ -251,7 +251,7 @@ export function computeRoomStats(w: World, beautyGrid: Float32Array): Map<number
     for (const r of near) {
       const a = get(r);
       a.beauty += beautyGrid[i];
-      if (m && !m.bp) a.wealth += thingValue(m.def, m.q);
+      if (m && !m.bp) a.wealth += thingValue(m.def, m.q, stuffOf(m));
     }
   }
   const out = new Map<number, RoomStats>();

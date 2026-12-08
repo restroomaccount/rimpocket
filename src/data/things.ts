@@ -1,5 +1,6 @@
 import { WORK_UNIT } from './work';
 import { CROPS, cropThingKey } from './crops';
+import { STUFF_BY_KEY, resolveCost, stuffGroupOf, stuffName, stuffRatio } from './stuff';
 
 /**
  * マップ上の物体（植物・建物・家具）の定義。
@@ -19,7 +20,11 @@ export interface ThingDef {
   /** 大きさ [横, 縦]（向き0のとき。省略時 1×1）。置いたマスが左上 */
   size?: [number, number];
   passCost: number; // 通行時の移動コスト倍率
-  cost?: Record<string, number>; // 建築コスト
+  cost?: Record<string, number>; // 建築コスト（素材グループ `@solid` などを1つまで含められる。src/data/stuff.ts）
+  /** 既定の材質（cost に素材グループがある物。定義の数値はこの材質のときの値） */
+  stuff?: string;
+  /** 材質ごとに必要な研究（石の壁は石工） */
+  stuffResearch?: Record<string, string>;
   work?: number; // 建築の工数（1 = 作業速度100%で60tick。WORK_UNIT）
   cutTicks?: number; // 木・茂みの伐採/採集にかかる作業量 (tick)
   yields?: Record<string, number>; // 伐採/収穫で得る資源
@@ -94,15 +99,11 @@ export const SCULPT_SIZES = [
   { key: 'large', name: '大きな彫刻', base: 100, work: 500, size: 1 },
   { key: 'grand', name: '巨大な彫刻', base: 400, work: 1750, size: 2 },
 ] as const;
-export const SCULPT_MATERIALS = [
-  { key: 'wood', name: '木', beauty: 1 },
-  { key: 'stone', name: '石', beauty: 1 },
-  { key: 'manastone', name: '魔石', beauty: 2.5 },
-] as const;
-export interface SculptureDef { key: string; name: string; material: string; amount: number; beauty: number; work: number; size: number; sizeKey: string }
-export const SCULPTURES: SculptureDef[] = SCULPT_SIZES.flatMap((z) => SCULPT_MATERIALS.map((m) => ({
-  key: `sculpt_${z.key}_${m.key}`, name: `${m.name}の${z.name}`, material: m.key, amount: z.base, beauty: z.base * m.beauty, work: z.work, size: z.size, sizeKey: z.key,
-})));
+export interface SculptureDef { key: string; name: string; amount: number; beauty: number; work: number; size: number; sizeKey: string }
+/** 彫刻は材質（硬い素材）で美しさが変わる（木・石・鉄 ×1、魔石 ×2.5） */
+export const SCULPTURES: SculptureDef[] = SCULPT_SIZES.map((z) => ({
+  key: `sculpt_${z.key}`, name: z.name, amount: z.base, beauty: z.base, work: z.work, size: z.size, sizeKey: z.key,
+}));
 
 export const THINGS: ThingDef[] = [
   { key: 'tree', name: '木', layer: 'main', category: 'plant', blocks: false, passCost: 1.8, cutTicks: 280, yields: { wood: 35 }, matureDays: 10 },
@@ -110,7 +111,7 @@ export const THINGS: ThingDef[] = [
     key: 'bush', name: 'ベリーの茂み', layer: 'main', category: 'plant', blocks: false, passCost: 1.3,
     cutTicks: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
   },
-  { key: 'wall', name: '木の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { wood: 5 }, paint: 'path', hp: 200 },
+  { key: 'wall', name: '壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { '@solid': 5 }, stuff: 'wood', stuffResearch: { stone: 'masonry' }, paint: 'path', hp: 200 },
   // 魔法（バンプサンド）で作る土の壁。建てられない・時間で崩れる（Thing.expireAt）
   { key: 'airwall', name: '見えない壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 300 },
   { key: 'earthwall', name: '土の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
@@ -118,61 +119,61 @@ export const THINGS: ThingDef[] = [
   // 魔法（フォートレス）で立てるマナの壁。建てられない・時間で消える。耐久は熟練度で変わる
   { key: 'manawall', name: 'マナの壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   { key: 'starturret', name: 'ステラタレット', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
-  { key: 'door', name: '木の扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { wood: 10 }, paint: 'path', onWall: true, hp: 150 },
+  { key: 'door', name: '扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { '@solid': 10 }, stuff: 'wood', paint: 'path', onWall: true, hp: 150 },
   // ベッドは 1×2。向き = 足の向く方向（0=下なら枕は上のマス）
-  { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { wood: 25 }, work: 50, paint: 'single', size: [1, 2], rotatable: true, beauty: 1, quality: true },
+  { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { '@solid': 25 }, stuff: 'wood', work: 50, paint: 'single', size: [1, 2], rotatable: true, beauty: 1, quality: true },
   {
     key: 'stove', name: '調理台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 30, stone: 10 }, work: 70, paint: 'path', rotatable: true, workSpot: true, workbench: 'stove',
+    cost: { '@solid': 30, stone: 10 }, stuff: 'wood', work: 70, paint: 'path', rotatable: true, workSpot: true, workbench: 'stove',
   },
   {
     key: 'craftbench', name: '工作台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40, stone: 10 }, work: 75, paint: 'path', rotatable: true, workSpot: true, workbench: 'craft',
+    cost: { '@solid': 40, stone: 10 }, stuff: 'wood', work: 75, paint: 'path', rotatable: true, workSpot: true, workbench: 'craft',
   },
   {
     key: 'researchbench', name: '研究机', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40 }, work: 70, paint: 'path', rotatable: true, workSpot: true, researchBench: true,
+    cost: { '@solid': 40 }, stuff: 'wood', work: 70, paint: 'path', rotatable: true, workSpot: true, researchBench: true,
   },
   {
     key: 'boardgame', name: 'ボードゲーム卓', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 30 }, work: 45, paint: 'path', rotatable: true, beauty: 2, quality: true, joy: { perHour: 0.32, label: 'ボードゲーム', skill: 'social' },
+    cost: { '@solid': 30 }, stuff: 'wood', work: 45, paint: 'path', rotatable: true, beauty: 2, quality: true, joy: { perHour: 0.32, label: 'ボードゲーム', skill: 'social' },
   },
   {
     key: 'table', name: 'テーブル', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 20 }, work: 18, paint: 'path', table: true, beauty: 0.5, quality: true,
+    cost: { '@solid': 20 }, stuff: 'wood', work: 18, paint: 'path', table: true, beauty: 0.5, quality: true,
   },
   {
     key: 'table2x2', name: 'テーブル 2×2', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 50 }, work: 40, paint: 'single', table: true, size: [2, 2], beauty: 1, quality: true,
+    cost: { '@solid': 50 }, stuff: 'wood', work: 40, paint: 'single', table: true, size: [2, 2], beauty: 1, quality: true,
   },
   {
     key: 'table2x3', name: 'テーブル 2×3', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 70 }, work: 55, paint: 'single', table: true, size: [3, 2], rotatable: true, beauty: 1.5, quality: true,
+    cost: { '@solid': 70 }, stuff: 'wood', work: 55, paint: 'single', table: true, size: [3, 2], rotatable: true, beauty: 1.5, quality: true,
   },
   {
     key: 'table3x3', name: 'テーブル 3×3', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 100 }, work: 70, paint: 'single', table: true, size: [3, 3], beauty: 2, quality: true,
+    cost: { '@solid': 100 }, stuff: 'wood', work: 70, paint: 'single', table: true, size: [3, 3], beauty: 2, quality: true,
   },
   {
     key: 'chair', name: '椅子', layer: 'main', category: 'furniture', blocks: false, passCost: 1,
-    cost: { wood: 10 }, work: 12, paint: 'path', seat: true, rotatable: true, beauty: 1, quality: true,
+    cost: { '@solid': 10 }, stuff: 'wood', work: 12, paint: 'path', seat: true, rotatable: true, beauty: 1, quality: true,
   },
   {
     key: 'bookshelf', name: '本棚', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40 }, work: 50, paint: 'path', beauty: 2, quality: true, joy: { perHour: 0.28, label: '読書', skill: 'intellect' },
+    cost: { '@solid': 40 }, stuff: 'wood', work: 50, paint: 'path', beauty: 2, quality: true, joy: { perHour: 0.28, label: '読書', skill: 'intellect' },
   },
   {
     key: 'swing', name: 'ブランコ', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 25, wool: 5 }, work: 35, paint: 'path', beauty: 3, quality: true, joy: { perHour: 0.3, label: 'ブランコ' },
+    cost: { '@solid': 25, wool: 5 }, stuff: 'wood', work: 35, paint: 'path', beauty: 3, quality: true, joy: { perHour: 0.3, label: 'ブランコ' },
   },
   {
     key: 'hotspring', name: '魔法の温泉', layer: 'main', category: 'furniture', blocks: false, passCost: 2,
-    cost: { stone: 40, manastone: 6 }, work: 180, paint: 'single', size: [2, 2], research: 'manastone', beauty: 10,
+    cost: { '@solid': 40, manastone: 6 }, stuff: 'stone', work: 180, paint: 'single', size: [2, 2], research: 'manastone', beauty: 10,
     joy: { perHour: 0.5, label: '温泉', skill: 'magic', thought: 'hotspring' },
   },
   {
     key: 'trough', name: '餌箱', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 20 }, work: 15, paint: 'path', research: 'husbandry', trough: true,
+    cost: { '@solid': 20 }, stuff: 'wood', work: 15, paint: 'path', research: 'husbandry', trough: true,
   },
   {
     key: 'animalspot', name: '家畜の寝床', layer: 'main', category: 'furniture', blocks: false, passCost: 1,
@@ -180,11 +181,11 @@ export const THINGS: ThingDef[] = [
   },
   {
     key: 'animalbed', name: '家畜のベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.3,
-    cost: { wood: 30 }, work: 30, paint: 'path', research: 'husbandry', animalBed: 'bed', beauty: 0.5,
+    cost: { '@solid': 30 }, stuff: 'wood', work: 30, paint: 'path', research: 'husbandry', animalBed: 'bed', beauty: 0.5,
   },
   {
     key: 'lamp', name: '魔法灯', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 10, manastone: 2 }, work: 20, paint: 'path', research: 'manastone',
+    cost: { '@solid': 10, manastone: 2 }, stuff: 'wood', work: 20, paint: 'path', research: 'manastone',
     magic: { effect: 'light', max: 10, perDay: 0.6, radius: 6 }, beauty: 2,
   },
   {
@@ -194,67 +195,62 @@ export const THINGS: ThingDef[] = [
   },
   {
     key: 'climate', name: '温調の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 20, manastone: 4 }, work: 140, paint: 'path', research: 'climate',
+    cost: { '@solid': 20, manastone: 4 }, stuff: 'stone', work: 140, paint: 'path', research: 'climate',
     magic: { effect: 'climate', max: 12, perDay: 1.5, radius: 0 },
   },
   {
     key: 'fridge', name: '冷蔵の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 20, manastone: 4 }, work: 140, paint: 'path', research: 'cooling',
+    cost: { '@solid': 20, manastone: 4 }, stuff: 'stone', work: 140, paint: 'path', research: 'cooling',
     magic: { effect: 'climate', max: 12, perDay: 1.2, radius: 0, target: 3 },
   },
   {
     key: 'freezer', name: '冷凍の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 20, manastone: 6 }, work: 160, paint: 'path', research: 'cooling',
+    cost: { '@solid': 20, manastone: 6 }, stuff: 'stone', work: 160, paint: 'path', research: 'cooling',
     magic: { effect: 'climate', max: 12, perDay: 1.8, radius: 0, target: -8 },
   },
   {
     key: 'growth', name: '豊穣の魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 20, manastone: 5 }, work: 140, paint: 'path', research: 'growth',
+    cost: { '@solid': 20, manastone: 5 }, stuff: 'stone', work: 140, paint: 'path', research: 'growth',
     magic: { effect: 'growth', max: 12, perDay: 1, radius: 4 }, beauty: 3,
   },
   {
     key: 'healing', name: '癒しの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 20, manastone: 5 }, work: 140, paint: 'path', research: 'healing',
+    cost: { '@solid': 20, manastone: 5 }, stuff: 'stone', work: 140, paint: 'path', research: 'healing',
     magic: { effect: 'heal', max: 12, perDay: 1, radius: 4 },
   },
   {
     key: 'guard', name: '守りの魔晶', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 20, iron: 15, manastone: 6 }, work: 170, paint: 'path', research: 'warding',
+    cost: { '@solid': 20, iron: 15, manastone: 6 }, stuff: 'stone', work: 170, paint: 'path', research: 'warding',
     magic: { effect: 'guard', max: 12, perDay: 0.3, radius: 8 },
   },
   {
     key: 'manawell', name: '魔力の泉', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 30, manastone: 8 }, work: 220, paint: 'path', research: 'manawell',
+    cost: { '@solid': 30, manastone: 8 }, stuff: 'stone', work: 220, paint: 'path', research: 'manawell',
     spring: { perDay: 1, perVein: 0.15, maxBonus: 1.5, radius: 4 }, beauty: 5,
   },
   {
     key: 'manaforge', name: '魔石錬成釜', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { iron: 120, manastone: 15 }, work: 300, paint: 'single', size: [2, 2], research: 'massmana',
+    cost: { '@metal': 120, manastone: 15 }, stuff: 'iron', work: 300, paint: 'single', size: [2, 2], research: 'massmana',
     magic: { effect: 'forge', max: 12, perDay: 1, radius: 0 },
     forge: { interval: 5, amount: 30, boost: 0.5, minInterval: 1 },
   },
   {
     key: 'manaantenna', name: 'マナ収集アンテナ', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { iron: 25, manastone: 5 }, work: 80, paint: 'path', research: 'massmana', antenna: true,
+    cost: { '@metal': 25, manastone: 5 }, stuff: 'iron', work: 80, paint: 'path', research: 'massmana', antenna: true,
   },
   {
     key: 'spiketrap', name: 'トゲ罠', layer: 'main', category: 'defense', blocks: false, passCost: 1.2,
-    cost: { wood: 10, iron: 5 }, work: 20, paint: 'path', research: 'defense', trap: { damage: 30, rearm: 1200 },
+    cost: { '@solid': 10, iron: 5 }, stuff: 'wood', work: 20, paint: 'path', research: 'defense', trap: { damage: 30, rearm: 1200 },
   },
-  {
-    key: 'stonewall', name: '石の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1,
-    cost: { stone: 5 }, paint: 'path', research: 'masonry', hp: 450,
-  },
-  { key: 'stonefloor', name: '石畳', layer: 'floor', category: 'floor', blocks: false, passCost: 0.75, cost: { stone: 2 }, paint: 'rect', research: 'masonry', beauty: 0, cleanliness: 0 },
-  { key: 'woodfloor', name: '木の床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { wood: 2 }, paint: 'rect', beauty: 0, cleanliness: 0 },
-  { key: 'carpet', name: 'ふわ毛の絨毯', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { wool: 4 }, paint: 'rect', beauty: 2, cleanliness: 0 },
+  { key: 'floor', name: '床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@solid': 2 }, stuff: 'wood', stuffResearch: { stone: 'masonry' }, paint: 'rect', beauty: 0, cleanliness: 0 },
+  { key: 'carpet', name: '絨毯', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@fabric': 4 }, stuff: 'wool', paint: 'rect', beauty: 2, cleanliness: 0 },
   {
     key: 'butcher', name: '解体場', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40, stone: 20 }, work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'butcher',
+    cost: { '@solid': 40, stone: 20 }, stuff: 'wood', work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'butcher',
   },
   {
     key: 'crematorium', name: '火葬場', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { stone: 60, wood: 30 }, work: 120, paint: 'single', size: [2, 2], fixed: true, crematorium: true,
+    cost: { '@solid': 60, wood: 30 }, stuff: 'stone', work: 120, paint: 'single', size: [2, 2], fixed: true, crematorium: true,
   },
   {
     key: 'grave', name: 'お墓', layer: 'main', category: 'furniture', blocks: false, passCost: 1.4,
@@ -266,15 +262,15 @@ export const THINGS: ThingDef[] = [
   },
   {
     key: 'sewbench', name: '裁縫台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40 }, work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'sew', research: 'sewing',
+    cost: { '@solid': 40 }, stuff: 'wood', work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'sew', research: 'sewing',
   },
   {
     key: 'artbench', name: '彫刻台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { wood: 40, stone: 30 }, work: 75, paint: 'path', rotatable: true, workSpot: true, workbench: 'art',
+    cost: { '@solid': 40, stone: 30 }, stuff: 'wood', work: 75, paint: 'path', rotatable: true, workSpot: true, workbench: 'art',
   },
   ...SCULPTURES.map((s): ThingDef => ({
     key: s.key, name: s.name, layer: 'main', category: 'furniture', blocks: true, passCost: 1,
-    cost: { [s.material]: s.amount }, work: s.work, crafted: true, quality: true, beauty: s.beauty,
+    cost: { '@solid': s.amount }, stuff: 'wood', work: s.work, crafted: true, quality: true, beauty: s.beauty,
     ...(s.size > 1 ? { size: [s.size, s.size] as [number, number] } : {}),
   })),
   ...CROPS.map((c): ThingDef => ({
@@ -289,28 +285,29 @@ export const THINGS: ThingDef[] = [
  */
 export const WALL_BASE_WORK = 50;
 export const FLOOR_BASE_WORK = 20;
-export const MATERIAL_WORK: Record<string, number> = { wood: 2, stone: 6, iron: 8, manastone: 5, wool: 1 };
+export const MATERIAL_WORK: Record<string, number> = { wood: 2, stone: 6, iron: 8, manastone: 5, wool: 1, cotton: 1 };
 /** 壁・扉・床の工数の倍率（RimWorld より手軽に） */
 export const STRUCTURE_WORK_MULT = 0.5;
-for (const t of THINGS) {
-  if (t.work !== undefined || !t.cost || (t.category !== 'structure' && t.category !== 'floor')) continue;
-  const base = t.category === 'floor' ? FLOOR_BASE_WORK : WALL_BASE_WORK;
-  t.work = Math.round((base + Object.entries(t.cost).reduce((a, [k, n]) => a + n * (MATERIAL_WORK[k] ?? 3), 0)) * STRUCTURE_WORK_MULT);
-}
+/** 材料で工数が決まる物（壁・扉・床） */
+const workFromCost = (t: ThingDef) => t.work === undefined && !!t.cost && (t.category === 'structure' || t.category === 'floor');
+const costWork = (t: ThingDef, stuff: string | undefined) =>
+  Math.round(((t.category === 'floor' ? FLOOR_BASE_WORK : WALL_BASE_WORK) + Object.entries(resolveCost(t.cost, stuff)).reduce((a, [k, n]) => a + n * (MATERIAL_WORK[k] ?? 3), 0)) * STRUCTURE_WORK_MULT);
+const COST_WORK = new Set(THINGS.filter(workFromCost).map((t) => t.key));
+for (const t of THINGS) if (COST_WORK.has(t.key)) t.work = costWork(t, t.stuff);
 
 /** 魔石作業台の燃料: 作業1時間あたりの魔石 */
 export const BENCH_ENERGY_PER_HOUR = 0.25;
 /** 魔石作業台シリーズ（研究「魔石利用」）: ふつうの作業台の上位互換。魔石があれば作業が速い */
-const MAGIC_BENCHES: { base: string; key: string; name: string; speed: number; cost: Record<string, number>; work: number }[] = [
-  { base: 'stove', key: 'manastove', name: '魔石調理台', speed: 1.5, cost: { stone: 30, iron: 40, manastone: 10 }, work: 110 },
-  { base: 'craftbench', key: 'manacraft', name: '魔石工作台', speed: 1.75, cost: { stone: 20, iron: 60, manastone: 12 }, work: 120 },
-  { base: 'researchbench', key: 'manaresearch', name: '魔石研究机', speed: 2, cost: { wood: 40, iron: 30, manastone: 15 }, work: 110 },
-  { base: 'sewbench', key: 'manasew', name: '魔石裁縫台', speed: 1.75, cost: { wood: 40, iron: 30, manastone: 10 }, work: 100 },
+const MAGIC_BENCHES: { base: string; key: string; name: string; speed: number; cost: Record<string, number>; stuff: string; work: number }[] = [
+  { base: 'stove', key: 'manastove', name: '魔石調理台', speed: 1.5, cost: { '@solid': 30, iron: 40, manastone: 10 }, stuff: 'stone', work: 110 },
+  { base: 'craftbench', key: 'manacraft', name: '魔石工作台', speed: 1.75, cost: { '@solid': 20, iron: 60, manastone: 12 }, stuff: 'stone', work: 120 },
+  { base: 'researchbench', key: 'manaresearch', name: '魔石研究机', speed: 2, cost: { '@solid': 40, iron: 30, manastone: 15 }, stuff: 'wood', work: 110 },
+  { base: 'sewbench', key: 'manasew', name: '魔石裁縫台', speed: 1.75, cost: { '@solid': 40, iron: 30, manastone: 10 }, stuff: 'wood', work: 100 },
 ];
 for (const m of MAGIC_BENCHES) {
   const b = THINGS.find((t) => t.key === m.base)!;
   THINGS.splice(THINGS.indexOf(b) + 1, 0, {
-    ...b, key: m.key, name: m.name, cost: m.cost, work: m.work, research: 'manause',
+    ...b, key: m.key, name: m.name, cost: m.cost, stuff: m.stuff, work: m.work, research: 'manause',
     magic: { effect: 'bench', max: 10, perDay: 0, radius: 0 }, benchSpeed: m.speed, upgradeOf: m.base,
   });
 }
@@ -318,9 +315,48 @@ for (const m of MAGIC_BENCHES) {
 export const THING_BY_KEY = Object.fromEntries(THINGS.map((t) => [t.key, t])) as Record<string, ThingDef>;
 export const BUILDABLE = THINGS.filter((t) => t.cost && !t.crafted);
 
+/** 材質（省略時は定義の既定の材質。材質のない物は undefined） */
+export function stuffOf(th: { def: string; stuff?: string }): string | undefined {
+  return th.stuff ?? THING_BY_KEY[th.def]?.stuff;
+}
+/** 材質を考えた建築の材料 */
+export function thingCost(def: string, stuff?: string): Record<string, number> {
+  const d = THING_BY_KEY[def];
+  return resolveCost(d.cost, stuff ?? d.stuff);
+}
+/** 材質を考えた工数（壁・扉・床は材料から、ほかは 定義の工数 × 建築工数の係数） */
+export function thingWork(def: string, stuff?: string): number {
+  const d = THING_BY_KEY[def];
+  if (COST_WORK.has(def)) return costWork(d, stuff ?? d.stuff);
+  return Math.max(1, Math.round((d.work ?? 1) * stuffRatio('buildWork', stuff, d.stuff)));
+}
 /** 建設にかかる作業量 (tick)。share: 撤去・取り外しなどは建設の何割か */
-export function buildTicks(def: string, share = 1): number {
-  return Math.max(WORK_UNIT, (THING_BY_KEY[def].work ?? 1) * share * WORK_UNIT);
+export function buildTicks(def: string, share = 1, stuff?: string): number {
+  return Math.max(WORK_UNIT, thingWork(def, stuff) * share * WORK_UNIT);
+}
+/** 材質を考えた美しさ（家具は 定義 × 美しさの係数 ＋ 加算の差、品質の前） */
+export function baseBeauty(def: string, stuff?: string): number {
+  const d = THING_BY_KEY[def];
+  if (d?.beauty === undefined) return 0;
+  const s = stuff ?? d.stuff;
+  let b = d.beauty * stuffRatio('beauty', s, d.stuff);
+  if (s && d.stuff && s !== d.stuff) b += (STUFF_BY_KEY[s]?.beautyAdd ?? 0) - (STUFF_BY_KEY[d.stuff]?.beautyAdd ?? 0);
+  return b;
+}
+/** 扉などの通行コスト（扉は材質の開け閉めの速さで変わる） */
+export function thingPassCost(def: string, stuff?: string): number {
+  const d = THING_BY_KEY[def];
+  if (!d.onWall || d.passCost <= 1) return d.passCost;
+  return 1 + (d.passCost - 1) / stuffRatio('door', stuff, d.stuff);
+}
+/** 材質名の付いた名前（「石の壁」） */
+export function thingName(th: { def: string; stuff?: string }): string {
+  const d = THING_BY_KEY[th.def];
+  return d && stuffGroupOf(d.cost) ? stuffName(d.name, stuffOf(th)) : d?.name ?? th.def;
+}
+/** 材質の選べる物か */
+export function hasStuff(def: string): boolean {
+  return !!stuffGroupOf(THING_BY_KEY[def]?.cost);
 }
 
 /** 建築タブのカテゴリ。設置物は定義から自動でどれかに入る */
@@ -356,11 +392,11 @@ export function buildCat(d: ThingDef): BuildCat {
 }
 
 /** 最大耐久度（0 = 耐久度なし: 植物・作物・床）。壁・扉は定義の値、ほかは工数から 60〜400 */
-export function maxHp(def: string): number {
+export function maxHp(def: string, stuff?: string): number {
   const d = THING_BY_KEY[def];
   if (!d || d.layer === 'floor' || d.category === 'plant' || d.category === 'crop') return 0;
-  if (d.hp) return d.hp;
-  return Math.round(Math.max(60, Math.min(400, 50 + (d.work ?? 10) * 1.2)));
+  const base = d.hp ?? Math.round(Math.max(60, Math.min(400, 50 + (d.work ?? 10) * 1.2)));
+  return Math.round(base * stuffRatio('hp', stuff, d.stuff));
 }
 
 /** 椅子でくつろぐ（テーブルの隣の椅子） */

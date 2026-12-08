@@ -369,6 +369,7 @@ const SCULPT_COLOR: Record<string, [string, string, string]> = {
   wood: ['#c08a52', '#7a5230', '#dcaa72'],
   stone: ['#c4c2bc', '#76746e', '#e4e2dc'],
   manastone: ['#a888f0', '#5a3ca8', '#d8c8ff'],
+  iron: ['#a8aeb8', '#626874', '#d4dae4'],
 };
 /** けもみみ像（小=胸像・大=立像・巨大=2×2の台座つき） */
 function sculptSvg(size: string, mat: string): string {

@@ -7,7 +7,7 @@ import { lyingBedId, workGauge } from '../sim/jobs';
 import { SPELL_BY_KEY, orderEffect, spellRadius, spellRange } from '../data/spells';
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
-import { CHAR_RES, charT, loadArt, OUTFITS, T } from './art/textures';
+import { CHAR_RES, charT, lazyTexVersion, loadArt, OUTFITS, T } from './art/textures';
 import { BED_COVER } from './art/svg';
 import { apparelSig, colonistApparel } from './art/dress';
 import { PAWN_FOOT, PAWN_H, PAWN_HEAD_TOP, PAWN_MID, PAWN_SCALE_KEY, PAWN_UNIT_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
@@ -18,7 +18,7 @@ import { CROP_BY_KEY } from '../data/crops';
 
 extensions.add(CullerPlugin);
 import { TERRAINS } from '../data/terrain';
-import { ITEM_BY_KEY, corpseStage } from '../data/items';
+import { ITEM_BY_KEY, corpseStage, itemStuff, unpackDef } from '../data/items';
 import { toolShape, type Game } from '../game';
 import type { Colonist } from '../sim/types';
 import { Camera } from './camera';
@@ -32,7 +32,8 @@ import { cursed, orderUndeadAttack, orderUndeadHold, sealed } from '../sim/necro
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
 import { hpOf, maxHpOf, statsOf } from '../sim/combat';
-import { DIRS, THING_BY_KEY, bedHead, footprint } from '../data/things';
+import { DIRS, THING_BY_KEY, bedHead, footprint, hasStuff, stuffOf } from '../data/things';
+import { stuffArtKey } from './art/icons';
 import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
 import { WeatherFx } from './weatherFx';
@@ -269,6 +270,7 @@ export class MapView {
   private pointer = new Graphics();
   private sprites = new Map<number, ColonistSprite>();
   private drawnVersion = -1;
+  private drawnLazy = -1;
   private drawnTerrain = -1;
   private paintFrom: [number, number] | null = null;
   private moveMark: { x: number; y: number; until: number } | null = null;
@@ -519,8 +521,12 @@ export class MapView {
     return b === 'tundra' ? 'pine' : b === 'desert' ? 'palm' : 'round';
   }
 
-  /** 物の見た目のキー（状態が変わったら絵を差し替える） */
+  /** 物の見た目のキー（状態が変わったら絵を差し替える）。材質のある物は材質の絵 */
   private thingKey(th: Thing): string {
+    const k = this.baseThingKey(th);
+    return k.startsWith('b:') && hasStuff(th.def) ? `b:${stuffArtKey(th.def, k.slice(2), stuffOf(th))}` : k;
+  }
+  private baseThingKey(th: Thing): string {
     const d = THING_BY_KEY[th.def];
     if (d.crop && CROP_BY_KEY[d.crop].wood) return `tree:${this.treeStyle()}:${th.id % 4}`; // 植林した木は野生の木と同じ絵（育ち具合で大きさ）
     if (d.crop) return `crop:${CROP_BY_KEY[d.crop].key}:${Math.min(3, Math.floor((th.growth ?? 0) * 4))}`;
@@ -568,7 +574,6 @@ export class MapView {
       case 'grave':
         return th.buried ? 'b:grave_full' : 'b:grave_empty';
       case 'wall':
-      case 'stonewall':
       case 'earthwall': {
         // 隣の壁とつなげ、手前に壁がなければ側面と影を描く
         const m = (this.isWall(th.x, th.y + 1) ? 1 : 0) | (this.isWall(th.x - 1, th.y) ? 2 : 0) | (this.isWall(th.x + 1, th.y) ? 4 : 0) | (this.isWall(th.x, th.y - 1) ? 8 : 0);
@@ -586,7 +591,7 @@ export class MapView {
     const w = this.game.world;
     if (!w.inBounds(x, y)) return false;
     const t = w.mainAt(w.idx(x, y));
-    return !!t && (t.def === 'wall' || t.def === 'stonewall' || t.def === 'earthwall');
+    return !!t && (t.def === 'wall' || t.def === 'earthwall');
   }
 
   /** 誰かが通っている扉は開いた絵にする（毎フレーム） */
@@ -607,6 +612,7 @@ export class MapView {
       const th = w.things.get(id);
       if (!e || !th) continue;
       const open = !th.bp && occ.has(w.idx(th.x, th.y));
+      if (!e.key) continue; // 絵ができるのを待っている
       const tex = T(open ? e.key.replace('b:door', 'b:door_open') : e.key);
       if (e.s.texture !== tex) e.s.texture = tex;
     }
@@ -672,7 +678,7 @@ export class MapView {
       e.s.zIndex = (th.y + (d.size ? footprint(th.def, th.rot)[1] - 1 : 0)) * 2 + (key.startsWith('tree:') ? 1 : 0);
       e.s.tint = bp ? 0x6aa8ff : 0xffffff;
       e.s.alpha = bp ? 0.5 : 1;
-      e.key = key;
+      e.key = tex === Texture.EMPTY ? '' : key; // 材質の絵ができるまで毎フレーム見直す
       e.bp = bp;
       e.stage = stage;
     }
@@ -709,9 +715,11 @@ export class MapView {
       const n = d.stackMax <= 1 ? 1 : s.count >= 50 ? 3 : s.count >= 10 ? 2 : 1;
       // 死体: 腐ると緑っぽく、白骨は骨の絵
       const cs = s.keep?.corpse ? corpseStage(s.keep.corpse.rot) : null;
-      const tex = cs === 'bones' ? `i:bones_${d.corpse?.kind === 'human' ? 'human' : 'animal'}` : `i:${s.def}`;
+      const st = d.group === 'furniture' ? itemStuff(s) : undefined;
+      const pk = unpackDef(s.def);
+      const tex = cs === 'bones' ? `i:bones_${d.corpse?.kind === 'human' ? 'human' : 'animal'}` : `i:${s.def}${pk && st && st !== THING_BY_KEY[pk]?.stuff ? `@${st}` : ''}`;
       const stale = (s.age ?? 0) >= STALE_AGE || cs === 'rotten'; // 傷みかけは茶色っぽく
-      const key = `${s.def}:${n}${stale ? ':s' : ''}:${cs ?? ''}`;
+      const key = `${s.def}:${n}${stale ? ':s' : ''}:${cs ?? ''}:${st ?? ''}${T(tex) === Texture.EMPTY ? ':wait' : ''}`;
       let e = this.itemSprites.get(i);
       const [x, y] = w.xy(i);
       if (d.stackMax > 1) {
@@ -1216,8 +1224,10 @@ export class MapView {
       this.drawnTerrain = world.terrainVersion;
       this.drawTerrain();
     }
-    if (world.version !== this.drawnVersion) {
+    // 材質の絵ができたら描き直す
+    if (world.version !== this.drawnVersion || lazyTexVersion() !== this.drawnLazy) {
       this.drawnVersion = world.version;
+      this.drawnLazy = lazyTexVersion();
       this.drawObjects();
     }
     this.drawHome();
@@ -2026,7 +2036,7 @@ export class MapView {
       if (s !== null) this.drawSpot(og, ...w.xy(s), 0xffc04a);
     }
     const one = (x: number, y: number) => {
-      const bad = !!w.placeProblem(tool.def, x, y, rot);
+      const bad = !!w.placeProblem(tool.def, x, y, rot, tool.moveId || tool.pack ? -1 : 0, tool.stuff);
       const col = bad ? 0xff5a4a : 0x7cf29a;
       const [fw, fh] = footprint(tool.def, rot);
       og.rect(x * TILE, y * TILE, fw * TILE, fh * TILE).fill({ color: col, alpha: 0.28 }).stroke({ width: lw * 1.5, color: col });
@@ -2039,7 +2049,7 @@ export class MapView {
     const p = game.pending;
     if (p && !this.paintTiles.length) {
       one(p.x, p.y);
-      const key = this.thingKey({ id: 0, def: tool.def, x: p.x, y: p.y, rot } as Thing);
+      const key = this.thingKey({ id: 0, def: tool.def, x: p.x, y: p.y, rot, ...(tool.stuff ? { stuff: tool.stuff } : {}) } as Thing);
       const tex = T(key);
       const g = this.ghost;
       g.texture = tex;

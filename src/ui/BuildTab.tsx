@@ -1,7 +1,9 @@
 import { NIGHT_LIGHT_SHARE } from '../sim/world';
 import { workLabel } from '../data/work';
 import type { Game, Tool } from '../game';
-import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, buildCat, footprint, fuelsOf, type ThingDef } from '../data/things';
+import { useState } from 'preact/hooks';
+import { BUILDABLE, BUILD_CATS, DIR_NAME, THING_BY_KEY, baseBeauty, buildCat, footprint, fuelsOf, hasStuff, maxHp, thingName, thingWork, type ThingDef } from '../data/things';
+import { STUFF_BY_KEY, STUFF_GROUP_BY_KEY, isStuffGroup, stuffGroupOf } from '../data/stuff';
 
 /** 置く前の燃料の見込み（明かりは屋外なら夜だけ） */
 function fuelText(d: ThingDef): string {
@@ -20,7 +22,7 @@ import { RESEARCH_BY_KEY } from '../data/research';
 
 function toolName(t: Tool): string {
   switch (t.kind) {
-    case 'build': return `${THING_BY_KEY[t.def]?.name ?? ''}${t.moveId ? 'の再設置' : t.pack ? 'を設置' : ''}`;
+    case 'build': return `${THING_BY_KEY[t.def] ? thingName({ def: t.def, stuff: t.stuff }) : ''}${t.moveId ? 'の再設置' : t.pack ? 'を設置' : ''}`;
     case 'designate': return { cut: '伐採指定', mine: '採掘指定', deconstruct: '解体指定', uninstall: '撤去指定' }[t.type];
     case 'cancel': return '指定の取り消し';
     case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : `${ZONE_KIND_NAME[t.zone]}${t.extend ? 'の拡張' : ''}`;
@@ -40,10 +42,11 @@ function rotLabel(def: string, rot: number): string {
 }
 
 const same = (a: Tool | null, b: Tool) =>
-  a?.kind === 'build' && b.kind === 'build' ? a.def === b.def && !!a.pack === !!b.pack && !a.moveId : JSON.stringify(a) === JSON.stringify(b);
+  a?.kind === 'build' && b.kind === 'build' ? a.def === b.def && !!a.pack === !!b.pack && !a.moveId && (!a.pack || a.stuff === b.stuff) : JSON.stringify(a) === JSON.stringify(b);
 
 type Card = { t: Tool; label: string; icon: string; sub?: string; lock?: string };
-const costText = (cost?: Record<string, number>) => Object.entries(cost ?? {}).map(([k, n]) => `${ITEM_BY_KEY[k].name}${n}`).join(' ');
+const matName = (k: string) => (isStuffGroup(k) ? STUFF_GROUP_BY_KEY[k].name : ITEM_BY_KEY[k]?.name ?? k);
+const costText = (cost?: Record<string, number>) => Object.entries(cost ?? {}).map(([k, n]) => `${matName(k)}${n}`).join(' ');
 
 /** カテゴリ（名前だけ）→ そのカテゴリの設置物（アイコン・名前・素材のカード） */
 const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] = [
@@ -65,9 +68,9 @@ const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] =
   })),
   {
     key: 'packs', name: '梱包家具',
-    cards: (w) => ITEMS.filter((it) => unpackDef(it.key) && w.packsAvailable(unpackDef(it.key)!) > 0).map((it): Card => {
+    cards: (w) => ITEMS.filter((it) => unpackDef(it.key)).flatMap((it): Card[] => {
       const def = unpackDef(it.key)!;
-      return { t: { kind: 'build', def, pack: true }, label: THING_BY_KEY[def].name, icon: itemIcon(it.key), sub: `${w.packsAvailable(def)}個` };
+      return w.packStuffs(def).map(([stuff, n]) => ({ t: { kind: 'build', def, pack: true, stuff }, label: thingName({ def, stuff }), icon: itemIcon(it.key, stuff), sub: `${n}個` }));
     }),
   },
   {
@@ -95,6 +98,13 @@ export function BuildTab({ game }: { game: Game }) {
   const w = game.world;
   const [catKey, pick] = useCat(game, 'build', null);
   const cat = CATEGORIES.find((c) => c.key === catKey);
+  // 材質を選ぶシート（材質のある設置物のカードを押したとき）
+  const [stuffFor, setStuffFor] = useState<string | null>(null);
+  const tap = (c: Card, on: boolean) => {
+    if (on) return game.setTool(null);
+    if (c.t.kind === 'build' && !c.t.pack && hasStuff(c.t.def)) return setStuffFor(c.t.def);
+    game.setTool(c.t);
+  };
   return (
     <CatLayout cats={CATEGORIES} active={cat?.key ?? null} onPick={pick} top={<ToolBanner game={game} />}>
       {!cat && <p class="muted small">左のカテゴリを選ぶと、置けるものが表示されます</p>}
@@ -104,7 +114,7 @@ export function BuildTab({ game }: { game: Game }) {
             const locked = !!c.lock && !w.isResearched(c.lock);
             const on = same(tool, c.t);
             return (
-              <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => game.setTool(on ? null : c.t)}>
+              <button class={`bcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}`} disabled={locked} onClick={() => tap(c, on)}>
                 <img src={c.icon} alt="" />
                 <span class="bname">{c.label}</span>
                 <small>{locked ? `🔒${RESEARCH_BY_KEY[c.lock!].name}` : c.sub ?? ''}</small>
@@ -113,20 +123,72 @@ export function BuildTab({ game }: { game: Game }) {
           })}
         </div>
       )}
+      {stuffFor && <StuffSheet game={game} def={stuffFor} onClose={() => setStuffFor(null)} />}
     </CatLayout>
+  );
+}
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/** 材質を選ぶシート: 素材ごとの在庫・耐久・美しさ・工数。選ぶと設置モードへ */
+export function StuffSheet({ game, def, onClose }: { game: Game; def: string; onClose: () => void }) {
+  const w = game.world;
+  const d = THING_BY_KEY[def];
+  const g = stuffGroupOf(d.cost)!;
+  const need = d.cost![g];
+  const cur = game.tool?.kind === 'build' && game.tool.def === def ? game.tool.stuff : undefined;
+  const pref = cur ?? game.stuffPref[def] ?? d.stuff;
+  const pick = (stuff: string) => {
+    game.setStuffPref(def, stuff);
+    const t = game.tool;
+    game.setTool({ kind: 'build', def, stuff, ...(t?.kind === 'build' && t.def === def && t.rot ? { rot: t.rot } : {}) });
+    onClose();
+  };
+  return (
+    <div class="modal-back" onClick={onClose}>
+      <div class="modal stuff-sheet" onClick={(e) => e.stopPropagation()}>
+        <h3>{d.name}の材質</h3>
+        <p class="small muted">{STUFF_GROUP_BY_KEY[g].name}から1種類を{need}個（ほかの材料：{costText(Object.fromEntries(Object.entries(d.cost!).filter(([k]) => k !== g))) || 'なし'}）</p>
+        <div class="stuff-list">
+          {STUFF_GROUP_BY_KEY[g].members.map((m) => {
+            const lock = d.stuffResearch?.[m];
+            const locked = !!lock && !w.isResearched(lock);
+            const have = w.countIngredient(m);
+            const hp = maxHp(def, m);
+            return (
+              <button class={`stuff-row ${m === pref ? 'on' : ''}`} disabled={locked} onClick={() => pick(m)}>
+                <span class="stuff-swatch" style={{ background: STUFF_BY_KEY[m].color[0], borderColor: STUFF_BY_KEY[m].color[1] }} />
+                <span class="stuff-name">
+                  <b>{ITEM_BY_KEY[m].name}</b>
+                  <small class={have < need ? 'warn' : 'muted'}>在庫 {have}</small>
+                </span>
+                <small class="stuff-stats">
+                  {locked
+                    ? `🔒${RESEARCH_BY_KEY[lock!].name}`
+                    : [hp ? `耐久${hp}` : '', d.beauty !== undefined ? `美しさ${r1(baseBeauty(def, m))}` : '', workLabel(thingWork(def, m))].filter(Boolean).join('・')}
+                </small>
+              </button>
+            );
+          })}
+        </div>
+        <button class="btn" onClick={onClose}>やめる</button>
+      </div>
+    </div>
   );
 }
 
 /** 道具を選んでいるときの帯（何を置くか・向き・確定・終了） */
 export function ToolBanner({ game }: { game: Game }) {
   const tool = game.tool;
+  const [sheet, setSheet] = useState<string | null>(null);
   return (
     <>
+      {sheet && <StuffSheet game={game} def={sheet} onClose={() => setSheet(null)} />}
       {tool && (
         <div class="tool-banner">
           <div>
             <b>{toolName(tool)}</b>
-            {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> {workLabel(THING_BY_KEY[tool.def].work ?? 1)}</span>}
+            {tool.kind === 'build' && !tool.pack && !tool.moveId && <span class="small"> {workLabel(thingWork(tool.def, tool.stuff))}</span>}
             {tool.kind === 'build' && THING_BY_KEY[tool.def].magic && (
               <span class="small"> ・ 燃料：{fuelsOf(THING_BY_KEY[tool.def]).map((k) => ITEM_BY_KEY[k].name).join('か')} 1日{fuelText(THING_BY_KEY[tool.def])}</span>
             )}
@@ -148,6 +210,11 @@ export function ToolBanner({ game }: { game: Game }) {
                       : 'タップ / 1本指でなぞって指定・2本指で移動'}
             </div>
           </div>
+          {tool.kind === 'build' && !tool.pack && !tool.moveId && hasStuff(tool.def) && (
+            <button class="btn small-btn ghost" onClick={() => setSheet(tool.def)}>
+              材質：{ITEM_BY_KEY[tool.stuff ?? THING_BY_KEY[tool.def].stuff!]?.name}
+            </button>
+          )}
           {tool.kind === 'build' && THING_BY_KEY[tool.def].rotatable && (
             <button class="btn small-btn ghost" onClick={() => game.setTool({ ...tool, rot: ((tool.rot ?? 0) + 1) % 4 })}>
               ↻ {rotLabel(tool.def, tool.rot ?? 0)}

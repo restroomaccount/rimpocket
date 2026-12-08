@@ -2,7 +2,7 @@ import { ITEM_BY_KEY, unpackDef } from './items';
 import { MEALS } from './foods';
 import { APPAREL } from './apparel';
 import { quality } from './quality';
-import { THING_BY_KEY } from './things';
+import { THING_BY_KEY, thingCost, thingWork } from './things';
 /** 周辺の勢力（外交）。友好度 -100..100 */
 export interface FactionDef {
   key: string;
@@ -60,10 +60,10 @@ for (const m of MEALS) {
   ITEM_VALUE[m.key] ??= { simple: 8, fine: 13, lavish: 26, dessert: 14 }[m.tier];
   ITEM_VALUE[`${m.key}_h`] ??= Math.round(ITEM_VALUE[m.key] / 4);
 }
-export function itemValue(def: string, q = 0): number {
+export function itemValue(def: string, q = 0, stuff?: string): number {
   // 梱包した家具は設置した家具と同じ値打ち
   const packed = unpackDef(def);
-  if (packed) return thingValue(packed, q);
+  if (packed) return thingValue(packed, q, stuff);
   if (ITEM_BY_KEY[def]?.group === 'corpse') return 0; // 死体は売り買いしない
   return (ITEM_VALUE[def] ?? 2) * quality(q).value;
 }
@@ -74,10 +74,10 @@ export const VALUE_PER_WORK = 0.2;
 const QUALITY_VALUE_CAP: Record<number, number> = { 1: 500, 2: 1000, 3: 2000, 4: 3000 };
 
 /** 設置物（家具・壁・床）の値打ち = 材料 + 工数ぶん、品質で倍率。部屋の「富」に使う */
-export function thingValue(def: string, q = 0): number {
+export function thingValue(def: string, q = 0, stuff?: string): number {
   const d = THING_BY_KEY[def];
   if (!d?.cost) return 0;
-  const base = Object.entries(d.cost).reduce((v, [k, n]) => v + (ITEM_VALUE[k] ?? 2) * n, 0) + (d.work ?? 0) * VALUE_PER_WORK;
+  const base = Object.entries(thingCost(def, stuff)).reduce((v, [k, n]) => v + (ITEM_VALUE[k] ?? 2) * n, 0) + (d.work !== undefined ? thingWork(def, stuff) : 0) * VALUE_PER_WORK;
   const v = base * quality(q).value;
   return q > 0 ? Math.min(v, base + QUALITY_VALUE_CAP[q]) : v;
 }

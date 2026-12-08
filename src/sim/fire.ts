@@ -1,4 +1,5 @@
-import { THING_BY_KEY, maxHp } from '../data/things';
+import { THING_BY_KEY, stuffOf, thingCost, thingName } from '../data/things';
+import { STUFF_BY_KEY } from '../data/stuff';
 import { ITEM_BY_KEY, storeCat } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import { SKY_BY_KEY } from '../data/weather';
@@ -43,18 +44,18 @@ export const MAX_FIRES = 1500;
 /** 大火事の救済: マップのこの割合のマスが燃えたら雨を降らせる */
 export const RELIEF_FIRE_SHARE = 0.08;
 
-/** 燃える素材 */
-const FLAMMABLE_MATERIALS = new Set(['wood', 'wool', 'cotton']);
+/** 燃える素材（材質の燃えやすさ 0.5 以上） */
+const flammableMaterial = (k: string) => (STUFF_BY_KEY[k]?.flammability ?? 0) >= 0.5;
 
-/** 燃える設置物か（植物・作物、木や布でできた物） */
-export function thingFlammable(def: string): boolean {
+/** 燃える設置物か（植物・作物、木や布でできた物。材質で変わる） */
+export function thingFlammable(def: string, stuff?: string): boolean {
   const d = THING_BY_KEY[def];
   if (!d) return false;
   if (d.category === 'plant' || d.category === 'crop') return true;
-  const cost = Object.entries(d.cost ?? {});
+  const cost = Object.entries(thingCost(def, stuff));
   const total = cost.reduce((a, [, n]) => a + n, 0);
   if (!total) return false;
-  const fl = cost.reduce((a, [k, n]) => a + (FLAMMABLE_MATERIALS.has(k) ? n : 0), 0);
+  const fl = cost.reduce((a, [k, n]) => a + (flammableMaterial(k) ? n : 0), 0);
   return fl / total >= 0.3;
 }
 
@@ -82,9 +83,9 @@ function liveThing(w: World, id: number): Thing | undefined {
 /** マスに燃える物があるか */
 export function hasFuel(w: World, i: number): boolean {
   const m = liveThing(w, w.mainGrid[i]);
-  if (m && thingFlammable(m.def)) return true;
+  if (m && thingFlammable(m.def, stuffOf(m))) return true;
   const f = liveThing(w, w.floorGrid[i]);
-  if (f && thingFlammable(f.def)) return true;
+  if (f && thingFlammable(f.def, stuffOf(f))) return true;
   const s = w.items.get(i);
   return !!s && itemFlammable(s.def);
 }
@@ -120,7 +121,7 @@ export function beatFire(w: World, i: number, power = BEAT_POWER): boolean {
 
 /** 燃えている物を傷める（耐久度0で燃え落ちる。素材は残らない） */
 function burnThing(w: World, th: Thing, f: Fire, dmg: number): void {
-  const m = maxHp(th.def);
+  const m = w.thingMaxHp(th);
   if (m) {
     const before = w.thingHp(th);
     th.hp = Math.max(0, before - dmg);
@@ -135,7 +136,7 @@ function burnThing(w: World, th: Thing, f: Fire, dmg: number): void {
   w.removeThing(th.id);
   w.dropCraftContents(th);
   if (th.buried) w.dropCorpse(th.x, th.y, th.buried.def, th.buried.name, CORPSE_BONES_DAYS);
-  if (d.category !== 'plant' && d.category !== 'crop') w.onLog(`🔥 ${d.name}が燃え落ちた`);
+  if (d.category !== 'plant' && d.category !== 'crop') w.onLog(`🔥 ${thingName(th)}が燃え落ちた`);
 }
 
 /** マスの上の住人・敵・動物がやけどする */
@@ -185,10 +186,10 @@ export function tickFires(w: World): void {
     if (fuel) {
       const dmg = FIRE_DAMAGE * f.size;
       const m = liveThing(w, w.mainGrid[i]);
-      if (m && thingFlammable(m.def)) burnThing(w, m, f, dmg);
+      if (m && thingFlammable(m.def, stuffOf(m))) burnThing(w, m, f, dmg);
       else {
         const fl = liveThing(w, w.floorGrid[i]);
-        if (fl && thingFlammable(fl.def)) burnThing(w, fl, f, dmg);
+        if (fl && thingFlammable(fl.def, stuffOf(fl))) burnThing(w, fl, f, dmg);
       }
       const s = w.items.get(i);
       if (s && itemFlammable(s.def)) {

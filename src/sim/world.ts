@@ -4,9 +4,10 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
-import { BENCH_ENERGY_PER_HOUR, DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, buildCat, footprint, maxHp, type ThingDef } from '../data/things';
+import { BENCH_ENERGY_PER_HOUR, DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, buildCat, footprint, hasStuff, maxHp, stuffOf, thingCost, thingName, thingPassCost, type ThingDef } from '../data/things';
+import { STUFF_GROUP_BY_KEY, inStuffGroup, isStuffGroup, resolveCost, stuffGroupOf } from '../data/stuff';
 import { buildInitialHome, expandHomeForThing, setHomeTiles } from './home';
-import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, packKey } from '../data/items';
+import { CORPSE_BONES_DAYS, ITEM_BY_KEY, corpseStage, hasQuality, itemStuff, packKey, unpackDef } from '../data/items';
 import { DEFAULT_PRIORITY, SKILLS, WORK_TYPES, defaultSchedule, type Priority, type SkillKey, type WorkType } from '../data/work';
 import { TEMPLATE_BY_KEY } from '../data/templates';
 import { CROP_BY_KEY, cropFertility, cropGrowthMult } from '../data/crops';
@@ -61,7 +62,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 46;
+export const SAVE_VERSION = 47;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -375,8 +376,10 @@ export class World implements PathGrid {
     this.dropItem(x, y, def, 1, 0, 0, { corpse });
   }
   /** 材料 k として使えるアイテムか（人肉はお肉の代わり〔設定しだい〕、解体には新鮮で指示のない死体） */
-  ingredientFits(k: string, s: { def: string; keep?: ThingKeep }): boolean {
-    if (s.def === k) return true;
+  ingredientFits(k: string, s: { def: string; keep?: ThingKeep }, stuff?: string): boolean {
+    // 梱包した家具は材質も合っているもの（stuff: 設置の設計図の材質）
+    if (s.def === k) return stuff === undefined || !unpackDef(k) || itemStuff(s) === stuff;
+    if (isStuffGroup(k)) return inStuffGroup(k, s.def);
     const d = ITEM_BY_KEY[s.def];
     if (!d) return false;
     if (k === CORPSE_ANIMAL || k === CORPSE_HUMAN) {
@@ -388,7 +391,8 @@ export class World implements PathGrid {
     return !d.human || this.humanMeatCooking;
   }
   /** マップ上の材料で ingredients がそろうか（決まった材料を先に、分類の材料は残りから数える） */
-  canMake(ingredients: Record<string, number>): boolean {
+  canMake(ingredients: Record<string, number>, allow?: (group: string, item: string) => boolean): boolean {
+    if (stuffGroupOf(ingredients)) return this.pickStuff(ingredients, allow) !== null;
     const left = new Map<ItemStack, number>();
     for (const [k, n] of sortIngredients(ingredients)) {
       let need = n;
@@ -403,6 +407,22 @@ export class World implements PathGrid {
       if (need > 0) return false;
     }
     return true;
+  }
+  /**
+   * 素材グループの材料に使う素材を決める（グループの中の1種類だけで数をそろえる）。
+   * そろう素材のうち在庫のいちばん多いもの。そろわなければ null
+   */
+  pickStuff(ingredients: Record<string, number>, allow?: (group: string, item: string) => boolean): string | null {
+    const g = stuffGroupOf(ingredients);
+    if (!g) return null;
+    let best: string | null = null, bestN = -1;
+    for (const m of STUFF_GROUP_BY_KEY[g].members) {
+      if (allow && !allow(g, m)) continue;
+      if (!this.canMake(resolveCost(ingredients, m))) continue;
+      const n = this.countIngredient(m);
+      if (n > bestN) (best = m), (bestN = n);
+    }
+    return best;
   }
   /** 材料として使える数（予約・指示のあるものも含む） */
   countIngredient(k: string): number {
@@ -505,7 +525,7 @@ export class World implements PathGrid {
       if (!th.bp) {
         const d = THING_BY_KEY[th.def];
         if (d.blocks) return 0;
-        c *= d.passCost;
+        c *= d.onWall ? thingPassCost(th.def, stuffOf(th)) : d.passCost;
       }
     }
     const f = this.floorGrid[i];
@@ -767,12 +787,16 @@ export class World implements PathGrid {
   materialNeeds(th: Thing): [string, number][] {
     if (th.bp?.from) return []; // 再設置は材料いらず
     if (th.bp?.pack) return (th.bp.delivered[packKey(th.def)] ?? 0) >= 1 ? [] : [[packKey(th.def), 1]]; // 梱包品を1つ運び込む
-    const cost = th.bp ? THING_BY_KEY[th.def].cost ?? {} : th.craft ? RECIPE_BY_KEY[th.craft.recipe].ingredients : {};
+    const cost = th.bp ? thingCost(th.def, stuffOf(th)) : th.craft ? resolveCost(RECIPE_BY_KEY[th.craft.recipe].ingredients, th.craft.stuff) : {};
     const got = th.bp?.delivered ?? th.craft?.delivered ?? {};
     const filled = allocateDelivered(cost, got);
     return Object.entries(cost).map(([k, n]) => [k, n - filled[k]] as [string, number]).filter(([, n]) => n > 0);
   }
   /** 運び込み済みのうち材料 k として数える分 */
+  /** 設置の設計図が運び込みを待つ梱包品の材質（ingredientFits に渡す） */
+  packStuff(th: Thing): string | undefined {
+    return th.bp?.pack ? stuffOf(th) : undefined;
+  }
   deliveredAs(k: string, cost: Record<string, number>, got: Record<string, number>): number {
     return allocateDelivered(cost, got)[k] ?? 0;
   }
@@ -1108,8 +1132,9 @@ export class World implements PathGrid {
       this.version++;
     }
   }
-  canBuild(def: string): boolean {
-    return this.isResearched(THING_BY_KEY[def].research);
+  canBuild(def: string, stuff?: string): boolean {
+    const d = THING_BY_KEY[def];
+    return this.isResearched(d.research) && (!stuff || this.isResearched(d.stuffResearch?.[stuff]));
   }
 
   // ---------- 部屋と気温 ----------
@@ -1455,12 +1480,12 @@ export class World implements PathGrid {
   }
 
   // ---------- プレイヤー指示 ----------
-  canPlace(def: string, x: number, y: number, rot = 0): boolean {
-    return this.placeProblem(def, x, y, rot) === null;
+  canPlace(def: string, x: number, y: number, rot = 0, stuff?: string): boolean {
+    return this.placeProblem(def, x, y, rot, 0, stuff) === null;
   }
   /** 置けない理由（置けるなら null）。ignoreId: その物のマスは空きとみなす（-1 は研究の確認だけ省く） */
-  placeProblem(def: string, x: number, y: number, rot = 0, ignoreId = 0): string | null {
-    if (!ignoreId && !this.canBuild(def)) return 'まだ研究が終わっていません'; // 置いてある物を回すときは問わない
+  placeProblem(def: string, x: number, y: number, rot = 0, ignoreId = 0, stuff?: string): string | null {
+    if (!ignoreId && !this.canBuild(def, stuff)) return 'まだ研究が終わっていません'; // 置いてある物を回すときは問わない
     const d = THING_BY_KEY[def];
     const [fw, fh] = footprint(def, rot);
     for (let dy = 0; dy < fh; dy++) for (let dx = 0; dx < fw; dx++) {
@@ -1526,9 +1551,10 @@ export class World implements PathGrid {
     if (s !== null && this.walkable(s)) return { i: s, adjacent: false };
     return { i: this.idx(th.x, th.y), adjacent: true };
   }
-  placeBlueprint(def: string, x: number, y: number, rot = 0): boolean {
-    if (!this.canPlace(def, x, y, rot)) return false;
+  placeBlueprint(def: string, x: number, y: number, rot = 0, stuff?: string): boolean {
     const d = THING_BY_KEY[def];
+    const st = hasStuff(def) ? stuff && inStuffGroup(stuffGroupOf(d.cost)!, stuff) ? stuff : d.stuff : undefined;
+    if (!this.canPlace(def, x, y, rot, st)) return false;
     // ドアを壁の上に: 壁の設計図なら取り消して置き換え、完成した壁なら重ねておく（完成時に壁を解体）
     const i = this.idx(x, y);
     let wall = this.wallForDoor(def, i);
@@ -1536,7 +1562,7 @@ export class World implements PathGrid {
       this.cancelBlueprint(wall);
       wall = undefined;
     }
-    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, ...(wall ? { onWall: wall.id } : {}) }, ...(d.rotatable && rot ? { rot } : {}) });
+    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, ...(wall ? { onWall: wall.id } : {}) }, ...(d.rotatable && rot ? { rot } : {}), ...(st ? { stuff: st } : {}) });
     if (wall) this.mainGrid[i] = wall.id;
     this.autoExpandHome(def, x, y, rot);
     return true;
@@ -1694,7 +1720,7 @@ export class World implements PathGrid {
   /** 耐久度の最大（ステラタレットは置いたときの熟練度で決まる） */
   thingMaxHp(th: Thing): number {
     if (th.def === 'manawall') return fortressEffect(th.p ?? 0).hp;
-    return th.def === 'starturret' ? stellarEffect(th.p ?? 0).hp : maxHp(th.def);
+    return th.def === 'starturret' ? stellarEffect(th.p ?? 0).hp : maxHp(th.def, stuffOf(th));
   }
   /** 今の耐久度（耐久度のない物は 0） */
   thingHp(th: Thing): number {
@@ -1718,15 +1744,14 @@ export class World implements PathGrid {
   }
   /** 耐久度0で壊れる: 中身を落とし、素材（建築コスト）の1割を落とす */
   destroyThing(th: Thing, by?: string): void {
-    const d = THING_BY_KEY[th.def];
     this.removeThing(th.id);
     this.dropCraftContents(th);
     if (th.buried) this.dropCorpse(th.x, th.y, th.buried.def, th.buried.name, CORPSE_BONES_DAYS);
-    for (const [k, n] of Object.entries(d.cost ?? {})) {
+    for (const [k, n] of Object.entries(thingCost(th.def, stuffOf(th)))) {
       const back = Math.floor(n * 0.1 + this.rng.next()); // 1割（端数は確率で）
       if (back > 0) this.dropItem(th.x, th.y, k, back);
     }
-    this.onLog(`🧱 ${d.name}が${by ? `${by}に` : ''}壊された`);
+    this.onLog(`🧱 ${thingName(th)}が${by ? `${by}に` : ''}壊された`);
   }
   /** 修理（耐久度を足す。満タンになったら true） */
   repairThing(th: Thing, amount: number): boolean {
@@ -1814,7 +1839,7 @@ export class World implements PathGrid {
         const x = ox + dx, y = oy + dy;
         const main = ch === '#' ? 'wall' : ch === 'D' ? 'door' : ch === 'B' ? 'bed' : null;
         if (main && this.placeBlueprint(main, x, y)) n++;
-        if ((ch === '.' || (t.floorUnder && (ch === 'B' || ch === 'D'))) && this.placeBlueprint('woodfloor', x, y)) n++;
+        if ((ch === '.' || (t.floorUnder && (ch === 'B' || ch === 'D'))) && this.placeBlueprint('floor', x, y)) n++;
         if (ch === 'S' && this.inBounds(x, y)) store.push(this.idx(x, y));
       });
     });
@@ -1856,28 +1881,45 @@ export class World implements PathGrid {
     const keep: ThingKeep = {};
     if (th.fuel !== undefined) keep.fuel = th.fuel;
     if (th.feed !== undefined) keep.feed = th.feed;
+    if (hasStuff(th.def)) keep.stuff = stuffOf(th);
     this.dropItem(th.x, th.y, packKey(th.def), 1, th.q ?? 0, 0, Object.keys(keep).length ? keep : undefined);
   }
-  /** 梱包アイテムから設置できる残りの数（設置予定の分を引く） */
-  packsAvailable(def: string): number {
+  /** 梱包アイテムから設置できる残りの数（設置予定の分を引く）。stuff: 材質（省略 = どの材質でも） */
+  packsAvailable(def: string, stuff?: string): number {
     let pending = 0;
-    for (const th of this.things.values()) if (th.def === def && th.bp?.pack && !(th.bp.delivered[packKey(def)] ?? 0)) pending++;
-    return this.countItem(packKey(def)) - pending;
+    for (const th of this.things.values()) if (th.def === def && th.bp?.pack && !(th.bp.delivered[packKey(def)] ?? 0) && (stuff === undefined || stuffOf(th) === stuff)) pending++;
+    const pk = packKey(def);
+    const fits = (s: ItemStack | null | undefined) => !!s && s.def === pk && (stuff === undefined || itemStuff(s) === stuff);
+    let n = 0;
+    for (const s of this.items.values()) if (fits(s)) n += s.count;
+    for (const c of this.colonists) {
+      if (fits(c.carry)) n += c.carry!.count;
+      if (c.inv) for (const st of c.inv) if (fits(st)) n += st.count;
+    }
+    return n - pending;
   }
-  /** 梱包アイテムから設置する設計図を置く */
-  placeInstall(def: string, x: number, y: number, rot = 0): boolean {
-    if (this.packsAvailable(def) <= 0 || this.placeProblem(def, x, y, rot, -1)) return false;
-    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, pack: true }, ...(THING_BY_KEY[def].rotatable && rot ? { rot } : {}) });
+  /** 梱包アイテムの材質ごとの数（設置予定の分を引く。0個の材質は出さない） */
+  packStuffs(def: string): [string | undefined, number][] {
+    const seen = new Set<string | undefined>();
+    const pk = packKey(def);
+    for (const s of this.items.values()) if (s.def === pk) seen.add(itemStuff(s));
+    for (const c of this.colonists) for (const st of [c.carry, ...(c.inv ?? [])]) if (st?.def === pk) seen.add(itemStuff(st));
+    return [...seen].map((st) => [st, this.packsAvailable(def, st)] as [string | undefined, number]).filter(([, n]) => n > 0);
+  }
+  /** 梱包アイテムから設置する設計図を置く（stuff: 使う梱包品の材質。省略 = 残っているどれか） */
+  placeInstall(def: string, x: number, y: number, rot = 0, stuff?: string): boolean {
+    const st = hasStuff(def) ? stuff ?? this.packStuffs(def)[0]?.[0] : undefined;
+    if (this.packsAvailable(def, st) <= 0 || this.placeProblem(def, x, y, rot, -1)) return false;
+    this.addThing(def, x, y, { bp: { delivered: {}, progress: 0, pack: true }, ...(THING_BY_KEY[def].rotatable && rot ? { rot } : {}), ...(st ? { stuff: st } : {}) });
     this.autoExpandHome(def, x, y, rot);
     return true;
   }
   deconstruct(th: Thing): void {
-    const d = THING_BY_KEY[th.def];
     this.removeThing(th.id);
     this.dropCraftContents(th);
     // お墓を壊すと中の死体（白骨）が出てくる
     if (th.buried) this.dropCorpse(th.x, th.y, th.buried.def, th.buried.name, CORPSE_BONES_DAYS);
-    for (const [k, n] of Object.entries(d.cost ?? {})) {
+    for (const [k, n] of Object.entries(thingCost(th.def, stuffOf(th)))) {
       const back = Math.floor(n * 0.5);
       if (back > 0) this.dropItem(th.x, th.y, k, back);
     }
@@ -2254,8 +2296,48 @@ function migrate(raw: unknown): SaveData {
   if (!d || typeof d !== 'object' || typeof d.version !== 'number') throw new Error('セーブデータの形式が不正です');
   if (d.version > SAVE_VERSION) throw new Error('新しいバージョンのセーブデータです');
   // v26以前: 香草シチューがなくなった → 肉じゃが（同じ「手の込んだ食事」）に
-  if (d.version < 27) return JSON.parse(JSON.stringify(d).replaceAll('"herbstew"', '"nikujaga"')) as SaveData;
-  return d;
+  let out = d;
+  if (out.version < 27) out = JSON.parse(JSON.stringify(out).replaceAll('"herbstew"', '"nikujaga"')) as SaveData;
+  if (out.version < 47) migrateStuff(out);
+  return out;
+}
+
+/** v46以前: 材質違いの定義（石の壁・木の床・石畳・彫刻9種）→ 1つの定義＋材質 */
+const OLD_STUFF_DEFS: Record<string, [string, string]> = {
+  stonewall: ['wall', 'stone'], woodfloor: ['floor', 'wood'], stonefloor: ['floor', 'stone'],
+};
+for (const z of ['small', 'large', 'grand']) for (const m of ['wood', 'stone', 'manastone']) {
+  OLD_STUFF_DEFS[`sculpt_${z}_${m}`] = [`sculpt_${z}`, m];
+  OLD_STUFF_DEFS[packKey(`sculpt_${z}_${m}`)] = [packKey(`sculpt_${z}`), m];
+}
+export function migrateStuff(root: unknown): void {
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return OLD_STUFF_DEFS[v]?.[0] ?? v;
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) v[i] = walk(v[i]);
+      return v;
+    }
+    if (!v || typeof v !== 'object') return v;
+    const o = v as Record<string, unknown>;
+    // 物（設置物）・アイテムの山・作業台の作りかけ
+    const old = typeof o.def === 'string' ? OLD_STUFF_DEFS[o.def] : typeof o.recipe === 'string' ? OLD_STUFF_DEFS[o.recipe] : undefined;
+    if (old) {
+      if (typeof o.recipe === 'string') o.stuff = old[1];
+      else if (typeof o.count === 'number') o.keep = { ...(o.keep as object | undefined), stuff: old[1] };
+      else o.stuff = old[1];
+    }
+    for (const k of Object.keys(o)) {
+      const nk = OLD_STUFF_DEFS[k]?.[0];
+      const val = walk(o[k]);
+      if (nk) {
+        delete o[k];
+        // 目標数などは大きいほうを残す
+        o[nk] = typeof val === 'number' && typeof o[nk] === 'number' ? Math.max(o[nk] as number, val) : val;
+      } else o[k] = val;
+    }
+    return o;
+  };
+  walk(root);
 }
 
 /** 決まった材料を先に、分類（「野菜なら何でも」）の材料を後に */
