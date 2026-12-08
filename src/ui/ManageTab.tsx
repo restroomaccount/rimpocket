@@ -1,5 +1,9 @@
 import type { Game } from '../game';
-import { RECIPES, TARGET_UNLIMITED, ingredientName, productOf, recipeLabel, type RecipeDef } from '../data/recipes';
+import { useState } from 'preact/hooks';
+import { RECIPES, RECIPE_BY_KEY, ingredientChoices, ingredientName, productOf, recipeLabel, recipeStuffGroup, type RecipeDef } from '../data/recipes';
+import { addBill, billAllows, billWanted, moveBill, removeBill, type Bill, type BillMode } from '../sim/bills';
+import { workLabel } from '../data/work';
+import type { World } from '../sim/world';
 import { MEAL_TIERS } from '../data/foods';
 import { GEAR_BY_KEY, SLOT_NAME } from '../data/gear';
 import { SCULPT_SIZES, SCULPTURES, type Bench } from '../data/things';
@@ -15,12 +19,12 @@ import type { Animal } from '../sim/animals';
 import { animalStatus } from './animalStatus';
 import { colonyWealth } from '../sim/wealth';
 
-/** 管理タブ: 目標数 / 在庫 / 資産 / 研究 / 野生動物 / 勢力・取引 / 出来事 */
+/** 管理タブ: 生産管理 / 在庫 / 資産 / 研究 / 野生動物 / 勢力・取引 / 出来事 */
 export function ManageTab({ game }: { game: Game }) {
   const w = game.world;
   const [cat, pick] = useCat(game, 'manage', 'targets');
   const cats = [
-    { key: 'targets', name: '目標数' },
+    { key: 'targets', name: '生産管理' },
     { key: 'stock', name: '在庫' },
     { key: 'wealth', name: '資産' },
     { key: 'research', name: '研究' },
@@ -160,13 +164,18 @@ function ResearchSummary({ game }: { game: Game }) {
 }
 
 const BENCHES: { key: Bench; name: string; note: string }[] = [
-  { key: 'stove', name: '料理', note: '調理台で「常にこの数だけ用意」します。0で作りません。∞は材料がある限り作り続けます（数のあるものが優先）。' },
-  { key: 'mill', name: '石臼', note: '料理係が石臼で小麦を挽いて、小麦粉がこの数になるまで作ります（小麦5→小麦粉4）。小麦粉は傷みません。' },
-  { key: 'butcher', name: '解体', note: '料理係が新鮮な死体（死んで2日まで）を運んできて、お肉がこの数になるまで解体します。' },
-  { key: 'craft', name: '製作', note: '工作台で装備などを作ります。装備中の分は数えません。' },
-  { key: 'sew', name: '裁縫', note: '製作係が裁縫台で衣服を作ります。装備中の分は数えません。品質は製作スキルで決まります。' },
-  { key: 'art', name: '彫刻', note: '芸術係が彫刻を作ります（梱包品として備蓄所へ）。しまってある数がこの数になるまで作り、設置した分は数えません。品質は芸術スキルで決まります。' },
+  { key: 'stove', name: '料理', note: '料理係が調理台で作ります。' },
+  { key: 'mill', name: '石臼', note: '料理係が石臼で小麦を挽きます（小麦5→小麦粉4）。小麦粉は傷みません。' },
+  { key: 'butcher', name: '解体', note: '料理係が新鮮な死体（死んで2日まで）を運んできて解体します。「N個まで」はお肉の数で数えます。' },
+  { key: 'craft', name: '製作', note: '製作係が工作台で装備などを作ります。装備中の分は数えません。' },
+  { key: 'sew', name: '裁縫', note: '製作係が裁縫台で衣服を作ります。装備中の分は数えません。' },
+  { key: 'art', name: '彫刻', note: '芸術係が彫刻台で彫刻（梱包品）を作ります。設置した分は数えません。' },
 ];
+
+/** 注文の方式ごとの初期値と＋−の刻み */
+const benchStep = (bench: Bench) => (bench === 'butcher' ? 25 : bench === 'mill' ? 10 : bench === 'stove' ? 2 : 1);
+const benchMax = (bench: Bench) => (bench === 'butcher' || bench === 'mill' ? 999 : 99);
+const recipeBench = (r: RecipeDef): Bench => r.bench ?? 'stove';
 
 /** レシピの中の分類（見出し） */
 function recipeGroup(r: RecipeDef): string {
@@ -183,94 +192,180 @@ function recipeGroup(r: RecipeDef): string {
   return tier ? MEAL_TIER_NAME[tier] : '';
 }
 
-/** 目標数: 作業台ごとに切り替え、中は種類ごとの見出しで分ける */
+/** 材料の表示（選べる枠は許可した材料を短く） */
+function billMaterials(r: RecipeDef, b?: Bill): string {
+  return Object.entries(r.ingredients)
+    .map(([k, n]) => {
+      const ch = ingredientChoices(k);
+      const ok = ch.filter((it) => billAllows(b, k, it));
+      const label = ch.length && ok.length < ch.length ? ok.map((it) => ITEM_BY_KEY[it]?.name ?? it).join('/') || 'なし' : ingredientName(k);
+      return `${label}${n}`;
+    })
+    .join('・');
+}
+
+/** 注文の進み具合 */
+function billProgress(w: World, b: Bill, r: RecipeDef): string {
+  if (b.mode === 'count') return `${b.done}/${b.n}回`;
+  if (b.mode === 'until') return `在庫${productCount(w, productOf(r))}/${b.n}個まで`;
+  return `無制限（在庫${productCount(w, productOf(r))}）`;
+}
+
+/** 生産管理: 注文のキュー（上から順に作る）と、注文を出すレシピの一覧 */
 function TargetsView({ game }: { game: Game }) {
   const w = game.world;
   const [bench, pick] = useCat(game, 'targets', 'stove');
   const b = BENCHES.find((x) => x.key === bench) ?? BENCHES[0];
+  const [edit, setEdit] = useState<{ recipe: string; bill?: Bill } | null>(null);
+  const [adding, setAdding] = useState(false);
   const tierOrder = (r: RecipeDef) => MEAL_TIERS.indexOf(ITEM_BY_KEY[productOf(r)]?.mealTier ?? 'simple');
-  const list = RECIPES.filter((r) => w.isResearched(r.research) && (r.bench ?? 'stove') === b.key).sort((a, c) => tierOrder(a) - tierOrder(c)); // 料理は格の順
+  const list = RECIPES.filter((r) => w.isResearched(r.research) && recipeBench(r) === b.key).sort((a, c) => tierOrder(a) - tierOrder(c)); // 料理は格の順
   const groups = new Map<string, RecipeDef[]>();
   for (const r of list) {
     const g = recipeGroup(r);
     groups.set(g, [...(groups.get(g) ?? []), r]);
   }
+  const queue = w.bills.filter((x) => RECIPE_BY_KEY[x.recipe] && recipeBench(RECIPE_BY_KEY[x.recipe]) === b.key);
+  const act = (f: () => void) => () => (f(), game.changed.emit());
   return (
     <>
       <div class="seg">
-        {BENCHES.map((x) => (
-          <button class={x.key === b.key ? 'on' : ''} onClick={() => pick(x.key)}>{x.name}</button>
-        ))}
+        {BENCHES.map((x) => {
+          const n = w.bills.filter((y) => RECIPE_BY_KEY[y.recipe] && recipeBench(RECIPE_BY_KEY[y.recipe]) === x.key).length;
+          return (
+            <button class={x.key === b.key ? 'on' : ''} onClick={() => (pick(x.key), setAdding(false))}>
+              {x.name}{n ? <small> {n}</small> : null}
+            </button>
+          );
+        })}
       </div>
-      <p class="muted small">{b.note}</p>
-      {[...groups].map(([g, rs]) => (
+      <p class="muted small">{b.note}注文は上から順に作ります（材料がない・もう足りている注文は飛ばす）。</p>
+      <h3>注文</h3>
+      {queue.length === 0 && <p class="muted small">注文はありません。下の「＋ 注文を出す」から追加します。</p>}
+      <ul class="recipes bills">
+        {queue.map((x, i) => {
+          const r = RECIPE_BY_KEY[x.recipe];
+          const wanted = billWanted(w, x);
+          return (
+            <li class={x.paused ? 'paused' : ''}>
+              <img class="ricon" src={itemIcon(productOf(r))} alt="" />
+              <div class="grow" onClick={() => setEdit({ recipe: x.recipe, bill: x })}>
+                <b>{recipeLabel(r)}</b>
+                <div class="muted small">
+                  {x.paused ? <span class="neg">一時停止中・</span> : !wanted && x.mode === 'until' ? <span>足りている・</span> : null}
+                  {billProgress(w, x, r)}・{billMaterials(r, x)}
+                </div>
+              </div>
+              <button class="step mini" disabled={i === 0} onClick={act(() => moveBill(w, x, -w.bills.indexOf(x) + w.bills.indexOf(queue[i - 1])))} aria-label="上へ">↑</button>
+              <button class="step mini" disabled={i === queue.length - 1} onClick={act(() => moveBill(w, x, w.bills.indexOf(queue[i + 1]) - w.bills.indexOf(x)))} aria-label="下へ">↓</button>
+              <button class={`step inf pause ${x.paused ? 'on' : ''}`} onClick={act(() => (x.paused = !x.paused))} aria-pressed={!!x.paused}>{x.paused ? '再開' : '停止'}</button>
+              <button class="step mini danger" onClick={act(() => removeBill(w, x))} aria-label="消す">✕</button>
+            </li>
+          );
+        })}
+      </ul>
+      {!adding ? (
+        <button class="btn wide" onClick={() => setAdding(true)}>＋ 注文を出す</button>
+      ) : (
         <>
-          {g && <h3>{g}</h3>}
-          <Targets game={game} bench={b.key} list={rs} />
+          <h3>レシピを選ぶ</h3>
+          {[...groups].map(([g, rs]) => (
+            <>
+              {g && <h4 class="small muted">{g}</h4>}
+              <ul class="recipes">
+                {rs.map((r) => (
+                  <li onClick={() => setEdit({ recipe: r.key })}>
+                    <img class="ricon" src={itemIcon(productOf(r))} alt="" />
+                    <div class="grow">
+                      <b>{recipeLabel(r)}</b>
+                      <div class="muted small">在庫{productCount(w, productOf(r))}{!r.butcher && `・${billMaterials(r)}`}</div>
+                    </div>
+                    <span class="step mini">＋</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ))}
+          <button class="btn ghost" onClick={() => setAdding(false)}>閉じる</button>
         </>
-      ))}
-      {b.key === 'stove' && (
-        <label class="small check">
-          <input
-            type="checkbox"
-            checked={w.humanMeatCooking}
-            onChange={(e) => {
-              w.humanMeatCooking = (e.target as HTMLInputElement).checked;
-              game.changed.emit();
-            }}
-          />{' '}
-          肉を使う料理に人肉も使う（食べた住人に「人肉を食べた」の大きな悪い思い）
-        </label>
       )}
+      {edit && <BillEditor game={game} recipe={edit.recipe} bill={edit.bill} onClose={() => (setEdit(null), setAdding(false))} />}
     </>
   );
 }
 
-/** ∞を外したときに戻す数（この起動中だけ覚える） */
-const lastTarget = new Map<string, number>();
-
-function Targets({ game, bench, list }: { game: Game; bench: Bench; list: RecipeDef[] }) {
+/** 注文の設定（材料・方式・数）。bill があれば編集、なければ新しい注文 */
+function BillEditor({ game, recipe, bill, onClose }: { game: Game; recipe: string; bill?: Bill; onClose: () => void }) {
   const w = game.world;
+  const r = RECIPE_BY_KEY[recipe];
+  const bench = recipeBench(r);
+  const slots = Object.keys(r.ingredients).filter((k) => ingredientChoices(k).length > 0);
+  const [mode, setMode] = useState<BillMode>(bill?.mode ?? (bench === 'craft' || bench === 'sew' || bench === 'art' ? 'count' : 'until'));
+  const [n, setN] = useState(bill?.n ?? (bench === 'butcher' ? 150 : bench === 'mill' ? 50 : bench === 'stove' ? 10 : 1));
+  const [allow, setAllow] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(slots.map((k) => [k, ingredientChoices(k).filter((it) => billAllows(bill, k, it))])),
+  );
+  const stuffGroup = recipeStuffGroup(r);
+  const toggle = (k: string, it: string) => setAllow((a) => ({ ...a, [k]: a[k].includes(it) ? a[k].filter((x) => x !== it) : [...a[k], it] }));
+  const save = () => {
+    // 既定と同じ許可は持たない（あとで素材が増えても既定に従う）
+    const custom = Object.fromEntries(Object.entries(allow).filter(([k, list]) => {
+      const def = ingredientChoices(k).filter((it) => billAllows(undefined, k, it));
+      return list.length !== def.length || list.some((it) => !def.includes(it));
+    }));
+    const al = Object.keys(custom).length ? custom : undefined;
+    if (bill) {
+      bill.mode = mode;
+      bill.n = Math.max(1, n);
+      if (al) bill.allow = al;
+      else delete bill.allow;
+      if (bill.mode === 'count' && bill.done >= bill.n) removeBill(w, bill);
+      w.version++;
+    } else addBill(w, recipe, mode, n, al);
+    game.changed.emit();
+    onClose();
+  };
+  const empty = slots.some((k) => allow[k].length === 0);
+  const step = benchStep(bench);
   return (
-    <ul class="recipes">
-      {list.map((r) => {
-        const t = w.cookTargets[r.key] ?? 0;
-        const inf = t === TARGET_UNLIMITED;
-        const step = bench === 'butcher' ? 25 : bench === 'mill' ? 10 : bench === 'stove' ? 2 : 1; // 装備・彫刻は1つずつ、料理は2つずつ、小麦粉は10、お肉は25ずつ
-        const set = (v: number) => {
-          w.cookTargets[r.key] = v === TARGET_UNLIMITED ? v : Math.max(0, Math.min(bench === 'butcher' || bench === 'mill' ? 999 : 99, v));
-          game.changed.emit();
-        };
-        const paused = w.cookPaused.includes(r.key);
-        const togglePause = () => {
-          w.cookPaused = paused ? w.cookPaused.filter((k) => k !== r.key) : [...w.cookPaused, r.key];
-          game.changed.emit();
-        };
-        const toggleInf = () => {
-          if (inf) return set(lastTarget.get(r.key) ?? 0);
-          lastTarget.set(r.key, t);
-          set(TARGET_UNLIMITED);
-        };
-        return (
-          <li class={paused ? 'paused' : ''}>
-            <img class="ricon" src={itemIcon(productOf(r))} alt="" />
-            <div class="grow">
-              <b>{recipeLabel(r)}</b>
-              <div class="muted small">
-                {paused && <span class="neg">一時停止中・</span>}
-                在庫{productCount(w, productOf(r))}
-                {!r.butcher && `・${Object.entries(r.ingredients).map(([k, n]) => `${ingredientName(k)}${n}`).join('・')}`}
-              </div>
+    <div class="modal-back" onClick={onClose}>
+      <div class="modal bill-editor" onClick={(e) => e.stopPropagation()}>
+        <h3><img class="ricon" src={itemIcon(productOf(r))} alt="" /> {recipeLabel(r)}{bill ? 'の注文' : 'を注文'}</h3>
+        <p class="small muted">材料：{Object.entries(r.ingredients).map(([k, x]) => `${ingredientName(k)}${x}`).join('・') || 'なし'}・{workLabel(r.work)}</p>
+        {slots.map((k) => (
+          <div class="bill-slot">
+            <div class="small"><b>{ingredientName(k)}</b>{k === stuffGroup ? '（材質になる）' : ''}に使ってよい材料</div>
+            <div class="pick-chips">
+              {ingredientChoices(k).map((it) => (
+                <button class={`pick-chip ${allow[k].includes(it) ? 'on' : ''}`} onClick={() => toggle(k, it)}>
+                  {ITEM_BY_KEY[it]?.name ?? it}<small> {w.countIngredient(it)}</small>
+                </button>
+              ))}
             </div>
-            <button class={`step inf pause ${paused ? 'on' : ''}`} onClick={togglePause} aria-label="一時停止" aria-pressed={paused}>{paused ? '再開' : '停止'}</button>
-            <button class={`step inf ${inf ? 'on' : ''}`} onClick={toggleInf} aria-label="無制限" aria-pressed={inf}>∞</button>
-            <button class="step" disabled={inf} onClick={() => set(t - step)} aria-label="減らす">−</button>
-            <span class="target">{inf ? '∞' : t}</span>
-            <button class="step" disabled={inf} onClick={() => set(t + step)} aria-label="増やす">＋</button>
-          </li>
-        );
-      })}
-    </ul>
+          </div>
+        ))}
+        <div class="seg">
+          {(['count', 'until', 'forever'] as BillMode[]).map((m) => (
+            <button class={m === mode ? 'on' : ''} onClick={() => setMode(m)}>{m === 'count' ? 'N回' : m === 'until' ? 'N個まで' : '無制限'}</button>
+          ))}
+        </div>
+        <p class="small muted">
+          {mode === 'count' ? `${n}回作ったら注文が終わる${bill && bill.done ? `（いま${bill.done}回）` : ''}` : mode === 'until' ? `在庫（材質は問わない）が${n}個になるまで作る。減ったらまた作る` : '材料がある限り作り続ける'}
+        </p>
+        {mode !== 'forever' && (
+          <div class="row-center">
+            <button class="step" onClick={() => setN(Math.max(1, n - step))}>−</button>
+            <span class="target">{n}</span>
+            <button class="step" onClick={() => setN(Math.min(benchMax(bench), n + step))}>＋</button>
+          </div>
+        )}
+        {empty && <p class="small neg">使ってよい材料が1つもない枠があります</p>}
+        <div class="btn-row">
+          <button class="btn ok" disabled={empty} onClick={save}>{bill ? '保存' : '注文を出す'}</button>
+          <button class="btn ghost" onClick={onClose}>やめる</button>
+        </div>
+      </div>
+    </div>
   );
 }
 

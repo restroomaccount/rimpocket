@@ -1,8 +1,8 @@
-import { ITEM_BY_KEY, packKey, unpackDef } from './items';
+import { ITEMS, ITEM_BY_KEY, packKey, unpackDef } from './items';
 import { SCULPTURES, THING_BY_KEY, type Bench } from './things';
 import { APPAREL, TIER_RESEARCH, TIER_WORK } from './apparel';
 import { FLOUR_RECIPE, FOOD_CAT_NAME, MEALS, keyCat } from './foods';
-import { STUFF_GROUP_BY_KEY, isStuffGroup } from './stuff';
+import { STUFF_GROUP_BY_KEY, isStuffGroup, stuffGroupOf } from './stuff';
 
 /** 料理レシピ（調理台で作る） */
 export interface RecipeDef {
@@ -78,6 +78,19 @@ export function ingredientName(k: string): string {
   if (cat) return `${FOOD_CAT_NAME[cat]}（何でも）`;
   if (isStuffGroup(k)) return `${STUFF_GROUP_BY_KEY[k].name}（1種類）`;
   return k === CORPSE_ANIMAL ? '新鮮な動物の死体' : k === CORPSE_HUMAN ? '新鮮な人の死体' : ITEM_BY_KEY[k]?.name ?? k;
+}
+
+/** 材料の枠 k に使えるアイテムの候補（生産管理で選べる。選べない枠は空） */
+export function ingredientChoices(k: string): string[] {
+  if (isStuffGroup(k)) return STUFF_GROUP_BY_KEY[k].members;
+  const cat = keyCat(k);
+  if (cat) return ITEMS.filter((it) => it.foodCat === cat).map((it) => it.key);
+  const subs = ITEMS.filter((it) => it.ingredientOf === k).map((it) => it.key);
+  return subs.length ? [k, ...subs] : [];
+}
+/** 材質になる素材グループ（なければ undefined） */
+export function recipeStuffGroup(r: RecipeDef): string | undefined {
+  return stuffGroupOf(r.ingredients);
 }
 
 /** レシピの表示名 */

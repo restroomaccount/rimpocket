@@ -491,3 +491,15 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .stuff-name { display: flex; align-items: baseline; gap: 8px; }
 .stuff-name b { font-size: 15px; }
 .stuff-stats { color: var(--muted); font-size: 11px; }
+
+/* 生産管理 */
+.recipes.bills .step.mini { width: 28px; padding: 0; }
+.recipes .step.mini.danger { color: #b84a3a; }
+.bill-editor h3 { display: flex; align-items: center; gap: 6px; }
+.bill-editor h3 .ricon { width: 28px; height: 28px; }
+.bill-slot { margin: 8px 0; }
+.pick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pick-chip { border: 1.5px solid var(--panel-2); border-radius: 14px; height: 30px; padding: 0 10px; font-size: 13px; background: #fff; color: var(--muted); }
+.pick-chip.on { border-color: var(--accent); background: #fff1e2; color: var(--ink); font-weight: 700; }
+.pick-chip small { opacity: 0.7; font-weight: 400; }
+.row-center { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0; }

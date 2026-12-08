@@ -14,6 +14,7 @@ import { CROP_BY_KEY, cropFertility, cropGrowthMult } from '../data/crops';
 import { keyCat } from '../data/foods';
 import { clearZoneTiles, migrateZones, paintZone, storeAllows, type Zone, type ZoneKind } from './zones';
 import { CORPSE_ANIMAL, CORPSE_HUMAN, RECIPES, RECIPE_BY_KEY } from '../data/recipes';
+import { billAllows, billOf, billsFromTargets, type Bill } from './bills';
 import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
 import { tickColonist, releaseJob } from './colonist';
@@ -62,7 +63,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 47;
+export const SAVE_VERSION = 48;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -100,8 +101,12 @@ export interface SaveData {
   stockpile?: number[];
   fields?: [number, string][];
   noSow?: number[];
+  /** v47以前: 目標数（→ 生産管理の注文） */
   cookTargets?: Record<string, number>;
   cookPaused?: string[];
+  /** 生産管理（v48〜） */
+  bills?: Bill[];
+  nextBillId?: number;
   animals?: Animal[];
   research?: ResearchState;
   pasture?: number[];
@@ -129,7 +134,7 @@ export interface SaveData {
   nextWildAt?: number;
   wildTarget?: number;
   wildDay?: number;
-  /** 料理に人肉を使うか（v21〜） */
+  /** v47以前: 料理に人肉を使うか（→ 注文の材料の許可） */
   humanMeatCooking?: boolean;
   /** コロニーゾーン（1マス1バイトの base64）・自動拡張（v30〜） */
   homeArea?: string;
@@ -205,10 +210,9 @@ export class World implements PathGrid {
   autoHome = true;
   /** 傷ついた自然の壁（岩山・鉱脈）の耐久度。満タンのマスは持たない */
   rockHp = new Map<number, number>();
-  /** 料理の目標数（常にこの数だけ用意する） */
-  cookTargets: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, 0]));
-  /** 一時停止した目標（レシピのキー）。目標数はそのままで作らない */
-  cookPaused: string[] = [];
+  /** 生産管理: 注文のキュー（上から順に作る。src/sim/bills.ts） */
+  bills: Bill[] = [];
+  nextBillId = 1;
   /** 予約: キー → 住人ID（ジョブから再構築できるので保存しない） */
   reservations = new Map<string, number>();
   animals: Animal[] = [];
@@ -218,8 +222,6 @@ export class World implements PathGrid {
   /** 今日の野生の動物の数の目安と、その日 */
   wildTarget = 0;
   wildDay = -1;
-  /** 料理（肉団子など）の材料に人肉を使ってよいか（はじめは使わない） */
-  humanMeatCooking = false;
   /** 部屋（壁などの変化で再計算） */
   structureVersion = 0;
   private roomsVersion = -1;
@@ -387,8 +389,7 @@ export class World implements PathGrid {
       return !!d.corpse && d.corpse.kind === (k === CORPSE_HUMAN ? 'human' : 'animal') && !!c && !c.order && corpseStage(c.rot) === 'fresh';
     }
     const cat = keyCat(k);
-    if (cat ? d.foodCat !== cat : d.ingredientOf !== k) return false;
-    return !d.human || this.humanMeatCooking;
+    return cat ? d.foodCat === cat : d.ingredientOf === k;
   }
   /** マップ上の材料で ingredients がそろうか（決まった材料を先に、分類の材料は残りから数える） */
   canMake(ingredients: Record<string, number>, allow?: (group: string, item: string) => boolean): boolean {
@@ -398,7 +399,7 @@ export class World implements PathGrid {
       let need = n;
       for (const s of this.items.values()) {
         if (need <= 0) break;
-        if (s.forbid || !this.ingredientFits(k, s)) continue;
+        if (s.forbid || !this.ingredientFits(k, s) || (allow && !allow(k, s.def))) continue;
         const have = left.get(s) ?? s.count;
         const take = Math.min(have, need);
         left.set(s, have - take);
@@ -793,6 +794,11 @@ export class World implements PathGrid {
     return Object.entries(cost).map(([k, n]) => [k, n - filled[k]] as [string, number]).filter(([, n]) => n > 0);
   }
   /** 運び込み済みのうち材料 k として数える分 */
+  /** 設計図・作業台の材料の枠 k に、このアイテムを運び込んでよいか（梱包品の材質・注文の材料の許可） */
+  fitsFor(th: Thing, k: string, s: { def: string; keep?: ThingKeep }): boolean {
+    if (!this.ingredientFits(k, s, this.packStuff(th))) return false;
+    return !th.craft || billAllows(billOf(this, th), k, s.def);
+  }
   /** 設置の設計図が運び込みを待つ梱包品の材質（ingredientFits に渡す） */
   packStuff(th: Thing): string | undefined {
     return th.bp?.pack ? stuffOf(th) : undefined;
@@ -1952,8 +1958,8 @@ export class World implements PathGrid {
       designations: [...this.designations.entries()],
       zones: structuredClone([...this.zones.values()]),
       nextZoneId: this.nextZoneId,
-      cookTargets: { ...this.cookTargets },
-      cookPaused: [...this.cookPaused],
+      bills: structuredClone(this.bills),
+      nextBillId: this.nextBillId,
       animals: structuredClone(this.animals),
       research: structuredClone(this.research),
       roomTemps: this.roomTempSamples(),
@@ -1971,7 +1977,6 @@ export class World implements PathGrid {
       nextWildAt: this.nextWildAt,
       wildTarget: this.wildTarget,
       wildDay: this.wildDay,
-      humanMeatCooking: this.humanMeatCooking,
       homeArea: encodeTiles(this.homeArea),
       autoHome: this.autoHome,
       rockHp: [...this.rockHp.entries()],
@@ -2082,8 +2087,13 @@ export class World implements PathGrid {
       // v14以前: マスごとの印 → つながったかたまりごとのゾーン
       migrateZones(w, d.stockpile ?? [], d.fields ?? [], d.noSow ?? [], d.pasture ?? []);
     }
-    Object.assign(w.cookTargets, d.cookTargets ?? {});
-    w.cookPaused = (d.cookPaused ?? []).filter((k) => k in w.cookTargets);
+    if (d.bills) {
+      w.bills = d.bills.filter((b) => RECIPE_BY_KEY[b.recipe]);
+      w.nextBillId = d.nextBillId ?? Math.max(0, ...w.bills.map((b) => b.id)) + 1;
+    } else {
+      // v47以前: 目標数 → 注文（数のある目標は「N個まで」、∞は「無制限」）
+      for (const b of billsFromTargets(d.cookTargets ?? {}, d.cookPaused ?? [], !!d.humanMeatCooking, RECIPES)) w.bills.push({ ...b, id: w.nextBillId++ });
+    }
     w.animals = d.animals ?? [];
     // v44以前: 召喚獣が運んでいた物は summon.carry → インベントリへ（荷下ろしで備蓄所へ）
     for (const a of w.animals) {
@@ -2109,7 +2119,6 @@ export class World implements PathGrid {
     w.nextWildAt = d.nextWildAt ?? w.tick + TICKS_PER_HOUR;
     w.wildTarget = d.wildTarget ?? 0;
     w.wildDay = d.wildDay ?? -1;
-    w.humanMeatCooking = !!d.humanMeatCooking;
     w.enemies = d.enemies ?? [];
     // v43以前: 敵が奪った物は carry に1つ → インベントリへ
     for (const e of w.enemies as (Enemy & { carry?: ItemStack })[]) {

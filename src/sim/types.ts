@@ -72,7 +72,7 @@ export interface Thing {
    */
   bp?: { delivered: Record<string, number>; progress: number; from?: number; held?: Thing; /** 梱包アイテムから設置 */ pack?: boolean; keep?: ThingKeep; /** 壁の上に置いたドア: 下の壁の id（完成時に壁を解体。それまでマスは壁のもの） */ onWall?: number };
   /** 作業台で作っているもの（材料を運び込んでから調理） */
-  craft?: { recipe: string; delivered: Record<string, number>; progress: number; /** 素材グループに使う素材（決めたら変えない） */ stuff?: string; /** 解体する死体（運び込んだもの） */ corpse?: ItemStack };
+  craft?: { recipe: string; delivered: Record<string, number>; progress: number; /** 素材グループに使う素材（決めたら変えない） */ stuff?: string; /** 生産管理の注文のID */ bill?: number; /** 解体する死体（運び込んだもの） */ corpse?: ItemStack };
   fuel?: number; // 魔法設備の魔石残量
   feed?: number; // 餌箱の中身（満腹何回分か）
   meatFeed?: number; // 餌箱の肉の餌（肉食・雑食が食べる）

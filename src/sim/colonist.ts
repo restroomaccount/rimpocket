@@ -19,6 +19,7 @@ import { CROP_BY_KEY, CROP_HARVEST_WORK, SOW_WORK, WEED_EYE_SHARE, cropThingKey,
 import { RECIPE_BY_KEY, productOf, recipeLabel } from '../data/recipes';
 import { BURY_WORK, CREMATE_WORK, THING_BY_KEY, bedHead, buildTicks, fuelsOf, joyOf, stuffOf } from '../data/things';
 import { stuffRatio } from '../data/stuff';
+import { billFinished } from './bills';
 import type { Thing, ThingKeep } from './types';
 import { invAdd, invOf, invRoom, invTake, isKitFood } from './inventory';
 import { haulStep, unloadStep } from './haul';
@@ -1052,7 +1053,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!th || !box) return 'fail';
       if (job.stage === 0) {
         const s = w.items.get(job.target);
-        if (!s || !w.ingredientFits(job.def!, s, w.packStuff(th))) return 'fail';
+        if (!s || !w.fitsFor(th, job.def!, s)) return 'fail';
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
@@ -1066,7 +1067,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         if (c.carry) {
-          const need = w.materialNeeds(th).find(([k]) => w.ingredientFits(k, c.carry!, w.packStuff(th)))?.[1] ?? 0;
+          const need = w.materialNeeds(th).find(([k]) => w.fitsFor(th, k, c.carry!))?.[1] ?? 0;
           const n = Math.min(need, c.carry.count);
           box[c.carry.def] = (box[c.carry.def] ?? 0) + n;
           // 解体する死体は情報ごと預ける
@@ -1171,6 +1172,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       // 解体: 死体からお肉（料理スキルで量が増える。Lv0 75%・Lv10 100%・Lv20 125%）。まわりに血のあとが0〜2個
       if (r.butcher) {
         const cd = th.craft.corpse ? ITEM_BY_KEY[th.craft.corpse.def].corpse : undefined;
+        billFinished(w, th.craft.bill);
         th.craft = undefined;
         if (cd) stashProduct(c, w, th.x, th.y, cd.item, Math.max(1, Math.round(cd.meat * BUTCHER_MEAT_MULT * (0.75 + c.skills.cooking.level * 0.025))));
         butcherBlood(c, w);
@@ -1184,6 +1186,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
       const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus) : 0;
       const stuff = th.craft.stuff;
+      billFinished(w, th.craft.bill);
       th.craft = undefined;
       stashProduct(c, w, th.x, th.y, product, r.count ?? 1, q, stuff ? { stuff } : undefined);
       if (q >= 3) w.onLog(`${c.name}が${itemName(product, q, stuff)}を作った！`);

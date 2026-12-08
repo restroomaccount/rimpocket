@@ -1,4 +1,4 @@
-import { TARGET_UNLIMITED } from '../src/data/recipes';
+import { addBill, allowOf, billsFromTargets } from '../src/sim/bills';
 import { describe, expect, it } from 'vitest';
 import { toCalendar, TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../src/core/time';
 import { generateMap } from '../src/sim/map';
@@ -167,8 +167,7 @@ describe('M3a 農業・料理', () => {
     const [sx, sy] = fertileNear(w, 1)[0];
     w.addThing('stove', sx, sy);
     w.dropItem(c.x, c.y, 'potato', 60);
-    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
-    w.cookTargets.soup = 6;
+    addBill(w, 'soup', 'until', 6);
     for (const col of w.colonists) col.skills.cooking.level = 15;
     run(w, TICKS_PER_DAY / 2);
     const eaten = w.colonists.some((col) => col.thoughts.some((t) => t.key === 'meal'));
@@ -183,9 +182,8 @@ describe('M3a 農業・料理', () => {
     w.addThing('stove', sx, sy);
     w.dropItem(c.x, c.y, 'potato', 60);
     w.dropItem(c.x + 1, c.y, 'flour', 8);
-    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
-    w.cookTargets.soup = TARGET_UNLIMITED;
-    w.cookTargets.bread = 1;
+    addBill(w, 'soup', 'forever');
+    addBill(w, 'bread', 'until', 1);
     for (const col of w.colonists) col.skills.cooking.level = 15;
     run(w, TICKS_PER_DAY / 2);
     expect(w.countItem('bread')).toBeGreaterThanOrEqual(1);
@@ -2088,7 +2086,7 @@ describe('品質（7段階）', () => {
     const [x, y] = w.findWalkableNear(hx + 3, hy);
     w.addThing('artbench', x, y);
     w.dropItem(hx, hy, 'wood', 60);
-    w.cookTargets[packKeyQ('sculpt_small')] = 1;
+    addBill(w, packKeyQ('sculpt_small'), 'until', 1);
     run(w, TICKS_PER_DAY * 1.5);
     expect(w.countItem(packKeyQ('sculpt_small'))).toBe(1);
   });
@@ -2428,7 +2426,7 @@ describe('狩猟・死体・解体・弔い', () => {
     const [x, y] = near(w);
     const b = w.addThing('butcher', x - 1, y - 1);
     expect(w.workSpotOf(b)).toBe(w.idx(x - 1, y)); // 下向き: 左のマスの下
-    w.cookTargets.butcher_animal = 150;
+    addBill(w, 'butcher_animal', 'until', 150);
     w.dropCorpse(x + 2, y + 2, 'corpse_deer');
     run(w, 6000);
     expect(corpses(w).length).toBe(0);
@@ -2486,15 +2484,14 @@ describe('狩猟・死体・解体・弔い', () => {
   it('人肉を使う設定のときだけ、人肉入りのステーキができる', () => {
     const w = World.create(510);
     only(w, 'cooking');
-    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
-    w.cookTargets.steak = 1;
+    addBill(w, 'steak', 'until', 1);
     const [x, y] = near(w);
     w.addThing('stove', x, y - 1);
     w.dropItem(x + 2, y + 2, 'humanmeat', 8);
     w.dropItem(x - 2, y + 2, 'potato', 2);
     run(w, 3000);
     expect(w.countItem('steak') + w.countItem('steak_h')).toBe(0);
-    w.humanMeatCooking = true;
+    w.bills[0].allow = { '@meat': ['meat', 'humanmeat'], meat: ['meat', 'humanmeat'] };
     run(w, 6000);
     expect(w.countItem('steak_h')).toBe(1);
     expect(ITEM_BY_KEY.steak_h.human).toBe(true);
@@ -3131,8 +3128,7 @@ describe('作物と料理の整理', () => {
   it('野菜スープはどの野菜でも作れる（小麦・米でも）', () => {
     const w = World.create(904);
     only(w, 'cooking');
-    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
-    w.cookTargets.soup = 2;
+    addBill(w, 'soup', 'until', 2);
     w.items.clear();
     const [sx, sy] = fertileNear(w, 1)[0];
     w.addThing('stove', sx, sy);
@@ -3149,8 +3145,7 @@ describe('作物と料理の整理', () => {
     expect(ITEM_BY_KEY.flour.spoilDays).toBeUndefined();
     const w = World.create(905);
     only(w, 'cooking');
-    for (const k of Object.keys(w.cookTargets)) w.cookTargets[k] = 0;
-    w.cookTargets.flour = 4;
+    addBill(w, 'flour', 'until', 4);
     w.items.clear();
     const [sx, sy] = fertileNear(w, 1)[0];
     w.addThing('millstone', sx, sy);
@@ -3446,7 +3441,7 @@ describe('衣服', () => {
     const th = w.addThing('sewbench', hx + 2, hy - 2);
     expect(th).toBeTruthy();
     w.dropItem(hx, hy + 2, 'cotton', 200);
-    w.cookTargets.hoodie = 1;
+    addBill(w, 'hoodie', 'until', 1);
     for (const k of w.colonists) k.priorities.crafting = 1;
     run(w, TICKS_PER_DAY);
     const at = [...w.items.entries()].find(([, s]) => s.def === 'hoodie');
@@ -7013,7 +7008,7 @@ describe('禁止・目標数の一時停止・ベッドの持ち主', () => {
     expect(w.canForbid(stove)).toBe(true);
     expect(w.canForbid(w.addThing('bed', c.x, c.y + 3))).toBe(false);
     w.dropItem(c.x, c.y - 2, 'potato', 30);
-    w.cookTargets.soup = 4;
+    addBill(w, 'soup', 'until', 4);
     setThingForbid(w, stove, true);
     for (const o of w.colonists) o.priorities.cooking = 1;
     run(w, TICKS_PER_HOUR * 4);
@@ -7021,21 +7016,55 @@ describe('禁止・目標数の一時停止・ベッドの持ち主', () => {
     expect(stove.craft).toBeUndefined();
   });
 
-  it('目標数の初期値は0で、一時停止した目標は作らない', () => {
+  it('生産管理: N回の注文は作り終えると消える・N個までは在庫で止まる', () => {
+    const w = World.create(75);
+    const c = w.colonists[0];
+    openGround(w, c);
+    w.addThing('stove', c.x - 3, c.y);
+    w.dropItem(c.x, c.y - 2, 'potato', 60);
+    for (const o of w.colonists) (o.priorities.cooking = 1), (o.skills.cooking.level = 10);
+    addBill(w, 'soup', 'count', 2);
+    run(w, TICKS_PER_HOUR * 12);
+    expect(w.bills).toEqual([]);
+    const made = w.countItem('soup');
+    expect(made).toBeGreaterThanOrEqual(2);
+    addBill(w, 'soup', 'until', made);
+    run(w, TICKS_PER_HOUR * 6);
+    expect(w.bills.length).toBe(1);
+    expect(productCount(w, 'soup')).toBeLessThanOrEqual(made);
+  });
+  it('生産管理: 使ってよい材料に人肉を入れなければ人肉は使わない', () => {
+    const w = World.create(76);
+    w.items.clear();
+    const c = w.colonists[0];
+    openGround(w, c);
+    w.addThing('stove', c.x - 3, c.y);
+    w.dropItem(c.x, c.y - 2, 'humanmeat', 40);
+    w.dropItem(c.x + 1, c.y - 2, 'potato', 10);
+    expect(w.canMake(RECIPE_BY_KEY.steak.ingredients, allowOf(addBill(w, 'steak', 'forever')))).toBe(false);
+    w.bills[0].allow = { meat: ['meat', 'humanmeat'] };
+    expect(w.canMake(RECIPE_BY_KEY.steak.ingredients, allowOf(w.bills[0]))).toBe(true);
+  });
+  it('生産管理: 古いセーブの目標数は注文に移る（数のあるものが先・無制限は後・一時停止はそのまま）', () => {
+    const bs = billsFromTargets({ soup: -1, steak: 5, meatball: 0 }, ['steak'], true, RECIPES);
+    expect(bs.map((b) => [b.recipe, b.mode, b.paused ?? false])).toEqual([['steak', 'until', true], ['soup', 'forever', false]]);
+    expect(bs[0].allow?.meat).toContain('humanmeat');
+  });
+  it('生産管理: はじめは注文なし。一時停止した注文は作らない（セーブに残る）', () => {
     const w = World.create(74);
-    expect(Object.values(w.cookTargets).every((n) => n === 0)).toBe(true);
+    expect(w.bills).toEqual([]);
     const c = w.colonists[0];
     openGround(w, c);
     w.addThing('stove', c.x - 3, c.y);
     w.dropItem(c.x, c.y - 2, 'potato', 30);
-    w.cookTargets.soup = 4;
-    w.cookPaused = ['soup'];
+    const b = addBill(w, 'soup', 'until', 4);
+    b.paused = true;
     for (const o of w.colonists) (o.priorities.cooking = 1), (o.skills.cooking.level = 10);
     run(w, TICKS_PER_HOUR * 4);
     expect(w.countItem('soup')).toBe(0);
     const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
-    expect(w2.cookPaused).toEqual(['soup']);
-    w.cookPaused = [];
+    expect(w2.bills[0]).toMatchObject({ recipe: 'soup', mode: 'until', n: 4, paused: true });
+    b.paused = false;
     run(w, TICKS_PER_HOUR * 6);
     expect(w.countItem('soup')).toBeGreaterThan(0);
   });
@@ -7113,7 +7142,7 @@ describe('インベントリと運搬', () => {
     w.addThing('craftbench', c.x + 2, c.y + 2);
     w.paintZone('stockpile', [0, 1, 2].map((d) => w.idx(c.x - 6 + d, c.y - 6)));
     w.dropItem(c.x - 2, c.y, 'wood', 10);
-    w.cookTargets.club = 1;
+    addBill(w, 'club', 'until', 1);
     run(w, TICKS_PER_HOUR * 6);
     expect(w.countStored('club')).toBe(1);
   });
@@ -7441,7 +7470,7 @@ describe('材質', () => {
     const [x, y] = w.findWalkableNear(hx + 3, hy);
     w.addThing('artbench', x, y);
     w.dropItem(hx, hy, 'manastone', 60);
-    w.cookTargets[packKeyQ('sculpt_small')] = 1;
+    addBill(w, packKeyQ('sculpt_small'), 'until', 1);
     run(w, TICKS_PER_DAY * 3);
     const all = [...w.items.values(), ...w.colonists.flatMap((c) => c.inv ?? [])];
     expect(all.find((it) => it.def === packKeyQ('sculpt_small'))?.keep?.stuff).toBe('manastone');

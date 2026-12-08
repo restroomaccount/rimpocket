@@ -729,7 +729,7 @@ function thingStatus(w: World, th: Thing): string {
     return energy + (cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（下の「研究ツリー」から選ぶ）');
   }
   if (d.workbench) {
-    if (!th.craft) return energy + (d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（「目標数」に足りないものを作る）');
+    if (!th.craft) return energy + (d.workbench === 'butcher' ? '待機中（新鮮な死体があれば、料理係が運んできてお肉にする）' : '待機中（管理→生産管理の注文を上から作る）');
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const verb = d.workbench === 'craft' || d.workbench === 'sew' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
     if (r.butcher) {
@@ -918,7 +918,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
           </button>
         )}
         {main && !main.bp && THING_BY_KEY[main.def].workbench && (
-          <button class="btn" onClick={() => game.openTargets(THING_BY_KEY[main.def].workbench!)}>📋 目標数を設定</button>
+          <button class="btn" onClick={() => game.openTargets(THING_BY_KEY[main.def].workbench!)}>📋 生産管理</button>
         )}
         {main && !main.bp && THING_BY_KEY[main.def].researchBench && (
           <button class="btn" onClick={() => game.openModal('research')}>🔬 研究ツリー</button>
@@ -1046,7 +1046,7 @@ function CorpseInfoView({ game, i, s }: { game: Game; i: number; s: ItemStack })
         {when}
       </p>
       <p class="small muted">
-        {st === 'fresh' ? `新鮮なうちは解体場で${ITEM_BY_KEY[cd.item].name}に（約${cd.meat}個）${cd.kind === 'human' ? '。人の死体の解体は目標数で設定' : ''}` : '腐った死体・白骨は解体できない'}
+        {st === 'fresh' ? `新鮮なうちは解体場で${ITEM_BY_KEY[cd.item].name}に（約${cd.meat}個）${cd.kind === 'human' ? '。人の死体の解体は生産管理で注文' : ''}` : '腐った死体・白骨は解体できない'}
         {cd.kind === 'human' && `・近く（${CORPSE_SIGHT}マス・同じ部屋）で見た入植者の気分が下がる${st === 'fresh' ? '' : '（腐乱・白骨はより重い）'}`}
         {k.order === 'cremate' && '・火葬の指示あり'}
         {k.order === 'bury' && `・埋葬の指示あり${k.grave ? '（お墓を指定）' : ''}`}

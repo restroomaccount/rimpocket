@@ -1,10 +1,11 @@
 import { THING_BY_KEY, bedHead, fuelsOf, joyOf, type Bench } from '../data/things';
-import { ITEM_BY_KEY, humanVariant } from '../data/items';
+import { ITEM_BY_KEY } from '../data/items';
 import { hasTrait } from './traits';
 import { TERRAINS } from '../data/terrain';
 import type { WorkType } from '../data/work';
 import { cropThingKey } from '../data/crops';
-import { RECIPES, RECIPE_BY_KEY, TARGET_UNLIMITED, productOf, type RecipeDef } from '../data/recipes';
+import { RECIPE_BY_KEY } from '../data/recipes';
+import { allowOf, billOf, billWanted, pickBill } from './bills';
 import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import type { Animal } from './animals';
@@ -79,7 +80,7 @@ function deliveryCandidate(c: Colonist, w: World, th: Thing, stacks: [number, It
   for (const [def, need] of w.materialNeeds(th)) {
     let best = -1, bestD = Infinity;
     for (const [si, s] of stacks) {
-      if (!w.ingredientFits(def, s, w.packStuff(th)) || w.isReserved(`item:${si}`, c.id)) continue;
+      if (!w.fitsFor(th, def, s) || w.isReserved(`item:${si}`, c.id)) continue;
       const dd = octile(w, si, ti);
       if (dd < bestD) (bestD = dd), (best = si);
     }
@@ -365,35 +366,8 @@ function findGrowing(c: Colonist, w: World): Job | null {
   return pickReachable(c, w, cands);
 }
 
-/** 今作るべきレシピ（目標数に足りず、材料がそろっているもの）。無制限のものは、目標数に足りないものがないときに作る */
-function pickRecipe(w: World, bench: Bench): string | null {
-  const unlimited: RecipeDef[] = [];
-  for (const r of RECIPES) {
-    if ((r.bench ?? 'stove') !== bench) continue;
-    const target = w.cookTargets[r.key] ?? 0;
-    if (target === 0 || w.cookPaused.includes(r.key) || !w.isResearched(r.research)) continue;
-    if (target === TARGET_UNLIMITED) {
-      unlimited.push(r);
-      continue;
-    }
-    // 人肉入りの料理も同じ料理として数える。作業台で作りかけの分も数える
-    const have = productCount(w, productOf(r));
-    let pending = 0;
-    for (const th of w.things.values()) if (th.craft?.recipe === r.key) pending++;
-    if (have + pending >= target) continue;
-    if (hasIngredients(w, r)) return r.key;
-  }
-  // 無制限: 在庫の少ないものから
-  unlimited.sort((a, b) => productCount(w, productOf(a)) - productCount(w, productOf(b)));
-  return unlimited.find((r) => hasIngredients(w, r))?.key ?? null;
-}
-const hasIngredients = (w: World, r: RecipeDef) => w.canMake(r.ingredients);
-/** 目標数として数える数（人肉入りの同じ料理も含む。マップに置いてある分だけ） */
-export function productCount(w: World, product: string): number {
-  // 持ち運んでいる分（インベントリ・手に持っている物）は数えない
-  const h = humanVariant(product);
-  return w.countOnMap(product) + (h ? w.countOnMap(h) : 0);
-}
+/** 「N個まで」で数える数（src/sim/bills.ts） */
+export { productCount } from './bills';
 
 function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   const cands: Candidate[] = [];
@@ -401,17 +375,20 @@ function findBenchWork(c: Colonist, w: World, bench: Bench): Job | null {
   for (const th of w.things.values()) {
     if (th.bp || THING_BY_KEY[th.def].workbench !== bench || w.isReserved(`thing:${th.id}`, c.id)) continue;
     // 材料をまだ何も運んでいないのに、もう材料がそろわない（死体が腐った・食べられた）なら選び直す
-    // 一時停止・目標数0にしたレシピも、材料を運び込む前なら選び直す
-    if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && !th.craft.corpse && (w.cookPaused.includes(th.craft.recipe) || !w.cookTargets[th.craft.recipe] || !w.canMake(Object.fromEntries(w.materialNeeds(th))))) {
-      th.craft = undefined;
-      w.version++;
+    // 注文が消えた・一時停止した・もう足りている注文も、材料を運び込む前なら選び直す
+    if (th.craft && !Object.values(th.craft.delivered).some((n) => n > 0) && !th.craft.corpse) {
+      const b = billOf(w, th);
+      if (!b || !billWanted(w, b, th) || !w.canMake(Object.fromEntries(w.materialNeeds(th)), allowOf(b))) {
+        th.craft = undefined;
+        w.version++;
+      }
     }
     if (!th.craft) {
-      const r = pickRecipe(w, bench);
-      if (!r) continue;
+      const b = pickBill(w, bench);
+      if (!b) continue;
       // 素材グループの材料は、ここで使う素材を1つに決める
-      const stuff = w.pickStuff(RECIPE_BY_KEY[r].ingredients);
-      th.craft = { recipe: r, delivered: {}, progress: 0, ...(stuff ? { stuff } : {}) };
+      const stuff = w.pickStuff(RECIPE_BY_KEY[b.recipe].ingredients, allowOf(b));
+      th.craft = { recipe: b.recipe, bill: b.id, delivered: {}, progress: 0, ...(stuff ? { stuff } : {}) };
       w.version++;
     }
     if (w.materialNeeds(th).length === 0) {
