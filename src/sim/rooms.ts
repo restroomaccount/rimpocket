@@ -1,4 +1,4 @@
-import { TERRAINS } from '../data/terrain';
+import { ROCKY } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import type { World } from './world';
 
@@ -6,8 +6,7 @@ const MAX_ROOM = 400;
 
 /** 部屋の境界になるマス: 岩・鉱脈、完成した壁/扉 */
 export function isBoundary(w: World, i: number): boolean {
-  const t = TERRAINS[w.map.tiles[i]];
-  if (t.key === 'rock' || t.key === 'manavein' || t.key === 'ironvein') return true;
+  if (ROCKY[w.map.tiles[i]]) return true;
   const m = w.mainAt(i);
   return !!m && !m.bp && THING_BY_KEY[m.def].category === 'structure';
 }

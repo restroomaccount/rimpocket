@@ -424,7 +424,7 @@ export const SPELLS: SpellDef[] = [
   {
     key: 'chaos', name: 'カオスポータル', icon: '🚪', cost: 30, kind: 'cast', target: 'tile', castSec: 6, autoAllowed: false, autoDefault: false,
     profUses: PROF_FEW,
-    desc: '謎の門を開き、どこかから資材（木材・石材・鉄・魔石・羊毛・綿・銀・薬草のどれか）を落とさせる。何がどれだけ出るかは運しだい。熟練度が上がるほど多く出る',
+    desc: '謎の門を開き、どこかから資材（木材・石材・スチール・魔石・羊毛・綿・銀・薬草のどれか）を落とさせる。何がどれだけ出るかは運しだい。熟練度が上がるほど多く出る',
   },
   {
     key: 'memorize', name: 'メモライズ', icon: '🧠', cost: 50, kind: 'cast', target: 'self', castSec: 10, autoAllowed: false, autoDefault: false,

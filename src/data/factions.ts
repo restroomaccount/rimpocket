@@ -29,7 +29,7 @@ export const FACTIONS: FactionDef[] = [
   {
     key: 'guild', name: '旅商ギルド', desc: '各地をめぐる商人たちの組合。資材も装備もなんでも売り買いする',
     color: 0x5aa0d0, species: ['neko', 'inu', 'kitsune', 'usagi'], start: 10, trades: true, raids: false,
-    stock: [['wood', 80], ['stone', 60], ['manastone', 25], ['iron', 30], ['wool', 25], ['salve', 4], ['club', 1], ['knife', 1], ['spear', 1], ['smallbow', 1], ['twigstaff', 1], ['sword:wood', 1], ['hammer', 1], ['shortbow', 1], ['longbow', 1], ['staff', 1], ['coat', 1], ['plate:wood', 1], ['ring', 1], ['cotton', 40], ['dressshirt', 1], ['pants', 1], ['hoodie', 1], ['skirt', 1], ['sweater', 1], ['underM', 1], ['underF', 1], ['magebook', 1], ['healbook', 1], ['naturebook', 1], ['enchantbook', 1], ['summonbook', 1], ['darkbook', 1], ['chronobook', 1], ['blastbook', 1], ['starbook', 1], ['swordbook', 1], ['heavybook', 1], ['holybook', 1], ['shadowbook', 1], ['commandbook', 1], ['redbook', 1], ['lightbook', 1]],
+    stock: [['wood', 80], ['stone', 60], ['manastone', 25], ['iron', 30], ['jade', 10], ['mithril', 10], ['gold', 5], ['adamant', 3], ['wool', 25], ['salve', 4], ['club', 1], ['knife', 1], ['spear', 1], ['smallbow', 1], ['twigstaff', 1], ['sword:wood', 1], ['hammer', 1], ['shortbow', 1], ['longbow', 1], ['staff', 1], ['coat', 1], ['plate:wood', 1], ['ring', 1], ['cotton', 40], ['dressshirt', 1], ['pants', 1], ['hoodie', 1], ['skirt', 1], ['sweater', 1], ['underM', 1], ['underF', 1], ['magebook', 1], ['healbook', 1], ['naturebook', 1], ['enchantbook', 1], ['summonbook', 1], ['darkbook', 1], ['chronobook', 1], ['blastbook', 1], ['starbook', 1], ['swordbook', 1], ['heavybook', 1], ['holybook', 1], ['shadowbook', 1], ['commandbook', 1], ['redbook', 1], ['lightbook', 1]],
   },
   {
     key: 'kurozume', name: '黒爪団', desc: '荒野をうろつく盗賊団。捕虜を解放してやると態度がやわらぐ',
@@ -38,7 +38,7 @@ export const FACTIONS: FactionDef[] = [
 ];
 
 /** 品ぞろえに並ぶ確率（ここにない物は 装備0.45・ほか0.8） */
-export const STOCK_CHANCE: Record<string, number> = { magebook: 0.15, healbook: 0.15, naturebook: 0.15, enchantbook: 0.15, summonbook: 0.15, darkbook: 0.15, chronobook: 0.15, blastbook: 0.15, starbook: 0.15, swordbook: 0.15, heavybook: 0.15, holybook: 0.15, shadowbook: 0.15, commandbook: 0.15, redbook: 0.15, lightbook: 0.15 };
+export const STOCK_CHANCE: Record<string, number> = { jade: 0.3, mithril: 0.3, gold: 0.25, adamant: 0.12, magebook: 0.15, healbook: 0.15, naturebook: 0.15, enchantbook: 0.15, summonbook: 0.15, darkbook: 0.15, chronobook: 0.15, blastbook: 0.15, starbook: 0.15, swordbook: 0.15, heavybook: 0.15, holybook: 0.15, shadowbook: 0.15, commandbook: 0.15, redbook: 0.15, lightbook: 0.15 };
 
 export const FACTION_BY_KEY = Object.fromEntries(FACTIONS.map((f) => [f.key, f])) as Record<string, FactionDef>;
 
@@ -52,6 +52,8 @@ export function goodwillLabel(g: number): { label: string; color: string } {
 /** アイテムの基本価値（銀貨）。品質で ×0.5〜×5（quality.ts） */
 export const ITEM_VALUE: Record<string, number> = {
   silver: 1, wood: 1.2, stone: 1, manastone: 6, wool: 4, iron: 4, salve: 18,
+  // 珍しい鉱石: ヒスイ（芸術用）・ミスリル（スチールの上位）・ゴールド（換金用・資産が跳ね上がる）・アダマン（最硬）
+  jade: 20, mithril: 14, gold: 60, adamant: 35,
   berry: 1.5, potato: 1.2, rice: 1.2, wheat: 0.8, flour: 1.4, herb: 15, cacao: 3, manaberry: 4, egg: 3, milk: 3, honey: 4,
   meat: 1.5, humanmeat: 0.5, cotton: 1.5,
   club: 20, knife: 25, spear: 32, smallbow: 30, twigstaff: 50, hammer: 70, shortbow: 60, longbow: 110, staff: 120,

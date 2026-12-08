@@ -17,7 +17,7 @@ import type { Thing } from '../sim/types';
 import { CROP_BY_KEY } from '../data/crops';
 
 extensions.add(CullerPlugin);
-import { TERRAINS } from '../data/terrain';
+import { TERRAINS, VEIN_KEYS } from '../data/terrain';
 import { ITEM_BY_KEY, corpseStage, itemStuff, unpackDef } from '../data/items';
 import { toolShape, type Game } from '../game';
 import type { Colonist } from '../sim/types';
@@ -476,7 +476,7 @@ export class MapView {
     const g = this.edges.clear();
     const key = (x: number, y: number) => (map.inBounds(x, y) ? TERRAINS[map.get(x, y)].key : '');
     const wet = (k: string) => k === 'water' || k === 'shallow';
-    const rocky = (k: string) => k === 'rock' || k === 'manavein' || k === 'ironvein';
+    const rocky = (k: string) => k === 'rock' || VEIN_KEYS.includes(k);
     // 地面どうしの境目は、優先度の高い地形が低い地形へ丸くはみ出す
     const PRI: Record<string, number> = { water: 0, shallow: 1, sand: 2, rockfloor: 3, soil: 4, grass: 5, snow: 6, forest: 7 };
     const COLOR = Object.fromEntries(TERRAINS.map((t) => [t.key, t.color]));

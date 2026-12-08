@@ -15,7 +15,7 @@ export const RESEARCH: ResearchDef[] = [
   { key: 'growth', name: '豊穣の魔晶', cost: 1200, requires: ['manastone'], desc: '周りの作物の成長が1.5倍' },
   { key: 'healing', name: '癒しの魔晶', cost: 1200, requires: ['manastone'], desc: '周りのベッドでの眠りが深くなる' },
   { key: 'gourmet', name: '高度な料理', cost: 900, requires: ['husbandry'], desc: '豪華な食事（ごちそうプレート・シュラスコ・カレーライスなど）が作れる' },
-  { key: 'smithing', name: '鍛冶', cost: 900, requires: ['masonry'], desc: '鉄の剣・鉄の弩・鉄の鎧が作れる（鉄は岩山の鉄の鉱脈から）' },
+  { key: 'smithing', name: '鍛冶', cost: 900, requires: ['masonry'], desc: 'スチール・ミスリル・ゴールド・アダマンで武器や鎧が作れ、スチールの弩も作れる（鉱石は岩山の鉱脈から）' },
   { key: 'defense', name: '防衛術', cost: 800, requires: ['masonry'], desc: '敵だけがかかるトゲ罠が作れる' },
   { key: 'warding', name: '守護の魔晶', cost: 1400, requires: ['manastone', 'defense'], desc: '近づいた敵を魔法で撃つ「守りの魔晶」が作れる' },
   { key: 'manawell', name: '魔力の泉', cost: 1100, requires: ['manastone'], desc: '毎日少しずつ魔石が湧く「魔力の泉」が作れる（魔石の鉱脈の近くほど多く湧く）' },

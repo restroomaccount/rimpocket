@@ -15,7 +15,7 @@ import { keyCat } from '../data/foods';
 import { clearZoneTiles, migrateZones, paintZone, storeAllows, type Zone, type ZoneKind } from './zones';
 import { CORPSE_ANIMAL, CORPSE_HUMAN, RECIPES, RECIPE_BY_KEY } from '../data/recipes';
 import { billAllows, billOf, billsFromTargets, type Bill } from './bills';
-import { GridMap, decodeTiles, encodeTiles, generateMap } from './map';
+import { GridMap, RARE_VEINS, decodeTiles, encodeTiles, generateMap } from './map';
 import { findPath, type PathGrid } from './pathfind';
 import { tickColonist, releaseJob } from './colonist';
 import type { Colonist, CorpseInfo, Designation, ItemStack, Thing, ThingKeep } from './types';
@@ -63,7 +63,7 @@ export const CHILL_TEMP = 5;
 export const FREEZE_TEMP = 0;
 /** 研究机での作業1tickあたりの研究ポイント（知識Lv5・ふつうの気分で） */
 export const RESEARCH_PER_TICK = 1 / 70;
-export const SAVE_VERSION = 49;
+export const SAVE_VERSION = 50;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -2023,7 +2023,8 @@ export class World implements PathGrid {
     const map = new GridMap(d.map.width, d.map.height, decodeTiles(d.map.tiles));
     const w = new World(d.seed, map, new Rng(d.rngState));
     w.biome = d.biome && BIOME_BY_KEY[d.biome] ? d.biome : DEFAULT_BIOME;
-    if (d.version < 8) addIronVeins(map, d.seed, w.biome);
+    // v7以前: スチールの鉱脈、v49以前: 珍しい鉱脈（ヒスイ・ミスリル・ゴールド・銀・アダマン）を足す
+    if (d.version < 50) addVeins(map, d.seed, w.biome, [...(d.version < 8 ? ['ironvein'] : []), ...RARE_VEINS.map((v) => v.key)]);
     w.tick = d.tick;
     w.nextId = d.nextId;
     for (const th of d.things ?? []) {
@@ -2309,11 +2310,11 @@ export function normalizeColonist(raw: Partial<Colonist> & { id: number; name: s
   return c;
 }
 
-/** v7以前のセーブ: 同じシードでマップを作り直し、まだ岩山のままの場所に鉄の鉱脈を足す（ワールドの乱数は使わない） */
-function addIronVeins(map: GridMap, seed: number, biome: string): void {
+/** 古いセーブ: 同じシードでマップを作り直し、まだ岩山のままの場所に新しい鉱脈を足す（ワールドの乱数は使わない） */
+function addVeins(map: GridMap, seed: number, biome: string, keys: string[]): void {
   const fresh = generateMap(seed, map.width, map.height, biome);
-  const rock = TERRAIN_BY_KEY.rock.id, iron = TERRAIN_BY_KEY.ironvein.id;
-  for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === rock && fresh.tiles[i] === iron) map.tiles[i] = iron;
+  const rock = TERRAIN_BY_KEY.rock.id, ids = new Set(keys.map((k) => TERRAIN_BY_KEY[k].id));
+  for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === rock && ids.has(fresh.tiles[i])) map.tiles[i] = fresh.tiles[i];
 }
 
 function migrate(raw: unknown): SaveData {

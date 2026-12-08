@@ -1042,7 +1042,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         if (!g) return 'continue';
         job.stage = 1;
       }
-      if (!work(c, w, job, 520, 'mining')) return 'continue';
+      if (!work(c, w, job, 520 * (TERRAINS[w.map.tiles[job.target]].mineMult ?? 1), 'mining')) return 'continue';
       w.mineTile(job.target);
       return 'done';
     }

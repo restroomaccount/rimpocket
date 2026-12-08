@@ -100,7 +100,7 @@ export const SCULPT_SIZES = [
   { key: 'grand', name: '巨大な彫刻', base: 400, work: 1750, size: 2 },
 ] as const;
 export interface SculptureDef { key: string; name: string; amount: number; beauty: number; work: number; size: number; sizeKey: string }
-/** 彫刻は材質（硬い素材）で美しさが変わる（木・石・鉄 ×1、魔石 ×2.5） */
+/** 彫刻は材質（硬い素材）で美しさが変わる（木・石・スチール ×1、魔石 ×2.5、ヒスイ ×3、ゴールド ×5 など。src/data/stuff.ts） */
 export const SCULPTURES: SculptureDef[] = SCULPT_SIZES.map((z) => ({
   key: `sculpt_${z.key}`, name: z.name, amount: z.base, beauty: z.base, work: z.work, size: z.size, sizeKey: z.key,
 }));
@@ -111,7 +111,7 @@ export const THINGS: ThingDef[] = [
     key: 'bush', name: 'ベリーの茂み', layer: 'main', category: 'plant', blocks: false, passCost: 1.3,
     cutTicks: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
   },
-  { key: 'wall', name: '壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { '@solid': 5 }, stuff: 'wood', stuffResearch: { stone: 'masonry' }, paint: 'path', hp: 200 },
+  { key: 'wall', name: '壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { '@solid': 5 }, stuff: 'wood', stuffResearch: { stone: 'masonry', jade: 'masonry' }, paint: 'path', hp: 200 },
   // 魔法（バンプサンド）で作る土の壁。建てられない・時間で崩れる（Thing.expireAt）
   { key: 'airwall', name: '見えない壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 300 },
   { key: 'earthwall', name: '土の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
@@ -242,7 +242,7 @@ export const THINGS: ThingDef[] = [
     key: 'spiketrap', name: 'トゲ罠', layer: 'main', category: 'defense', blocks: false, passCost: 1.2,
     cost: { '@solid': 10, iron: 5 }, stuff: 'wood', work: 20, paint: 'path', research: 'defense', trap: { damage: 30, rearm: 1200 },
   },
-  { key: 'floor', name: '床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@solid': 2 }, stuff: 'wood', stuffResearch: { stone: 'masonry' }, paint: 'rect', beauty: 0, cleanliness: 0 },
+  { key: 'floor', name: '床', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@solid': 2 }, stuff: 'wood', stuffResearch: { stone: 'masonry', jade: 'masonry' }, paint: 'rect', beauty: 0, cleanliness: 0 },
   { key: 'carpet', name: '絨毯', layer: 'floor', category: 'floor', blocks: false, passCost: 0.8, cost: { '@fabric': 4 }, stuff: 'wool', paint: 'rect', beauty: 2, cleanliness: 0 },
   {
     key: 'butcher', name: '解体場', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
@@ -285,7 +285,7 @@ export const THINGS: ThingDef[] = [
  */
 export const WALL_BASE_WORK = 50;
 export const FLOOR_BASE_WORK = 20;
-export const MATERIAL_WORK: Record<string, number> = { wood: 2, stone: 6, iron: 8, manastone: 5, wool: 1, cotton: 1 };
+export const MATERIAL_WORK: Record<string, number> = { wood: 2, stone: 6, iron: 8, manastone: 5, wool: 1, cotton: 1, jade: 7, mithril: 8, gold: 8, adamant: 14 };
 /** 壁・扉・床の工数の倍率（RimWorld より手軽に） */
 export const STRUCTURE_WORK_MULT = 0.5;
 /** 材料で工数が決まる物（壁・扉・床） */

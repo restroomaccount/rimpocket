@@ -1,5 +1,6 @@
 import { APPAREL } from '../../data/apparel';
 import { MEALS, usesMeat } from '../../data/foods';
+import { STUFF_BY_KEY, STUFF_GROUP_BY_KEY } from '../../data/stuff';
 /**
  * SVGで描くゲーム素材。すべてコードで生成する（外部画像なし）。
  * 座標は 1タイル = 32 の viewBox。テクスチャ化するときに2倍で書き出す。
@@ -94,6 +95,11 @@ export function terrainSvg(key: string, v: number): string {
     }
     case 'rock':
     case 'ironvein':
+    case 'jadevein':
+    case 'mithrilvein':
+    case 'goldvein':
+    case 'silvervein':
+    case 'adamantvein':
     case 'manavein': {
       b += rect(mix(0x7b7b80, 0x75757c, r()));
       // 岩の面（左上が明るい）
@@ -110,6 +116,28 @@ export function terrainSvg(key: string, v: number): string {
           b += `<circle cx="${f(x - s * 0.2)}" cy="${f(y - s * 0.3)}" r="${f(s * 0.3)}" fill="#e8b080"/>`;
         }
       }
+      // 珍しい鉱脈: 塊（ゴールド・銀・ヒスイ）か結晶（ミスリル・アダマン）
+      const nug = (n: number, fill: string, edge: string, hi: string, round: boolean) => {
+        for (let i = 0; i < n; i++) {
+          const x = 4 + r() * 24, y = 5 + r() * 22, s = 1.6 + r() * 1.6;
+          b += round
+            ? `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(s * 1.2)}" ry="${f(s)}" fill="${fill}" stroke="${edge}" stroke-width="0.6"/>`
+            : `<path d="M${f(x - s)} ${f(y)} L${f(x - s * 0.3)} ${f(y - s)} L${f(x + s)} ${f(y - s * 0.4)} L${f(x + s * 0.6)} ${f(y + s * 0.8)} L${f(x - s * 0.5)} ${f(y + s * 0.7)} Z" fill="${fill}" stroke="${edge}" stroke-width="0.6"/>`;
+          b += `<circle cx="${f(x - s * 0.3)}" cy="${f(y - s * 0.35)}" r="${f(s * 0.32)}" fill="${hi}"/>`;
+        }
+      };
+      const crystal = (n: number, fill: string, edge: string, hi: string) => {
+        for (let i = 0; i < n; i++) {
+          const x = 4 + r() * 24, y = 6 + r() * 22, s = 2 + r() * 2;
+          b += `<path d="M${f(x)} ${f(y - s * 1.3)} L${f(x + s * 0.5)} ${f(y)} L${f(x)} ${f(y + s * 0.5)} L${f(x - s * 0.5)} ${f(y)} Z" fill="${fill}" stroke="${edge}" stroke-width="0.6"/>`;
+          b += `<path d="M${f(x)} ${f(y - s * 1.3)} L${f(x - s * 0.5)} ${f(y)}" stroke="${hi}" stroke-width="0.6"/>`;
+        }
+      };
+      if (key === 'goldvein') nug(5, '#f0c838', '#8a6410', '#fff4b0', false);
+      if (key === 'silvervein') nug(5, '#dfe3ea', '#6a707c', '#ffffff', false);
+      if (key === 'jadevein') nug(4, '#5cc090', '#246a4a', '#c8f4dc', true);
+      if (key === 'mithrilvein') crystal(4, '#bcdcf4', '#4a6a90', '#ffffff');
+      if (key === 'adamantvein') crystal(4, '#3a3c4c', '#14141c', '#b0b4d8');
       if (key === 'manavein') {
         for (let i = 0; i < 3; i++) {
           const x = 4 + r() * 24, y = 6 + r() * 22, s = 2.5 + r() * 2.5;
@@ -378,12 +406,15 @@ function sculptSvg(size: string, mat: string): string {
   const head = (cx: number, cy: number, r: number) =>
     `<path d="M${cx - r * 0.9} ${cy - r * 0.4} l${-r * 0.25} ${-r * 1.3} l${r * 0.85} ${r * 0.6} Z M${cx + r * 0.9} ${cy - r * 0.4} l${r * 0.25} ${-r * 1.3} l${-r * 0.85} ${r * 0.6} Z" fill="${c}" stroke="${d}" stroke-width="0.7"/>` +
     `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}" stroke="${d}" stroke-width="0.8"/><circle cx="${cx - r * 0.35}" cy="${cy - r * 0.35}" r="${r * 0.25}" fill="${l}" opacity="0.7"/>`;
-  const shine = mat === 'manastone' ? '<circle cx="24" cy="8" r="1" fill="#fff"/><circle cx="8" cy="12" r="0.8" fill="#fff"/>' : '';
+  const shiny = mat === 'manastone' || mat === 'jade' || mat === 'mithril' || mat === 'gold';
+  const shine = shiny ? '<circle cx="24" cy="8" r="1" fill="#fff"/><circle cx="8" cy="12" r="0.8" fill="#fff"/>' : '';
   if (size === 'small') return svg(32, 32, ped(8, 22, 16, 8) + `<path d="M10 22 q6 -9 12 0 Z" fill="${c}" stroke="${d}" stroke-width="0.8"/>` + head(16, 12, 5.5) + shine);
   if (size === 'large')
     return svg(32, 32, ped(9, 25, 14, 6) + `<path d="M11.5 25 l2 -11 h5 l2 11 Z" fill="${c}" stroke="${d}" stroke-width="0.8"/><path d="M13 15 l-3 6 M19 15 l3 -7" stroke="${d}" stroke-width="1.6" stroke-linecap="round"/><path d="M20 25 q6 -2 4 -8" stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round"/>` + head(16, 9, 4.5) + shine);
-  return svg(64, 64, ped(6, 46, 52, 16) + `<path d="M20 46 l5 -22 h14 l5 22 Z" fill="${c}" stroke="${d}" stroke-width="1"/><path d="M25 27 l-8 10 M39 27 l7 -14" stroke="${d}" stroke-width="3" stroke-linecap="round"/><circle cx="47" cy="11" r="3" fill="${l}" stroke="${d}"/><path d="M43 46 q12 -4 8 -16" stroke="${c}" stroke-width="4" fill="none" stroke-linecap="round"/>` + head(32, 17, 9) + (mat === 'manastone' ? '<circle cx="50" cy="20" r="1.6" fill="#fff"/><circle cx="14" cy="30" r="1.2" fill="#fff"/>' : ''));
+  return svg(64, 64, ped(6, 46, 52, 16) + `<path d="M20 46 l5 -22 h14 l5 22 Z" fill="${c}" stroke="${d}" stroke-width="1"/><path d="M25 27 l-8 10 M39 27 l7 -14" stroke="${d}" stroke-width="3" stroke-linecap="round"/><circle cx="47" cy="11" r="3" fill="${l}" stroke="${d}"/><path d="M43 46 q12 -4 8 -16" stroke="${c}" stroke-width="4" fill="none" stroke-linecap="round"/>` + head(32, 17, 9) + (shiny ? '<circle cx="50" cy="20" r="1.6" fill="#fff"/><circle cx="14" cy="30" r="1.2" fill="#fff"/>' : ''));
 }
+// 絵の色を決めていない硬い素材は材質の色で
+for (const m of STUFF_GROUP_BY_KEY['@solid'].members) SCULPT_COLOR[m] ??= STUFF_BY_KEY[m].color;
 for (const size of ['small', 'large', 'grand']) for (const mat of Object.keys(SCULPT_COLOR)) BUILD[`sculpt_${size}_${mat}`] = sculptSvg(size, mat);
 /** 汚れ（f:種類:濃さ）。1マスに重ねて描く */
 export const FILTH_ART: Record<string, string> = (() => {
@@ -613,6 +644,10 @@ function deviceSvg(col: string, state: 'on' | 'off' | 'empty'): string {
 const plate = (inner: string) => `<ellipse cx="16" cy="20" rx="11" ry="6.5" fill="#f4f0e6" stroke="#bdb4a2" stroke-width="0.8"/>${inner}`;
 const bowl = (c: string, top = '') => `<path d="M6 17 h20 a10 8 0 0 1 -20 0 Z" fill="#e8dcc6" stroke="#a89a80" stroke-width="0.8"/><ellipse cx="16" cy="17" rx="10" ry="3" fill="${c}"/>${top}`;
 
+/** 地金の山（3本） */
+const ingots = (c: string, d: string, l: string) =>
+  svg(32, 32, [[9, 22], [19, 22], [14, 16]].map(([x, y]) => `<path d="M${x - 5} ${y + 3} L${x - 3} ${y - 2} H${x + 5} L${x + 7} ${y + 3} Z" fill="${c}" stroke="${d}" stroke-width="0.8"/><path d="M${x - 3} ${y - 2} H${x + 5} L${x + 4} ${y} H${x - 2} Z" fill="${l}"/>`).join(''));
+
 export const ITEM_ART: Record<string, string> = {
   wood: svg(32, 32, [[9, 22], [16, 22], [12.5, 16]].map(([x, y]) =>
     `<rect x="${x - 3}" y="${y - 9}" width="6" height="14" rx="3" fill="#a0703c" stroke="#6e4626" stroke-width="0.8" transform="rotate(90 ${x} ${y})"/><circle cx="${x + 7}" cy="${y}" r="2.8" fill="#d8b080" stroke="#6e4626" stroke-width="0.6"/>`).join('')),
@@ -635,6 +670,11 @@ export const ITEM_ART: Record<string, string> = {
   honeycake: svg(32, 32, plate('<path d="M8 20 v-5 h16 v5 Z" fill="#e8c88a" stroke="#a8722a" stroke-width="0.8"/><path d="M8 15 h16 v-2 a2 2 0 0 0 -2 -2 h-12 a2 2 0 0 0 -2 2 Z" fill="#f0b030" stroke="#a8701a" stroke-width="0.8"/><path d="M12 15 q0 3 1 3 q1 0 1 -3 M19 15 q0 2 1 2 q1 0 1 -2" fill="#f0b030"/>')),
   feast: svg(32, 32, plate('<ellipse cx="13" cy="18" rx="5" ry="3" fill="#d9a35e"/><circle cx="20" cy="18" r="3" fill="#e0603c"/><ellipse cx="17" cy="22" rx="4" ry="1.6" fill="#62b35a"/><circle cx="11" cy="21" r="1.4" fill="#c8304a"/>')),
   iron: svg(32, 32, [[9, 22], [19, 22], [14, 16]].map(([x, y]) => `<path d="M${x - 5} ${y + 3} L${x - 3} ${y - 2} H${x + 5} L${x + 7} ${y + 3} Z" fill="#8a8f9a" stroke="#4a4e58" stroke-width="0.8"/><path d="M${x - 3} ${y - 2} H${x + 5} L${x + 4} ${y} H${x - 2} Z" fill="#c4c8d2"/>`).join('')),
+  // 珍しい鉱石: インゴット（ミスリル・ゴールド・アダマン）・原石（ヒスイ）
+  mithril: ingots('#b4d4ee', '#4a6a90', '#eef8ff'),
+  gold: ingots('#e8c040', '#8a6410', '#fff4b0'),
+  adamant: ingots('#4a4c5e', '#16161e', '#9a9cb8'),
+  jade: svg(32, 32, '<path d="M5 24 q1 -8 8 -10 q6 1 6 10 Z" fill="#5cb88a" stroke="#246a4a" stroke-width="0.8"/><path d="M15 25 q2 -9 8 -9 q5 2 4 9 Z" fill="#4aa87a" stroke="#246a4a" stroke-width="0.8"/><ellipse cx="11" cy="17" rx="2.2" ry="1.2" fill="#c8f4dc" opacity="0.85"/><ellipse cx="21" cy="19" rx="1.8" ry="1" fill="#c8f4dc" opacity="0.8"/>'),
   prosthetic: svg(32, 32, '<path d="M8 24 L20 12" stroke="#7a7f8a" stroke-width="6" stroke-linecap="round"/><path d="M8 24 L20 12" stroke="#b8c0cc" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="18" r="3" fill="#9b6cf0" stroke="#5a3aa0"/><path d="M20 12 l3 -5 M20 12 l5 -2 M20 12 l4 -4" stroke="#8a8f9a" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="18" r="1.2" fill="#e0d0ff"/>'),
   salve: svg(32, 32, '<rect x="9" y="13" width="14" height="14" rx="3" fill="#e8f4ea" stroke="#6a9a7a"/><rect x="8" y="9" width="16" height="5" rx="1.5" fill="#6ac08a" stroke="#3a8a5a"/><path d="M13 20 h6 M16 17 v6" stroke="#d0544a" stroke-width="2" stroke-linecap="round"/>'),
   sword: svg(32, 32, '<g transform="rotate(-45 16 16)"><path d="M14.4 2 L16 0.5 L17.6 2 V21 H14.4 Z" fill="#d8dde6" stroke="#6a707c" stroke-width="0.7"/><path d="M16 2 V20" stroke="#9aa0ac" stroke-width="0.6"/><rect x="9.5" y="20" width="13" height="2.6" rx="1" fill="#5a5e68"/><rect x="14.8" y="22.4" width="2.4" height="6" fill="#6e4626"/><circle cx="16" cy="29.2" r="1.4" fill="#5a5e68"/></g>'),

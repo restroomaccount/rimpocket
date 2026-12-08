@@ -7,7 +7,7 @@ import { JOB_BOOKS } from '../data/jobs';
 import { GIVEN_NAMES, SPECIES, SPECIES_BY_KEY } from '../data/species';
 import { CROP_BY_KEY } from '../data/crops';
 import { THING_BY_KEY } from '../data/things';
-import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
+import { TERRAINS, TERRAIN_BY_KEY, fallenOre } from '../data/terrain';
 import { clearZoneTiles } from './zones';
 import { hurtAnimal, spawnStray } from './animals';
 import { ANIMAL_BY_KEY } from '../data/animals';
@@ -251,7 +251,7 @@ function meteoriteShape(w: World): [number, number][] {
 
 /**
  * 隕石: 建物のない場所に 2×2〜3×3 の歪な岩の塊が降る。まわり1マスまで爆発のダメージ（敵味方・動物）、
- * 塊のマスの物（木・作物）はつぶれて岩山に。ときどき鉄や魔石の鉱脈が混じる
+ * 塊のマスの物（木・作物）はつぶれて岩山に。ときどきスチールや魔石（まれに珍しい鉱石）の鉱脈が混じる
  */
 export function meteorite(w: World, at?: [number, number]): boolean {
   const shape = meteoriteShape(w);
@@ -308,10 +308,10 @@ export function meteorite(w: World, at?: [number, number]): boolean {
   // 塊のマスの木・作物はつぶれる
   for (const i of tiles) for (const th of at2(i)) w.removeThing(th.id);
   // 岩山になる（ときどき1〜2マスが鉱脈）
-  const rock = TERRAIN_BY_KEY.rock.id, iron = TERRAIN_BY_KEY.ironvein.id, mana = TERRAIN_BY_KEY.manavein.id;
+  const rock = TERRAIN_BY_KEY.rock.id;
   let ores = 0;
   if (w.rng.next() < METEORITE_ORE_CHANCE) ores = 1 + w.rng.int(2);
-  const oreKind = w.rng.next() < 2 / 3 ? iron : mana;
+  const oreKind = fallenOre(w.rng.next());
   const order = [...tiles];
   for (const i of tiles) {
     w.map.tiles[i] = rock;
@@ -336,7 +336,7 @@ export function meteorite(w: World, at?: [number, number]): boolean {
     u.path = [];
   }
   w.effects.push({ x1: cx, y1: cy, x2: cx, y2: cy, kind: 'meteor', until: w.tick + 100, r: 1 });
-  const ore = ores ? `（${oreKind === iron ? '鉄' : '魔石'}の鉱脈まじり）` : '';
+  const ore = ores ? `（${TERRAINS[oreKind].name}まじり）` : '';
   w.notice(`☄ 隕石が落ちてきた！ 岩の塊${tiles.length}マス${ore}${hurt ? `・${hurt}人が巻き込まれた` : ''}`);
   return true;
 }

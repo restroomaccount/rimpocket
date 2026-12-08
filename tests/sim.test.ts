@@ -638,7 +638,7 @@ describe('M5 バイオーム', () => {
 
 import { raidCandidates } from '../src/data/enemies';
 import { tickEnemy } from '../src/sim/enemies';
-import { TERRAIN_BY_KEY } from '../src/data/terrain';
+import { ROCKY, TERRAIN_BY_KEY, TERRAINS as TERRAIN_DEFS, fallenOre } from '../src/data/terrain';
 
 describe('M6 中盤の備え', () => {
   const awayFromColony = (w: World) => {
@@ -7287,7 +7287,7 @@ describe('隕石・汚れ・作業ゲージ', () => {
     let rocks = 0;
     for (let dy = -2; dy <= 3; dy++) for (let dx = -2; dx <= 3; dx++) {
       const k = w.map.tiles[w.idx(c.x + dx, c.y + dy)];
-      if (k === TERRAIN_BY_KEY.rock.id || k === TERRAIN_BY_KEY.ironvein.id || k === TERRAIN_BY_KEY.manavein.id) rocks++;
+      if (ROCKY[k]) rocks++;
     }
     expect(rocks).toBeGreaterThanOrEqual(4);
     expect(rocks).toBeLessThanOrEqual(9);
@@ -7534,7 +7534,7 @@ describe('材質（装備・衣服）', () => {
     run(w, TICKS_PER_HOUR * 8);
     const made = [...w.items.values()].find((s) => s.def === 'sword');
     expect(made?.keep?.stuff).toBe('iron');
-    expect(stackName(made!)).toContain('鉄の剣');
+    expect(stackName(made!)).toContain('スチールの剣');
     expect(w.bills).toEqual([]);
   });
 
@@ -7579,5 +7579,97 @@ describe('材質（装備・衣服）', () => {
     expect(d.enemies[0]).toMatchObject({ weapon: 'hammer', weaponStuff: 'stone', armor: 'plate', armorStuff: 'iron' });
     expect(d.bills[0]).toMatchObject({ recipe: 'sword', allow: { '@solid': ['wood'] } });
     expect(d.things[0].craft).toMatchObject({ recipe: 'coat', stuff: 'wool' });
+  });
+});
+
+describe('珍しい鉱石', () => {
+  const count = (seed: number, key: string) => {
+    const m = generateMap(seed);
+    const id = TERRAIN_BY_KEY[key].id;
+    let n = 0;
+    for (const t of m.tiles) if (t === id) n++;
+    return n;
+  };
+
+  it('鉱脈は岩山の中にでき、珍しいものほど少ない（40マップの合計）', () => {
+    const total: Record<string, number> = {};
+    const keys = ['ironvein', 'jadevein', 'mithrilvein', 'goldvein', 'silvervein', 'adamantvein'];
+    for (let s = 1; s <= 40; s++) for (const k of keys) total[k] = (total[k] ?? 0) + count(s * 7919, k);
+    expect(total.ironvein).toBeGreaterThan(total.jadevein);
+    expect(total.jadevein).toBeGreaterThan(total.goldvein);
+    expect(total.mithrilvein).toBeGreaterThan(total.goldvein);
+    expect(total.goldvein + total.silvervein).toBeGreaterThan(total.adamantvein);
+    expect(total.adamantvein).toBeGreaterThan(0);
+  });
+
+  it('掘ると素材が出る。銀の鉱脈からは銀貨。アダマンは掘るのに時間がかかる', () => {
+    const w = World.create(1);
+    const i = w.idx(5, 5);
+    for (const [vein, item] of [['jadevein', 'jade'], ['mithrilvein', 'mithril'], ['goldvein', 'gold'], ['silvervein', 'silver'], ['adamantvein', 'adamant']]) {
+      const before = w.countItem(item);
+      w.map.tiles[i] = TERRAIN_BY_KEY[vein].id;
+      expect(ROCKY[w.map.tiles[i]]).toBe(true);
+      w.mineTile(i);
+      expect(w.countItem(item)).toBeGreaterThan(before);
+    }
+    expect(TERRAIN_BY_KEY.adamantvein.mineMult!).toBeGreaterThan(TERRAIN_BY_KEY.mithrilvein.mineMult!);
+  });
+
+  it('係数: ミスリルはスチールより強く軽い、アダマンは最も強く重い、ヒスイ・ゴールドは美しいが武具には弱い', () => {
+    const sw = (s: string) => gearOf({ def: 'sword', stuff: s });
+    const pl = (s: string) => gearOf({ def: 'plate', stuff: s });
+    expect(sw('mithril').damage!).toBeGreaterThan(sw('iron').damage!);
+    expect(sw('adamant').damage!).toBeGreaterThan(sw('mithril').damage!);
+    expect(pl('adamant').armor!).toBeGreaterThan(pl('mithril').armor!);
+    expect(pl('mithril').armor!).toBeGreaterThan(pl('iron').armor!);
+    // 鎧の重さ: ミスリルは動きやすく、アダマンは動きにくい
+    expect(pl('mithril').moveMult!).toBeGreaterThan(pl('iron').moveMult!);
+    expect(pl('adamant').moveMult!).toBeLessThan(pl('iron').moveMult!);
+    expect(sw('jade').damage!).toBeLessThan(sw('iron').damage!);
+    expect(sw('gold').damage!).toBeLessThan(sw('iron').damage!);
+    expect(sw('iron').name).toBe('スチールの剣');
+    // 美しさ: ゴールド > ヒスイ > ミスリル > スチール > アダマン（彫刻）
+    const b = (s: string) => baseBeauty('sculpt_small', s);
+    expect(b('gold')).toBeGreaterThan(b('jade'));
+    expect(b('jade')).toBeGreaterThan(b('mithril'));
+    expect(b('mithril')).toBeGreaterThan(b('iron'));
+    expect(b('adamant')).toBeLessThan(b('iron'));
+    // 値打ち: ゴールドが飛び抜けて高い
+    expect(itemValue('gold')).toBeGreaterThan(itemValue('adamant'));
+    expect(itemValue('adamant')).toBeGreaterThan(itemValue('jade'));
+    expect(itemValue('jade')).toBeGreaterThan(itemValue('mithril'));
+    expect(itemValue('mithril')).toBeGreaterThan(itemValue('iron'));
+    expect(thingValue('sculpt_small', 0, 'gold')).toBeGreaterThan(thingValue('sculpt_small', 0, 'stone') * 5);
+  });
+
+  it('ゴールドを貯めると資産が増えて襲撃が強くなる', () => {
+    const w = World.create(3);
+    const before = threatPoints(w).total;
+    w.dropItem(w.colonists[0].x + 2, w.colonists[0].y, 'gold', 200);
+    expect(threatPoints(w).total).toBeGreaterThan(before);
+  });
+
+  it('隕石・星落としの鉱脈はほとんどスチールと魔石、まれに珍しい鉱石', () => {
+    const kinds = new Map<string, number>();
+    for (let k = 0; k < 1000; k++) {
+      const key = TERRAIN_DEFS[fallenOre(k / 1000)].key;
+      kinds.set(key, (kinds.get(key) ?? 0) + 1);
+    }
+    expect(Math.abs(kinds.get('ironvein')! - 600)).toBeLessThanOrEqual(1);
+    expect(Math.abs(kinds.get('adamantvein')! - 5)).toBeLessThanOrEqual(1);
+    expect(Math.abs(kinds.get('goldvein')! - 20)).toBeLessThanOrEqual(1);
+  });
+
+  it('古いセーブ（v49）を読むと、岩山のままの場所に珍しい鉱脈が足される', () => {
+    const w = World.create(1);
+    const rare = new Set(['jadevein', 'mithrilvein', 'goldvein', 'silvervein', 'adamantvein'].map((k) => TERRAIN_BY_KEY[k].id));
+    expect(Array.from(w.map.tiles).some((t) => rare.has(t))).toBe(true);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    const old = new World(1, generateMap(1), w.rng);
+    old.map.tiles.forEach((t, i) => rare.has(t) && (old.map.tiles[i] = TERRAIN_BY_KEY.rock.id));
+    d.version = 49;
+    d.map.tiles = old.serialize().map.tiles;
+    const b = World.deserialize(d);
+    expect(Array.from(b.map.tiles)).toEqual(Array.from(w.map.tiles));
   });
 });

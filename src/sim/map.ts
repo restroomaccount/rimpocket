@@ -45,8 +45,23 @@ function makeNoise(rng: Rng, size = 256) {
   };
 }
 
-/** 岩山のうち鉄の鉱脈になるしきい値（高いほど少ない） */
+/** 岩山のうちスチールの鉱脈になるしきい値（高いほど少ない） */
 const IRON_THRESHOLD = 0.66;
+/**
+ * 珍しい鉱脈: 魔石のノイズの別の場所（ずらし x・y）を細かい模様（scale）で見て、しきい値を超えたら鉱脈。
+ * 魔石・スチールの鉱脈でない岩山だけが変わる。上から順に優先。乱数は追加で消費しない
+ */
+export const RARE_VEINS: { key: string; dx: number; dy: number; scale: number; th: number }[] = [
+  { key: 'adamantvein', dx: 4100, dy: 2300, scale: 2, th: 0.915 },
+  { key: 'goldvein', dx: 2900, dy: 600, scale: 2.2, th: 0.83 },
+  { key: 'silvervein', dx: 700, dy: 3300, scale: 2.2, th: 0.83 },
+  { key: 'mithrilvein', dx: 1900, dy: 2700, scale: 3, th: 0.77 },
+  { key: 'jadevein', dx: 3500, dy: 1300, scale: 3, th: 0.75 },
+];
+
+function rareVeinAt(noise: ReturnType<typeof makeNoise>, x: number, y: number): string | undefined {
+  return RARE_VEINS.find((v) => noise(x + v.dx, y + v.dy, v.scale, 2) > v.th)?.key;
+}
 
 /** シードとバイオームからマップを作る */
 export function generateMap(seed: number, width = 100, height = 100, biome = DEFAULT_BIOME): GridMap {
@@ -71,10 +86,10 @@ export function generateMap(seed: number, width = 100, height = 100, biome = DEF
       else if (e < B.water + 0.04) t = T.shallow.id;
       else if (e < B.water + 0.08) t = T.sand.id;
       else if (e > B.rock) {
-        // 魔石と鉄の鉱脈（同じノイズの別の場所を見る。乱数は追加で消費しない）
+        // 魔石・スチール・珍しい鉱脈（同じノイズの別の場所を見る。乱数は追加で消費しない）
         if (mana(x + 900, y + 900, 6, 2) > B.mana) t = T.manavein.id;
         else if (mana(x + 300, y + 1700, 5, 2) > IRON_THRESHOLD) t = T.ironvein.id;
-        else t = T.rock.id;
+        else t = T[rareVeinAt(mana, x, y) ?? 'rock'].id;
       }
       else if (m > B.forestMoist) t = T.forest.id;
       else if (m < B.soilMoist) t = B.ground === 'sand' ? ground : T.soil.id;

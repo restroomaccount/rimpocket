@@ -2,7 +2,7 @@
  * 素材（材質）。建築物・家具・装備は「グループ材料」（`@solid` など）を材料に持ち、
  * 置くとき・作るときにグループの中から1種類の素材を選ぶ。選んだ素材が材質になり、係数で性能が変わる。
  *
- * 係数は 鉄 = 1.0 が基準（RimWorld の statFactors / statOffsets / StuffPower にならう）。
+ * 係数は スチール（キーは iron）= 1.0 が基準（RimWorld の statFactors / statOffsets / StuffPower にならう）。
  * 定義（things.ts）の数値は「既定の材質」で作ったときの値で、ほかの材質では 係数(材質) / 係数(既定) 倍になる。
  */
 
@@ -35,25 +35,36 @@ export interface StuffProps {
   /** 衣服の耐寒・耐暑の倍率 */
   cold: number;
   heat: number;
+  /** 重さ（スチール = 1）。鎧の動きにくさに効く */
+  weight: number;
 }
 
-const S = (p: Omit<StuffProps, 'beautyAdd' | 'magic' | 'cold' | 'heat'> & Partial<StuffProps>): StuffProps => ({ beautyAdd: 0, magic: 1, cold: 1, heat: 1, ...p });
+const S = (p: Omit<StuffProps, 'beautyAdd' | 'magic' | 'cold' | 'heat' | 'weight'> & Partial<StuffProps>): StuffProps => ({ beautyAdd: 0, magic: 1, cold: 1, heat: 1, weight: 1, ...p });
 
 export const STUFFS: StuffProps[] = [
-  S({ key: 'wood', short: '木', color: ['#b98a52', '#8a5f32', '#d8ae74'], hp: 0.65, beauty: 1, buildWork: 0.7, makeWork: 0.7, flammability: 1, door: 1.2, sharp: 0.4, blunt: 0.9, cooldown: 1, armor: 0.6 }),
+  S({ key: 'wood', short: '木', color: ['#b98a52', '#8a5f32', '#d8ae74'], hp: 0.65, beauty: 1, buildWork: 0.7, makeWork: 0.7, flammability: 1, door: 1.2, sharp: 0.4, blunt: 0.9, cooldown: 1, armor: 0.6, weight: 0.5 }),
   S({ key: 'stone', short: '石', color: ['#a9a9b0', '#7a7a84', '#cfcfd6'], hp: 1.5, beauty: 1, buildWork: 1.3, makeWork: 2, flammability: 0, door: 0.45, sharp: 0.55, blunt: 1, cooldown: 1.3, armor: 0.8 }),
-  S({ key: 'iron', short: '鉄', color: ['#7a8799', '#4f5a6a', '#aab6c8'], hp: 1, beauty: 1, buildWork: 1, makeWork: 1, flammability: 0, door: 1, sharp: 1, blunt: 1, cooldown: 1, armor: 1 }),
-  S({ key: 'manastone', short: '魔石', color: ['#9b6cf0', '#6a44b8', '#cdb0ff'], hp: 0.8, beauty: 2.5, beautyAdd: 2, buildWork: 1.4, makeWork: 1.5, flammability: 0, door: 1, sharp: 0.9, blunt: 1.1, cooldown: 0.9, armor: 0.8, magic: 1.25 }),
-  S({ key: 'cotton', short: '綿', color: ['#f4f1ea', '#cfc8b8', '#ffffff'], hp: 0.5, beauty: 1, buildWork: 1, makeWork: 1, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.4 }),
-  S({ key: 'wool', short: 'ふわ毛', color: ['#efe6d2', '#c8b898', '#fffaf0'], hp: 0.6, beauty: 1, buildWork: 1, makeWork: 1.1, flammability: 0.8, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.45, cold: 1.5, heat: 0.7 }),
+  S({ key: 'iron', short: 'スチール', color: ['#7a8799', '#4f5a6a', '#aab6c8'], hp: 1, beauty: 1, buildWork: 1, makeWork: 1, flammability: 0, door: 1, sharp: 1, blunt: 1, cooldown: 1, armor: 1 }),
+  S({ key: 'manastone', short: '魔石', color: ['#9b6cf0', '#6a44b8', '#cdb0ff'], hp: 0.8, beauty: 2.5, beautyAdd: 2, buildWork: 1.4, makeWork: 1.5, flammability: 0, door: 1, sharp: 0.9, blunt: 1.1, cooldown: 0.9, armor: 0.8, magic: 1.25, weight: 0.5 }),
+  // 鉱石（src/data/terrain.ts の鉱脈から掘る）。銀の鉱脈は銀貨がそのまま出るので素材ではない
+  // ヒスイ: 美しいが脆い。芸術（彫刻）向け
+  S({ key: 'jade', short: 'ヒスイ', color: ['#5cb88a', '#2c7a56', '#a8ecc8'], hp: 0.6, beauty: 3, beautyAdd: 4, buildWork: 1.6, makeWork: 1.8, flammability: 0, door: 0.7, sharp: 0.45, blunt: 0.7, cooldown: 1.1, armor: 0.5, weight: 0.6 }),
+  // ミスリル: スチールの上位。軽くて強く、そこそこ美しい
+  S({ key: 'mithril', short: 'ミスリル', color: ['#b4d4ee', '#6886a8', '#eaf6ff'], hp: 1.6, beauty: 1.6, beautyAdd: 1, buildWork: 1.2, makeWork: 1.3, flammability: 0, door: 1.3, sharp: 1.4, blunt: 1.2, cooldown: 0.9, armor: 1.6, magic: 1.15, weight: 0.5 }),
+  // ゴールド: とても美しく値打ちも極めて高い（資産が増えて襲撃が強くなる）。柔らかく武具には向かない
+  S({ key: 'gold', short: 'ゴールド', color: ['#e8c040', '#a47816', '#fff0a0'], hp: 0.6, beauty: 5, beautyAdd: 8, buildWork: 1.2, makeWork: 1.5, flammability: 0, door: 0.8, sharp: 0.4, blunt: 0.8, cooldown: 1.2, armor: 0.4, weight: 1.6 }),
+  // アダマン: 最も硬く重い。武具の係数が極めて高い。見た目は地味
+  S({ key: 'adamant', short: 'アダマン', color: ['#585a6c', '#2a2a36', '#9a9cb4'], hp: 3, beauty: 0.7, buildWork: 2.2, makeWork: 2.5, flammability: 0, door: 0.6, sharp: 2, blunt: 2.1, cooldown: 1.15, armor: 2.5, magic: 0.9, weight: 2 }),
+  S({ key: 'cotton', short: '綿', color: ['#f4f1ea', '#cfc8b8', '#ffffff'], hp: 0.5, beauty: 1, buildWork: 1, makeWork: 1, flammability: 1, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.4, weight: 0.05 }),
+  S({ key: 'wool', short: 'ふわ毛', color: ['#efe6d2', '#c8b898', '#fffaf0'], hp: 0.6, beauty: 1, buildWork: 1, makeWork: 1.1, flammability: 0.8, door: 1, sharp: 0.3, blunt: 0.3, cooldown: 1, armor: 0.45, cold: 1.5, heat: 0.7, weight: 0.1 }),
 ];
 export const STUFF_BY_KEY = Object.fromEntries(STUFFS.map((s) => [s.key, s])) as Record<string, StuffProps>;
 
 /** 素材グループ（材料のキー `@名前`）。グループ材料はグループの中の1種類だけで数をそろえる */
 export interface StuffGroup { key: string; name: string; members: string[] }
 export const STUFF_GROUPS: StuffGroup[] = [
-  { key: '@solid', name: '硬い素材', members: ['wood', 'stone', 'iron', 'manastone'] },
-  { key: '@metal', name: '金属', members: ['iron', 'manastone'] },
+  { key: '@solid', name: '硬い素材', members: ['wood', 'stone', 'iron', 'manastone', 'jade', 'mithril', 'gold', 'adamant'] },
+  { key: '@metal', name: '金属', members: ['iron', 'manastone', 'mithril', 'gold', 'adamant'] },
   { key: '@fabric', name: '布地', members: ['cotton', 'wool'] },
 ];
 export const STUFF_GROUP_BY_KEY = Object.fromEntries(STUFF_GROUPS.map((g) => [g.key, g])) as Record<string, StuffGroup>;

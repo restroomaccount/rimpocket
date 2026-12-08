@@ -66,7 +66,7 @@ const MONSTER_CORPSES = [
 ];
 
 /** 家具の材料の重さ（梱包した家具の重さの計算用。下の定義と同じ値） */
-const MATERIAL_MASS: Record<string, number> = { wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1, cotton: 0.03 };
+const MATERIAL_MASS: Record<string, number> = { wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1, cotton: 0.03, jade: 0.6, mithril: 0.5, gold: 1.6, adamant: 2 };
 
 /** 住人が一度に運べる重さ（kg）。腕を痛めていると減る */
 export const CARRY_KG = 40;
@@ -77,7 +77,12 @@ export const ITEMS: ItemDef[] = [
   { key: 'manastone', name: '魔石', group: 'material', store: 'mineral', color: 0x9b6cf0, stackMax: 500, mass: 0.5 },
   { key: 'wool', name: 'ふわ毛', group: 'material', color: 0xf4f1ea, stackMax: 750, mass: 0.05 },
   { key: 'cotton', name: '綿花', group: 'material', color: 0xfaf8f2, stackMax: 750, mass: 0.03 },
-  { key: 'iron', name: '鉄', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 750, mass: 1 },
+  { key: 'iron', name: 'スチール', group: 'material', store: 'mineral', color: 0x8a8f9a, stackMax: 750, mass: 1 },
+  // 珍しい鉱石（src/data/stuff.ts の係数・src/data/terrain.ts の鉱脈）
+  { key: 'jade', name: 'ヒスイ', group: 'material', store: 'mineral', color: 0x5cb88a, stackMax: 500, mass: 0.6 },
+  { key: 'mithril', name: 'ミスリル', group: 'material', store: 'mineral', color: 0xb4d4ee, stackMax: 500, mass: 0.5 },
+  { key: 'gold', name: 'ゴールド', group: 'material', store: 'mineral', color: 0xe8c040, stackMax: 500, mass: 1.6 },
+  { key: 'adamant', name: 'アダマン', group: 'material', store: 'mineral', color: 0x585a6c, stackMax: 500, mass: 2 },
   { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 50, mass: 2 },
   // 目覚めの種: 住人が使うとジョブ「見習い」に就く（src/data/jobs.ts の JOB_SEEDS）
   { key: 'awakenseed', name: '目覚めの種', group: 'material', store: 'medical', color: 0xc8a0ff, stackMax: 50, mass: 0.1 },

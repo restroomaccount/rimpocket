@@ -34,7 +34,7 @@ export function billAllows(b: Bill | undefined, k: string, item: string): boolea
   const list = b?.allow?.[k];
   return list ? list.includes(item) : defaultAllowed(item);
 }
-/** 素材の研究がすんでいるか（鉄の剣は鍛冶） */
+/** 素材の研究がすんでいるか（スチールの剣は鍛冶） */
 export function stuffUnlocked(w: World, r: RecipeDef | undefined, item: string): boolean {
   const res = r?.stuffResearch?.[item];
   return !res || w.isResearched(res);

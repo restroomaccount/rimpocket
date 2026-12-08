@@ -11,7 +11,7 @@
 import {
   DAIKYO_SHARE, FORTUNES, FORTUNE_BY_KEY, TICKS_PER_SEC, distortionEffect, fortuneEffect, meteorEffect, starrayEffect, stellarEffect, type FortuneDef,
 } from '../data/spells';
-import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
+import { TERRAINS, TERRAIN_BY_KEY, fallenOre } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { hurtAnimal, type Animal } from './animals';
@@ -185,7 +185,7 @@ function meteor(u: Unit, w: World, p: number, t: SpellTarget): boolean {
   // 岩山と鉱脈が降り積もる（中心ほど多い）。人・動物・物のあるマスと水には積もらない
   const occupied = new Set<number>();
   for (const o of [...w.colonists, ...w.enemies, ...w.animals, ...w.visitors]) if (!(o as { gone?: boolean }).gone) occupied.add(w.idx(o.x, o.y));
-  const rock = TERRAIN_BY_KEY.rock.id, iron = TERRAIN_BY_KEY.ironvein.id, mana = TERRAIN_BY_KEY.manavein.id;
+  const rock = TERRAIN_BY_KEY.rock.id;
   let rocks = 0, ores = 0;
   const changed: number[] = [];
   for (let dy = -r; dy <= r; dy++) {
@@ -198,7 +198,7 @@ function meteor(u: Unit, w: World, p: number, t: SpellTarget): boolean {
       const d = Math.max(Math.abs(dx), Math.abs(dy));
       if (w.rng.next() >= e.rock * (1.3 - 0.6 * (d / Math.max(1, r)))) continue;
       const ore = w.rng.next() < e.ore;
-      w.map.tiles[i] = ore ? (w.rng.next() < 2 / 3 ? iron : mana) : rock;
+      w.map.tiles[i] = ore ? fallenOre(w.rng.next()) : rock;
       w.rockHp.delete(i);
       w.designations.delete(i);
       if (w.snow[i]) w.setSnow(i, 0);

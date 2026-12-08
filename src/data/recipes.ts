@@ -20,7 +20,7 @@ export interface RecipeDef {
   count?: number;
   /** 素材グループの材料の既定の素材（工数はこの素材のときの値。src/data/stuff.ts） */
   stuff?: string;
-  /** 素材ごとに必要な研究（鉄の剣は鍛冶） */
+  /** 素材ごとに必要な研究（スチールの剣は鍛冶） */
   stuffResearch?: Record<string, string>;
 }
 
@@ -31,8 +31,8 @@ export const TARGET_UNLIMITED = -1;
 export const CORPSE_ANIMAL = '@corpse_animal';
 export const CORPSE_HUMAN = '@corpse_human';
 
-/** 鉄で作るには鍛冶の研究が要る */
-const SMITH = { iron: 'smithing' };
+/** 金属（スチール・ミスリル・ゴールド・アダマン）で作るには鍛冶の研究が要る */
+const SMITH = { iron: 'smithing', mithril: 'smithing', gold: 'smithing', adamant: 'smithing' };
 
 export const RECIPES: RecipeDef[] = [
   // 調理台（料理・デザート。src/data/foods.ts）

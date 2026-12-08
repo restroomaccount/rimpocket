@@ -44,6 +44,8 @@ function woundOf(role: Role, weapon: string | null, def?: string): WoundKind {
   return def === 'slime' ? 'burn' : def === 'ogre' ? 'bruise' : 'cut';
 }
 
+/** 防具の守りの上限（ダメージを減らす割合。品質の良いアダマンの鎧でもこれ以上は減らない） */
+export const ARMOR_CAP = 0.85;
 const ROLE_SKILL = { melee: 'melee', ranged: 'shooting', magic: 'magic' } as const;
 
 /** 装備とスキルから戦闘能力を計算 */
@@ -73,7 +75,7 @@ export function statsOf(u: Unit): CombatStats {
       range: wd.range!,
       cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1)),
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h) * curseAcc(u),
-      armor: (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor,
+      armor: Math.min(ARMOR_CAP, (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor),
       evasion: xd?.evasion ?? 0,
       moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
       wound: woundOf(role, wq?.def ?? 'fists'),
