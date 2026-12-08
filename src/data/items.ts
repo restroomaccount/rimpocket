@@ -68,7 +68,7 @@ const MONSTER_CORPSES = [
 ];
 
 /** 家具の材料の重さ（梱包した家具の重さの計算用。下の定義と同じ値） */
-const MATERIAL_MASS: Record<string, number> = { barkcloth: 0.05, moonsilk: 0.02, aethercloth: 0.02, lightleather: 0.03, tanned: 0.04, heavyleather: 0.06, humanleather: 0.03, wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1, cotton: 0.03, jade: 0.6, mithril: 0.5, gold: 1.6, adamant: 2 };
+const MATERIAL_MASS: Record<string, number> = { barkcloth: 0.05, moonsilk: 0.02, aethercloth: 0.02, manaweave: 0.03, magiccircuit: 0.4, lightleather: 0.03, tanned: 0.04, heavyleather: 0.06, humanleather: 0.03, wood: 0.5, stone: 1, manastone: 0.5, wool: 0.05, iron: 1, cotton: 0.03, jade: 0.6, mithril: 0.5, gold: 1.6, adamant: 2 };
 
 /** 住人が一度に運べる重さ（kg）。腕を痛めていると減る */
 export const CARRY_KG = 40;
@@ -85,6 +85,10 @@ export const ITEMS: ItemDef[] = [
   { key: 'barkcloth', name: '樹皮革', group: 'material', color: 0x9a8064, stackMax: 750, mass: 0.05 },
   { key: 'moonsilk', name: 'ムーンシルク', group: 'material', color: 0xe4e8fa, stackMax: 500, mass: 0.02 },
   { key: 'aethercloth', name: 'エーテルクロス', group: 'material', color: 0x8ad8e8, stackMax: 500, mass: 0.02 },
+  // マナウィーブ: 液化マナを織り込んだ布（魔工学台）。ふつうの布より丈夫で美しい
+  { key: 'manaweave', name: 'マナウィーブ', group: 'material', color: 0x7ab0f0, stackMax: 500, mass: 0.03 },
+  // 魔法回路: 高度な魔法設備の部品（魔工学台でスチール10・魔石1から）
+  { key: 'magiccircuit', name: '魔法回路', group: 'material', color: 0x4a8a9a, stackMax: 100, mass: 0.4 },
   // 革（解体で取れる。裁縫の生地）。人革は人の死体から（注文の材料には最初は使わない）
   { key: 'lightleather', name: '軽い革', group: 'material', color: 0xd8b088, stackMax: 750, mass: 0.03 },
   { key: 'tanned', name: 'なめし革', group: 'material', color: 0xa8683a, stackMax: 750, mass: 0.04 },

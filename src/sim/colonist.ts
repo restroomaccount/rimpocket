@@ -1201,7 +1201,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const stuff = th.craft.stuff;
       billFinished(w, th.craft.bill);
       th.craft = undefined;
-      stashProduct(c, w, th.x, th.y, product, r.count ?? 1, q, stuff ? { stuff } : undefined);
+      stashProduct(c, w, th.x, th.y, product, r.count ?? 1, q, stuff && !r.plain ? { stuff } : undefined);
       if (q >= 3) w.onLog(`${c.name}が${itemName(product, q, stuff)}を作った！`);
       emote(c, w, q >= 1 ? '✨' : q < 0 ? '…' : '♪');
       return 'done';
@@ -2010,7 +2010,7 @@ export function activityLabel(c: Colonist, w?: World): string {
       const b = THING_BY_KEY[th.def].workbench;
       if (b === 'butcher') return th.craft?.corpse ? `${corpseName(th.craft.corpse.def, th.craft.corpse.keep?.corpse?.name)}を解体中` : '解体中';
       const what = r ? `${ITEM_BY_KEY[productOf(r)]?.name ?? recipeLabel(r)}を` : '';
-      return b === 'craft' || b === 'sew' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : b === 'mill' ? '小麦を挽いている' : `${what}料理中`;
+      return b === 'craft' || b === 'sew' || b === 'magitech' ? `${what}製作中` : b === 'art' ? `${what}彫刻中` : b === 'mill' ? '小麦を挽いている' : `${what}料理中`;
     }
   }
   return base;

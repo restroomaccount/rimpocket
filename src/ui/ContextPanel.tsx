@@ -765,7 +765,7 @@ function thingStatus(w: World, th: Thing): string {
     const r = RECIPE_BY_KEY[th.craft.recipe];
     const rs = recipeSkill(r);
     const noOne = rs.level > w.bestSkill(rs.skill) ? ` ・ ⚠ ${SKILL_NAME[rs.skill]}Lv${rs.level}以上の住人がいないため止まっている` : '';
-    const verb = d.workbench === 'craft' || d.workbench === 'sew' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
+    const verb = d.workbench === 'craft' || d.workbench === 'sew' || d.workbench === 'magitech' ? '製作' : d.workbench === 'art' ? '彫刻' : d.workbench === 'butcher' ? '解体' : d.workbench === 'mill' ? '粉ひき' : '調理';
     if (r.butcher) {
       const cp = th.craft.corpse;
       return energy + (cp ? `${corpseName(cp.def, cp.keep?.corpse?.name)}を解体中（${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${Math.round(th.craft.progress * 100)}%` : ''}` : `${recipeLabel(r)}：死体を運んでくるのを待っている`) + noOne;

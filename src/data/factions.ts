@@ -51,7 +51,7 @@ export function goodwillLabel(g: number): { label: string; color: string } {
 
 /** アイテムの基本価値（銀貨）。品質で ×0.5〜×5（quality.ts） */
 export const ITEM_VALUE: Record<string, number> = {
-  silver: 1, wood: 1.2, stone: 1, manastone: 6, liquidmana: 0.35, wool: 4, iron: 4, salve: 18,
+  silver: 1, wood: 1.2, stone: 1, manastone: 6, liquidmana: 0.35, manaweave: 8, magiccircuit: 30, wool: 4, iron: 4, salve: 18,
   // 珍しい鉱石: ヒスイ（芸術用）・ミスリル（スチールの上位）・ゴールド（換金用・資産が跳ね上がる）・アダマン（最硬）
   jade: 20, mithril: 14, gold: 60, adamant: 35,
   // 革: 軽い革・なめし革・重い革・人革（おぞましいが高く売れる）

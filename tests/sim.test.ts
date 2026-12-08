@@ -8107,3 +8107,78 @@ describe('エーテル網（魔力炉・魔導線）', () => {
     expect(strip(c)).toEqual(strip(w));
   });
 });
+
+describe('魔工学（魔工学台・魔法回路・マナウィーブ・安定魔力炉）', () => {
+  it('研究「魔工学」（魔力の泉の後・2400）で魔工学台と魔法回路・マナウィーブ、「効率的な魔力炉」で安定魔力炉', () => {
+    expect(RES.magitech.requires).toEqual(['manawell']);
+    expect(RES.magitech.cost).toBe(2400);
+    expect(RES.effreactor.requires).toContain('magitech');
+    expect(THING_BY_KEY.magitechbench.research).toBe('magitech');
+    expect(THING_BY_KEY.magitechbench.workbench).toBe('magitech');
+    const mc = RECIPE_BY_KEY.magiccircuit;
+    expect(mc.ingredients).toEqual({ iron: 10, manastone: 1 });
+    expect(mc.bench).toBe('magitech');
+    expect(mc.research).toBe('magitech');
+    const mw = RECIPE_BY_KEY.manaweave;
+    expect(mw.bench).toBe('magitech');
+    expect(mw.ingredients.liquidmana).toBeGreaterThan(0);
+    const st = THING_BY_KEY.stablereactor;
+    expect(st.research).toBe('effreactor');
+    expect(st.size).toEqual([2, 2]);
+    expect(st.fixed).toBe(true);
+    expect(st.reactor!.output).toBe(2400);
+    expect(Object.keys(st.cost!).sort()).toEqual(['iron', 'magiccircuit', 'manastone']);
+    // 燃費（1Etあたりの燃料）が低出力魔力炉より良い
+    const lo = THING_BY_KEY.manareactor.reactor!;
+    expect(st.reactor!.perDay / st.reactor!.output).toBeLessThan(lo.perDay / lo.output);
+    // マナウィーブはふつうの布より丈夫で美しい
+    for (const k of ['cotton', 'wool', 'barkcloth']) {
+      expect(STUFF_BY_KEY.manaweave.hp).toBeGreaterThan(STUFF_BY_KEY[k].hp);
+      expect(STUFF_BY_KEY.manaweave.beauty).toBeGreaterThan(STUFF_BY_KEY[k].beauty);
+    }
+    expect(inStuffGroup('@cloth', 'manaweave')).toBe(true);
+  });
+
+  it('魔工学台で魔法回路とマナウィーブを作る（マナウィーブには材料の素材が付かない）', () => {
+    const w = World.create(911);
+    w.research.done.push('manastone', 'manawell', 'magitech');
+    w.nextThreatAt = w.nextEventAt = Infinity;
+    for (const c of w.colonists) {
+      c.priorities.crafting = 1;
+      c.skills.crafting.level = 10;
+    }
+    const [x, y] = fertileNear(w, 1)[0];
+    const b = w.addThing('magitechbench', x, y);
+    expect(b.def).toBe('magitechbench');
+    addBill(w, 'magiccircuit', 'count', 1);
+    addBill(w, 'manaweave', 'count', 1);
+    const c = w.colonists[0];
+    w.dropItem(c.x, c.y, 'iron', 20);
+    w.dropItem(c.x, c.y + 1, 'manastone', 2);
+    w.dropItem(c.x + 1, c.y, 'cotton', 20);
+    w.dropItem(c.x + 1, c.y + 1, 'liquidmana', 60);
+    run(w, TICKS_PER_DAY);
+    expect(w.countItem('magiccircuit')).toBe(1);
+    expect(w.countItem('manaweave')).toBe(10);
+    const s = [...w.items.values()].find((x) => x.def === 'manaweave');
+    expect(s?.keep?.stuff).toBeUndefined();
+  });
+
+  it('安定魔力炉は2400Etを供給し、再設置（撤去）できない', () => {
+    const w = World.create(912);
+    const [hx, hy] = w.home();
+    const [x, y] = [hx + 5, hy + 5];
+    for (let dy = -1; dy <= 3; dy++) for (let dx = -1; dx <= 3; dx++) {
+      w.map.set(x + dx, y + dy, TERRAIN_BY_KEY.grass.id);
+      const m = w.mainAt(w.idx(x + dx, y + dy));
+      if (m) w.removeThing(m.id);
+    }
+    const re = w.addThing('stablereactor', x, y, { fuel: 600 });
+    expect(w.canReinstall(re)).toBe(false);
+    const g = w.addThing('growth', x + 3, y + 3);
+    run(w, 120);
+    const net = w.aether.net(w.aether.netAt[w.idx(x + 1, y + 1)])!;
+    expect(net.supply).toBe(2400);
+    expect(w.aether.powered.has(g.id)).toBe(true);
+  });
+});

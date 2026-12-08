@@ -23,6 +23,8 @@ export interface RecipeDef {
   stuff?: string;
   /** 素材ごとに必要な研究（スチールの剣は鍛冶） */
   stuffResearch?: Record<string, string>;
+  /** できた物に材料の素材を付けない（素材グループの材料から素材そのものを作る: マナウィーブ） */
+  plain?: boolean;
   /** 必要なスキルのレベル（スキルは作業台で決まる: benchSkill）。足りない住人は作らない */
   skill?: number;
 }
@@ -66,6 +68,9 @@ export const RECIPES: RecipeDef[] = [
   // 液化マナの精製（魔石学）: 魔石1 → 20、マナベリー10 → 2
   { key: 'liquidmana', name: '魔石から液化マナを精製', ingredients: { manastone: 1 }, count: 20, work: 12, bench: 'craft', research: 'manastone' },
   { key: 'liquidmana_berry', name: 'マナベリーから液化マナを精製', product: 'liquidmana', ingredients: { manaberry: 10 }, count: 2, work: 8, bench: 'craft', research: 'manastone' },
+  // 魔工学台（研究「魔工学」）
+  { key: 'magiccircuit', ingredients: { iron: 10, manastone: 1 }, work: 40, bench: 'magitech', research: 'magitech' },
+  { key: 'manaweave', name: 'マナウィーブを織る', ingredients: { '@weavecloth': 10, liquidmana: 30 }, count: 10, work: 35, bench: 'magitech', research: 'magitech', stuff: 'cotton', plain: true },
   // マナベリーを凝縮した種（使うと魔法に目覚める）
   { key: 'awakenseed', ingredients: { manaberry: 200 }, work: 80, bench: 'craft', research: 'awakening' },
   { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, bench: 'craft', research: 'medicine' },
@@ -92,7 +97,7 @@ export const RECIPE_SKILL: Record<string, number> = {
   // 製作（製作スキル）
   club: 0, knife: 2, spear: 2, smallbow: 2, twigstaff: 3, coat: 3, charm: 3, feather: 3, shortbow: 4, salve: 4,
   sword: 5, hammer: 5, longbow: 6, staff: 6, plate: 6, ring: 6, crossbow: 7, awakenseed: 8, prosthetic: 10,
-  barkcloth: 2, leatherarmor: 4, liquidmana: 2, liquidmana_berry: 2,
+  barkcloth: 2, leatherarmor: 4, liquidmana: 2, liquidmana_berry: 2, magiccircuit: 6, manaweave: 5,
   // 彫刻（芸術スキル）
   pack_sculpt_small: 3, pack_sculpt_large: 6, pack_sculpt_grand: 9,
 };
@@ -104,7 +109,7 @@ export const RECIPE_BY_KEY = Object.fromEntries(RECIPES.map((r) => [r.key, r])) 
 
 /** 作業台で使うスキル（工作台・裁縫台は製作、彫刻台は芸術、ほかは料理） */
 export function benchSkill(bench: Bench | undefined): SkillKey {
-  return bench === 'craft' || bench === 'sew' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
+  return bench === 'craft' || bench === 'sew' || bench === 'magitech' ? 'crafting' : bench === 'art' ? 'art' : 'cooking';
 }
 /** レシピの必要スキル */
 export function recipeSkill(r: RecipeDef): { skill: SkillKey; level: number } {

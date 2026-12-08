@@ -123,6 +123,7 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={() => give({ soup: 10 }, '野菜スープ10')}>料理+10</button>
         <button class="tool" onClick={() => give({ manastone: 30 }, '魔石30')}>魔石+30</button>
         <button class="tool" onClick={() => give({ liquidmana: 300 }, '液化マナ300')}>液化マナ+300</button>
+        <button class="tool" onClick={() => give({ magiccircuit: 10, manaweave: 50 }, '魔法回路10・マナウィーブ50')}>魔法回路+10・マナウィーブ+50</button>
         <button class="tool" onClick={() => give({ iron: 40 }, 'スチール40')}>スチール+40</button>
         <button class="tool" onClick={() => give({ jade: 30, mithril: 30, gold: 30, adamant: 30 }, '珍しい鉱石各30')}>珍しい鉱石 各+30</button>
         <button class="tool" onClick={() => give({ lightleather: 60, tanned: 60, heavyleather: 60 }, '革各60')}>革 各+60</button>

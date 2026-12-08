@@ -573,7 +573,8 @@ export class MapView {
         return `b:${th.def}_${th.bp ? 'off' : w.activeMagic[m.effect].includes(th) ? 'on' : w.aether.powered.has(th.id) || (w.aether.netOf.has(th.id) && !w.etWants(th)) ? 'off' : 'empty'}`;
       }
       case 'manareactor':
-        return `b:manareactor_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : (this.game.world.aether.net(this.game.world.aether.netAt[this.game.world.idx(th.x, th.y)])?.load ?? 0) > 0 ? 'on' : 'off'}`;
+      case 'stablereactor':
+        return `b:${th.def}_${th.bp ? 'off' : (th.fuel ?? 0) <= 0 ? 'empty' : (this.game.world.aether.net(this.game.world.aether.netAt[this.game.world.idx(th.x, th.y)])?.load ?? 0) > 0 ? 'on' : 'off'}`;
       case 'conduit': {
         const m = (this.isGrid(th.x, th.y + 1) ? 1 : 0) | (this.isGrid(th.x - 1, th.y) ? 2 : 0) | (this.isGrid(th.x + 1, th.y) ? 4 : 0) | (this.isGrid(th.x, th.y - 1) ? 8 : 0);
         return `b:conduit_${m}`;

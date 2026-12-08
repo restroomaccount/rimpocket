@@ -19,6 +19,8 @@ export const RESEARCH: ResearchDef[] = [
   { key: 'defense', name: '防衛術', cost: 800, requires: ['masonry'], desc: '敵だけがかかるトゲ罠が作れる' },
   { key: 'warding', name: '守護の魔晶', cost: 1400, requires: ['manastone', 'defense'], desc: '近づいた敵を魔法で撃つ「守りの魔晶」が作れる' },
   { key: 'manawell', name: '魔力の泉', cost: 1100, requires: ['manastone'], desc: '毎日少しずつ液化マナが湧く「魔力の泉」が作れる（魔石の鉱脈の近くほど多く湧く）' },
+  { key: 'magitech', name: '魔工学', cost: 2400, requires: ['manawell'], desc: '魔法の工学。作業台「魔工学台」で、高度な魔法設備の部品「魔法回路」（スチール10・魔石1）と、液化マナを織り込んだ布「マナウィーブ」が作れる' },
+  { key: 'effreactor', name: '効率的な魔力炉', cost: 2000, requires: ['magitech'], desc: '2400Etを供給する「安定魔力炉」（2×2・据え付け式）が作れる。低出力魔力炉より液化マナの燃費が4割ほど良い' },
   { key: 'massmana', name: '魔石の大量生産', cost: 1600, requires: ['manawell'], desc: '5日ごとに魔石30個を生む「魔石錬成釜」（2×2・エーテル300Et）と、隣に置くと生産間隔を0.5日縮める「マナ収集アンテナ」が作れる' },
   { key: 'manause', name: '魔石利用', cost: 1500, requires: ['manastone', 'smithing'], desc: '魔石の力で作業が速くなる上位の作業台が作れる（魔石調理台+50%・魔石工作台+75%・魔石裁縫台+75%・魔石研究机+100%。エーテルが来ている間だけ速い。来ていなければふつうの速さ）' },
   { key: 'cooling', name: '冷気の魔晶', cost: 800, requires: ['manastone'], desc: '部屋を冷やす「冷蔵の魔晶」「冷凍の魔晶」が作れる（5℃以下で食べ物の傷みが半分、0℃以下で傷まない）' },

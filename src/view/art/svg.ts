@@ -502,6 +502,38 @@ function reactorSvg(state: 'on' | 'off' | 'empty'): string {
 }
 for (const st of ['on', 'off', 'empty'] as const) BUILD[`manareactor_${st}`] = reactorSvg(st);
 
+/** 安定魔力炉（2×2）: 鉄の大きな炉に魔法回路の帯、中央の水晶炉心が青く輝く */
+function stableReactorSvg(state: 'on' | 'off' | 'empty'): string {
+  const lit = state === 'on';
+  let b = '<ellipse cx="32" cy="60" rx="28" ry="3.5" fill="#000" opacity="0.22"/>';
+  if (lit) b += '<circle cx="32" cy="30" r="30" fill="#6ab8ff" opacity="0.2"/>';
+  b += '<rect x="4" y="12" width="56" height="46" rx="6" fill="#5e626c" stroke="#33363d" stroke-width="1.6"/>';
+  b += '<rect x="4" y="12" width="56" height="8" rx="4" fill="#80858f"/>';
+  // 魔法回路の帯
+  b += '<rect x="8" y="44" width="48" height="8" rx="2" fill="#2a4a54" stroke="#1a2e34" stroke-width="0.8"/>';
+  b += `<path d="M11 48 h6 v-2 h5 v4 h6 v-2 h8 v2 h6 v-4 h5 v2 h6" stroke="${lit ? '#7af0ff' : '#4a7a84'}" stroke-width="1.1" fill="none"/>`;
+  // 炉心
+  b += `<circle cx="32" cy="30" r="12" fill="${lit ? '#1e4a8a' : '#262434'}" stroke="#33363d" stroke-width="1.6"/>`;
+  b += `<path d="M32 20 L38 30 L32 40 L26 30 Z" fill="${lit ? '#9ad8ff' : state === 'off' ? '#4a6a98' : '#3a3648'}" stroke="${lit ? '#ffffff' : '#2a2838'}" stroke-width="0.9"/>`;
+  b += `<path d="M32 20 L26 30 L32 28 Z" fill="#fff" opacity="${lit ? 0.6 : 0.15}"/>`;
+  if (lit) b += '<circle cx="32" cy="30" r="15" fill="none" stroke="#9ad8ff" stroke-width="1" opacity="0.7"/>';
+  // 煙突2本
+  b += '<rect x="10" y="3" width="8" height="11" rx="1.5" fill="#4e5158" stroke="#33363d" stroke-width="0.9"/><rect x="46" y="3" width="8" height="11" rx="1.5" fill="#4e5158" stroke="#33363d" stroke-width="0.9"/>';
+  if (lit) b += '<circle cx="13" cy="2" r="1.8" fill="#bfe4ff" opacity="0.8"/><circle cx="50" cy="1.5" r="1.6" fill="#bfe4ff" opacity="0.7"/>';
+  for (const [x, y] of [[9, 24], [55, 24], [9, 38], [55, 38]]) b += `<circle cx="${x}" cy="${y}" r="1.2" fill="#33363d"/>`;
+  if (state === 'empty') b += '<circle cx="54" cy="8" r="5" fill="#d0544a" stroke="#fff" stroke-width="1.2"/><path d="M54 5 V9 M54 11 V11.3" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>';
+  return svg(64, 64, b);
+}
+for (const st of ['on', 'off', 'empty'] as const) BUILD[`stablereactor_${st}`] = stableReactorSvg(st);
+
+/** 魔工学台: 金属の作業台に回路盤・ルーペ・液化マナの瓶 */
+BUILD.magitechbench = svg(32, 32, '<rect x="2" y="5" width="28" height="18" rx="2" fill="#6a6e78" stroke="#383b42" stroke-width="0.8"/><rect x="2" y="5" width="28" height="3" fill="#8e939e"/>' +
+  '<rect x="4" y="23" width="3" height="7" fill="#4e5158"/><rect x="25" y="23" width="3" height="7" fill="#4e5158"/>' +
+  '<rect x="5" y="10" width="11" height="9" rx="1" fill="#2a5a4a" stroke="#1a3a30" stroke-width="0.6"/><path d="M6.5 13 h3 v3 h4 M8 11.5 v2 M12 17.5 v-3 h2" stroke="#d8c060" stroke-width="0.8" fill="none"/><circle cx="9.5" cy="16" r="0.9" fill="#d8c060"/>' +
+  '<path d="M21 8 v3 q-3 2 -3 5 v3 q0 1.5 1.5 1.5 h5 q1.5 0 1.5 -1.5 v-3 q0 -3 -3 -5 v-3 Z" fill="#e8f4ff" fill-opacity="0.5" stroke="#5a7aa8" stroke-width="0.7"/><path d="M18.6 16 h7.8 v3 q0 1.2 -1.2 1.2 h-5.4 q-1.2 0 -1.2 -1.2 Z" fill="#4aa0f0"/>' +
+  '<path d="M17 21.5 l3 -1" stroke="#9a6b3f" stroke-width="1.4"/><circle cx="27" cy="12" r="2.2" fill="none" stroke="#c8ccd6" stroke-width="1"/><path d="M28.5 13.5 l1.5 1.5" stroke="#9a6b3f" stroke-width="1.2"/>');
+
+
 /** 魔導線: 隣の魔導線・魔力炉とつながる（mask: 1=下 2=左 4=右 8=上） */
 function conduitSvg(mask: number): string {
   const segs: string[] = [];
@@ -840,6 +872,8 @@ const bolt = (c: string, d: string, l: string, extra = '') =>
 ITEM_ART.barkcloth = bolt('#9a8064', '#5a4632', '#bca488', '<path d="M6 19 h3 M10 21 h4 M15 14 h3 M19 17 h4" stroke="#6a5440" stroke-width="0.6"/>');
 ITEM_ART.moonsilk = bolt('#e4e8fa', '#8890c0', '#ffffff', '<path d="M24 6 a3 3 0 1 0 2.5 4.5 a2.4 2.4 0 1 1 -2.5 -4.5 Z" fill="#f8e890"/><circle cx="8" cy="9" r="0.8" fill="#fff8c8"/>');
 ITEM_ART.aethercloth = bolt('#8ad8e8', '#3a7a98', '#d8f8ff', '<path d="M7 8 l1 2 l2 1 l-2 1 l-1 2 l-1 -2 l-2 -1 l2 -1 Z M25 24 l0.8 1.6 l1.6 0.8 l-1.6 0.8 l-0.8 1.6 l-0.8 -1.6 l-1.6 -0.8 l1.6 -0.8 Z" fill="#ffffff"/>');
+ITEM_ART.manaweave = bolt('#7ab0f0', '#3a6aa8', '#c8e4ff', '<path d="M6 10 q4 -3 8 0 t8 0" stroke="#4aa0f0" stroke-width="1" fill="none"/><circle cx="25" cy="8" r="1.2" fill="#d8f0ff"/><circle cx="8" cy="24" r="1" fill="#d8f0ff"/>');
+ITEM_ART.magiccircuit = svg(32, 32, [[9, 18], [17, 13]].map(([x, y]) => `<g transform="translate(${x} ${y})"><rect x="-6" y="-5" width="13" height="11" rx="1.2" fill="#2a6a5a" stroke="#1a3a30" stroke-width="0.8"/><path d="M-4 -2 h3 v3 h4 M-1 4 v-2 h5 M3 -3 v2" stroke="#e0c860" stroke-width="0.8" fill="none"/><rect x="-1.5" y="-1.5" width="3.5" height="3.5" fill="#3a3a44" stroke="#9ad8ff" stroke-width="0.5"/><circle cx="5" cy="4" r="0.9" fill="#9ad8ff"/></g>`).join(''));
 ITEM_ART.cotton = svg(32, 32, [[11, 18], [21, 17], [16, 12], [16, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#fbfaf6" stroke="#c8c4b8" stroke-width="0.8"/><path d="M${x - 2} ${y + 3.5} l2 -1.5 l2 1.5" stroke="#7a5a3a" stroke-width="0.8" fill="none"/>`).join(''));
 
 /** 衣服のアイコン（形の種類 × 色） */

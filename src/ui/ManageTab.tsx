@@ -171,6 +171,7 @@ const BENCHES: { key: Bench; name: string; note: string }[] = [
   { key: 'butcher', name: '解体', note: '料理係が新鮮な死体（死んで2日まで）を運んできて解体します。「N個まで」はお肉の数で数えます。' },
   { key: 'craft', name: '製作', note: '製作係が工作台で装備などを作ります。装備中の分は数えません。' },
   { key: 'sew', name: '裁縫', note: '製作係が裁縫台で衣服を作ります。装備中の分は数えません。' },
+  { key: 'magitech', name: '魔工学', note: '製作係が魔工学台で魔法回路・マナウィーブを作ります。' },
   { key: 'art', name: '彫刻', note: '芸術係が彫刻台で彫刻（梱包品）を作ります。設置した分は数えません。' },
 ];
 

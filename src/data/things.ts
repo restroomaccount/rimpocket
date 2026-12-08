@@ -8,7 +8,7 @@ import { STUFF_BY_KEY, resolveCost, stuffGroupOf, stuffName, stuffRatio } from '
  * 'conduit' は魔導線（壁や家具の下にも置ける）。
  * 見た目は view/art.ts で key から引く（後でスプライトに差し替え）。
  */
-export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill' | 'sew';
+export type Bench = 'stove' | 'craft' | 'art' | 'butcher' | 'mill' | 'sew' | 'magitech';
 
 export interface ThingDef {
   key: string;
@@ -206,6 +206,12 @@ export const THINGS: ThingDef[] = [
     cost: { iron: 60, manastone: 10 }, work: 160, paint: 'path', research: 'manastone',
     reactor: { output: 500, fuel: 'liquidmana', max: 200, perDay: 50 },
   },
+  // 安定魔力炉（2×2・据え付け式）: 2400Et。燃費は低出力魔力炉の約6割
+  {
+    key: 'stablereactor', name: '安定魔力炉', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { iron: 200, manastone: 30, magiccircuit: 8 }, work: 400, paint: 'single', size: [2, 2], research: 'effreactor', fixed: true,
+    reactor: { output: 2400, fuel: 'liquidmana', max: 600, perDay: 140 },
+  },
   {
     key: 'conduit', name: '魔導線', layer: 'conduit', category: 'conduit', blocks: false, passCost: 1,
     cost: { iron: 1 }, work: 4, paint: 'path', research: 'manastone', hp: 60,
@@ -291,6 +297,11 @@ export const THINGS: ThingDef[] = [
     key: 'sewbench', name: '裁縫台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 40 }, stuff: 'wood', work: 60, paint: 'single', size: [2, 1], rotatable: true, workSpot: true, workbench: 'sew', research: 'sewing',
   },
+  // 魔工学台（研究「魔工学」）: 魔法回路・マナウィーブなど高度な魔法の品を作る
+  {
+    key: 'magitechbench', name: '魔工学台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
+    cost: { '@solid': 30, iron: 60, manastone: 10 }, stuff: 'stone', work: 150, paint: 'path', rotatable: true, workSpot: true, workbench: 'magitech', research: 'magitech',
+  },
   {
     key: 'artbench', name: '彫刻台', layer: 'main', category: 'furniture', blocks: true, passCost: 1,
     cost: { '@solid': 40, stone: 30 }, stuff: 'wood', work: 75, paint: 'path', rotatable: true, workSpot: true, workbench: 'art',
@@ -350,7 +361,7 @@ export const BUILD_SKILL: Record<string, number> = {
   stove: 3, craftbench: 3, researchbench: 3, boardgame: 3, table2x2: 3, table2x3: 3, bookshelf: 3, swing: 3, animalbed: 3, butcher: 3, millstone: 3,
   table3x3: 4, sofa: 4, sewbench: 4, artbench: 4, lamp: 4, spiketrap: 4,
   crematorium: 5, manastove: 6, manacraft: 6, manaresearch: 6, manasew: 6, hotspring: 6, climate: 6, fridge: 6, growth: 6, healing: 6,
-  freezer: 7, guard: 7, manawell: 9, manaantenna: 9, manaforge: 10, conduit: 2, manareactor: 6,
+  freezer: 7, guard: 7, manawell: 9, manaantenna: 9, manaforge: 10, conduit: 2, manareactor: 6, magitechbench: 6, stablereactor: 9,
 };
 for (const t of THINGS) if (BUILD_SKILL[t.key]) t.skill = BUILD_SKILL[t.key];
 

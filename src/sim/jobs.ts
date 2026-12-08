@@ -695,7 +695,7 @@ function findCremation(c: Colonist, w: World): Job | null {
 export const WORK_FINDERS: Record<WorkType, (c: Colonist, w: World) => Job | null> = {
   doctor: findDoctor,
   warden: findWarden,
-  crafting: (c, w) => findBenchWork(c, w, 'craft') ?? findBenchWork(c, w, 'sew') ?? findCremation(c, w),
+  crafting: (c, w) => findBenchWork(c, w, 'magitech') ?? findBenchWork(c, w, 'craft') ?? findBenchWork(c, w, 'sew') ?? findCremation(c, w),
   art: (c, w) => findBenchWork(c, w, 'art'),
   cleaning: findCleaning,
   // 料理係は解体場での解体もする
