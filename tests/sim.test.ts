@@ -199,8 +199,8 @@ describe('M3a 農業・料理', () => {
     const c = w.colonists[0];
     const [sx, sy] = fertileNear(w, 1)[0];
     w.addThing('stove', sx, sy);
-    w.dropItem(c.x, c.y, 'potato', 60);
-    w.dropItem(c.x + 1, c.y, 'flour', 8);
+    w.dropItem(c.x, c.y, 'potato', 200);
+    w.dropItem(c.x + 1, c.y, 'flour', 10);
     addBill(w, 'soup', 'forever');
     addBill(w, 'bread', 'until', 1);
     for (const col of w.colonists) col.skills.cooking.level = 15;
@@ -2522,8 +2522,8 @@ describe('狩猟・死体・解体・弔い', () => {
     addBill(w, 'steak', 'until', 1);
     const [x, y] = near(w);
     w.addThing('stove', x, y - 1);
-    w.dropItem(x + 2, y + 2, 'humanmeat', 8);
-    w.dropItem(x - 2, y + 2, 'potato', 2);
+    w.dropItem(x + 2, y + 2, 'humanmeat', 7);
+    w.dropItem(x - 2, y + 2, 'potato', 3);
     run(w, 3000);
     expect(w.countItem('steak') + w.countItem('steak_h')).toBe(0);
     w.bills[0].allow = { '@meat': ['meat', 'humanmeat'], meat: ['meat', 'humanmeat'] };
@@ -3146,17 +3146,17 @@ describe('作物と料理の整理', () => {
   });
 
   it('材料の分類: 決まった材料を先に、「野菜（何でも）」は残りから数える', () => {
-    // 炊き込みご飯: 米3・野菜1（何でも）・肉3
+    // 炊き込みご飯: 米5・野菜2（何でも）・肉3
     const ing = MEAL_BY_KEY.takikomi.ingredients;
-    expect(allocateDelivered(ing, { rice: 4, meat: 3 })).toEqual({ rice: 3, meat: 3, '@veg': 1 });
-    expect(allocateDelivered(ing, { rice: 3, potato: 1 })).toEqual({ rice: 3, meat: 0, '@veg': 1 });
+    expect(allocateDelivered(ing, { rice: 6, meat: 3 })).toEqual({ rice: 5, meat: 3, '@veg': 1 });
+    expect(allocateDelivered(ing, { rice: 5, potato: 2 })).toEqual({ rice: 5, meat: 0, '@veg': 2 });
     const w = World.create(903);
     w.items.clear();
     const c = w.colonists[0];
-    w.dropItem(c.x, c.y, 'rice', 3);
+    w.dropItem(c.x, c.y, 'rice', 5);
     w.dropItem(c.x + 1, c.y, 'meat', 3);
-    expect(w.canMake(ing)).toBe(false); // 米3は米の枠で使うので野菜が足りない
-    w.dropItem(c.x + 2, c.y, 'wheat', 1);
+    expect(w.canMake(ing)).toBe(false); // 米5は米の枠で使うので野菜が足りない
+    w.dropItem(c.x + 2, c.y, 'wheat', 2);
     expect(w.canMake(ing)).toBe(true);
     expect(w.canMake({ '@fruit': 1 })).toBe(false);
   });
@@ -3169,8 +3169,8 @@ describe('作物と料理の整理', () => {
     const [sx, sy] = fertileNear(w, 1)[0];
     w.addThing('stove', sx, sy);
     const c = w.colonists[0];
-    w.dropItem(c.x, c.y, 'wheat', 3);
-    w.dropItem(c.x + 1, c.y, 'rice', 3);
+    w.dropItem(c.x, c.y, 'wheat', 10);
+    w.dropItem(c.x + 1, c.y, 'rice', 10);
     for (const col of w.colonists) col.needs.food = 1;
     run(w, 4000);
     expect(w.countItem('soup')).toBe(2);

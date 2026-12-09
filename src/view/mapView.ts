@@ -1954,6 +1954,8 @@ export class MapView {
       if (z) this.zoneEdges(og, z, 0xffe066, lw * 1.2, 0.8);
       og.rect(ox * TILE, oy * TILE, fw * TILE, fh * TILE).stroke({ width: lw * 1.5, color: 0xffe066 });
       // 向きのある家具は向きを矢印で。作業台は立ち位置も
+      // 守りの魔晶など範囲のある魔晶: 効く範囲を白い円で
+      if (th) this.drawThingRange(og, th.def, ox, oy, fw, fh, lw);
       if (th && THING_BY_KEY[th.def].workSpot) {
         const s = world.workSpotOf(th);
         if (s !== null) this.drawSpot(og, ...world.xy(s), 0xffe066);
@@ -2190,6 +2192,13 @@ export class MapView {
     og.ellipse(cx + r * 1.3, cy - r * 0.4, r, r * 1.6).fill({ color, alpha: 0.9 });
   }
 
+  /** 範囲のある魔晶（守りの魔晶・癒しの魔晶）の効く範囲を白い円で描く */
+  private drawThingRange(og: Graphics, def: string, x: number, y: number, fw: number, fh: number, lw: number): void {
+    const r = THING_BY_KEY[def]?.magic?.radius;
+    if (!r) return;
+    og.circle((x + fw / 2) * TILE, (y + fh / 2) * TILE, r * TILE).fill({ color: 0xffffff, alpha: 0.06 }).stroke({ width: lw * 1.2, color: 0xffffff, alpha: 0.85 });
+  }
+
   /** 建築モード: 置く場所のプレビュー（置けるなら緑・置けないなら赤）と、作業台の立ち位置 */
   private drawBuildPreview(og: Graphics, lw: number): void {
     const game = this.game, w = game.world, tool = game.tool;
@@ -2224,6 +2233,8 @@ export class MapView {
     const p = game.pending;
     if (p && !this.paintTiles.length) {
       one(p.x, p.y);
+      const [pw, ph] = footprint(tool.def, rot);
+      this.drawThingRange(og, tool.def, p.x, p.y, pw, ph, lw);
       const key = this.thingKey({ id: 0, def: tool.def, x: p.x, y: p.y, rot, ...(tool.stuff ? { stuff: tool.stuff } : {}) } as Thing);
       const tex = T(key);
       const g = this.ghost;

@@ -368,6 +368,8 @@ export class Game {
       if (!auto) this.addLog('自動セーブ枠に保存しました');
     } catch (e) {
       this.addLog(`セーブに失敗しました: ${(e as Error).message}`);
+      this.pushNotice('セーブに失敗しました');
+      this.changed.emit();
     }
   }
 
@@ -377,9 +379,13 @@ export class Game {
       await storage.set(slotKey(n), this.exportSave());
       await storage.set(`info:${slotKey(n)}`, JSON.stringify(this.slotInfoNow()));
       this.addLog(`スロット${n}にセーブしました`);
+      this.pushNotice(`スロット${n}にセーブが完了しました`);
+      this.changed.emit();
       return true;
     } catch (e) {
       this.addLog(`セーブに失敗しました: ${(e as Error).message}`);
+      this.pushNotice('セーブに失敗しました');
+      this.changed.emit();
       return false;
     }
   }
@@ -390,6 +396,8 @@ export class Game {
     if (!text) return false;
     this.importSave(text);
     this.addLog(n === 0 ? '自動セーブから再開しました' : `スロット${n}から再開しました`);
+    this.pushNotice(n === 0 ? '自動セーブを読み込みました' : `スロット${n}を読み込みました`);
+    this.changed.emit();
     return true;
   }
 

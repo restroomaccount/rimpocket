@@ -54,6 +54,7 @@ function SaveView({ game }: { game: Game }) {
   return (
     <div>
       <h3>セーブ</h3>
+      {msg && <p class="small save-msg">{msg}</p>}
       <SaveSlots game={game} onMsg={setMsg} />
       <div class="btn-row">
         <button
@@ -77,7 +78,6 @@ function SaveView({ game }: { game: Game }) {
         </button>
       </div>
       <p class="muted small">自動セーブ：1分ごと＋アプリを閉じた時に「自動」の枠へ。手動セーブの枠は自動では上書きされません。端末の掃除でデータが消えることがあるので、時々「書き出し」で控えを取ってください。</p>
-      {msg && <p class="small">{msg}</p>}
       {io !== 'none' && (
         <>
           <textarea
