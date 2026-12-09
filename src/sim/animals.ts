@@ -336,7 +336,7 @@ export function spawnHerd(w: World, defKey?: string, inside = false): Animal[] {
 
 /** 今日の野生の動物の数の目安（季節とバイオームで変わり、日ごとにばらつく） */
 export function wildTargetToday(w: World): number {
-  const base = WILD_POP_BY_SEASON[toCalendar(w.tick).season] * (BIOME_BY_KEY[w.biome]?.fauna ?? 1);
+  const base = WILD_POP_BY_SEASON[toCalendar(w.tick).season] * (BIOME_BY_KEY[w.biome]?.fauna ?? 1) * w.areaScale;
   return Math.max(1, Math.round(base * (0.75 + w.rng.next() * 0.5)));
 }
 
@@ -348,7 +348,8 @@ export function tickWildlife(w: World): void {
     w.wildTarget = wildTargetToday(w);
   }
   const wild = w.animals.filter(isWild).length;
-  if (wild < w.wildTarget && w.rng.next() < 0.4) spawnHerd(w);
+  // 広いマップでは1時間に何度か（100×100 では1回）
+  for (let k = 0; k < Math.max(1, Math.round(w.areaScale)); k++) if (wild < w.wildTarget && w.rng.next() < 0.4) spawnHerd(w);
 }
 
 /** 開拓をはじめたときにマップにいる動物 */
@@ -356,7 +357,7 @@ export function populateWild(w: World): void {
   w.wildDay = Math.floor(w.tick / TICKS_PER_DAY);
   w.wildTarget = wildTargetToday(w);
   const goal = Math.round(w.wildTarget * 0.7);
-  for (let k = 0; k < 20 && w.animals.filter(isWild).length < goal; k++) spawnHerd(w, undefined, true);
+  for (let k = 0; k < 20 * Math.max(1, w.areaScale) && w.animals.filter(isWild).length < goal; k++) spawnHerd(w, undefined, true);
 }
 
 /** 攻撃してきた相手（住人・敵・動物） */

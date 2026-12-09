@@ -44,6 +44,8 @@ export const BEAT_TICKS = 45;
 export const MAX_FIRES = 1500;
 /** 大火事の救済: マップのこの割合のマスが燃えたら雨を降らせる */
 export const RELIEF_FIRE_SHARE = 0.08;
+/** 救済の雨の「マップの8%」を数える広さの上限（広いマップで燃え広がりすぎないように。120×120 相当で約1150マス。火の数の上限より少なく） */
+export const RELIEF_AREA_CAP = 120 * 120;
 
 /** 燃える素材（材質の燃えやすさ 0.5 以上） */
 const flammableMaterial = (k: string) => (STUFF_BY_KEY[k]?.flammability ?? 0) >= 0.5;
@@ -218,7 +220,7 @@ export function tickFires(w: World): void {
   }
   for (const j of spread) ignite(w, j);
   // 大火事（マップの8%が燃えている）なら救済の雨（寒くても雪にならない）
-  if (fires.size >= RELIEF_FIRE_SHARE * w.width * w.height && !rainy) {
+  if (fires.size >= RELIEF_FIRE_SHARE * Math.min(w.width * w.height, RELIEF_AREA_CAP) && !rainy) {
     setSky(w, 'rain');
     w.sky.relief = true;
     w.notice('🌧 大火事を鎮めるように雨が降りだした');

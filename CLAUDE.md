@@ -22,6 +22,7 @@
 - 通知：`world.notice()` → `game.pushNotice`。メッセージや操作が必要な表示（行商人・判断待ち・襲撃アラート）は**画面右下**にまとめる（`Notices` in `src/ui/App.tsx`）。
 - 見た目：SVG で描いた絵を起動時に 2倍解像度でテクスチャ化（`src/view/art/svg.ts`, `textures.ts`、`T(key)` で取得）。地形は 25×25 マスのチャンクに焼き込み、スプライトはテクスチャキーで差分更新、カリング有効。性能目標は iPhone 13 相当で 60fps。
 - 人型キャラ（住人・行商人・人型の敵）は `src/view/art/pawn.ts`（40×56、約2.2頭身のデフォルメ）。体は `src/view/art/body.ts` の素体（何も着ていない）に服の部品 `Apparel` を重ねて描く。装備の衣服（`src/data/apparel.ts`）→ 絵の部品は `src/view/art/dress.ts`、帽子などは `HEAD_ART`。防具は徴兵中だけ描く。衣服の見本は `npx vite-node scripts/apparel-catalog.ts <出力.html>`。見た目 `PawnLook`（`src/data/looks.ts`）は `rollLook`（`src/sim/looks.ts`、シードとIDのハッシュで乱数を消費しない）で決め、住人はセーブに持つ。テクスチャは見た目ごとに `charT` で必要になったときに作る。見本は デバッグ→見た目カタログ（衣服は デバッグ→衣服カタログ）、または `npx vite-node scripts/pawn-catalog.ts <出力.html>`。
+- マップは新規ゲームで 125〜400 マス四方（`src/data/mapSizes.ts`、標準250。テストの `World.create` は100）。地形は見えている塊だけ焼き、動かない絵は `ChunkLayer`（25×25マスの入れ物）に入れる。全マス・全物を毎フレームなめる処理を足さない（`docs/TODO.md`「マップの広さの仕様メモ」）。
 - 遠景ズーム（scale 0.5→0.38）でポーンは丸マーカーに切り替わる：入植者=青、敵=赤、その他=緑（`drawMarkers` in `src/view/mapView.ts`）。
 
 ## ジョブ・魔法の追加手順

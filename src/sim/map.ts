@@ -45,6 +45,9 @@ function makeNoise(rng: Rng, size = 256) {
   };
 }
 
+/** 開始地点のまわりを平地寄りにする半径（100×100 のころの「半径の3割」） */
+const FLAT_RADIUS = 15;
+
 /** 岩山のうちスチールの鉱脈になるしきい値（高いほど少ない） */
 const IRON_THRESHOLD = 0.66;
 /**
@@ -75,10 +78,12 @@ export function generateMap(seed: number, width = 100, height = 100, biome = DEF
   const cx = width / 2, cy = height / 2;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      // 中央付近は平地寄りにして初期拠点を確保
-      const dc = Math.hypot(x - cx, y - cy) / (width / 2);
+      // 中央付近は平地寄りにして初期拠点を確保（平地の広さはマップの広さによらず半径15マスほど）
+      const dist = Math.hypot(x - cx, y - cy);
+      const dc = dist / (width / 2);
       let e = elev(x, y, 28) * 0.85 + 0.15 * Math.min(1, dc);
-      if (dc < 0.3) e += (0.52 - e) * (1 - dc / 0.3) * 0.9;
+      const df = dist / FLAT_RADIUS;
+      if (df < 1) e += (0.52 - e) * (1 - df) * 0.9;
       const m = moist(x + 500, y + 500, 18);
       let t: number;
       const ground = T[B.ground].id;

@@ -18,34 +18,40 @@ export function isBoundary(w: World, i: number): boolean {
 export function computeRooms(w: World): { roomOf: Int32Array; sizes: Map<number, number> } {
   const W = w.width, H = w.height, N = W * H;
   const roomOf = new Int32Array(N);
+  // 境界のマスは先に1回だけ調べておく（広いマップでも速く）。調べ終えたマスは seen=1、境界は seen=2
   const seen = new Uint8Array(N);
+  const tiles = w.map.tiles;
+  const main = w.mainGrid;
+  for (let i = 0; i < N; i++) if (ROCKY[tiles[i]] || (main[i] && isBoundary(w, i))) seen[i] = 2;
   const sizes = new Map<number, number>();
   let next = 1;
   const stack: number[] = [];
-  const tiles: number[] = [];
+  const room: number[] = [];
+  const visit = (n: number) => {
+    if (seen[n]) return;
+    seen[n] = 1;
+    stack.push(n);
+  };
   for (let s = 0; s < N; s++) {
-    if (seen[s] || isBoundary(w, s)) continue;
-    tiles.length = 0;
+    if (seen[s]) continue;
+    room.length = 0;
     stack.push(s);
     seen[s] = 1;
     let edge = false;
     while (stack.length) {
       const i = stack.pop()!;
-      tiles.push(i);
+      if (room.length <= MAX_ROOM) room.push(i);
       const x = i % W, y = (i / W) | 0;
       if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
-      for (const n of [i - 1, i + 1, i - W, i + W]) {
-        if (n < 0 || n >= N) continue;
-        if ((n === i - 1 && x === 0) || (n === i + 1 && x === W - 1)) continue;
-        if (seen[n] || isBoundary(w, n)) continue;
-        seen[n] = 1;
-        stack.push(n);
-      }
+      if (x > 0) visit(i - 1);
+      if (x < W - 1) visit(i + 1);
+      if (y > 0) visit(i - W);
+      if (y < H - 1) visit(i + W);
     }
-    if (edge || tiles.length > MAX_ROOM) continue;
+    if (edge || room.length > MAX_ROOM) continue;
     const id = next++;
-    for (const i of tiles) roomOf[i] = id;
-    sizes.set(id, tiles.length);
+    for (const i of room) roomOf[i] = id;
+    sizes.set(id, room.length);
   }
   return { roomOf, sizes };
 }

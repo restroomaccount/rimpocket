@@ -321,6 +321,10 @@ export class World implements PathGrid {
 
   readonly width: number;
   readonly height: number;
+  /** マップの広さ（100×100 を1とした面積の比）。野生の動物の数・草木の芽吹きを広さに合わせる */
+  get areaScale(): number {
+    return (this.width * this.height) / 10000;
+  }
 
   constructor(public seed: number, public map: GridMap, public rng: Rng) {
     this.width = map.width;
@@ -338,8 +342,8 @@ export class World implements PathGrid {
   }
 
   // ---------- 生成 ----------
-  static create(seed: number, biome = DEFAULT_BIOME): World {
-    const w = new World(seed, generateMap(seed, 100, 100, biome), new Rng(seed ^ 0x9e3779b9));
+  static create(seed: number, biome = DEFAULT_BIOME, size = 100): World {
+    const w = new World(seed, generateMap(seed, size, size, biome), new Rng(seed ^ 0x9e3779b9));
     w.biome = biome;
     const cx = Math.floor(w.width / 2), cy = Math.floor(w.height / 2);
     w.populatePlants(cx, cy);
@@ -516,7 +520,8 @@ export class World implements PathGrid {
   private sproutPlants(): void {
     const T = TERRAIN_BY_KEY;
     const B = BIOME_BY_KEY[this.biome] ?? BIOME_BY_KEY[DEFAULT_BIOME];
-    for (let k = 0; k < SPROUT_TRIES; k++) {
+    const tries = Math.round(SPROUT_TRIES * this.areaScale);
+    for (let k = 0; k < tries; k++) {
       const i = this.rng.int(this.width * this.height);
       const r = this.rng.next();
       const t = this.map.tiles[i];
@@ -634,7 +639,62 @@ export class World implements PathGrid {
     height: 0,
     cost: (i: number) => (this.isDoor(i) ? 0 : this.cost(i)),
   };
+  /**
+   * 地形だけで見た「つながっている陸地」の番号（0 = 通れない地形）。地形が変わったら作り直す。
+   * 壁や扉は無視するので、ここで別の陸地なら（壁があってもなくても）絶対にたどり着けない
+   */
+  private landOf = new Int32Array(0);
+  private landKey = -1;
+  private ensureLand(): Int32Array {
+    if (this.landKey === this.terrainVersion && this.landOf.length === this.width * this.height) return this.landOf;
+    const W = this.width, H = this.height, N = W * H;
+    const tiles = this.map.tiles;
+    const pass = TERRAINS.map((t) => t.passable);
+    const land = new Int32Array(N);
+    const stack: number[] = [];
+    let id = 0;
+    for (let s = 0; s < N; s++) {
+      if (land[s] || !pass[tiles[s]]) continue;
+      land[s] = ++id;
+      stack.push(s);
+      while (stack.length) {
+        const i = stack.pop()!;
+        const x = i % W, y = (i / W) | 0;
+        // 8方向（角抜けの禁止は無視して広めにつなぐ。ここは「絶対に無理」の判定だけに使う）
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= H) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= W) continue;
+            const n = ny * W + nx;
+            if (land[n] || !pass[tiles[n]]) continue;
+            land[n] = id;
+            stack.push(n);
+          }
+        }
+      }
+    }
+    this.landOf = land;
+    this.landKey = this.terrainVersion;
+    return land;
+  }
+  /** 地形の上で from から to（adjacent なら to の8近傍）へ行ける見込みがあるか */
+  private sameLand(from: number, to: number, adjacent: boolean): boolean {
+    const land = this.ensureLand();
+    const a = land[from];
+    if (!a) return true; // 通れない地形の上にいる（掘った直後など）: 判定しない
+    if (land[to] === a) return true;
+    if (!adjacent) return false;
+    const [x, y] = this.xy(to);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (this.inBounds(x + dx, y + dy) && land[this.idx(x + dx, y + dy)] === a) return true;
+    }
+    return false;
+  }
   path(from: number, to: number, adjacent: boolean, doors = true): number[] | null {
+    // 別の陸地へは探さずにあきらめる（広いマップで、行けない所を全部探して重くならないように）
+    if (from !== to && !this.sameLand(from, to, adjacent)) return null;
     if (doors) {
       this.allowGrid.width = this.width;
       this.allowGrid.height = this.height;
@@ -1352,19 +1412,25 @@ export class World implements PathGrid {
     }
     return l;
   }
-  /** 全マスの明るさ（描画用）。out に書き込んで返す */
-  lightGrid(out?: Float32Array): Float32Array {
+  /**
+   * マスごとの明るさ（描画用）。out に書き込んで返す。
+   * area を渡すとその範囲 [x0, x1) × [y0, y1) だけ計算する（広いマップで見えている所だけ）
+   */
+  lightGrid(out?: Float32Array, area?: { x0: number; y0: number; x1: number; y1: number }): Float32Array {
     const n = this.width * this.height;
     const g = out && out.length === n ? out : new Float32Array(n);
     this.ensureRooms();
     const sun = this.sunlight();
-    for (let i = 0; i < n; i++) g[i] = this.roomOf[i] ? 0 : sun;
+    const X0 = Math.max(0, area?.x0 ?? 0), Y0 = Math.max(0, area?.y0 ?? 0);
+    const X1 = Math.min(this.width, area?.x1 ?? this.width), Y1 = Math.min(this.height, area?.y1 ?? this.height);
+    for (let y = Y0; y < Y1; y++) for (let i = y * this.width + X0, e = y * this.width + X1; i < e; i++) g[i] = this.roomOf[i] ? 0 : sun;
     for (const th of this.activeMagic.light) {
       const r = THING_BY_KEY[th.def].magic!.radius;
+      if (th.x + r < X0 || th.x - r >= X1 || th.y + r < Y0 || th.y - r >= Y1) continue;
       const room = this.roomOf[this.idx(th.x, th.y)];
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         const x = th.x + dx, y = th.y + dy;
-        if (!this.inBounds(x, y)) continue;
+        if (x < X0 || y < Y0 || x >= X1 || y >= Y1) continue;
         const i = this.idx(x, y);
         if (this.roomOf[i] !== room) continue;
         const l = World.lampLight(Math.hypot(dx, dy), r);
@@ -1374,7 +1440,8 @@ export class World implements PathGrid {
     // シェイドスワンプ: 真っ暗
     for (const z of this.gravityZones) {
       if (!z.shade || z.until <= this.tick) continue;
-      for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) if (this.inBounds(x, y)) g[this.idx(x, y)] = 0;
+      for (let y = Math.max(Y0, z.y - z.r); y <= Math.min(Y1 - 1, z.y + z.r); y++)
+        for (let x = Math.max(X0, z.x - z.r); x <= Math.min(X1 - 1, z.x + z.r); x++) g[this.idx(x, y)] = 0;
     }
     return g;
   }

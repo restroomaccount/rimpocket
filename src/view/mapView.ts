@@ -7,6 +7,7 @@ import { lyingBedId, workGauge } from '../sim/jobs';
 import { SPELL_BY_KEY, orderEffect, spellRadius, spellRange } from '../data/spells';
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
+import { CHUNK, ChunkLayer } from './chunkLayer';
 import { CHAR_RES, charT, lazyTexVersion, loadArt, OUTFITS, T } from './art/textures';
 import { BED_COVER } from './art/svg';
 import { apparelSig, colonistApparel } from './art/dress';
@@ -40,6 +41,14 @@ import type { Zone, ZoneKind } from '../sim/zones';
 import { WeatherFx } from './weatherFx';
 
 export const TILE = 32;
+/** 焼いておく地形の塊の数の上限（1つ 800×800px ≒ 2.5MB。見えている分はこれを超えても残す） */
+const MAX_TERRAIN_CHUNKS = 36;
+/** 1フレームに焼く地形の塊の数（ズームを戻したときに固まらないように。焼けるまでは全体図が見える） */
+const BAKE_PER_FRAME = 3;
+/** 遠景用の全体図の1マスのピクセル数 */
+const OVERVIEW_PX = 4;
+/** 全体図の地形の色（地形の絵の平均の色。はじめて全体図を作るときに絵から求める） */
+const OVERVIEW_COLOR: Record<string, number> = {};
 /** 壁の絵がつながる相手（材質違いの壁・土の壁・マナの壁・扉。地形の岩山・鉱脈も） */
 const WALL_LIKE = new Set(['wall', 'earthwall', 'manawall', 'door']);
 /** 傷つくと耐久ゲージの代わりにひび割れを描くもの */
@@ -77,6 +86,9 @@ const DECOR_BY_TERRAIN: Record<string, [string, number][]> = {
   snow: [['snowdrift', 0.06], ['icecrystal', 0.03]],
 };
 const DESERT_DECOR: [string, number][] = [['pebbles', 0.03], ['dryshrub', 0.025], ['cactus', 0.012]];
+
+/** 野生の木・茂みの絵（全体図のときは隠す） */
+const isWildPlantKey = (key: string) => key.startsWith('tree:') || key.startsWith('bush:');
 
 function sprite(tex: Texture, size = TILE): Sprite {
   const s = new Sprite(tex);
@@ -235,26 +247,39 @@ export class MapView {
   readonly app = new Application();
   readonly cam = new Camera();
   private root = new Container();
+  /** 地形: 25×25 マスの塊ごとに焼いた画像。見えるあたりだけ焼き、遠くの塊は捨てる（広いマップでも軽く） */
   private terrain = new Container();
-  private decor = new Container();
-  private edges = new Graphics();
-  private floors = new Container();
+  private terrainChunks = new Map<number, { spr: Sprite; decor: Container; idx: number[] }>();
+  /** 塗り直しの要る塊（地形が変わった） */
+  private terrainDirty = new Set<number>();
+  /** 最後に描いたときの地形（変わったマスを見つける） */
+  private terrainSnap = new Uint8Array(0);
+  /** 遠景用の全体図（1マス OVERVIEW_PX ピクセル）。焼いた塊の下に敷き、引きすぎたときは塊の代わりに見せる */
+  private overview = new Sprite();
+  private overviewCanvas = document.createElement('canvas');
+  private overviewTex?: Texture;
+  /** 全体図で描き直しの要るマス */
+  private overviewDirty: number[] = [];
+  /** 全体図だけで見せているか */
+  private farMode = false;
+  private decor = new ChunkLayer(TILE, false, TILE);
+  private floors = new ChunkLayer(TILE, false, 0);
   /** 絨毯（床の上・汚れと家具の下） */
-  private rugs = new Container();
+  private rugs = new ChunkLayer(TILE, false, 0);
   /** 魔導線（絨毯の上・壁や家具の下） */
-  private conduits = new Container();
+  private conduits = new ChunkLayer(TILE, false, 0);
   private zones = new Graphics();
   /** 汚れ（床の上・物の下） */
-  private filthLayer = new Container();
+  private filthLayer = new ChunkLayer(TILE, false, TILE);
   private filthSprites = new Map<number, { s: Sprite; key: string }>();
-  private thingLayer = new Container();
-  private itemLayer = new Container();
+  private thingLayer = new ChunkLayer(TILE, true, TILE * 3);
+  private itemLayer = new ChunkLayer(TILE, false, TILE);
   private marks = new Graphics();
   private doorIds = new Set<number>();
   private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number; rot?: number }>();
   private itemSprites = new Map<number, { c: Container; key: string; n?: BitmapText }>();
   /** 小さな文字（スタック数・ベッドの持ち主）。引いて見ているときは隠す */
-  private labels = new Container();
+  private labels = new ChunkLayer(TILE, false, TILE * 2);
   private ownerLabels = new Map<number, { t: Text; name: string }>();
   private decorAt = new Map<number, Sprite>();
   private decorCheckAt = 0;
@@ -266,6 +291,8 @@ export class MapView {
   private lightBuf?: Float32Array;
   /** 画面に出している明るさ（目標の lightBuf へ少しずつ近づける） */
   private shownLight?: Float32Array;
+  /** 前回明るさを計算した範囲 */
+  private nightArea?: { x0: number; y0: number; x1: number; y1: number };
   private nightAt = 0;
   private nightPrev = 0;
   /** コロニーゾーン（1マス1ピクセルの画像。表示ボタンか塗る道具のときだけ見える） */
@@ -318,9 +345,8 @@ export class MapView {
       resolution: 4,
       style: { fontFamily: 'sans-serif', fontSize: 8, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x1a1410, width: 2.5 } },
     });
-    this.thingLayer.sortableChildren = true;
     this.root.addChild(
-      this.terrain, this.decor, this.floors, this.rugs, this.conduits, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.aetherLayer, this.marks, this.labels,
+      this.overview, this.terrain, this.decor, this.floors, this.rugs, this.conduits, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.aetherLayer, this.marks, this.labels,
       this.units, this.night, this.weather.fireLayer, this.fx, this.weather.boltLayer, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
@@ -418,6 +444,8 @@ export class MapView {
     this.itemSprites.clear();
     for (const o of this.ownerLabels.values()) o.t.destroy();
     this.ownerLabels.clear();
+    for (const l of [this.floors, this.rugs, this.conduits, this.filthLayer, this.thingLayer, this.itemLayer, this.labels]) l.reset();
+    this.clearTerrain();
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     this.drawnHome = -1;
@@ -431,17 +459,192 @@ export class MapView {
     this.cam.y = c ? (c.y + 0.5) * TILE : this.cam.boundsH / 2;
   }
 
-  private drawTerrain(): void {
+  /** 地形の塊を全部捨てる（マップが変わったとき） */
+  private clearTerrain(): void {
+    for (const c of this.terrainChunks.values()) this.dropChunk(c);
+    this.terrainChunks.clear();
+    this.terrainDirty.clear();
+    this.terrainSnap = new Uint8Array(0);
+    this.overviewTex?.destroy(true);
+    this.overviewTex = undefined;
+    this.overviewDirty = [];
+  }
+  private dropChunk(c: { spr: Sprite; decor: Container; idx: number[] }): void {
+    c.spr.destroy({ texture: true, textureSource: true } as never);
+    c.decor.destroy({ children: true });
+    for (const i of c.idx) this.decorAt.delete(i);
+  }
+
+  /** 地形が変わった: 変わったマスのある塊（とふちの絵がかかる隣の塊）を塗り直す */
+  private terrainChanged(): void {
+    const tiles = this.game.world.map.tiles;
+    const W = this.game.world.width;
+    const snap = this.terrainSnap;
+    if (snap.length !== tiles.length) {
+      this.clearTerrain();
+      this.terrainSnap = tiles.slice();
+      return;
+    }
+    for (let i = 0; i < tiles.length; i++) {
+      if (tiles[i] === snap[i]) continue;
+      snap[i] = tiles[i];
+      if (this.overviewTex) this.overviewDirty.push(i);
+      const x = i % W, y = (i / W) | 0;
+      for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const k = this.chunkKey(Math.floor((x + dx) / CHUNK), Math.floor((y + dy) / CHUNK));
+        if (k >= 0 && this.terrainChunks.has(k)) this.terrainDirty.add(k);
+      }
+    }
+  }
+  private chunkKey(cx: number, cy: number): number {
+    const w = this.game.world;
+    if (cx < 0 || cy < 0 || cx * CHUNK >= w.width || cy * CHUNK >= w.height) return -1;
+    return cy * 4096 + cx;
+  }
+
+  /** 見えている塊を焼き、遠くの塊を捨てる（毎フレーム） */
+  private updateTerrain(): void {
+    const w = this.game.world, cam = this.cam;
+    const size = CHUNK * TILE;
+    const [x0, y0] = cam.screenToWorld(0, 0), [x1, y1] = cam.screenToWorld(cam.viewW, cam.viewH);
+    const nx = Math.ceil(w.width / CHUNK), ny = Math.ceil(w.height / CHUNK);
+    const cx0 = Math.max(0, Math.floor(x0 / size)), cy0 = Math.max(0, Math.floor(y0 / size));
+    const cx1 = Math.min(nx - 1, Math.floor(x1 / size)), cy1 = Math.min(ny - 1, Math.floor(y1 / size));
+    const visibleCount = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+    // 引きすぎて塊が多すぎるときは全体図だけで見せる（塊は焼かない）
+    const far = visibleCount > MAX_TERRAIN_CHUNKS;
+    // 塗り直し（見えている塊はすぐ、見えていない塊は捨てて次に見えたとき焼く）
+    for (const k of this.terrainDirty) {
+      const cx = k % 4096, cy = Math.floor(k / 4096);
+      const c = this.terrainChunks.get(k);
+      if (!c) continue;
+      if (!far && cx >= cx0 && cx <= cx1 && cy >= cy0 && cy <= cy1) this.bakeChunk(cx, cy);
+      else (this.dropChunk(c), this.terrainChunks.delete(k));
+    }
+    this.terrainDirty.clear();
+    this.terrain.visible = this.decor.visible = !far;
+    // 全体図のときは木と茂みを描かない（数万本あると重い。森は全体図の色でわかる）
+    if (far !== this.farMode) {
+      this.farMode = far;
+      for (const e of this.thingSprites.values()) if (isWildPlantKey(e.key)) e.s.visible = !far;
+    }
+    // 見えている塊（1フレームに BAKE_PER_FRAME まで）→ まわり1塊（先読みは1フレームに1つまで）
+    let missing = false;
+    if (!far) {
+      let budget = BAKE_PER_FRAME, ahead = 1;
+      for (let r = 0; r <= 1; r++) {
+        for (let cy = cy0 - r; cy <= cy1 + r; cy++) {
+          for (let cx = cx0 - r; cx <= cx1 + r; cx++) {
+            if (r && cx >= cx0 && cx <= cx1 && cy >= cy0 && cy <= cy1) continue;
+            const k = this.chunkKey(cx, cy);
+            if (k < 0 || this.terrainChunks.has(k)) continue;
+            if (r ? ahead-- <= 0 : budget-- <= 0) {
+              if (!r) missing = true;
+              continue;
+            }
+            this.bakeChunk(cx, cy);
+          }
+        }
+      }
+    }
+    // 全体図: 塊が焼けていない所の下敷き。マップ全体が1つの塊に収まる小さなマップでは要らない
+    const needOverview = far || missing || this.overviewTex !== undefined;
+    if (needOverview && nx * ny > 1) this.updateOverview();
+    this.overview.visible = (far || missing) && !!this.overviewTex;
+    // 焼いた塊が多すぎたら、画面の中心から遠いものから捨てる（GPUのメモリを抑える）
+    const visible = (cx1 - cx0 + 3) * (cy1 - cy0 + 3);
+    const cap = far ? MAX_TERRAIN_CHUNKS : Math.max(MAX_TERRAIN_CHUNKS, visible);
+    if (this.terrainChunks.size <= cap) return;
+    const mx = (x0 + x1) / 2 / size - 0.5, my = (y0 + y1) / 2 / size - 0.5;
+    const order = [...this.terrainChunks.keys()].sort((a, b) => Math.hypot((b % 4096) - mx, Math.floor(b / 4096) - my) - Math.hypot((a % 4096) - mx, Math.floor(a / 4096) - my));
+    for (const k of order.slice(0, this.terrainChunks.size - cap)) {
+      this.dropChunk(this.terrainChunks.get(k)!);
+      this.terrainChunks.delete(k);
+    }
+  }
+
+  /** 遠景用の全体図を作る・変わったマスだけ描き直す */
+  private updateOverview(): void {
+    const w = this.game.world;
+    const P = OVERVIEW_PX;
+    const cv = this.overviewCanvas;
+    const ctx = cv.getContext('2d')!;
+    if (!Object.keys(OVERVIEW_COLOR).length) {
+      for (const t of TERRAINS) {
+        OVERVIEW_COLOR[t.key] = t.color;
+        const tex = T(`t:${t.key}:0`);
+        if (tex === Texture.EMPTY) continue;
+        const { pixels } = this.app.renderer.extract.pixels(tex);
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let q = 0; q < pixels.length; q += 16) {
+          if (pixels[q + 3] < 128) continue;
+          r += pixels[q], g += pixels[q + 1], b += pixels[q + 2], n++;
+        }
+        if (n) OVERVIEW_COLOR[t.key] = (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(b / n);
+      }
+    }
+    const paint = (img: ImageData, x0: number, y0: number, tw: number, th: number) => {
+      const d = img.data, iw = tw * P;
+      for (let ty = 0; ty < th; ty++) {
+        for (let tx = 0; tx < tw; tx++) {
+          const x = x0 + tx, y = y0 + ty;
+          const key = TERRAINS[w.map.get(x, y)].key;
+          const col = (w.biome === 'tundra' && key === 'forest' ? OVERVIEW_COLOR.snow : OVERVIEW_COLOR[key]) ?? 0x808080;
+          for (let py = 0; py < P; py++) {
+            for (let px = 0; px < P; px++) {
+              // マスの中を少しまだらに（ハッシュで決める）
+              const n = 0.9 + tileNoise(x * P + px, y * P + py) * 0.2;
+              const q = ((ty * P + py) * iw + tx * P + px) * 4;
+              d[q] = Math.min(255, ((col >> 16) & 255) * n);
+              d[q + 1] = Math.min(255, ((col >> 8) & 255) * n);
+              d[q + 2] = Math.min(255, (col & 255) * n);
+              d[q + 3] = 255;
+            }
+          }
+        }
+      }
+    };
+    if (!this.overviewTex) {
+      cv.width = w.width * P;
+      cv.height = w.height * P;
+      const img = ctx.createImageData(cv.width, cv.height);
+      paint(img, 0, 0, w.width, w.height);
+      ctx.putImageData(img, 0, 0);
+      this.overviewTex = Texture.from(cv);
+      this.overviewTex.source.scaleMode = 'linear';
+      this.overview.texture = this.overviewTex;
+      this.overview.width = w.width * TILE;
+      this.overview.height = w.height * TILE;
+      this.overviewDirty = [];
+      return;
+    }
+    if (!this.overviewDirty.length) return;
+    const img = ctx.createImageData(P, P);
+    for (const i of this.overviewDirty) {
+      const [x, y] = w.xy(i);
+      paint(img, x, y, 1, 1);
+      ctx.putImageData(img, x * P, y * P);
+    }
+    this.overviewDirty = [];
+    this.overviewTex.source.update();
+  }
+
+  /** 塊ひとつ分の地形を画像に焼き付け、装飾を置く */
+  private bakeChunk(cx: number, cy: number): void {
     const w = this.game.world;
     const map = w.map;
-    for (const c of this.terrain.removeChildren()) c.destroy({ texture: true, textureSource: true } as never);
-    for (const c of this.decor.removeChildren()) c.destroy();
-    this.decorAt.clear();
-    // タイルは一時的なコンテナに並べ、最後に大きな塊の画像に焼き付ける（描画を軽くする）
+    const key = this.chunkKey(cx, cy);
+    const old = this.terrainChunks.get(key);
+    if (old) this.dropChunk(old);
+    const x0 = cx * CHUNK, y0 = cy * CHUNK;
+    const x1 = Math.min(map.width, x0 + CHUNK), y1 = Math.min(map.height, y0 + CHUNK);
+    // タイルは一時的なコンテナに並べ、塊の画像に焼き付ける。ふちの絵は隣のマスにはみ出すので1マス広く描く
     const tiles = new Container();
+    const decor = new Container();
+    const idx: number[] = [];
     const desert = w.biome === 'desert';
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
         const t = TERRAINS[map.get(x, y)];
         const n = tileNoise(x, y);
         // 雪原の森は雪におおわれている
@@ -464,38 +667,44 @@ export class MapView {
         for (const [k, p] of cands) {
           if (r < p) {
             const d = sprite(T(`d:${k}`), TILE * (0.55 + tileNoise(x, y + 5) * 0.25));
+            d.cullable = false;
             d.anchor.set(0.5, 0.8);
             d.position.set((x + 0.25 + tileNoise(x + 3, y) * 0.5) * TILE, (y + 0.35 + tileNoise(x, y + 9) * 0.5) * TILE);
             if (tileNoise(x + 1, y + 1) < 0.5) d.scale.x *= -1;
-            this.decor.addChild(d);
-            this.decorAt.set(w.idx(x, y), d);
+            decor.addChild(d);
+            const i = w.idx(x, y);
+            this.decorAt.set(i, d);
+            idx.push(i);
             break;
           }
           r -= p;
         }
       }
     }
-    this.drawEdges();
-    tiles.addChild(this.edges);
-    const CH = 25;
-    for (let cy = 0; cy < map.height; cy += CH) {
-      for (let cx = 0; cx < map.width; cx += CH) {
-        const frame = new Rectangle(cx * TILE, cy * TILE, Math.min(CH, map.width - cx) * TILE, Math.min(CH, map.height - cy) * TILE);
-        const tex = this.app.renderer.generateTexture({ target: tiles, frame, resolution: 1 });
-        const chunk = new Sprite(tex);
-        chunk.position.set(frame.x, frame.y);
-        chunk.cullable = true;
-        this.terrain.addChild(chunk);
-      }
-    }
-    tiles.removeChild(this.edges);
+    const edges = new Graphics();
+    this.drawEdges(edges, x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+    tiles.addChild(edges);
+    const frame = new Rectangle(x0 * TILE, y0 * TILE, (x1 - x0) * TILE, (y1 - y0) * TILE);
+    const tex = this.app.renderer.generateTexture({ target: tiles, frame, resolution: 1 });
     tiles.destroy({ children: true });
+    const spr = new Sprite(tex);
+    spr.position.set(frame.x, frame.y);
+    spr.cullable = true;
+    this.terrain.addChild(spr);
+    // 装飾は塊ごとの入れ物に（画面外の判定を塊ごとに1回）
+    const size = CHUNK * TILE;
+    decor.cullable = true;
+    decor.cullableChildren = false;
+    decor.cullArea = new Rectangle(cx * size - TILE, cy * size - TILE, size + 2 * TILE, size + 2 * TILE);
+    decor.zIndex = key;
+    this.decor.addChild(decor);
+    this.terrainChunks.set(key, { spr, decor, idx });
+    this.decorCheckAt = 0;
   }
 
-  /** 地形の境目: 水辺の白い縁、岩山の下の影 */
-  private drawEdges(): void {
+  /** 地形の境目: 水辺の白い縁、岩山の下の影（範囲 [x0, x1) × [y0, y1) のマス） */
+  private drawEdges(g: Graphics, x0: number, y0: number, x1: number, y1: number): void {
     const map = this.game.world.map;
-    const g = this.edges.clear();
     const key = (x: number, y: number) => (map.inBounds(x, y) ? TERRAINS[map.get(x, y)].key : '');
     const wet = (k: string) => k === 'water' || k === 'shallow';
     const rocky = (k: string) => k === 'rock' || VEIN_KEYS.includes(k);
@@ -504,8 +713,8 @@ export class MapView {
     const COLOR = Object.fromEntries(TERRAINS.map((t) => [t.key, t.color]));
     if (this.game.world.biome === 'tundra') COLOR.forest = 0xdbe4ea;
     const dirs: [number, number][] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
+    for (let y = Math.max(0, y0); y < Math.min(map.height, y1); y++) {
+      for (let x = Math.max(0, x0); x < Math.min(map.width, x1); x++) {
         const k = key(x, y);
         const px = x * TILE, py = y * TILE;
         const pk = PRI[k];
@@ -680,7 +889,7 @@ export class MapView {
         const layer = THING_BY_KEY[th.def].layer;
         const s = new Sprite();
         s.cullable = true;
-        (layer === 'floor' ? this.floors : layer === 'rug' ? this.rugs : layer === 'conduit' ? this.conduits : this.thingLayer).addChild(s);
+        (layer === 'floor' ? this.floors : layer === 'rug' ? this.rugs : layer === 'conduit' ? this.conduits : this.thingLayer).put(s, th.x, th.y);
         e = { s, key: '', bp, stage };
         this.thingSprites.set(th.id, e);
       }
@@ -722,6 +931,7 @@ export class MapView {
       e.s.tint = bp ? 0x6aa8ff : 0xffffff;
       e.s.alpha = bp ? 0.5 : 1;
       e.key = tex === Texture.EMPTY ? '' : key; // 材質の絵ができるまで毎フレーム見直す
+      e.s.visible = !(this.farMode && isWildPlantKey(key));
       e.bp = bp;
       e.stage = stage;
     }
@@ -741,7 +951,7 @@ export class MapView {
         const [x, y] = w.xy(i);
         s.position.set((x + 0.5) * TILE, (y + 0.5) * TILE);
         s.rotation = (Math.floor(tileNoise(x + 3, y + 9) * 4) * Math.PI) / 2;
-        this.filthLayer.addChild(s);
+        this.filthLayer.put(s, x, y);
         this.filthSprites.set(i, (e = { s, key: '' }));
       }
       e.s.texture = T(key);
@@ -774,16 +984,16 @@ export class MapView {
           t.anchor.set(1, 1);
           t.position.set((x + 1) * TILE - 1.5, (y + 1) * TILE - 0.5);
           t.cullable = true;
-          this.labels.addChild(t);
+          this.labels.put(t, x, y);
           if (e) e.n = t;
-          else (e = { c: new Container(), key: '', n: t }), this.itemSprites.set(i, e), this.itemLayer.addChild(e.c);
+          else (e = { c: new Container(), key: '', n: t }), this.itemSprites.set(i, e), this.itemLayer.put(e.c, x, y);
         }
       } else if (e?.n) (e.n.destroy(), (e.n = undefined));
       if (e && e.key === key) continue;
       if (e) e.c.removeChildren().forEach((ch) => ch.destroy());
       if (!e) {
         e = { c: new Container(), key };
-        this.itemLayer.addChild(e.c);
+        this.itemLayer.put(e.c, x, y);
         this.itemSprites.set(i, e);
       }
       const c = e.c;
@@ -810,8 +1020,7 @@ export class MapView {
       if (!o) {
         const t = new Text({ text: name, style: { fontSize: 7, fill: 0xffffff, stroke: { color: 0x2a2018, width: 2.5 }, fontWeight: 'bold' }, resolution: 4 });
         t.anchor.set(0.5, 1);
-        t.cullable = true;
-        this.labels.addChild(t);
+        this.labels.put(t, th.x, th.y);
         this.ownerLabels.set(th.id, (o = { t, name }));
       } else if (o.name !== name) (o.t.text = name), (o.name = name);
       o.t.position.set((th.x + 0.5) * TILE, (th.y + 1) * TILE - 1);
@@ -954,25 +1163,45 @@ export class MapView {
       this.night.width = w.width * TILE;
       this.night.height = w.height * TILE;
     }
-    const target = (this.lightBuf = w.lightGrid(this.lightBuf));
-    // 前に出した明るさから目標へ少しずつ（マップが変わったときは一気に）
+    // 見えている範囲（＋ふち）だけ計算する
+    const cam = this.cam;
+    const [sx0, sy0] = cam.screenToWorld(0, 0), [sx1, sy1] = cam.screenToWorld(cam.viewW, cam.viewH);
+    const area = {
+      x0: Math.max(0, Math.floor(sx0 / TILE) - 3), y0: Math.max(0, Math.floor(sy0 / TILE) - 3),
+      x1: Math.min(w.width, Math.ceil(sx1 / TILE) + 3), y1: Math.min(w.height, Math.ceil(sy1 / TILE) + 3),
+    };
+    const target = (this.lightBuf = w.lightGrid(this.lightBuf, area));
+    // 前に出した明るさから目標へ少しずつ（マップが変わったときや、新しく見えた所は一気に）
     let light = this.shownLight;
-    if (!light || light.length !== target.length) light = this.shownLight = Float32Array.from(target);
-    else {
-      const k = 1 - Math.exp(-LIGHT_FADE_PER_SEC * dt);
-      for (let i = 0; i < light.length; i++) light[i] += (target[i] - light[i]) * k;
+    const fresh = !light || light.length !== target.length;
+    if (fresh) light = this.shownLight = new Float32Array(target.length);
+    const prev = fresh ? undefined : this.nightArea;
+    const k = 1 - Math.exp(-LIGHT_FADE_PER_SEC * dt);
+    const W = w.width;
+    for (let y = area.y0; y < area.y1; y++) {
+      const seenRow = prev && y >= prev.y0 && y < prev.y1;
+      for (let x = area.x0; x < area.x1; x++) {
+        const i = y * W + x;
+        if (seenRow && x >= prev.x0 && x < prev.x1) light![i] += (target[i] - light![i]) * k;
+        else light![i] = target[i];
+      }
     }
+    this.nightArea = area;
     const ctx = cv.getContext('2d')!;
-    const img = ctx.createImageData(w.width, w.height);
+    const aw = area.x1 - area.x0, ah = area.y1 - area.y0;
+    if (aw <= 0 || ah <= 0) return;
+    const img = ctx.createImageData(aw, ah);
     const d = img.data;
-    for (let i = 0; i < light.length; i++) {
-      const k = i * 4;
-      d[k] = 11;
-      d[k + 1] = 16;
-      d[k + 2] = 48;
-      d[k + 3] = Math.round((1 - light[i]) * NIGHT_ALPHA * 255);
+    for (let y = 0; y < ah; y++) {
+      for (let x = 0; x < aw; x++) {
+        const q = (y * aw + x) * 4;
+        d[q] = 11;
+        d[q + 1] = 16;
+        d[q + 2] = 48;
+        d[q + 3] = Math.round((1 - light![(y + area.y0) * W + x + area.x0]) * NIGHT_ALPHA * 255);
+      }
     }
-    ctx.putImageData(img, 0, 0);
+    ctx.putImageData(img, area.x0, area.y0);
     this.nightTex.source.update();
   }
 
@@ -1372,8 +1601,9 @@ export class MapView {
     }
     if (world.terrainVersion !== this.drawnTerrain) {
       this.drawnTerrain = world.terrainVersion;
-      this.drawTerrain();
+      this.terrainChanged();
     }
+    this.updateTerrain();
     // 材質の絵ができたら描き直す
     if (world.version !== this.drawnVersion || lazyTexVersion() !== this.drawnLazy) {
       this.drawnVersion = world.version;

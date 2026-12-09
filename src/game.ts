@@ -418,10 +418,10 @@ export class Game {
     }
   }
 
-  newGame(seed = (Math.random() * 2 ** 32) >>> 0, biome = 'temperate'): void {
-    this.replaceWorld(World.create(seed, biome));
+  newGame(seed = (Math.random() * 2 ** 32) >>> 0, biome = 'temperate', size = 100): void {
+    this.replaceWorld(World.create(seed, biome, size));
     this.followId = 0;
-    this.addLog(`新しいコロニーを開拓しました（${BIOME_BY_KEY[biome].name}・シード ${seed}）`);
+    this.addLog(`新しいコロニーを開拓しました（${BIOME_BY_KEY[biome].name}・${size}×${size}・シード ${seed}）`);
   }
 
   /** タイトルからゲーム本編へ */

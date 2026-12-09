@@ -8459,3 +8459,60 @@ describe('動物の飢え', () => {
     expect([...w.items.values()].some((s) => s.def === `corpse_${a.def}`)).toBe(false); // 死なずに去った
   });
 });
+
+import { MAP_SIZES } from '../src/data/mapSizes';
+import { wildTargetToday } from '../src/sim/animals';
+
+describe('マップの広さ', () => {
+  it('新規ゲームで広さを選べる（正方形・住人はまん中）', () => {
+    expect(MAP_SIZES.map((m) => m.size)).toEqual([125, 200, 250, 325, 400]);
+    const w = World.create(7, 'temperate', 250);
+    expect([w.width, w.height]).toEqual([250, 250]);
+    for (const c of w.colonists) expect(Math.hypot(c.x - 125, c.y - 125)).toBeLessThan(15);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect([b.width, b.height]).toEqual([250, 250]);
+    expect(b.map.tiles).toEqual(w.map.tiles);
+  });
+
+  it('100×100 のマップは今までと同じ地形', () => {
+    // 開始地点の平地の広さは半径15マスで、100×100 では以前の「幅の3割」と同じ
+    const m = generateMap(42);
+    const ground = (x: number, y: number) => m.passable(x, y);
+    let open = 0;
+    for (let y = 45; y < 55; y++) for (let x = 45; x < 55; x++) if (ground(x, y)) open++;
+    expect(open).toBeGreaterThan(80);
+  });
+
+  it('広いマップほど野生の動物が多い（広さに比例）', () => {
+    const small = World.create(3, 'temperate');
+    const big = World.create(3, 'temperate', 250);
+    expect(big.areaScale).toBeCloseTo(6.25);
+    const avg = (w: World) => {
+      let s = 0;
+      for (let k = 0; k < 40; k++) s += wildTargetToday(w);
+      return s / 40;
+    };
+    expect(avg(big) / avg(small)).toBeGreaterThan(4.5);
+  });
+
+  it('地形で分かれた別の陸地へは探さずにあきらめる・遠くへの道は見つかる', () => {
+    const w = World.create(5, 'temperate', 200);
+    // まん中を水で囲った島を作る
+    for (let y = 90; y <= 110; y++) for (let x = 90; x <= 110; x++) {
+      const edge = x === 90 || x === 110 || y === 90 || y === 110;
+      w.map.set(x, y, edge ? TERRAIN_BY_KEY.water.id : TERRAIN_BY_KEY.grass.id);
+    }
+    w.terrainVersion++;
+    w.structureVersion++;
+    const t0 = performance.now();
+    expect(w.path(w.idx(100, 100), w.idx(5, 5), false)).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(50);
+    // 島の外どうしなら、マップの端から端まで歩ける
+    let from = -1, to = -1;
+    for (let x = 0; x < 200 && from < 0; x++) if (w.walkable(w.idx(x, 20))) from = w.idx(x, 20);
+    for (let x = 199; x >= 0 && to < 0; x--) if (w.walkable(w.idx(x, 180))) to = w.idx(x, 180);
+    const p = w.path(from, to, false);
+    expect(p).not.toBeNull();
+    expect(p![p!.length - 1]).toBe(to);
+  });
+});
