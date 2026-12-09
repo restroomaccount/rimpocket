@@ -8415,7 +8415,7 @@ describe('動物の飢え', () => {
     expect(a.gone).toBe(true);
     expect([...w.items.values()].some((s) => s.def === `corpse_${a.def}`)).toBe(true);
   });
-  it('野生の動物は飢えはじめるとマップを去る', () => {
+  it('野生の動物は飢えはじめるとマップを去る（手なずけの指定中でも）', () => {
     const w = World.create(42);
     w.nextThreatAt = Infinity;
     w.nextEventAt = Infinity;
@@ -8423,6 +8423,8 @@ describe('動物の飢え', () => {
     a.leaveAt = Infinity;
     a.food = 0;
     a.starve = 0.5;
+    a.tameWanted = true; // 手なずけの指定中でも去る
+    a.tameRetryAt = Infinity; // （手なずけを試させない）
     run(w, 30);
     expect(a.leaveAt).toBeLessThanOrEqual(w.tick);
     run(w, TICKS_PER_DAY * 0.5);

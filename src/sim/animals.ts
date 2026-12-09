@@ -664,7 +664,8 @@ export function tickAnimal(a: Animal, w: World): void {
     return;
   }
 
-  if (!a.tame && w.tick >= a.leaveAt && !a.tameWanted && !a.huntWanted) {
+  // 手なずけ・狩猟の指定中は留まる（飢えているときは指定中でも去る）
+  if (!a.tame && w.tick >= a.leaveAt && (a.food <= STARVING || (!a.tameWanted && !a.huntWanted))) {
     // マップの端から出ていく
     if (w.idx(a.x, a.y) === a.exit || a.x === 0 || a.y === 0 || a.x === w.width - 1 || a.y === w.height - 1) {
       a.gone = true;

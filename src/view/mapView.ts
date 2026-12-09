@@ -281,7 +281,7 @@ export class MapView {
   private enemySprites = new Map<number, EnemySprite>();
   private visitorSprites = new Map<number, EnemySprite>();
   private fx = new Graphics();
-  private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean; hunt: boolean; pawn?: PawnPic }>();
+  private animalSprites = new Map<number, { root: Container; body: Container; label: Text; tame: boolean; hunt: boolean; pawn?: PawnPic; zzz: Text }>();
   private overlay = new Graphics();
   /** 配置前プレビューの絵 */
   private ghost = new Sprite();
@@ -1195,9 +1195,12 @@ export class MapView {
       label.anchor.set(0.5, 0);
       label.y = pawn ? TILE * 0.42 : TILE * d.size * 1.3 + 2;
       label.alpha = 0.9;
-      root.addChild(body, label);
+      // 眠っている印
+      const zzz = this.emoteText(0x2a4a8a);
+      zzz.y = pawn ? PAWN_TOP - 2 : -TILE * (d.size * 1.4 + 0.15);
+      root.addChild(body, label, zzz);
       this.units.addChildAt(root, 0);
-      s = { root, body, label, tame: a.tame, hunt: !!(a.huntWanted || a.finishWanted), pawn };
+      s = { root, body, label, tame: a.tame, hunt: !!(a.huntWanted || a.finishWanted), pawn, zzz };
       this.animalSprites.set(a.id, s);
     }
     return s;
@@ -1919,6 +1922,8 @@ export class MapView {
       // 倒れている動物は横倒し・半透明
       s.body.rotation = a.downed ? Math.PI / 2 : 0;
       s.body.alpha = a.downed ? 0.65 : a.asleep ? 0.85 : 1;
+      const zz = a.asleep && !a.downed ? 'zzz' : '';
+      if (s.zzz.text !== zz) s.zzz.text = zz;
     }
     for (const [id, s] of this.animalSprites) if (!alive.has(id)) (s.root.destroy({ children: true }), this.animalSprites.delete(id));
 

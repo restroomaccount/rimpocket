@@ -507,7 +507,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       {a.finishWanted && <p class="small muted">狩猟の仕事をする住人がトドメを刺します（弓がなくてもできる）</p>}
       {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（仕事「狩猟」が有効な住人が必要）</p>}
       {a.huntWanted && d.revenge >= 0.5 && <p class="small neg">⚠ 反撃してくることが多い動物です。弓・杖で離れて狩るか、強い武器で</p>}
-      {!a.tame && a.caravan === undefined && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
+      {!a.tame && a.caravan === undefined && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まりますが、飢えると指定中でも去ります）。仕留めると死体が残り、解体場でお肉にできます</p>}
       {!a.tame && a.food <= STARVING && <p class="small neg">飢えて弱っている（餌を求めてマップを去ろうとしている）</p>}
       {a.tame && a.food <= STARVING && <p class="small neg">⚠ 飢えています（あと{fmtHours((STARVE_DAYS - (a.starve ?? 0)) * 24)}で死んでしまいます）。{d.diet === 'carnivore' ? '餌箱にお肉を' : '放牧地か餌箱を'}用意しよう</p>}
       {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。{d.diet === 'carnivore' ? '餌箱にお肉を用意しよう' : '放牧地や餌箱を用意しよう'}</p>}
