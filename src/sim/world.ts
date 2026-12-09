@@ -67,7 +67,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 52;
+export const SAVE_VERSION = 53;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -1060,6 +1060,7 @@ export class World implements PathGrid {
     dmg = dryadAbsorb(this, e, shieldAbsorb(e, dmg * guardMult(e))); // ガード・インビンシブル → ドライアディケーション
     if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= 1 - (boostOf(e)?.guard ?? 0); // 身体強化
+    if (e.asleep && e.state !== 'prisoner') e.asleep = false; // 攻撃されたら目を覚ます
     const r = injureHealth(e.health, part ?? pickPart(e.health, this.rng.next()), kind, dmg);
     if (r.fatal) this.killEnemy(e, `${e.name}は${partName(e.health, r.part)}に致命傷を負って倒れた`);
     else {
@@ -2442,6 +2443,11 @@ function migrate(raw: unknown): SaveData {
   if (out.version < 27) out = JSON.parse(JSON.stringify(out).replaceAll('"herbstew"', '"nikujaga"')) as SaveData;
   if (out.version < 47) migrateStuff(out);
   if (out.version < 49) migrateStuff(out, OLD_GEAR_DEFS);
+  // v52以前: 捕虜の満腹 pfood → 敵みんなの満腹 food
+  if (out.version < 53) for (const e of (out.enemies ?? []) as (Enemy & { pfood?: number })[]) {
+    if (e.pfood !== undefined) e.food = e.pfood;
+    delete e.pfood;
+  }
   return out;
 }
 

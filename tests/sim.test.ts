@@ -435,6 +435,8 @@ describe('M4a 戦闘・ダウン・捕縛', () => {
     expect(spawnRaid(w, 'monsters', 2)).toBe(2);
     expect(w.activeRaid()).toBe(2);
     const foes = [...w.enemies];
+    for (const e of foes) e.rest = 1; // 途中で眠り込まないように
+    for (const c of w.colonists) c.hostile = 'fight'; // 逃げ回って追いかけっこにならないように
     run(w, TICKS_PER_DAY / 2);
     const fought = foes.some((e) => hpPct(e.health) < 100) || w.colonists.some((c) => c.needs.hp < 100);
     expect(fought).toBe(true);
@@ -591,7 +593,7 @@ describe('M4b 人間関係・イベント・外交・勧誘', () => {
       x.y = x.fromY = b.y;
       x.bedId = b.id;
       x.tended = true;
-      x.pfood = 0.8;
+      x.food = 0.8;
       x.resistance = 8;
       x.nextChatAt = 0;
     }
@@ -8281,5 +8283,121 @@ describe('調整（泉のまとめ出し・季節の日の長さ・敵への対�
     c.path = [];
     run(w, 60);
     expect(c.x === a.x && c.y === a.y).toBe(false);
+  });
+});
+
+import { tickStarve, wakeNear, STARVE_DAYS } from '../src/sim/outsider';
+describe('よそ者の満腹・睡眠', () => {
+  const quiet = (seed: number) => {
+    const w = World.create(seed);
+    w.nextThreatAt = Infinity;
+    w.nextEventAt = Infinity;
+    return w;
+  };
+  it('行商人は滞在中に拠点のまわりをうろうろし、夜は眠り、おなかがすくと持ち歩く食料を食べる', () => {
+    const w = quiet(31);
+    const v = spawnTrader(w, 'guild')!;
+    run(w, TICKS_PER_DAY * 0.3);
+    expect(v.state).toBe('stay');
+    const seen = new Set<number>();
+    for (let k = 0; k < 40; k++) {
+      run(w, 150);
+      seen.add(w.idx(v.x, v.y));
+    }
+    expect(seen.size).toBeGreaterThan(3); // 立ち止まったままではない
+    // 夜になって眠気があれば眠る
+    v.rest = 0.5;
+    while (toCalendar(w.tick).hour !== 23) w.step();
+    run(w, 120);
+    expect(v.asleep).toBe(true);
+    // 取引の相手が来たら起きる
+    sendNegotiator(w, v, w.colonists[0]);
+    run(w, 2);
+    expect(v.asleep).toBe(false);
+    releaseJob(w.colonists[0], w);
+    endTrade(v);
+    // おなかがすいたら食べる
+    v.asleep = false;
+    v.rest = 1;
+    v.food = 0.1;
+    const food = v.inv!.find((s) => s.pinned)!.count;
+    run(w, 200);
+    expect(v.food).toBeGreaterThan(0.3);
+    expect(v.inv!.find((s) => s.pinned)?.count ?? 0).toBe(food - 1);
+  });
+  it('襲撃者は眠気が尽きるとその場で眠り込み、攻撃や近くの爆発で目を覚ます', () => {
+    const w = quiet(32);
+    spawnRaid(w, 'bandits', 2);
+    const [e, f] = w.enemies;
+    e.rest = f.rest = 0;
+    run(w, 30);
+    expect(e.asleep && f.asleep).toBe(true);
+    const [x, y] = [e.x, e.y];
+    run(w, 300);
+    expect([e.x, e.y]).toEqual([x, y]); // 眠っている間は動かない
+    w.hurtEnemy(e, 1, 'bruise');
+    expect(e.asleep).toBe(false);
+    wakeNear(w, f.x, f.y, 1);
+    expect(f.asleep).toBe(false);
+  });
+  it('人型の敵はおなかがすくと持っているパンを食べる', () => {
+    const w = quiet(33);
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    const n = e.inv!.find((s) => s.def === 'bread')!.count;
+    e.food = 0.05;
+    run(w, 200);
+    expect(e.food).toBeGreaterThan(0.3);
+    expect(e.inv!.find((s) => s.def === 'bread')?.count ?? 0).toBe(n - 1);
+  });
+  it('おなかをすかせた牙狼は近くの動物の死体を食べる', () => {
+    const w = quiet(34);
+    spawnRaid(w, 'monsters', 3);
+    const e = w.enemies.find((x) => x.def === 'wolf')!;
+    e.food = 0.1;
+    // 住人から離れた歩ける場所に死体
+    let tile = -1;
+    for (let d = 2; d < 6 && tile < 0; d++) for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d]]) {
+      const x = e.x + dx, y = e.y + dy;
+      if (tile < 0 && w.inBounds(x, y) && w.walkable(w.idx(x, y)) && !w.items.has(w.idx(x, y))) tile = w.idx(x, y);
+    }
+    w.dropCorpse(...w.xy(tile), 'corpse_piyo');
+    const at = [...w.items].find(([, s]) => s.def === 'corpse_piyo')![0];
+    run(w, 1200);
+    expect(w.items.get(at)?.def).not.toBe('corpse_piyo');
+    expect(e.food).toBeGreaterThan(0.9);
+  });
+  it('満腹0が続くとよそ者は力尽きる', () => {
+    const u = { food: 0, starve: 0 };
+    for (let k = 0; k < STARVE_DAYS * TICKS_PER_DAY - 10; k++) expect(tickStarve(u)).toBe(false);
+    for (let k = 0; k < 20; k++) tickStarve(u);
+    expect(u.starve).toBeGreaterThanOrEqual(STARVE_DAYS);
+    const w = quiet(35);
+    const v = spawnTrader(w, 'guild')!;
+    v.inv = [];
+    v.food = 0;
+    v.starve = STARVE_DAYS - 0.001;
+    run(w, 100);
+    expect(v.gone).toBe(true);
+    expect([...w.items.values()].some((s) => s.def === 'corpse_human')).toBe(true);
+  });
+  it('野生の動物は夜に眠る', () => {
+    const w = quiet(36);
+    const herd = spawnHerd(w);
+    expect(herd.length).toBeGreaterThan(0);
+    while (toCalendar(w.tick).hour !== 23) w.step();
+    for (const a of herd) a.rest = 0.5;
+    run(w, 200);
+    expect(herd.filter((a) => !a.gone).some((a) => a.asleep)).toBe(true);
+  });
+  it('v52 のセーブの捕虜の満腹 pfood は food に移る', () => {
+    const w = quiet(37);
+    spawnRaid(w, 'bandits', 1);
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 52;
+    d.enemies[0].pfood = 0.42;
+    delete d.enemies[0].food;
+    const b = World.deserialize(d);
+    expect(b.enemies[0].food).toBe(0.42);
   });
 });

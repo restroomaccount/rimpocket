@@ -1328,7 +1328,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         u.state = 'prisoner';
         u.captureWanted = false;
         u.pmode ??= 'recruit';
-        u.pfood ??= 0.5;
+        u.food ??= 0.5;
         u.resistance ??= 15 + w.rng.int(20);
         u.nextChatAt = w.tick + 0.25 * TICKS_PER_DAY;
         w.onLog(`${c.name}が${u.name}を捕縛した（捕虜をタップで勧誘・解放を選べます）`);
@@ -1377,7 +1377,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
-        const need = Math.max(1, Math.ceil((0.9 - (e.pfood ?? 0)) / d.nutrition));
+        const need = Math.max(1, Math.ceil((0.9 - (e.food ?? 0)) / d.nutrition));
         c.carry = w.takeItem(job.target, Math.min(need, s.count, canCarry(c, s.def)));
         w.reservations.delete(`item:${job.target}`);
         job.stage = 1;
@@ -1388,7 +1388,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!g) return 'continue';
       if (c.carry) {
         const d = ITEM_BY_KEY[c.carry.def];
-        e.pfood = Math.min(1, (e.pfood ?? 0) + (d.nutrition ?? 0) * c.carry.count);
+        e.food = Math.min(1, (e.food ?? 0) + (d.nutrition ?? 0) * c.carry.count);
         // 料理をもらうと少し心を開く
         if (d.mealMood) e.resistance = Math.max(0, (e.resistance ?? 0) - 1);
         c.carry = null;

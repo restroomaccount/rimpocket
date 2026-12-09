@@ -58,14 +58,14 @@ function stands(w: World): { at: Map<number, Stand[]>; dest: Map<number, number>
   for (const e of w.enemies) {
     if (e.gone || e.carriedBy || e.state === 'prisoner') continue;
     if (e.state === 'downed') add(e, false, true);
-    else add(e, !e.magic?.cast);
+    else add(e, !e.magic?.cast && !e.asleep && e.eatUntil === undefined);
   }
   for (const a of w.animals) {
     if (a.gone) continue;
     if (a.downed) add(a, false, true);
     else add(a, !a.summon?.job && !a.asleep && !a.heldBy);
   }
-  for (const v of w.visitors) if (!v.gone) add(v, true);
+  for (const v of w.visitors) if (!v.gone) add(v, !v.asleep && v.eatUntil === undefined);
   return { at, dest };
 }
 

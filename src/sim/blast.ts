@@ -6,6 +6,7 @@
  * - 念じる: 状態効果 'bind'（その場から動けない。移動の倍率0。土台C）
  * - エクスプロージョン: 残りのマナをすべて使う超広範囲の爆発。ダメージは敵だけ、地形・建物は全部壊す。使ったあと 'exhaust'（疲れ）
  */
+import { wakeNear } from './outsider';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import {
@@ -97,6 +98,7 @@ function explode(u: Unit, w: World, p: number, t: { x: number; y: number }): boo
   const e = explosionEffect(p);
   const r = e.radius;
   const scale = explosionScale(u);
+  wakeNear(w, t.x, t.y, r * scale);
   const wm = whisperMult(u);
   // 敵へのダメージ（中心ほど強い。端は×0.6）。体の部位に散らすため3回に分ける
   for (const f of foesAll(w, u)) {

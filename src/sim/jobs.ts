@@ -603,7 +603,7 @@ function findWarden(c: Colonist, w: World): Job | null {
     if (e.state !== 'prisoner' || e.carriedBy) continue;
     const i = w.idx(e.x, e.y);
     // 食事を運ぶ（料理を優先）
-    if ((e.pfood ?? 1) < 0.35 && !w.isReserved(`feed:${e.id}`, c.id)) {
+    if ((e.food ?? 1) < 0.35 && !w.isReserved(`feed:${e.id}`, c.id)) {
       let best = -1, bestScore = -Infinity;
       for (const [fi, s] of w.items) {
         const d = ITEM_BY_KEY[s.def];
@@ -618,7 +618,7 @@ function findWarden(c: Colonist, w: World): Job | null {
       }
     }
     // 勧誘のおしゃべり
-    if ((e.pmode ?? 'recruit') === 'recruit' && w.tick >= (e.nextChatAt ?? 0) && !w.isReserved(`chat:${e.id}`, c.id)) {
+    if ((e.pmode ?? 'recruit') === 'recruit' && !e.asleep && w.tick >= (e.nextChatAt ?? 0) && !w.isReserved(`chat:${e.id}`, c.id)) {
       cands.push({ i, adjacent: true, bonus: 10, make: () => makeJob('recruit', i, { targetId: e.id, reserve: [`chat:${e.id}`] }) });
     }
   }

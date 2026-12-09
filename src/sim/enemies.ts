@@ -1,4 +1,4 @@
-import { boostOf, rollOutsiderMagic, tickCast, tickMagic, toggleSpell, type MagicState } from './magic';
+import { boostOf, rollOutsiderMagic, tickCast, tickMagic, toggleSpell, cancelCast, type MagicState } from './magic';
 import { slowed, tryCombatSpell } from './spellcast';
 import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
@@ -33,6 +33,9 @@ import { corpseKey } from '../data/items';
 import { enemyPoints, threatPoints } from './wealth';
 import { DOWN_PAIN, painBonus, easeHealth, healthDown, hpPct, newHealth, tickHealth, type Health } from './health';
 import { carryOfBuild, invAdd, invDrop, invMass } from './inventory';
+import { EAT_TICKS, HUNGRY_AT, STARVE_MOVE, STARVING, eatFromInv, edibleIndex, idRand, nightTime, tickOutsiderNeeds, wakeTime } from './outsider';
+import { grazeRate } from './animals';
+import { TERRAINS } from '../data/terrain';
 
 /** 敵が死んだら死体を残す（人型は人の死体、魔物は魔物の死体。スライムは残らない） */
 export function enemyCorpse(w: World, e: Enemy): void {
@@ -72,7 +75,7 @@ export interface Enemy {
   /** 壁破り: 壊しに行く物（扉・壁・家具）と、そのマス */
   breachId?: number;
   breachTile?: number;
-  /** 捕虜が飢えている日数（3日で力尽きる） */
+  /** 飢えている日数（3日で力尽きる。src/sim/outsider.ts） */
   starve?: number;
   weapon: string | null;
   /** 武器・防具の材質（省略は既定の材質） */
@@ -106,8 +109,18 @@ export interface Enemy {
   faction?: string;
   resistance?: number; // 勧誘への抵抗（0で勧誘できる）
   pmode?: PrisonerMode;
-  pfood?: number; // 捕虜の満腹度
   nextChatAt?: number;
+  // ---- 満腹・睡眠（src/sim/outsider.ts。SAVE_VERSION 53。v52 までの捕虜の満腹 pfood は food に） ----
+  /** 満腹度 0..1 */
+  food?: number;
+  /** 睡眠 0..1（0になるとその場で眠り込む） */
+  rest?: number;
+  /** 眠っている（攻撃される・近くの爆発で目を覚ます） */
+  asleep?: boolean;
+  /** 食べ終わる tick */
+  eatUntil?: number;
+  /** 食べに向かっている死体のマス（肉を食べる魔物） */
+  mealTile?: number;
 }
 
 export type PrisonerMode = 'recruit' | 'hold' | 'release';
@@ -161,9 +174,13 @@ export function spawnRaid(w: World, typeKey?: string, size?: number, points?: nu
       captureWanted: false, carriedBy: 0, bedId: 0, leaveAt: w.tick + TICKS_PER_DAY, emote: null,
       ...(faction ? { faction, species: w.rng.pick(FACTION_BY_KEY[faction].species) } : {}),
     });
+    // 満腹・睡眠はばらばら（乱数を消費しないよう ID から決める）
+    const ne = w.enemies[w.enemies.length - 1];
+    ne.food = 0.45 + 0.5 * idRand(w, ne.id, 'food');
+    ne.rest = 0.3 + 0.7 * idRand(w, ne.id, 'rest');
     // 人型はまれにジョブを持つ（身体強化を覚えていれば最初からオン）
     if (def.humanoid) {
-      const e = w.enemies[w.enemies.length - 1];
+      const e = ne;
       invAdd(e, { def: RAIDER_FOOD, count: 1 + (e.id % 2) }); // 道中の食料 1〜2食（倒せば落とす）
       const magic = rollOutsiderMagic(w.rng);
       if (magic) {
@@ -182,22 +199,10 @@ export function spawnRaid(w: World, typeKey?: string, size?: number, points?: nu
   return spawned;
 }
 
-const PRISONER_FOOD = 1 / (0.9 * TICKS_PER_DAY);
-
-const STARVE_DAYS = 3;
 function tickPrisoner(e: Enemy, w: World): void {
-  e.pfood = Math.max(0, (e.pfood ?? 0.5) - PRISONER_FOOD);
-  if (e.pfood <= 0) {
-    e.starve = (e.starve ?? 0) + 1 / TICKS_PER_DAY; // 空腹で弱っていく
-    if (e.starve >= STARVE_DAYS) {
-      w.killEnemy(e, `捕虜の${e.name}は飢えで力尽きた…`);
-      if (e.faction) w.addGoodwill(e.faction, -10, '捕虜が亡くなった');
-      return;
-    }
-  } else if (e.starve) {
-    e.starve = Math.max(0, e.starve - 1 / TICKS_PER_DAY);
-    if (!e.starve) delete e.starve;
-  }
+  // 夜はベッドで眠る
+  if (!e.asleep && nightTime(w) && (e.rest ?? 1) < 0.9) e.asleep = true;
+  else if (e.asleep && wakeTime(e, w)) e.asleep = false;
   // 解放: 歩けるくらい回復したら自分で帰っていく
   if (e.pmode === 'release' && hpPct(e.health) >= 30) {
     e.state = 'flee';
@@ -240,7 +245,8 @@ export function recruitPrisoner(w: World, e: Enemy, by?: Colonist): Colonist {
   c.health = { injuries: e.health.injuries.map((i) => ({ ...i, dmg: i.dmg / size })), blood: e.health.blood, lost: { ...e.health.lost } };
   c.tended = !e.health.injuries.some((i) => i.tq === undefined);
   c.needs.hp = Math.max(1, Math.round(hpPct(c.health)));
-  c.needs.food = Math.max(0.3, e.pfood ?? 0.5);
+  c.needs.food = Math.max(0.3, e.food ?? 0.5);
+  c.needs.rest = Math.max(0.3, e.rest ?? 1);
   w.colonists.push(c);
   e.gone = true;
   e.bedId = 0;
@@ -289,7 +295,7 @@ function pickupWeapon(e: Enemy, w: World): boolean {
 
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
-    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e) * curseMove(e) * blastMove(e)) / e.stepTicks);
+    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e) * curseMove(e) * blastMove(e) * ((e.food ?? 1) <= STARVING ? STARVE_MOVE : 1)) / e.stepTicks);
     return true;
   }
   if (!e.path.length || (e.buffs && blastMove(e) === 0)) return false; // 念じるで動けない
@@ -416,13 +422,131 @@ function stealStep(e: Enemy, w: World): void {
   e.path = p.slice(0, 8);
 }
 
-/** 襲撃者が狙っている相手（倒れていない住人・家畜） */
-function raidTargetById(w: World, id: number): Colonist | Animal | undefined {
+/** 襲撃者が狙っている相手（倒れていない住人・家畜。prey なら野生の動物も） */
+function raidTargetById(w: World, id: number, prey = false): Colonist | Animal | undefined {
   if (!id) return undefined;
   const c = w.colonists.find((c) => c.id === id);
   if (c) return c.downed || c.carriedBy ? undefined : c;
   const a = w.animals.find((a) => a.id === id);
-  return a && a.tame && !a.downed && !a.gone ? a : undefined;
+  return a && (a.tame || prey) && !a.downed && !a.gone ? a : undefined;
+}
+
+// ---------- 満腹・睡眠（src/sim/outsider.ts） ----------
+/** おなかをすかせた肉食の魔物が動物を狙うときの、距離の割引（マス） */
+const PREY_BIAS = 5;
+/** 死体を探す広さ（マス） */
+const MEAL_R = 7;
+/** 肉食の魔物が死体を食べる時間 */
+const CORPSE_EAT_TICKS = EAT_TICKS * 3;
+
+/** おなかをすかせた肉食の魔物（動物も狙う） */
+function preysOn(e: Enemy): boolean {
+  return ENEMY_BY_KEY[e.def].diet === 'meat' && (e.food ?? 1) < HUNGRY_AT;
+}
+
+/** 満腹・睡眠・飢え（毎tick）。飢えて力尽きたら true */
+function enemyNeeds(e: Enemy, w: World): boolean {
+  const resting = e.state === 'downed' || !!e.carriedBy;
+  if (resting) e.asleep = false;
+  if (tickOutsiderNeeds(e, resting)) {
+    const prisoner = e.state === 'prisoner';
+    w.killEnemy(e, prisoner ? `捕虜の${e.name}は飢えで力尽きた…` : `${e.name}は飢えで力尽きた…`);
+    if (prisoner && e.faction) w.addGoodwill(e.faction, -10, '捕虜が亡くなった');
+    return true;
+  }
+  // スライムは肥えた地面で養分をとる
+  if (ENEMY_BY_KEY[e.def].diet === 'graze' && w.tick % 30 === e.id % 30 && e.state !== 'prisoner') {
+    if ((TERRAINS[w.map.tiles[w.idx(e.x, e.y)]].fertility ?? 0) > 0) e.food = Math.min(1, (e.food ?? 0) + grazeRate(w) * 30 * 1.5);
+  }
+  return false;
+}
+
+/** 襲撃中・逃走中: 眠っている（眠気が尽きたら眠り込む）・食べている間は true（ほかの行動をしない） */
+function sleepOrEat(e: Enemy, w: World): boolean {
+  if (e.asleep) {
+    if (wakeTime(e, w)) {
+      e.asleep = false;
+      e.emote = { text: 'ふぁ…', until: w.tick + 120 };
+      return false;
+    }
+    if (!e.emote && w.tick % 200 === e.id % 200) e.emote = { text: 'z', until: w.tick + 120 };
+    return true;
+  }
+  if (e.moveProgress >= 1 && (e.rest ?? 1) <= 0) {
+    e.asleep = true;
+    e.path = [];
+    e.eatUntil = undefined;
+    cancelCast(e);
+    e.emote = { text: 'Zzz…', until: w.tick + 150 };
+    w.onLog(`${e.name}は疲れ果てて眠り込んでしまった`);
+    w.version++;
+    return true;
+  }
+  if (e.eatUntil !== undefined) {
+    if (w.tick < e.eatUntil) return true;
+    e.eatUntil = undefined;
+    if (e.mealTile !== undefined) {
+      // 死体を食べ終わった
+      const st = w.items.get(e.mealTile);
+      if (st && ITEM_BY_KEY[st.def].group === 'corpse' && w.takeItem(e.mealTile, 1)) e.food = 1;
+      e.mealTile = undefined;
+    } else eatFromInv(e);
+    return false;
+  }
+  return false;
+}
+
+/** おなかがすいたら食べはじめる・死体へ向かう。動きを決めたら true */
+function seekFood(e: Enemy, w: World): boolean {
+  const food = e.food ?? 1;
+  if (food >= HUNGRY_AT) return false;
+  const d = ENEMY_BY_KEY[e.def];
+  if (d.humanoid) {
+    if (e.moveProgress < 1 || edibleIndex(e.inv) < 0) return false;
+    // 住人がそばにいるときは、よほどおなかがすいていないと食べない
+    if (food > 0.1 && w.colonists.some((c) => !c.downed && dist(c, e) < 8)) return false;
+    e.eatUntil = w.tick + EAT_TICKS;
+    e.path = [];
+    e.emote = { text: 'もぐもぐ', until: w.tick + EAT_TICKS };
+    return true;
+  }
+  if (d.diet !== 'meat' || e.mealTile !== undefined || w.tick % 30 !== e.id % 30) return false;
+  if (w.colonists.some((c) => !c.downed && dist(c, e) < 3)) return false;
+  let best = -1, bd = Infinity;
+  for (let dy = -MEAL_R; dy <= MEAL_R; dy++) {
+    for (let dx = -MEAL_R; dx <= MEAL_R; dx++) {
+      const x = e.x + dx, y = e.y + dy;
+      if (!w.inBounds(x, y)) continue;
+      const i = w.idx(x, y);
+      const st = w.items.get(i);
+      if (!st || ITEM_BY_KEY[st.def].corpse?.kind !== 'animal') continue;
+      const dd = Math.abs(dx) + Math.abs(dy);
+      if (dd < bd) (bd = dd), (best = i);
+    }
+  }
+  if (best < 0) return false;
+  e.mealTile = best;
+  return goEat(e, w);
+}
+
+/** 死体のところへ行って食べはじめる。続けられないなら false */
+function goEat(e: Enemy, w: World): boolean {
+  const i = e.mealTile!;
+  const st = w.items.get(i);
+  if (!st || ITEM_BY_KEY[st.def].group !== 'corpse') return void (e.mealTile = undefined), false;
+  const [tx, ty] = w.xy(i);
+  if (Math.max(Math.abs(tx - e.x), Math.abs(ty - e.y)) <= 1) {
+    e.path = [];
+    if (e.moveProgress < 1) return step(e, w), true; // 歩き切ってから
+    e.eatUntil = w.tick + CORPSE_EAT_TICKS;
+    e.emote = { text: 'がつがつ', until: w.tick + CORPSE_EAT_TICKS };
+    return true;
+  }
+  if (step(e, w)) return true;
+  const p = w.path(w.idx(e.x, e.y), i, true, false);
+  if (!p) return void (e.mealTile = undefined), false;
+  e.path = p.slice(0, 6);
+  return true;
 }
 
 const HEALTH_INTERVAL = 60;
@@ -436,6 +560,7 @@ export function tickEnemy(e: Enemy, w: World): void {
       if (healthDown(e.health, DOWN_PAIN + painBonus(e))) return w.downEnemy(e);
     }
   }
+  if (enemyNeeds(e, w)) return;
   if (e.carriedBy) return;
   if (e.state === 'prisoner' || e.state === 'downed') {
     if (!e.tended && w.tick >= e.bleedAt) return w.killEnemy(e, `${e.name}は力尽きた…`);
@@ -451,6 +576,8 @@ export function tickEnemy(e: Enemy, w: World): void {
     return;
   }
   if (e.cooldown > 0) e.cooldown--;
+  // 眠っている・食べている間は何もしない
+  if (sleepOrEat(e, w)) return;
   if (e.magic) tickMagic(e, w, { awake: false, canAct: e.state === 'raid' && !e.steal, support: e.state === 'raid' && !e.steal });
   // 詠唱中は動かない
   if (e.magic?.cast) {
@@ -499,8 +626,13 @@ export function tickEnemy(e: Enemy, w: World): void {
     const p = w.path(w.idx(e.x, e.y), w.idx(beast.x, beast.y), true, false);
     if (p) return void (e.path = p.slice(0, 2));
   }
-  // 狙う相手: 住人と家畜（いちばん近いもの）
-  let target: Colonist | Animal | undefined = raidTargetById(w, e.targetId);
+  // おなかがすいた: 人型は持ち物の食料を食べ、肉を食べる魔物は近くの死体へ
+  if ((e.food ?? 1) < HUNGRY_AT && seekFood(e, w)) return;
+  if (e.mealTile !== undefined) {
+    if (goEat(e, w)) return;
+  }
+  // 狙う相手: 住人と家畜（いちばん近いもの）。おなかをすかせた肉食の魔物は野生の動物も狙う
+  let target: Colonist | Animal | undefined = raidTargetById(w, e.targetId, preysOn(e));
   if (!target || w.tick % 30 === e.id % 30) {
     let best: Colonist | Animal | null = null, bestD = Infinity;
     for (const c of w.colonists) {
@@ -508,9 +640,10 @@ export function tickEnemy(e: Enemy, w: World): void {
       const d = dist(c, e);
       if (d < bestD) (bestD = d), (best = c);
     }
+    const prey = preysOn(e);
     for (const a of w.animals) {
-      if (!a.tame || a.downed || a.gone) continue;
-      const d = dist(a, e) - (a.summon && a.def === 'golem' ? GOLEM_TAUNT : 0); // ゴーレムは囮（狙われやすい）
+      if ((!a.tame && !prey) || a.caravan !== undefined || a.downed || a.gone) continue;
+      const d = dist(a, e) - (a.summon && a.def === 'golem' ? GOLEM_TAUNT : 0) - (prey ? PREY_BIAS : 0); // ゴーレムは囮（狙われやすい）
       if (d < bestD) (bestD = d), (best = a);
     }
     target = best ?? undefined;

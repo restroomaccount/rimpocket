@@ -21,13 +21,15 @@ export interface EnemyDef {
   weight?: number;
   /** 脅威ポイントのコスト（素の強さ。武器・防具のぶんは enemyPoints で足す） */
   points: number;
+  /** 魔物の食べ物: meat=動物の死体を食べ、おなかがすくと動物も狙う・graze=肥えた地面で養分をとる（人型は持ち物の食料） */
+  diet?: 'meat' | 'graze';
 }
 
 export const ENEMIES: EnemyDef[] = [
-  { key: 'slime', points: 20, name: 'スライム', humanoid: false, body: 'slime', bodySize: 0.5, build: 0.5, speed: 0.6, color: 0x7ad86a, manastone: 1, attack: { damage: 5, range: 1.5, cooldown: 80, accuracy: 0.7 } },
-  { key: 'wolf', points: 35, name: '牙狼', humanoid: false, body: 'quadruped', bodySize: 0.9, build: 1, speed: 1.4, color: 0x7a7480, manastone: 1, attack: { damage: 8, range: 1.5, cooldown: 70, accuracy: 0.75 } },
+  { key: 'slime', points: 20, name: 'スライム', humanoid: false, body: 'slime', bodySize: 0.5, build: 0.5, speed: 0.6, color: 0x7ad86a, diet: 'graze', manastone: 1, attack: { damage: 5, range: 1.5, cooldown: 80, accuracy: 0.7 } },
+  { key: 'wolf', points: 35, name: '牙狼', humanoid: false, body: 'quadruped', bodySize: 0.9, build: 1, speed: 1.4, color: 0x7a7480, diet: 'meat', manastone: 1, attack: { damage: 8, range: 1.5, cooldown: 70, accuracy: 0.75 } },
   { key: 'bandit', points: 30, name: '盗賊', humanoid: true, body: 'humanlike', bodySize: 1, build: 1, speed: 1.0, color: 0xc0543c, weapons: ['club', 'knife', 'spear', 'smallbow', 'club', 'sword:wood', 'hammer', 'shortbow'], armorChance: 0.3 },
-  { key: 'ogre', points: 120, name: '大鬼', humanoid: false, body: 'humanlike', bodySize: 2.4, build: 3, speed: 0.7, color: 0x9a5a4a, weight: 3, manastone: 5, attack: { damage: 18, range: 1.5, cooldown: 130, accuracy: 0.7 } },
+  { key: 'ogre', points: 120, name: '大鬼', humanoid: false, body: 'humanlike', bodySize: 2.4, build: 3, speed: 0.7, color: 0x9a5a4a, diet: 'meat', weight: 3, manastone: 5, attack: { damage: 18, range: 1.5, cooldown: 130, accuracy: 0.7 } },
   {
     key: 'raider', points: 50, name: '黒爪の精鋭', humanoid: true, body: 'humanlike', bodySize: 1.15, build: 1, speed: 1.0, color: 0x3a3440, weight: 1.5,
     weapons: ['sword:iron', 'crossbow', 'longbow'], armorChance: 0.7, armors: ['plate:wood', 'plate:iron'],

@@ -11,13 +11,15 @@ export function animalStatus(w: World, a: Animal): string {
   if (a.fightId) return `${enemyName(a.fightId)}と戦っている`;
   if (a.preyId) return `獲物の${enemyName(a.preyId)}を狙っている`;
   if (a.caravan !== undefined) {
+    if (a.asleep) return '眠っている';
     const L = w.visitors.find((v) => v.id === a.caravan);
     return L ? `${L.name}の隊商の駄載獣（荷物を運んでいる）` : '隊商の駄載獣（帰るところ）';
   }
   if (!a.tame) {
     if (a.huntWanted) return (a.fleeUntil ?? 0) > w.tick ? '狩猟指定・逃げている' : '狩猟指定';
     if (a.tameWanted && (a.tameRetryAt ?? 0) > w.tick) return `手なずけ待ち（次は約${Math.max(1, Math.round((a.tameRetryAt! - w.tick) / TICKS_PER_HOUR * 60))}分後）`;
-    return a.tameWanted ? '手なずけ待ち' : '';
+    if (a.tameWanted) return '手なずけ待ち';
+    return a.asleep ? '眠っている' : '';
   }
   if (a.asleep) return '眠っている';
   if (a.heldBy) {

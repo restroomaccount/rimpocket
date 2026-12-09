@@ -1446,11 +1446,12 @@ export class MapView {
       const [px, py] = this.colonistPos(e);
       s.root.position.set(px, py);
       const down = e.state === 'downed' || e.state === 'prisoner';
-      if (!down) face(s, e);
+      const lying = down || !!e.asleep;
+      if (!lying) face(s, e);
       const bed = s.pawn && down ? this.bedUnder(e, e.bedId) : undefined;
-      if (s.pawn) setPawnPose(s.pawn, down ? 'sleep' : s.dir, !!bed);
-      s.body.rotation = down ? Math.PI / 2 : 0;
-      s.body.alpha = down ? 0.6 : 1;
+      if (s.pawn) setPawnPose(s.pawn, lying ? 'sleep' : s.dir, !!bed);
+      s.body.rotation = lying ? Math.PI / 2 : 0;
+      s.body.alpha = e.state === 'downed' ? 0.6 : e.asleep ? 0.8 : 1;
       tuckIn(s.body, bed);
       const em = e.emote?.text ?? (e.state === 'prisoner' ? '捕虜' : e.captureWanted ? '捕縛指定' : e.finishWanted ? 'トドメ指定' : '');
       if (s.emote.text !== em) s.emote.text = em;
@@ -1476,8 +1477,10 @@ export class MapView {
       if (!s) this.visitorSprites.set(v.id, (s = this.makeVisitorSprite(v)));
       const [px, py] = this.colonistPos(v);
       s.root.position.set(px, py);
-      face(s, v);
-      setPawnPose(s.pawn!, s.dir);
+      if (!v.asleep) face(s, v);
+      setPawnPose(s.pawn!, v.asleep ? 'sleep' : s.dir);
+      s.body.rotation = v.asleep ? Math.PI / 2 : 0;
+      s.body.alpha = v.asleep ? 0.8 : 1;
       syncJobMarks(s, v.magic);
       const em = v.emote?.text ?? '';
       if (s.emote.text !== em) s.emote.text = em;
@@ -1915,7 +1918,7 @@ export class MapView {
       s.body.scale.x = a.x < a.fromX ? -1 : a.x > a.fromX ? 1 : s.body.scale.x;
       // 倒れている動物は横倒し・半透明
       s.body.rotation = a.downed ? Math.PI / 2 : 0;
-      s.body.alpha = a.downed ? 0.65 : 1;
+      s.body.alpha = a.downed ? 0.65 : a.asleep ? 0.85 : 1;
     }
     for (const [id, s] of this.animalSprites) if (!alive.has(id)) (s.root.destroy({ children: true }), this.animalSprites.delete(id));
 

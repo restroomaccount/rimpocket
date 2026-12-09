@@ -1,3 +1,4 @@
+import { wakeNear } from './outsider';
 import { rollOutsiderMagic } from './magic';
 import { distortWeight } from './astro';
 import { TICKS_PER_DAY } from '../core/time';
@@ -308,6 +309,7 @@ export function meteorite(w: World, at?: [number, number]): boolean {
   const tiles = shape.map(([dx, dy]) => w.idx(cx + dx, cy + dy));
   const inBlob = new Set(tiles);
   const nearBlob = (x: number, y: number) => shape.some(([dx, dy]) => Math.abs(cx + dx - x) <= 1 && Math.abs(cy + dy - y) <= 1);
+  wakeNear(w, cx, cy, 3);
   // 爆発のダメージ（打撲2・やけど1）
   const hits = (x: number, y: number) => (inBlob.has(w.idx(x, y)) ? 1.5 : 1);
   const part = (base: number) => Math.max(1, Math.round((base / 3) * (0.8 + w.rng.next() * 0.4)));

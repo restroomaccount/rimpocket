@@ -7,14 +7,16 @@ import { GIVEN_NAMES } from '../data/species';
 import type { Colonist, ItemStack } from './types';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { newCaravanAnimal, type Animal } from './animals';
-import { carryOfBuild, invAdd, invMass, invOf, invTake, type HasInv } from './inventory';
+import { carryOfBuild, dropAllInv, invAdd, invMass, invOf, invTake, type HasInv } from './inventory';
 import { releaseJob } from './colonist';
 import { gainXp } from './colonist';
 import { makeJob } from './jobs';
 import type { World } from './world';
+import { EAT_TICKS, HUNGRY_AT, dayRest, STARVE_MOVE, STARVING, eatFromInv, edibleIndex, idRand, nightTime, tickOutsiderNeeds, wakeTime, type OutsiderNeeds } from './outsider';
+import { genderFromSeed, rollLook } from './looks';
 
-/** 訪問者（行商人）。マップの端から来て、しばらく滞在して帰る */
-export interface Visitor {
+/** 訪問者（行商人）。マップの端から来て、しばらく滞在して帰る。満腹・睡眠は OutsiderNeeds（SAVE_VERSION 53） */
+export interface Visitor extends OutsiderNeeds {
   /** インベントリ（持ち物。src/sim/inventory.ts） */
   inv?: ItemStack[];
   id: number;
@@ -42,6 +44,10 @@ export interface Visitor {
   /** 交渉役の住人ID（向かっている途中も含む）と、交渉中か */
   negotiator?: number;
   negotiating?: boolean;
+  /** 次にうろうろするまでの tick */
+  idle?: number;
+  /** 滞在する場所（マス。コロニーゾーンの真ん中あたりの屋外。省略 = 来たときに決める） */
+  camp?: number;
 }
 
 const TICKS_PER_TILE = 20;
@@ -156,6 +162,9 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
       traded: 0, gifted: 0, emote: null,
       inv: [{ def: PROVISION, count: 2, pinned: true }], // 道中の食料（売り物ではない）
     };
+    // 満腹・睡眠はばらばら（乱数を消費しないよう ID から決める）
+    v.food = 0.55 + 0.45 * idRand(w, v.id, 'food');
+    v.rest = dayRest(w, v.id);
     if (k > 0) v.leaderId = people[0].id;
     const magic = rollOutsiderMagic(w.rng);
     if (magic) v.magic = magic;
@@ -188,7 +197,7 @@ function step(v: Visitor, w: World): boolean {
   }
   v.path.shift();
   const [nx, ny] = w.xy(next);
-  v.stepTicks = TICKS_PER_TILE * (nx !== v.x && ny !== v.y ? Math.SQRT2 : 1) * w.cost(next);
+  v.stepTicks = TICKS_PER_TILE * (nx !== v.x && ny !== v.y ? Math.SQRT2 : 1) * w.cost(next) / ((v.food ?? 1) <= STARVING ? STARVE_MOVE : 1);
   v.fromX = v.x;
   v.fromY = v.y;
   v.x = nx;
@@ -197,9 +206,42 @@ function step(v: Visitor, w: World): boolean {
   return true;
 }
 
+/** 滞在中にうろうろする広さ（拠点の中心から・マス） */
+const WANDER_R = 8;
+/** 連れが先頭の行商人のまわりをうろうろする広さ */
+const FOLLOW_R = 3;
+
+/** 行商人が滞在する場所: コロニーゾーンの真ん中に近い、歩ける屋外のマス（なければ最初の住人のそば。乱数は使わない） */
+export function campSpot(w: World): number {
+  let sx = 0, sy = 0, n = 0;
+  for (let i = 0; i < w.homeArea.length; i++) {
+    if (!w.homeArea[i]) continue;
+    const [x, y] = w.xy(i);
+    sx += x;
+    sy += y;
+    n++;
+  }
+  const [cx, cy] = n ? [Math.round(sx / n), Math.round(sy / n)] : w.home();
+  for (let r = 0; r <= 12; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = cx + dx, y = cy + dy;
+        if (!w.inBounds(x, y)) continue;
+        const i = w.idx(x, y);
+        if (w.walkable(i) && w.roomAt(i) === 0) return i;
+      }
+    }
+  }
+  return w.idx(...w.home());
+}
+
 export function tickVisitor(v: Visitor, w: World): void {
   if (v.emote && v.emote.until <= w.tick) v.emote = null;
+  if (tickOutsiderNeeds(v)) return starveVisitor(v, w);
+  if (sleepOrEat(v, w)) return;
   if (step(v, w)) return;
+  if (seekRest(v, w)) return;
   // 隊商の連れ: 先頭の行商人について歩き、先頭が帰るときは一緒に帰る
   if (v.leaderId && v.state !== 'leave') {
     const L = w.visitors.find((o) => o.id === v.leaderId);
@@ -208,7 +250,10 @@ export function tickVisitor(v: Visitor, w: World): void {
       v.path = [];
     } else {
       v.state = L.state;
-      if (Math.max(Math.abs(L.x - v.x), Math.abs(L.y - v.y)) > 2 && w.tick % 30 === v.id % 30) {
+      const d = Math.max(Math.abs(L.x - v.x), Math.abs(L.y - v.y));
+      // 滞在中は先頭のまわりをうろうろする
+      if (L.state === 'stay' && d <= FOLLOW_R + 2) return wander(v, w, L.x, L.y, FOLLOW_R);
+      if (d > 2 && w.tick % 30 === v.id % 30) {
         const p = w.path(w.idx(v.x, v.y), w.idx(L.x, L.y), true);
         v.path = p ? p.slice(0, 6) : [];
       }
@@ -216,11 +261,12 @@ export function tickVisitor(v: Visitor, w: World): void {
     }
   }
   if (v.state === 'arrive') {
-    const [hx, hy] = w.home();
+    const [hx, hy] = w.xy((v.camp ??= campSpot(w)));
     if (Math.hypot(v.x - hx, v.y - hy) <= 4) {
       v.state = 'stay';
       v.leaveAt = Math.min(v.leaveAt, w.tick + STAY_TICKS);
       v.emote = { text: 'いらっしゃい！', until: w.tick + 300 };
+      v.idle = 120;
       return;
     }
     if (w.tick >= v.leaveAt) return leave(v, w);
@@ -236,14 +282,10 @@ export function tickVisitor(v: Visitor, w: World): void {
       const c = negotiatorOf(w, v);
       if (!c || c.job?.kind !== 'trade' || c.job.targetId !== v.id) endTrade(v);
     }
-    // たまに少しうろうろする（交渉役が来るときは待っている）
-    if (!v.negotiator && w.rng.next() < 1 / 900) {
-      const [hx, hy] = w.home();
-      const x = hx + w.rng.int(7) - 3, y = hy + w.rng.int(7) - 3;
-      if (w.inBounds(x, y) && w.walkable(w.idx(x, y))) {
-        const p = w.path(w.idx(v.x, v.y), w.idx(x, y), false);
-        if (p && p.length < 10) v.path = p;
-      }
+    // 拠点のまわりをうろうろする（交渉役が来るとき・取引中は待っている）
+    if (!v.negotiator) {
+      const [hx, hy] = w.xy((v.camp ??= campSpot(w)));
+      wander(v, w, hx, hy, WANDER_R);
     }
     return;
   }
@@ -256,6 +298,77 @@ export function tickVisitor(v: Visitor, w: World): void {
   const p = exit !== null ? w.path(w.idx(v.x, v.y), exit, false) : null;
   if (p) v.path = p;
   else v.gone = true;
+}
+
+/** (cx, cy) のまわり r マスの屋外の空いたマスへ、ときどき歩いていく */
+function wander(v: Visitor, w: World, cx: number, cy: number, r: number): void {
+  if ((v.idle ?? 0) > 0) {
+    v.idle = (v.idle ?? 0) - 1;
+    return;
+  }
+  v.idle = 150 + w.rng.int(330);
+  for (let k = 0; k < 4; k++) {
+    const x = cx + w.rng.int(r * 2 + 1) - r, y = cy + w.rng.int(r * 2 + 1) - r;
+    if (!w.inBounds(x, y)) continue;
+    const i = w.idx(x, y);
+    if (!w.walkable(i) || w.roomAt(i) !== 0 || i === w.idx(v.x, v.y)) continue;
+    const p = w.path(w.idx(v.x, v.y), i, false);
+    if (p && p.length && p.length <= r * 3) {
+      v.path = p;
+      return;
+    }
+  }
+}
+
+/** 眠っている・食べている間は true（ほかの行動をしない） */
+function sleepOrEat(v: Visitor, w: World): boolean {
+  if (v.asleep) {
+    // 帰る時間・取引の相手が来た・ぐっすり眠れた・朝になったら起きる
+    if (wakeTime(v, w) || (v.negotiator && !v.leaderId)) {
+      v.asleep = false;
+      v.emote = { text: 'ふぁ…', until: w.tick + 120 };
+      return false;
+    }
+    if (!v.emote && w.tick % 200 === v.id % 200) v.emote = { text: 'z', until: w.tick + 120 };
+    return true;
+  }
+  if (v.eatUntil !== undefined) {
+    if (w.tick < v.eatUntil) return true;
+    v.eatUntil = undefined;
+    // 持ち歩く食料がなければ、売り物の食べ物を食べる
+    if (!eatFromInv(v, true)) eatFromInv(v);
+    return false;
+  }
+  return false;
+}
+
+/** おなかがすいたら食べ、夜（滞在中）・眠気の限界で眠る。始めたら true */
+function seekRest(v: Visitor, w: World): boolean {
+  if (v.negotiating) return false;
+  if ((v.food ?? 1) < HUNGRY_AT && edibleIndex(v.inv) >= 0) {
+    v.eatUntil = w.tick + EAT_TICKS;
+    v.path = [];
+    v.emote = { text: 'もぐもぐ', until: w.tick + EAT_TICKS };
+    return true;
+  }
+  const r = v.rest ?? 1;
+  const staying = v.state === 'stay' && !v.negotiator;
+  if ((staying && nightTime(w) && r < 0.9) || (v.state !== 'leave' && r < 0.1) || r <= 0) {
+    v.asleep = true;
+    v.path = [];
+    v.emote = { text: 'z', until: w.tick + 120 };
+    return true;
+  }
+  return false;
+}
+
+/** 飢えて力尽きた（死体と持ち物をその場に残す） */
+function starveVisitor(v: Visitor, w: World): void {
+  v.gone = true;
+  w.dropCorpse(v.x, v.y, 'corpse_human', v.name, 0, { look: rollLook(w.seed, v.id, v.species, genderFromSeed(w.seed, v.id)), species: v.species });
+  dropAllInv(w, v);
+  w.notice(`${FACTION_BY_KEY[v.faction].name}の行商人${v.name}は飢えて力尽きた…`);
+  w.version++;
 }
 
 function leave(v: Visitor, w: World): void {
@@ -358,15 +471,20 @@ export function sell(w: World, v: Visitor, def: string, q: number, n: number, st
   return null;
 }
 
+/** 1回の滞在で贈り物で上がる友好度の上限 */
+export const GIFT_CAP = 15;
+/** n 個贈ったときに上がる友好度（上限まで） */
+export function giftGain(v: Visitor, def: string, q: number, n: number, stuff?: string): number {
+  const likes = v.faction === 'tsukimi' && ITEM_BY_KEY[def].group === 'meal' ? 1.5 : 1;
+  return Math.max(0, Math.min(GIFT_CAP - v.gifted, Math.round((itemValue(def, q, stuff) * n * likes) / 12)));
+}
 /** 贈り物（備蓄所から）。1回の滞在で友好度は最大 +15 まで */
 export function gift(w: World, v: Visitor, def: string, q: number, n: number, stuff?: string): string | null {
   const have = w.countFree((d) => d === def, true, q, { stuff });
   n = Math.min(n, have);
   if (n <= 0) return '備蓄所にありません';
-  if (v.gifted >= 15) return 'これ以上は受け取ってもらえません';
-  const f = FACTION_BY_KEY[v.faction];
-  const likes = f.key === 'tsukimi' && ITEM_BY_KEY[def].group === 'meal' ? 1.5 : 1;
-  const gain = Math.min(15 - v.gifted, Math.round((itemValue(def, q, stuff) * n * likes) / 12));
+  if (v.gifted >= GIFT_CAP) return 'これ以上は受け取ってもらえません';
+  const gain = giftGain(v, def, q, n, stuff);
   if (gain <= 0) return 'もう少し量が必要です';
   w.removeFree(def, n, q, true, { stuff });
   v.gifted += gain;

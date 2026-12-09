@@ -512,3 +512,12 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .seg.hostile-seg { display: inline-flex; width: 186px; margin: 0; vertical-align: middle; }
 .seg.hostile-seg button { height: 30px; font-size: 12px; }
 .hostile-row { margin: 6px 0; }
+/* 取引の行: 品物の名前と、個数のカウンター・合計・確定ボタン */
+.research.trade li.trade-row { flex-direction: column; align-items: stretch; gap: 4px; }
+.trade-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.trade-ctl { display: flex; align-items: center; gap: 6px; }
+.trade-total { flex: 1; text-align: right; font-weight: 700; white-space: nowrap; }
+.counter { display: inline-flex; align-items: center; gap: 3px; }
+.counter .step { width: 34px; height: 34px; font-size: 16px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.counter .step:disabled { opacity: 0.35; }
+.counter-n { min-width: 34px; text-align: center; font-weight: 800; font-size: 15px; }

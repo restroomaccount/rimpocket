@@ -20,6 +20,7 @@ import { summonDealt, summonTaken, tickSummon, vanishSummon, type SummonState } 
 import { curseAcc, curseDmg, curseMove, deathlessHeal } from './necro';
 import { blastMove, shieldAbsorb } from './blast';
 import { parried } from './paladin';
+import { tickStarve } from './outsider';
 
 export interface Animal {
   /** 重ならないようにずらされて歩いている（src/sim/stand.ts） */
@@ -87,8 +88,10 @@ export interface Animal {
   trainAt?: Partial<Record<TrainKey, number>>;
   /** 服従が下がるまでの進み（1で1下がる） */
   obeyDecay?: number;
-  /** 眠気 0..1（家畜だけ） */
+  /** 眠気 0..1（省略 = 1） */
   rest?: number;
+  /** 飢えている日数（野生・駄載獣。src/sim/outsider.ts の STARVE_DAYS で力尽きる） */
+  starve?: number;
   /** 眠っている */
   asleep?: boolean;
   /** 使っている寝床・家畜のベッド */
@@ -230,7 +233,26 @@ function caravanFollow(w: World, a: Animal): void {
     else a.gone = true;
     return;
   }
-  if (Math.max(Math.abs(L.x - a.x), Math.abs(L.y - a.y)) > 2 && w.tick % 30 === a.id % 30) {
+  if (canGraze(w, a)) a.food = Math.min(1, a.food + grazeRate(w));
+  const d = Math.max(Math.abs(L.x - a.x), Math.abs(L.y - a.y));
+  // 行商人が眠ったら、そばで眠る
+  if (L.asleep && d <= 4) {
+    a.asleep = true;
+    a.path = [];
+    a.emote = { text: 'z', until: w.tick + 120 };
+    return;
+  }
+  // 滞在中は行商人のまわりをのんびりうろつく
+  if (L.state === 'stay' && d <= 5) {
+    if (a.idle > 0) return void a.idle--;
+    a.idle = 240 + w.rng.int(480);
+    const x = L.x + w.rng.int(7) - 3, y = L.y + w.rng.int(7) - 3;
+    if (!w.inBounds(x, y) || !w.walkable(w.idx(x, y)) || w.roomAt(w.idx(x, y)) !== 0) return;
+    const p = w.path(w.idx(a.x, a.y), w.idx(x, y), false, false);
+    if (p && p.length < 12) a.path = p;
+    return;
+  }
+  if (d > 2 && w.tick % 30 === a.id % 30) {
     const p = w.path(w.idx(a.x, a.y), w.idx(L.x, L.y), true, false);
     a.path = p ? p.slice(0, 6) : [];
   }
@@ -348,11 +370,9 @@ export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, ki
   const def = ANIMAL_BY_KEY[a.def];
   dmg = shieldAbsorb(a, dmg * guardMult(a)); // ガード・インビンシブル・祈り
   if (dmg <= 0) return;
+  a.asleep = false; // 攻撃されたら目を覚ます
   if (a.summon) dmg = Math.max(1, Math.round(dmg * summonTaken(a)));
-  else if (a.tame) {
-    dmg = Math.max(1, Math.round(dmg * combatTaken(trainLv(a, 'combat'))));
-    a.asleep = false;
-  }
+  else if (a.tame) dmg = Math.max(1, Math.round(dmg * combatTaken(trainLv(a, 'combat'))));
   const r = injureHealth(a.health, pickPart(a.health, w.rng.next()), kind, dmg);
   a.emote = { text: r.lost ? `-${dmg} ${partName(a.health, r.part)}` : `-${dmg}`, until: w.tick + (r.lost ? 100 : 40) };
   if (r.fatal) return killAnimal(w, a, `${animalName(a)}は${partName(a.health, r.part)}に致命傷を負った`);
@@ -530,9 +550,11 @@ export function tickAnimal(a: Animal, w: World): void {
       if (a.train.obedience <= 0) return goWild(w, a);
       if (a.train.obedience === 1) w.notice(`⚠ ${a.name}の服従が1になった。0になると野生に帰ります（服従の調教を）`);
     }
-    // 眠気（起きている間に減り、眠ると戻る）
-    if (!a.asleep) a.rest = Math.max(0, (a.rest ?? 1) - 1 / (18 * TICKS_PER_HOUR));
   }
+  // 眠気（起きている間に減り、眠ると戻る）
+  if (!a.asleep && !a.downed) a.rest = Math.max(0, (a.rest ?? 1) - 1 / (18 * TICKS_PER_HOUR));
+  // よそ者（野生・駄載獣）は満腹0が続くと力尽きる（家畜は弱るだけ）
+  if (!a.tame && tickStarve(a)) return killAnimal(w, a, `${def.name}は飢えて力尽きた`);
   if (a.downed) return;
   if (a.cooldown) a.cooldown--;
   // おなかがすいていると産物は育たない（死にはしない）
@@ -574,18 +596,19 @@ export function tickAnimal(a: Animal, w: World): void {
     return;
   }
   if (busy) return;
-  if (a.caravan !== undefined) return caravanFollow(w, a);
-  // 眠っている（おなかがぺこぺこなら起きる）
+  // 眠っている（おなかがぺこぺこなら起きる。駄載獣は行商人が起きたら起きる）
   if (a.asleep) {
     const gain = onAnimalBed(w, a) === 'bed' ? 1 : 0.7;
     a.rest = Math.min(1, (a.rest ?? 0) + gain / (8 * TICKS_PER_HOUR));
     if (!a.emote && w.tick % 200 === a.id % 200) a.emote = { text: 'z', until: w.tick + 120 };
-    if (a.rest >= 1 || (!sleepTime(w) && a.rest > 0.6) || a.food < 0.1) {
+    const leaderUp = a.caravan !== undefined && !w.visitors.find((v) => v.id === a.caravan && !v.gone)?.asleep;
+    if (a.rest >= 1 || (!sleepTime(w) && a.rest > 0.6) || a.food < 0.1 || leaderUp) {
       a.asleep = false;
       a.idle = 30;
     }
     return;
   }
+  if (a.caravan !== undefined) return caravanFollow(w, a);
   // 餌箱に着いたら食べる
   if (a.trough !== undefined) {
     const th = w.things.get(a.trough);
@@ -624,6 +647,13 @@ export function tickAnimal(a: Animal, w: World): void {
   // 家畜は夜（または眠気が限界）になったら寝床へ
   if (a.tame && ((sleepTime(w) && (a.rest ?? 1) < 0.9) || (a.rest ?? 1) < 0.1) && w.tick % 30 === a.id % 30) {
     goSleep(w, a);
+    return;
+  }
+  // 野生の動物は夜（または眠気が限界）になったらその場で眠る（逃げている間・狩りの最中は眠らない）
+  if (!a.tame && ((sleepTime(w) && (a.rest ?? 1) < 0.9) || (a.rest ?? 1) < 0.1) && (a.fleeUntil ?? 0) <= w.tick && w.tick % 30 === a.id % 30) {
+    a.asleep = true;
+    a.path = [];
+    a.emote = { text: 'z', until: w.tick + 120 };
     return;
   }
 

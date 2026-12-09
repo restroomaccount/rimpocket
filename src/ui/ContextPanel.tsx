@@ -28,6 +28,7 @@ import type { Colonist, Designation, ItemStack, Thing } from '../sim/types';
 import { reactorPerDay, type AetherNet } from '../sim/aether';
 import { DARK_LIGHT, type World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
+import { needsNote, STARVING, type OutsiderNeeds } from '../sim/outsider';
 import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, OBEDIENCE_DECAY_DAYS, TRAINS, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance } from '../data/animals';
 import { animalStatus } from './animalStatus';
 import { ZonePanel } from './ZonePanel';
@@ -57,6 +58,16 @@ function FortuneLine({ c, w }: { c: Colonist; w: World }) {
   );
 }
 
+/** よそ者の満腹・睡眠のゲージ */
+function OutsiderBars({ u }: { u: OutsiderNeeds }) {
+  return (
+    <div class="bars">
+      <Bar label="満腹" value={u.food ?? 0.8} color="#e0954a" />
+      <Bar label="睡眠" value={u.rest ?? 1} color="#6c8fd8" />
+    </div>
+  );
+}
+
 function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
   const w = game.world;
   const f = FACTION_BY_KEY[v.faction];
@@ -69,7 +80,9 @@ function VisitorInfo({ game, v }: { game: Game; v: Visitor }) {
       <p class="small">
         {v.state === 'arrive' ? 'こちらへ向かっている' : v.state === 'stay' ? '滞在中（取引できます）' : '帰るところ'} ・{' '}
         <span style={{ color: gl.color }}>{gl.label}</span>
+        {needsNote(v) && <span class="muted"> ・{needsNote(v)}</span>}
       </p>
+      <OutsiderBars u={v} />
       <MagicSummary m={v.magic} />
       <InvView game={game} u={v} />
       {v.state === 'stay' && (
@@ -90,13 +103,10 @@ function PrisonerInfo({ game, e }: { game: Game; e: Enemy }) {
   const f = e.faction ? FACTION_BY_KEY[e.faction] : null;
   return (
     <>
-      <div class="bars">
-        <Bar label="満腹" value={e.pfood ?? 0.5} color="#e0954a" />
-      </div>
       <p class="small muted">
         {f && `${f.name}の一員・`}
         {e.tended ? '手当て済み' : '医療係の手当て待ち'}
-        {(e.pfood ?? 1) < 0.2 && <span class="neg"> ・おなかをすかせている（看守が食事を運びます）</span>}
+        {(e.food ?? 1) < 0.2 && <span class="neg"> ・おなかをすかせている（看守が食事を運びます）</span>}
       </p>
       <div class="seg">
         {PMODE.map((m) => (
@@ -156,7 +166,10 @@ function EnemyInfo({ game, e }: { game: Game; e: Enemy }) {
       )}
       <div class="bars">
         <Bar label="体力" value={hpPct(e.health) / 100} color="#d0644a" />
+        <Bar label="満腹" value={e.food ?? 0.8} color="#e0954a" />
+        <Bar label="睡眠" value={e.rest ?? 1} color="#6c8fd8" />
       </div>
+      {needsNote(e) && <p class="small muted">{needsNote(e)}{e.asleep && e.state !== 'prisoner' ? '（攻撃や近くの爆発で目を覚ます）' : ''}</p>}
       <MagicSummary m={e.magic} />
       <p class="muted small" style={{ display: e.state === 'prisoner' || e.state === 'downed' ? 'none' : undefined }}>
         {st.weaponName}（{ROLE_NAME[st.role]}・射程{st.range}）{e.armor && ` ・ ${gearOf({ def: e.armor, stuff: e.armorStuff }).name}`}
@@ -458,7 +471,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       <div class="bars">
         <Bar label="満腹" value={a.food} color="#e0954a" />
         <Bar label="体力" value={hpPct(a.health) / 100} color="#d0644a" />
-        {a.tame && <Bar label="睡眠" value={a.rest ?? 1} color="#6a8fd0" />}
+        {!a.summon && <Bar label="睡眠" value={a.rest ?? 1} color="#6a8fd0" />}
         {a.tame && d.produce && <Bar label="産物" value={a.produce} color="#c9a0f0" />}
       </div>
       {a.tame && <LivestockCare game={game} a={a} />}
@@ -495,6 +508,7 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（仕事「狩猟」が有効な住人が必要）</p>}
       {a.huntWanted && d.revenge >= 0.5 && <p class="small neg">⚠ 反撃してくることが多い動物です。弓・杖で離れて狩るか、強い武器で</p>}
       {!a.tame && a.caravan === undefined && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
+      {!a.tame && a.food <= STARVING && <p class="small neg">飢えて弱っている（このままだと力尽きます）</p>}
       {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。{d.diet === 'carnivore' ? '餌箱にお肉を用意しよう' : '放牧地や餌箱を用意しよう'}</p>}
       {a.tame && (
         <p class="small muted">

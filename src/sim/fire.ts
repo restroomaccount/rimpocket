@@ -1,3 +1,4 @@
+import { wakeNear } from './outsider';
 import { THING_BY_KEY, stuffOf, thingCost, thingName } from '../data/things';
 import { STUFF_BY_KEY } from '../data/stuff';
 import { ITEM_BY_KEY, storeCat } from '../data/items';
@@ -239,6 +240,7 @@ export function manaBlast(w: World, i: number, count: number): void {
   w.version++;
   const [x, y] = w.xy(i);
   const { r, dmg } = manaBlastSize(count);
+  wakeNear(w, x, y, r);
   const near = (p: { x: number; y: number }) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y));
   const hit = (d: number) => Math.max(1, Math.round(dmg * (1 - (0.5 * d) / (r + 1))));
   for (const c of [...w.colonists]) {
