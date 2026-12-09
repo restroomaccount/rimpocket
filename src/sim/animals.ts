@@ -11,8 +11,8 @@ import { corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, toCalendar } from '../core/time';
-import { statsOf } from './combat';
-import type { Colonist, ItemStack } from './types';
+import { aimed, COMBAT_ACC_MULT, COMBAT_CD_MULT, statsOf } from './combat';
+import type { Aim, Colonist, ItemStack } from './types';
 import { dropAllInv } from './inventory';
 import type { Enemy } from './enemies';
 import type { World } from './world';
@@ -22,6 +22,10 @@ import { blastMove, shieldAbsorb } from './blast';
 import { parried } from './paladin';
 
 export interface Animal {
+  /** 重ならないようにずらされて歩いている（src/sim/stand.ts） */
+  nudge?: boolean;
+  /** 攻撃の照準（src/sim/combat.ts の aimed） */
+  aim?: Aim;
   /** インベントリ（持ち物。src/sim/inventory.ts） */
   inv?: ItemStack[];
   /** 隊商の駄載獣: 先頭の行商人の ID（荷物を積んでついて歩き、一緒に帰る） */
@@ -404,12 +408,17 @@ export function findTarget(w: World, id: number): Target | null {
 }
 
 /** 動物の格闘の一撃（きば・つめ・けり） */
+/** 動物の攻撃の間隔（クイック・アタックオーダーと戦闘の倍率を含む） */
+export function animalCooldown(a: Animal): number {
+  return Math.round(ANIMAL_BY_KEY[a.def].attack.cooldown * quickCooldown(a) * COMBAT_CD_MULT);
+}
 export function animalAttack(w: World, a: Animal, t: Target): void {
   const atk = ANIMAL_BY_KEY[a.def].attack;
-  a.cooldown = Math.round(atk.cooldown * quickCooldown(a)); // クイック・アタックオーダー
+  a.cooldown = animalCooldown(a);
   w.effects.push({ x1: a.x, y1: a.y, x2: t.u.x, y2: t.u.y, kind: 'melee', until: w.tick + 14 });
   const st = t.kind === 'animal' ? null : statsOf(t.u);
-  if (w.rng.next() > 0.8 * curseAcc(a) * (1 - (st?.evasion ?? 0))) {
+  if (t.kind === 'colonist') (t.u.hitBy = a.id), (t.u.hitAt = w.tick); // 無関心の住人の反撃
+  if (w.rng.next() > 0.8 * COMBAT_ACC_MULT * curseAcc(a) * (1 - (st?.evasion ?? 0))) {
     t.u.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }
@@ -429,8 +438,9 @@ export function chaseAndAttack(w: World, a: Animal, id: number): boolean {
   if (!t) return false;
   const d = Math.max(Math.abs(t.u.x - a.x), Math.abs(t.u.y - a.y));
   if (d <= 1) {
+    if (a.nudge && a.path.length) return true; // ずらされている途中
     a.path = [];
-    if ((a.cooldown ?? 0) <= 0) animalAttack(w, a, t);
+    if ((a.cooldown ?? 0) <= 0 && aimed(w, a, t.u, animalCooldown(a))) animalAttack(w, a, t);
     return true;
   }
   if (a.path.length && w.tick % 30 !== a.id % 30) return true;
@@ -543,6 +553,7 @@ export function tickAnimal(a: Animal, w: World): void {
     a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * quickMove(a) * curseMove(a) * blastMove(a)) / a.stepTicks);
     return;
   }
+  if (!a.path.length) a.nudge = undefined;
   // 戦い・捕食（反撃・家畜の防衛・狩り）
   const busy = combatTick(w, a);
   if (a.path.length && !(a.buffs && blastMove(a) === 0)) {
@@ -711,7 +722,7 @@ function combatTick(w: World, a: Animal): boolean {
       }
       if (Math.max(Math.abs(prey.x - a.x), Math.abs(prey.y - a.y)) <= 1) {
         a.path = [];
-        if ((a.cooldown ?? 0) <= 0) {
+        if ((a.cooldown ?? 0) <= 0 && aimed(w, a, prey, animalCooldown(a))) {
           animalAttack(w, a, { kind: 'animal', u: prey });
           if (prey.gone) {
             a.food = 1;

@@ -38,8 +38,9 @@ import type { Enemy } from './enemies';
 const FINISH_TICKS = 90;
 import { GEAR_BY_KEY, canWear } from '../data/gear';
 import { comfortRange, gearKeep, humanLeatherWorn, putOn, wearsFancy } from './apparel';
-import { attack, attackAnimal, dist, hasLOS, inReach, statsOf, type Unit } from './combat';
-import type { Colonist, Job } from './types';
+import { aimed, attack, attackAnimal, dist, hasLOS, inReach, statsOf, type Unit } from './combat';
+import type { Colonist, HostileResponse, Job } from './types';
+import { freeStopNear, stopTaken } from './stand';
 import { DECON_DESIGNATIONS } from './types';
 import { BEAT_TICKS, beatFire } from './fire';
 import { DARK_LIGHT, RESEARCH_PER_TICK, type World } from './world';
@@ -183,6 +184,20 @@ export function installProsthetic(c: Colonist, w: World, part: PartKey): void {
 // ---------- メイン ----------
 const ENGAGE_RANGE = 12;
 const FLEE_HP = 35;
+/** 攻撃されてからこの tick のあいだは、無関心の住人も反撃する */
+const REVENGE_TICKS = 600;
+/** 隠れている所にこれより近づかれたら隠れ場所を変える */
+const HIDE_DANGER = 4;
+/** 満腹度がこれより低いと、隠れていても食べに出る */
+const HIDE_HUNGER = 0.12;
+const NEIGHBORS4 = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
+export const HOSTILE_RESPONSES: { key: HostileResponse; name: string; desc: string }[] = [
+  { key: 'ignore', name: '無関心', desc: '攻撃されるまで無視して仕事を続ける（攻撃されたら反撃）' },
+  { key: 'flee', name: '逃走', desc: '敵を見つけたら離れて、屋内に隠れて縮こまる' },
+  { key: 'fight', name: '戦闘', desc: '敵を積極的に攻撃する（体力が減っても逃げない）' },
+];
+
+
 /** 薬草軟膏で手当てしたときの手当ての質の上乗せ */
 const SALVE_TQ = 0.3;
 /** 体の状態を更新する間隔 */
@@ -284,20 +299,68 @@ function strike(c: Colonist, w: World, f: Foe): void {
   else attackAnimal(w, c, f, isHostileAnimal(w, f) ? 100 : 30);
 }
 
+/** 敵を見つけたときの対応（命令モード以外）。設定 c.hostile（無関心・逃走・戦闘）に従う */
 function combatReaction(c: Colonist, w: World): Job | null {
   const k = c.job?.kind;
   if (k === 'fight' || k === 'flee' || k === 'rescue' || k === 'tend') return null;
+  const mode = c.hostile ?? 'flee';
+  if (mode === 'ignore') {
+    // 攻撃されたら、その相手にだけ反撃する（倒したら仕事に戻る）
+    if (!c.hitBy || w.tick - (c.hitAt ?? 0) > REVENGE_TICKS) return null;
+    const f = foeById(w, c.hitBy);
+    if (!f) return null;
+    emote(c, w, 'むっ！');
+    return makeJob('fight', w.idx(f.x, f.y), { targetId: f.id, stage: 1 });
+  }
   const e = nearestRaider(c, w, ENGAGE_RANGE);
   if (!e) return null;
-  if (c.needs.hp < FLEE_HP) {
-    const [hx, hy] = w.home();
-    const bed = [...w.things.values()].find((t) => t.def === 'bed' && t.ownerId === c.id && !t.bp);
-    const target = bed ? w.idx(...bedHead(bed)) : w.idx(hx, hy);
+  if (mode === 'flee') {
+    if (c.needs.food < HIDE_HUNGER && k === 'eat') return null; // おなかぺこぺこなら隠れずに食べる
+    const spot = hideSpot(c, w);
+    if (spot === null) return null;
     emote(c, w, 'こわい！');
-    return makeJob('flee', target);
+    return makeJob('flee', spot);
   }
   emote(c, w, '！');
   return makeJob('fight', w.idx(e.x, e.y), { targetId: e.id });
+}
+function foeById(w: World, id: number): Foe | null {
+  return w.enemies.find((x) => x.id === id && isRaider(x)) ?? w.animals.find((a) => a.id === id && !a.gone && !a.downed && isHostileAnimal(w, a)) ?? null;
+}
+/** いちばん近い敵までの距離 */
+function foeDist(w: World, x: number, y: number): number {
+  let d = Infinity;
+  for (const e of w.enemies) if (isRaider(e)) d = Math.min(d, Math.hypot(e.x - x, e.y - y));
+  for (const a of w.animals) if (isHostileAnimal(w, a)) d = Math.min(d, Math.hypot(a.x - x, a.y - y));
+  return d;
+}
+/**
+ * 逃げる先: 歩いて行ける近くの屋内（敵から HIDE_DANGER マスより遠い）。屋内がなければ、
+ * 近くで敵からいちばん離れられるマス。いまの場所より安全な所がなければ null
+ */
+function hideSpot(c: Colonist, w: World): number | null {
+  const start = w.idx(c.x, c.y);
+  const seen = new Uint8Array(w.width * w.height);
+  const queue = [start];
+  seen[start] = 1;
+  let best = -1, bestScore = -Infinity;
+  for (let h = 0; h < queue.length && h < 3000; h++) {
+    const i = queue[h];
+    const [x, y] = w.xy(i);
+    const fd = foeDist(w, x, y);
+    if (fd > HIDE_DANGER && w.roomAt(i) !== 0 && !stopTaken(w, i, c.id)) return i;
+    const score = Math.min(fd, ENGAGE_RANGE + 2) - h * 0.002; // 十分離れたら近い所でよい
+    if (score > bestScore && !stopTaken(w, i, c.id)) (bestScore = score), (best = i);
+    for (const [dx, dy] of NEIGHBORS4) {
+      const nx = x + dx, ny = y + dy;
+      if (!w.inBounds(nx, ny)) continue;
+      const n = w.idx(nx, ny);
+      if (seen[n] || !w.canStep(n)) continue;
+      seen[n] = 1;
+      queue.push(n);
+    }
+  }
+  return best >= 0 && best !== start ? best : null;
 }
 
 /** 敵へ近づき、射程に入ったら攻撃。倒したら近くの次の敵へ。命令なら、怒っていない動物も攻撃できる */
@@ -314,7 +377,7 @@ function fightStep(c: Colonist, w: World, targetId: number, retarget: boolean, o
   const s = statsOf(c);
   if (inReach(w, c, e, s.range)) {
     c.path = [];
-    if (c.cooldown <= 0) strike(c, w, e);
+    if (c.cooldown <= 0 && aimed(w, c, e, s.cooldown)) strike(c, w, e);
     return e.id;
   }
   const p = w.path(w.idx(c.x, c.y), w.idx(e.x, e.y), true);
@@ -343,7 +406,7 @@ function tickDrafted(c: Colonist, w: World): void {
   // 待機中は射程内の敵を自動で攻撃
   const e = nearestRaider(c, w, statsOf(c).range, true); // 射線の通る相手だけ
   if (e) {
-    if (c.cooldown <= 0) strike(c, w, e);
+    if (c.cooldown <= 0 && aimed(w, c, e, statsOf(c).cooldown)) strike(c, w, e);
     return;
   }
   // 敵がいなければ、自分のマスと周囲8マスの火を叩いて消す（コロニーゾーンの外でも）
@@ -418,10 +481,17 @@ function findUnit(w: World, id: number): Unit | undefined {
 
 /** 命令モードでの移動指示 */
 export function orderMove(c: Colonist, w: World, x: number, y: number): boolean {
-  const p = w.path(w.idx(c.x, c.y), w.idx(x, y), false);
+  // ほかのポーンが止まっている（止まる予定の）マスなら、いちばん近い空いたマスに止まる
+  let to = w.idx(x, y);
+  if (stopTaken(w, to, c.id)) {
+    const f = freeStopNear(w, x, y, c.id);
+    if (f >= 0) to = f;
+  }
+  const here = w.idx(c.x, c.y);
+  const p = to === here ? [] : w.path(here, to, false);
   if (!p) return false;
   c.path = p;
-  c.order = { kind: 'move', target: w.idx(x, y) };
+  c.order = { kind: 'move', target: to };
   return true;
 }
 
@@ -1208,19 +1278,24 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     }
 
     case 'fight': {
-      const id = fightStep(c, w, job.targetId!, true);
+      // stage 1: 無関心の反撃（その相手だけ。倒したら仕事に戻る）。戦闘中は体力が減っても逃げない
+      const id = fightStep(c, w, job.targetId!, job.stage !== 1);
       if (id === null) return 'done';
       job.targetId = id;
-      if (c.needs.hp < FLEE_HP) return 'done'; // 次の判断で逃げる
       return 'continue';
     }
 
     case 'flee': {
-      const g = goto(c, w, job, job.target, false);
-      if (g === 'fail') return 'fail';
-      if (!g) return 'continue';
-      // 敵がいなくなるまで隠れている
-      return nearestRaider(c, w, ENGAGE_RANGE + 4) && ++job.work < 2000 ? 'continue' : 'done';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, false);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1; // 着いたら縮こまる
+      }
+      // 敵がいなくなるまで縮こまって隠れている。近づかれたら隠れ場所を変える（次の判断で）
+      if (foeDist(w, c.x, c.y) <= HIDE_DANGER || c.needs.food < HIDE_HUNGER) return 'done';
+      if (w.tick % 180 === c.id % 180) emote(c, w, 'ぶるぶる…');
+      return nearestRaider(c, w, ENGAGE_RANGE + 4) && ++job.work < 4000 ? 'continue' : 'done';
     }
 
     case 'rescue':
@@ -1661,7 +1736,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       // 射程に入ったら立ち止まって撃つ・殴る（逃げられたら追いかける）。近接武器や素手でも狩れる
       if (d <= (st.range >= 2 ? st.range * 0.9 : st.range) && hasLOS(w, c, a)) {
         c.path = [];
-        if (c.cooldown <= 0) shootAnimal(c, w, a);
+        if (c.cooldown <= 0 && aimed(w, c, a, st.cooldown)) shootAnimal(c, w, a);
         return 'continue';
       }
       const p = w.path(w.idx(c.x, c.y), w.idx(a.x, a.y), true);

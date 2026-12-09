@@ -507,3 +507,8 @@ h3 { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700;
 .pick-chip.on { border-color: var(--accent); background: #fff1e2; color: var(--ink); font-weight: 700; }
 .pick-chip small { opacity: 0.7; font-weight: 400; }
 .row-center { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0; }
+
+/* 敵を見つけたときの対応 */
+.seg.hostile-seg { display: inline-flex; width: 186px; margin: 0; vertical-align: middle; }
+.seg.hostile-seg button { height: 30px; font-size: 12px; }
+.hostile-row { margin: 6px 0; }

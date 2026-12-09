@@ -55,10 +55,34 @@ export function timeOfDay(hour: number): TimeOfDay {
   return '夜';
 }
 
-/** 夜の暗さ 0(明)..1(暗)。日の出/日没で滑らかに遷移 */
-export function darkness(dayFraction: number): number {
+/** 昼の長さの季節の振れ（1=夏至 0=春分・秋分 −1=冬至）。yearFraction: 1年のうちの位置 0..1（春1日の0時が0） */
+export function dayLengthSwing(yearFraction: number): number {
+  return Math.cos(2 * Math.PI * (yearFraction - 0.375)); // 夏の真ん中（1年の 3/8）がいちばん長い
+}
+/** 日の出・日の入りの時刻（明るさがちょうど半分になる時刻）。夏 4:30/19:30・春秋 6:00/18:00・冬 7:30/16:30 */
+export function sunTimes(yearFraction: number): [number, number] {
+  const s = dayLengthSwing(yearFraction);
+  return [6 - 1.5 * s, 18 + 1.5 * s];
+}
+/** 夜明け・日暮れにかかる時間（時間） */
+export const TWILIGHT_HOURS = 3;
+/**
+ * 夜の暗さ 0(明)..1(暗)。日の出/日の入りの前後 TWILIGHT_HOURS かけてなめらかに変わる。
+ * yearFraction を省くと春分・秋分（6時/18時）
+ */
+export function darkness(dayFraction: number, yearFraction = 0): number {
   const h = dayFraction * 24;
-  const ramp = (a: number, b: number, x: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
-  if (h < 12) return 1 - ramp(4.5, 7, h); // 夜明け
-  return ramp(18, 20.5, h); // 日没
+  const [rise, set] = sunTimes(yearFraction);
+  const half = TWILIGHT_HOURS / 2;
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  if (h < 12) return 1 - smooth(rise - half, rise + half, h); // 夜明け
+  return smooth(set - half, set + half, h); // 日暮れ
+}
+/** その tick の暗さ（季節の日の長さを含む） */
+export function darknessAt(tick: number): number {
+  const day = tick / TICKS_PER_DAY;
+  return darkness(day - Math.floor(day), (day % DAYS_PER_YEAR) / DAYS_PER_YEAR);
 }

@@ -4,7 +4,8 @@ import { SPELL_BY_KEY } from '../data/spells';
 import type { Game } from '../game';
 import { SPECIES_BY_KEY } from '../data/species';
 import { WORK_TYPES } from '../data/work';
-import { activityLabel } from '../sim/colonist';
+import { activityLabel, HOSTILE_RESPONSES } from '../sim/colonist';
+import { HostileButtons } from './HostileButtons';
 import { moodColor } from './Bar';
 import { ITEM_BY_KEY } from '../data/items';
 import { ANIMAL_BY_KEY, HUNGRY, TRAINS, TRAIN_KEYS } from '../data/animals';
@@ -21,6 +22,7 @@ export function ResidentsTab({ game }: { game: Game }) {
     { key: 'work', name: '仕事' },
     { key: 'schedule', name: '生活リズム' },
     { key: 'magic', name: '魔法' },
+    { key: 'hostile', name: '敵への対応' },
     { key: 'animals', name: '家畜' },
   ];
   return (
@@ -29,6 +31,7 @@ export function ResidentsTab({ game }: { game: Game }) {
       {cat === 'work' && <WorkSummary game={game} />}
       {cat === 'schedule' && <ScheduleGrid game={game} />}
       {cat === 'magic' && <MagicList game={game} />}
+      {cat === 'hostile' && <HostileList game={game} />}
       {cat === 'animals' && <Animals game={game} />}
     </CatLayout>
   );
@@ -53,6 +56,30 @@ function Colonists({ game }: { game: Game }) {
             <span class="muted small">{SPECIES_BY_KEY[c.species]?.name}</span>
             <span class="grow" />
             <span class="small">{c.emote ? `${c.emote.text} ` : ''}{activityLabel(c, w)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** 敵を見つけたときの対応（命令モード以外）。住人ごと・全員まとめて */
+function HostileList({ game }: { game: Game }) {
+  const w = game.world;
+  return (
+    <>
+      <p class="muted small">命令モード以外で敵を見つけたときの動き。{HOSTILE_RESPONSES.map((r) => `${r.name}: ${r.desc}`).join('／')}</p>
+      <ul class="people">
+        <li>
+          <b>全員</b>
+          <span class="grow" />
+          <HostileButtons game={game} cs={w.colonists} />
+        </li>
+        {w.colonists.map((c) => (
+          <li>
+            <b>{c.name}</b>
+            <span class="grow" />
+            <HostileButtons game={game} cs={[c]} />
           </li>
         ))}
       </ul>

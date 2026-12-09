@@ -13,7 +13,7 @@ import { apparelSig, colonistApparel } from './art/dress';
 import { PAWN_FOOT, PAWN_H, PAWN_HEAD_TOP, PAWN_MID, PAWN_SCALE_KEY, PAWN_UNIT_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
 import { genderFromSeed, rollLook } from '../sim/looks';
 import type { PawnLook } from '../data/looks';
-import type { Thing } from '../sim/types';
+import type { Aim, Thing } from '../sim/types';
 import { CROP_BY_KEY } from '../data/crops';
 
 extensions.add(CullerPlugin);
@@ -31,7 +31,7 @@ import { buffOf } from '../sim/buffs';
 import { cursed, orderUndeadAttack, orderUndeadHold, sealed } from '../sim/necro';
 import { ENEMY_BY_KEY } from '../data/enemies';
 import { orderMove } from '../sim/colonist';
-import { hpOf, maxHpOf, statsOf } from '../sim/combat';
+import { aiming, hpOf, maxHpOf, statsOf } from '../sim/combat';
 import { DIRS, THING_BY_KEY, bedHead, footprint, hasStuff, stuffOf } from '../data/things';
 import { gearSvg, stuffArtKey } from './art/icons';
 import { GEAR_BY_KEY } from '../data/gear';
@@ -51,7 +51,9 @@ const MARKER_FROM = 0.5;
 const MARKER_FULL = 0.38;
 const MARKER_PX = 7;
 /** 真っ暗なマスの暗さ（夜の屋外・明かりのない部屋） */
-const NIGHT_ALPHA = 0.55;
+const NIGHT_ALPHA = 0.75;
+/** 明るさが目標に近づく速さ（1秒あたり。明かりの点灯・消灯がふわっと変わる） */
+const LIGHT_FADE_PER_SEC = 3;
 const STALE_AGE = 0.7;
 /** 芽吹いた植物の育ち具合（0..3段階、4=育ちきり）ごとの大きさ */
 const SPROUT_SCALE = [0.35, 0.5, 0.68, 0.85, 1];
@@ -100,6 +102,8 @@ const LYING_SCALE = 0.8;
 const IN_BED_SCALE = 0.8;
 const IN_BED_AY = (PAWN_HEAD_TOP + (TILE * 0.32) / (PAWN_UNIT * IN_BED_SCALE)) / PAWN_H;
 /** 頭のてっぺん（マスの中心からの y） */
+/** 縮こまったときの縦の縮み */
+const COWER_SCALE = 0.8;
 const PAWN_TOP = FOOT_DY - (PAWN_FOOT - PAWN_HEAD_TOP) * PAWN_UNIT;
 /** 人型の敵の頭巾・覆面・服の色 */
 const FOE_STYLE: Record<string, [hood: string, mask: string, outfit: string]> = {
@@ -260,7 +264,10 @@ export class MapView {
   private nightCanvas = document.createElement('canvas');
   private nightTex: Texture | null = null;
   private lightBuf?: Float32Array;
+  /** 画面に出している明るさ（目標の lightBuf へ少しずつ近づける） */
+  private shownLight?: Float32Array;
   private nightAt = 0;
+  private nightPrev = 0;
   /** コロニーゾーン（1マス1ピクセルの画像。表示ボタンか塗る道具のときだけ見える） */
   private homeLayer = new Sprite();
   /** エーテル網の届く範囲（魔力炉・魔導線を置く/選んでいる間だけ） */
@@ -394,6 +401,7 @@ export class MapView {
   private resetWorld(): void {
     this.weather.reset();
     this.nightAt = 0;
+    this.shownLight = undefined;
     for (const s of this.sprites.values()) s.root.destroy({ children: true });
     this.sprites.clear();
     for (const s of this.animalSprites.values()) s.root.destroy({ children: true });
@@ -931,7 +939,9 @@ export class MapView {
   private drawNight(): void {
     const now = performance.now();
     if (now < this.nightAt) return;
-    this.nightAt = now + 250;
+    this.nightAt = now + 100;
+    const dt = Math.min(1, (now - (this.nightPrev || now)) / 1000);
+    this.nightPrev = now;
     const w = this.game.world;
     const cv = this.nightCanvas;
     if (cv.width !== w.width || cv.height !== w.height || !this.nightTex) {
@@ -944,7 +954,14 @@ export class MapView {
       this.night.width = w.width * TILE;
       this.night.height = w.height * TILE;
     }
-    const light = (this.lightBuf = w.lightGrid(this.lightBuf));
+    const target = (this.lightBuf = w.lightGrid(this.lightBuf));
+    // 前に出した明るさから目標へ少しずつ（マップが変わったときは一気に）
+    let light = this.shownLight;
+    if (!light || light.length !== target.length) light = this.shownLight = Float32Array.from(target);
+    else {
+      const k = 1 - Math.exp(-LIGHT_FADE_PER_SEC * dt);
+      for (let i = 0; i < light.length; i++) light[i] += (target[i] - light[i]) * k;
+    }
     const ctx = cv.getContext('2d')!;
     const img = ctx.createImageData(w.width, w.height);
     const d = img.data;
@@ -959,7 +976,6 @@ export class MapView {
     this.nightTex.source.update();
   }
 
-  /** 耐久度のバー（マスの上の方。減るほど赤く） */
   /**
    * 壁・扉のひび割れ（耐久75%以下で細いひび、50%以下で増え、25%以下で大きく割れて欠ける）。
    * 形はマスの座標のハッシュで決める（乱数は使わない）
@@ -1011,6 +1027,7 @@ export class MapView {
     }
   }
 
+  /** 耐久度のバー（マスの上の方。減るほど赤く） */
   private drawDurability(g: Graphics, x: number, y: number, f: number): void {
     const px = x * TILE + 3, py = y * TILE + 2, wd = TILE - 6;
     g.rect(px - 0.5, py - 0.5, wd + 1, 4).fill({ color: 0x1a1410, alpha: 0.75 });
@@ -1399,6 +1416,11 @@ export class MapView {
       s.body.rotation = lying ? Math.PI / 2 : 0;
       s.body.alpha = c.asleep ? 0.8 : c.downed ? 0.6 : 1;
       tuckIn(s.body, bed);
+      // 逃走して隠れている間は縮こまる（足もとを基準に縦に縮めて、小さく震える）
+      const cower = c.job?.kind === 'flee' && c.job.stage === 1 && !c.path.length && !lying;
+      s.body.scale.y = cower ? COWER_SCALE : 1;
+      s.body.y = cower ? FOOT_DY * (1 - COWER_SCALE) : 0;
+      s.body.x = cower ? Math.sin(now / 45) * 0.6 : 0;
       s.flag.visible = c.drafted;
       syncJobMarks(s, c.magic);
       syncAura(s, (boostOn(c.magic) || !!c.magic?.spells.overdrive?.on) && !c.asleep && !c.downed, now, s.body); // 身体強化・超強化
@@ -1474,6 +1496,20 @@ export class MapView {
       };
       for (const c of world.colonists) if (!c.downed && !c.drafted) gauge(workGauge(world, c.x, c.y, c.job));
       for (const a of world.animals) if (a.summon?.job && !a.gone) gauge(workGauge(world, a.x, a.y, a.summon.job));
+    }
+    // 照準: 狙っている相手へ細い線（近接は印だけ）。輪は撃つ直前ほど小さく
+    if (this.cam.scale > MARKER_FULL) {
+      const aimMark = (u: { x: number; y: number; aim?: Aim }, color: number) => {
+        if (!aiming(world, u)) return;
+        const a = u.aim!;
+        const x1 = (u.x + 0.5) * TILE, y1 = (u.y + 0.5) * TILE, x2 = (a.x + 0.5) * TILE, y2 = (a.y + 0.5) * TILE;
+        if (Math.hypot(a.x - u.x, a.y - u.y) > 1.5) fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1, color, alpha: 0.45 });
+        const r = 3 + Math.min(5, Math.max(0, a.until - world.tick) / 8);
+        fx.circle(x2, y2, r).stroke({ width: 1.2, color, alpha: 0.8 });
+      };
+      for (const c of world.colonists) if (!c.downed) aimMark(c, 0x8ad8ff);
+      for (const e of world.enemies) aimMark(e, 0xff6a50);
+      for (const a of world.animals) if (!a.gone && !a.downed) aimMark(a, a.tame ? 0x8ad8ff : 0xffb050);
     }
     for (const f of world.effects) {
       const x1 = (f.x1 + 0.5) * TILE, y1 = (f.y1 + 0.5) * TILE, x2 = (f.x2 + 0.5) * TILE, y2 = (f.y2 + 0.5) * TILE;

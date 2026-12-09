@@ -18,9 +18,9 @@ import { dressStarter } from './apparel';
 import { BANDIT_NAMES, ENEMY_BY_KEY, RAID_TYPES } from '../data/enemies';
 import { THING_BY_KEY, maxHp } from '../data/things';
 import { findPath, type PathGrid } from './pathfind';
-import type { ItemStack, Thing } from './types';
+import type { Aim, ItemStack, Thing } from './types';
 import { TICKS_PER_DAY } from '../core/time';
-import { attack, attackAnimal, dist, inReach, statsOf } from './combat';
+import { aimed, attack, attackAnimal, dist, inReach, statsOf } from './combat';
 import type { World } from './world';
 import { newColonist } from './world';
 import type { Colonist } from './types';
@@ -45,6 +45,10 @@ export function enemyCorpse(w: World, e: Enemy): void {
 export type EnemyState = 'raid' | 'downed' | 'flee' | 'prisoner';
 
 export interface Enemy {
+  /** 重ならないようにずらされて歩いている（src/sim/stand.ts） */
+  nudge?: boolean;
+  /** 攻撃の照準（src/sim/combat.ts の aimed） */
+  aim?: Aim;
   /** インベントリ（持ち物。src/sim/inventory.ts） */
   inv?: ItemStack[];
   id: number;
@@ -470,6 +474,11 @@ export function tickEnemy(e: Enemy, w: World): void {
     e.state = 'flee';
     return;
   }
+  // ほかのポーンと重ならないようにずらされた: 歩き切る（src/sim/stand.ts）
+  if (e.nudge) {
+    if (step(e, w)) return;
+    e.nudge = undefined;
+  }
   if (e.steal) return stealStep(e, w);
   if (e.dropped && pickupWeapon(e, w)) return;
   const s = statsOf(e);
@@ -483,7 +492,7 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (beast) {
     if (inReach(w, e, beast, s.range) && e.moveProgress >= 1) {
       e.path = [];
-      if (e.cooldown <= 0) attackAnimal(w, e, beast);
+      if (e.cooldown <= 0 && aimed(w, e, beast, s.cooldown)) attackAnimal(w, e, beast);
       return;
     }
     if (step(e, w)) return;
@@ -518,7 +527,7 @@ export function tickEnemy(e: Enemy, w: World): void {
     if (inReach(w, e, tur, Math.max(1.5, s.range)) && e.moveProgress >= 1) {
       e.path = [];
       e.breachId = undefined;
-      if (e.cooldown <= 0) {
+      if (e.cooldown <= 0 && aimed(w, e, tur, s.cooldown)) {
         e.cooldown = s.cooldown;
         w.effects.push({ x1: e.x, y1: e.y, x2: tur.x, y2: tur.y, kind: s.role, until: w.tick + 12 });
         w.damageThing(tur, Math.max(1, Math.round(s.damage * (0.8 + w.rng.next() * 0.4))), e.name);
@@ -532,7 +541,7 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (target && inReach(w, e, target, s.range) && e.moveProgress >= 1) {
     e.path = [];
     e.breachId = undefined;
-    if (e.cooldown <= 0) {
+    if (e.cooldown <= 0 && aimed(w, e, target, s.cooldown)) {
       if ('needs' in target) attack(w, e, target);
       else attackAnimal(w, e, target);
     }
@@ -600,7 +609,7 @@ function breach(e: Enemy, w: World, goal: number): boolean {
   const [tx, ty] = w.xy(e.breachTile!);
   if (Math.max(Math.abs(tx - e.x), Math.abs(ty - e.y)) <= 1) {
     e.path = [];
-    if (e.cooldown <= 0) hitThing(w, e, th, tx, ty);
+    if (e.cooldown <= 0 && aimed(w, e, th, statsOf(e).cooldown)) hitThing(w, e, th, tx, ty);
     return true;
   }
   const p = w.path(w.idx(e.x, e.y), e.breachTile!, true, false);

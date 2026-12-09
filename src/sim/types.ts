@@ -77,8 +77,8 @@ export interface Thing {
   feed?: number; // 餌箱の中身（満腹何回分か）
   meatFeed?: number; // 餌箱の肉の餌（肉食・雑食が食べる）
   prisoner?: boolean; // 捕虜用ベッド
-  cool?: number; // 罠・守りの魔晶が次に動ける tick
-  acc?: number; // 魔力の泉にたまった液化マナ（1以上で地面に出す）・魔石錬成釜の進み
+  cool?: number; // 罠・守りの魔晶が次に動ける tick・魔力の泉が次に液化マナを出す tick
+  acc?: number; // 魔力の泉にたまった液化マナ（1日ごとにまとめて地面に出す）・魔石錬成釜の進み
   q?: number; // 品質 -2..4（家具・彫刻。省略 = 標準。src/data/quality.ts）
   rot?: number; // 向き 0=下 1=左 2=上 3=右（DIRS）。大きい物は (x,y) が左上
   /** 耐久度（省略 = 満タン。src/data/things.ts の maxHp） */
@@ -146,7 +146,26 @@ export interface Needs {
 
 export type Gender = 'male' | 'female' | 'none';
 
+/** 照準（攻撃の前に狙っている間）。id: 相手（壁などは物の id）・until: 撃てる tick・seen: 最後に狙い続けた tick・x,y: 相手の位置（絵の線） */
+export interface Aim {
+  id: number;
+  until: number;
+  seen: number;
+  x: number;
+  y: number;
+}
+
+/** 命令モード以外で敵を見つけたときの対応。無関心: 攻撃されるまで無視・逃走: 離れて屋内に隠れる・戦闘: 積極的に攻撃 */
+export type HostileResponse = 'ignore' | 'flee' | 'fight';
+
 export interface Colonist {
+  /** 攻撃の照準（src/sim/combat.ts の aimed） */
+  aim?: Aim;
+  /** 敵を見つけたときの対応（省略 = 逃走） */
+  hostile?: HostileResponse;
+  /** 最後に攻撃してきた相手と tick（無関心の反撃） */
+  hitBy?: number;
+  hitAt?: number;
   id: number;
   name: string;
   species: string;

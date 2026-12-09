@@ -12,7 +12,9 @@ import { findPath } from '../src/sim/pathfind';
 import { lyingBedId, needsBedRest, assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed, productCount } from '../src/sim/jobs';
 import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
-import type { Colonist, Thing } from '../src/sim/types';
+import type { Aim, Colonist, Thing } from '../src/sim/types';
+import { aimed, COMBAT_CD_MULT } from '../src/sim/combat';
+import { orderMove } from '../src/sim/colonist';
 
 /** 特性を外す（特性の効果で数値が変わらないように確かめたいとき） */
 const noTraits = (w: World) => {
@@ -105,6 +107,7 @@ describe('world', () => {
 
   it('5日間放置しても住人は食事と睡眠をとって元気', () => {
     const w = World.create(77);
+    w.nextThreatAt = Infinity; // 食事と睡眠だけを見る（襲撃で倒れると食べられない）
     let minFood = 1;
     for (let d = 0; d < 5 * 24; d++) {
       run(w, TICKS_PER_HOUR);
@@ -278,7 +281,7 @@ describe('M3b 研究', () => {
     w.addThing('researchbench', x, y);
     expect(w.canBuild('lamp')).toBe(false);
     w.research.current = 'manastone';
-    run(w, TICKS_PER_DAY);
+    run(w, TICKS_PER_DAY * 1.5); // 春のはじめは日が短く、暗い間は少し遅い
     expect(w.isResearched('manastone')).toBe(true);
     expect(w.canBuild('lamp')).toBe(true);
     expect(w.canResearch('climate')).toBe(true);
@@ -1462,7 +1465,8 @@ describe('ゾーン', () => {
 
   it('優先度の高い備蓄所へ先に置き、あとから高い備蓄所ができたら運び直す', () => {
     const w = flat();
-    const c = w.colonists[0];
+    const c0 = w.colonists[0];
+    const c = { x: c0.x, y: c0.y }; // 最初の位置で塗る（住人は動くので）
     w.paintZone('stockpile', rect(w, c.x + 2, c.y, c.x + 3, c.y + 1));
     const mid = w.zoneAt(w.idx(c.x + 2, c.y))!;
     w.paintZone('stockpile', rect(w, c.x + 8, c.y, c.x + 9, c.y + 1));
@@ -2337,7 +2341,7 @@ describe('狩猟・死体・解体・弔い', () => {
     a.y = a.fromY = y;
     a.path = [];
     a.huntWanted = true;
-    run(w, 8000);
+    run(w, 16000); // 照準・命中率の調整で狩りは時間がかかる
     expect(a.gone).toBe(true);
     expect(corpses(w, 'corpse_hare').length).toBe(1);
   });
@@ -3924,7 +3928,7 @@ describe('襲撃の改修（語り部・弱い武器・家畜・略奪）', () =
     Object.assign(e, { x: a.x + 1, y: a.y, fromX: a.x + 1, fromY: a.y, path: [], cooldown: 0, weapon: 'club' });
     e.leaveAt = Infinity;
     w.raidGroups = {}; // 略奪に移らないように
-    for (let k = 0; k < 400 && !a.downed && !a.gone; k++) tickEnemy(e, w);
+    for (let k = 0; k < 400 && !a.downed && !a.gone; k++) (w.tick++, tickEnemy(e, w)); // 照準は tick で進む
     expect(e.targetId === a.id || a.downed || a.gone).toBe(true);
     expect(a.health.injuries.length > 0 || a.downed || a.gone).toBe(true);
     if (!a.downed && !a.gone) expect(a.fightId).toBe(e.id);
@@ -4011,7 +4015,7 @@ describe('射線', () => {
     expect(c.cooldown).toBe(0); // 撃っていない（撃てば外れてもクールダウンが入る）
     // 壁をどければ撃つ
     for (let dy = -3; dy <= 3; dy++) w.removeThing(w.mainGrid[w.idx(c.x + 3, c.y + dy)]);
-    for (let k = 0; k < 5; k++) w.step();
+    for (let k = 0; k < 60; k++) w.step(); // 照準（攻撃の間隔の1/3）のあとで撃つ
     expect(c.cooldown).toBeGreaterThan(0);
   });
 });
@@ -8180,5 +8184,102 @@ describe('魔工学（魔工学台・魔法回路・マナウィーブ・安定�
     const net = w.aether.net(w.aether.netAt[w.idx(x + 1, y + 1)])!;
     expect(net.supply).toBe(2400);
     expect(w.aether.powered.has(g.id)).toBe(true);
+  });
+});
+
+describe('調整（泉のまとめ出し・季節の日の長さ・敵への対応・立ち位置・照準）', () => {
+  it('魔力の泉は置いてから1日ごとにまとめて液化マナを出す', () => {
+    const w = World.create(71);
+    const [hx, hy] = w.home();
+    const [x, y] = w.findWalkableNear(hx + 3, hy + 3);
+    const well = w.addThing('manawell', x, y);
+    const before = w.countItem('liquidmana');
+    run(w, TICKS_PER_DAY - 200);
+    expect(w.countItem('liquidmana')).toBe(before); // まだ出ない
+    expect(well.acc!).toBeGreaterThan(15);
+    run(w, 400);
+    expect(w.countItem('liquidmana') - before).toBeGreaterThanOrEqual(19); // 1日ぶんまとめて
+    expect(well.acc!).toBeLessThan(1);
+  });
+
+  it('夏は日が長く、冬は短い（明るさはなめらかに変わる）', () => {
+    const summer = 0.375, winter = 0.875;
+    expect(darkness(5.5 / 24, summer)).toBeLessThan(0.5); // 夏の朝5時半はもう明るい
+    expect(darkness(5.5 / 24, winter)).toBe(1); // 冬はまだ真っ暗
+    expect(darkness(17.5 / 24, winter)).toBeGreaterThan(0.5); // 冬の夕方は早く暗い
+    expect(darkness(17.5 / 24, summer)).toBe(0);
+    const d1 = darkness(18 / 24), d2 = darkness(18.1 / 24);
+    expect(d2 - d1).toBeLessThan(0.1);
+    expect(darkness(0.5)).toBe(0);
+    expect(darkness(0)).toBe(1);
+  });
+
+  it('攻撃の前に照準時間（攻撃の間隔の1/3）がかかる', () => {
+    const w = World.create(72);
+    const u: { aim?: Aim } = {};
+    const t = { id: 999, x: 1, y: 1 };
+    let n = 0;
+    while (!aimed(w, u, t, 90)) (w.tick++, n++);
+    expect(n).toBe(30);
+    // 相手が変わればやり直し
+    expect(aimed(w, u, { ...t, id: 998 }, 90)).toBe(false);
+  });
+
+  it('クールダウン1.2倍・命中率0.7倍', () => {
+    const w = World.create(73);
+    const c = w.colonists[0];
+    c.traits = [];
+    c.gear.weapon = { def: 'sword', q: 0 } as any;
+    const s = statsOf(c);
+    expect(s.cooldown).toBe(Math.round(70 * COMBAT_CD_MULT));
+    expect(s.accuracy).toBeLessThan(0.87 * 0.75 * 1.0);
+  });
+
+  it('敵への対応: 逃走（初期値）は隠れ、戦闘は体力が減っても戦い、無関心は攻撃されるまで仕事を続ける', () => {
+    const w = World.create(74);
+    spawnRaid(w, 'bandits', 1);
+    const e = w.enemies[0];
+    const [c1, c2, c3] = w.colonists;
+    for (const c of w.colonists) c.job = null;
+    // 3人のそばに敵を置く
+    e.x = e.fromX = c1.x + 5;
+    e.y = e.fromY = c1.y;
+    c2.hostile = 'fight';
+    c3.hostile = 'ignore';
+    c2.needs.hp = 20; // 体力が少なくても戦う
+    for (let i = 0; i < 31; i++) w.step();
+    expect(c1.hostile ?? 'flee').toBe('flee');
+    expect(c1.job?.kind).toBe('flee');
+    expect(c2.job?.kind).toBe('fight');
+    expect(c3.job?.kind).not.toBe('fight');
+    expect(c3.job?.kind).not.toBe('flee');
+    // 攻撃されると無関心でも反撃する
+    c3.hitBy = e.id;
+    c3.hitAt = w.tick;
+    c3.job = null;
+    for (let i = 0; i < 31; i++) w.step();
+    expect(c3.job?.kind).toBe('fight');
+  });
+
+  it('同じマスへの移動命令は近くの空きマスに止まる・重なって止まったポーンはずれる', () => {
+    const w = World.create(75);
+    const [a, b] = w.colonists;
+    setDrafted(a, w, true);
+    setDrafted(b, w, true);
+    const [tx, ty] = w.findWalkableNear(a.x + 3, a.y);
+    expect(orderMove(a, w, tx, ty)).toBe(true);
+    expect(orderMove(b, w, tx, ty)).toBe(true);
+    run(w, 600);
+    expect(a.x === b.x && a.y === b.y).toBe(false);
+    expect(Math.max(Math.abs(b.x - tx), Math.abs(b.y - ty))).toBeLessThanOrEqual(1);
+    // 倒れたポーンも重ならない
+    const c = w.colonists[2];
+    setDrafted(c, w, false);
+    woundDown(w, c);
+    c.x = c.fromX = a.x;
+    c.y = c.fromY = a.y;
+    c.path = [];
+    run(w, 60);
+    expect(c.x === a.x && c.y === a.y).toBe(false);
   });
 });

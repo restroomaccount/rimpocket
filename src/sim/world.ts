@@ -1,6 +1,7 @@
+import { STAND_INTERVAL, unstackPawns } from './stand';
 import { boostOf, cancelCast, normalizeMagic } from './magic';
 import { Rng } from '../core/rng';
-import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness } from '../core/time';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness, darknessAt } from '../core/time';
 import { GIVEN_NAMES, SPECIES } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
@@ -66,7 +67,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 51;
+export const SAVE_VERSION = 52;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -928,6 +929,7 @@ export class World implements PathGrid {
       this.updateRoomTemps();
       this.spoilFood();
     }
+    if (this.tick % STAND_INTERVAL === 0) unstackPawns(this);
     if (this.tick % TICKS_PER_HOUR === 0) this.fadeFilth();
     if (this.tick % TICKS_PER_HOUR === 0) this.sproutPlants();
     if (this.tick >= this.nextWildAt) {
@@ -1330,7 +1332,7 @@ export class World implements PathGrid {
   // ---------- 明るさ ----------
   /** 日光の明るさ（0〜1） */
   sunlight(): number {
-    return 1 - darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
+    return 1 - darknessAt(this.tick);
   }
   /** 明かりの届き方（中心は1、半径の端で0.45） */
   private static lampLight(d: number, r: number): number {
@@ -1400,7 +1402,7 @@ export class World implements PathGrid {
       const used = this.aether.benchUsed.get(th.id);
       return used !== undefined && this.tick - used <= PLANT_INTERVAL * 2 ? 'run' : 'idle';
     }
-    return this.wantsRun(th, darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY)) ? 'run' : null;
+    return this.wantsRun(th, darknessAt(this.tick)) ? 'run' : null;
   }
   private updateRoomTemps(): void {
     this.ensureRooms();
@@ -1430,7 +1432,7 @@ export class World implements PathGrid {
   }
   /** 動いている設備を集める。consume: たいまつの燃料を減らし、錬成釜を進める */
   private collectActiveMagic(consume: boolean): World['activeMagic'] {
-    const dark = darkness((this.tick % TICKS_PER_DAY) / TICKS_PER_DAY);
+    const dark = darknessAt(this.tick);
     const next: World['activeMagic'] = { light: [], climate: [], growth: [], heal: [], guard: [], forge: [], bench: [] };
     for (const th of this.things.values()) {
       const m = THING_BY_KEY[th.def].magic;
@@ -1472,13 +1474,16 @@ export class World implements PathGrid {
     }
     return sp.perDay + Math.min(sp.maxBonus, veins * sp.perVein);
   }
+  /** 泉の中にためて、置いてから1日ごとにまとめて地面に出す（運ぶ手間を減らす）。th.cool: 次に出す tick */
   private tickSpring(th: Thing): void {
     th.acc = (th.acc ?? 0) + (this.springRate(th) * PLANT_INTERVAL) / TICKS_PER_DAY;
-    if (th.acc >= 1) {
-      const n = Math.floor(th.acc);
-      th.acc -= n;
-      this.dropItem(th.x, th.y, 'liquidmana', n);
-    }
+    th.cool ??= this.tick + TICKS_PER_DAY;
+    if (this.tick < th.cool) return;
+    th.cool += TICKS_PER_DAY;
+    const n = Math.floor(th.acc);
+    if (n <= 0) return;
+    th.acc -= n;
+    this.dropItem(th.x, th.y, 'liquidmana', n);
   }
   /** 魔石作業台で1tick作業したときの速さの倍率（エーテルが来ていれば速い。来ていなければ1） */
   benchEnergy(th: Thing): number {

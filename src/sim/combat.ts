@@ -1,7 +1,7 @@
 import { FISTS, GEAR_BY_KEY, gearOf, type GearDef, type Role } from '../data/gear';
 import { quality } from '../data/quality';
 import { ENEMY_BY_KEY } from '../data/enemies';
-import type { Colonist, Thing } from './types';
+import type { Aim, Colonist, Thing } from './types';
 import type { Enemy } from './enemies';
 import type { World } from './world';
 import { gainXp } from './colonist';
@@ -21,6 +21,38 @@ import { PART_BY_KEY, armMult, eyeMult, hpPct, legMult, partName, type WoundKind
 import { parried } from './paladin';
 import { shadeAcc } from './shadow';
 export type Unit = Colonist | Enemy;
+
+/** 攻撃の間隔の倍率（戦闘をゆっくりにする。魔法の詠唱・守りの魔晶は別） */
+export const COMBAT_CD_MULT = 1.2;
+/** 命中率の倍率 */
+export const COMBAT_ACC_MULT = 0.7;
+/** 照準の長さ（攻撃の間隔に対する割合） */
+export const AIM_SHARE = 1 / 3;
+/** これより長く狙い続けなかったら（動いた・別のことをした）照準をやり直す */
+const AIM_GAP = 30;
+
+/**
+ * 照準: 攻撃できる（クールダウンが明けた・届く）ときに毎 tick 呼ぶ。はじめて呼ばれたら狙い始め、
+ * 攻撃の間隔×AIM_SHARE たったら true（そこで攻撃する）。相手が変わったり、しばらく狙い続けなかったらやり直し
+ */
+export function aimed(w: World, u: { aim?: Aim }, target: { id: number; x: number; y: number }, cooldown: number): boolean {
+  const a = u.aim;
+  if (!a || a.id !== target.id || w.tick - a.seen > AIM_GAP) {
+    const t = Math.max(1, Math.round(cooldown * AIM_SHARE));
+    u.aim = { id: target.id, until: w.tick + t, seen: w.tick, x: target.x, y: target.y };
+    return false;
+  }
+  a.seen = w.tick;
+  a.x = target.x;
+  a.y = target.y;
+  if (w.tick < a.until) return false;
+  u.aim = undefined;
+  return true;
+}
+/** 狙っている最中か（絵・移動の判断） */
+export function aiming(w: World, u: { aim?: Aim }): boolean {
+  return !!u.aim && w.tick - u.aim.seen <= AIM_GAP;
+}
 export const isColonist = (u: Unit): u is Colonist => 'needs' in u;
 
 export interface CombatStats {
@@ -73,8 +105,8 @@ export function statsOf(u: Unit): CombatStats {
       weaponName: wd.name,
       damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
       range: wd.range!,
-      cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1)),
-      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h) * curseAcc(u),
+      cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1) * COMBAT_CD_MULT),
+      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h) * curseAcc(u) * COMBAT_ACC_MULT,
       armor: Math.min(ARMOR_CAP, (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor),
       evasion: xd?.evasion ?? 0,
       moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
@@ -92,8 +124,8 @@ export function statsOf(u: Unit): CombatStats {
     weaponName: wd?.name ?? 'きば・体当たり',
     ...atk,
     damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
-    accuracy: atk.accuracy * curseAcc(u),
-    cooldown: Math.round(atk.cooldown * quickCooldown(u) * (erole === 'melee' ? enhanceCd(u) : 1)),
+    accuracy: atk.accuracy * curseAcc(u) * COMBAT_ACC_MULT,
+    cooldown: Math.round(atk.cooldown * quickCooldown(u) * (erole === 'melee' ? enhanceCd(u) : 1) * COMBAT_CD_MULT),
     armor: u.armor ? gearOf({ def: u.armor, stuff: u.armorStuff }).armor ?? 0 : 0,
     evasion: 0,
     moveMult: (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
@@ -161,6 +193,7 @@ export function skyAccuracy(w: World): number {
 export function attack(w: World, a: Unit, t: Unit): void {
   const sa = statsOf(a), st = statsOf(t);
   a.cooldown = sa.cooldown;
+  if (isColonist(t)) (t.hitBy = a.id), (t.hitAt = w.tick); // 無関心の住人の反撃
   w.effects.push({ x1: a.x, y1: a.y, x2: t.x, y2: t.y, kind: sa.role, until: w.tick + 14 });
   if (isColonist(a)) {
     const sk = ROLE_SKILL[sa.role];

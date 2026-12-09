@@ -12,7 +12,7 @@ import { resolveCost } from '../data/stuff';
 import { CORPSE_BONES_DAYS, CORPSE_ROT_DAYS, ITEM_BY_KEY, MEAL_TIER_NAME, carryLimit, corpseStage, fmtKg, itemName, itemStuff, packKey, stackName, unpackDef } from '../data/items';
 import { RECIPE_BY_KEY, ingredientName, productOf, recipeLabel, recipeSkill } from '../data/recipes';
 import { GRAVE_DAYS } from '../data/things';
-import { TICKS_PER_DAY } from '../core/time';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { summonerOf, summonHoursLeft, summonStats, summonStatus } from '../sim/summon';
 import { BREATH_RANGE, UNDEAD_STAGE_MULT } from '../data/spells';
 import { freeUndead, undeadStats, undeadStatus } from '../sim/necro';
@@ -22,7 +22,8 @@ import { assignBed, bedOwner, canHunt, freeGraves, tameFeedCount } from '../sim/
 import { BUTCHER_MEAT_MULT, CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { DIRECT_SPEED_SKILLS, SKILL_NAME, MAX_SKILL, SKILLS, skillSpeed, workLabel, xpToNext } from '../data/work';
-import { activeThoughts, activityLabel, carryKg, colonistBuild } from '../sim/colonist';
+import { activeThoughts, activityLabel, carryKg, colonistBuild, HOSTILE_RESPONSES } from '../sim/colonist';
+import { HostileButtons } from './HostileButtons';
 import type { Colonist, Designation, ItemStack, Thing } from '../sim/types';
 import { reactorPerDay, type AetherNet } from '../sim/aether';
 import { DARK_LIGHT, type World } from '../sim/world';
@@ -232,7 +233,6 @@ function GearRow({ game, c, slot }: { game: Game; c: Colonist; slot: Slot }) {
 }
 import { GENDER_MARK, GENDER_NAME, PASSION_MARK, PASSION_NAME, birthdayLabel } from '../sim/bio';
 import { fights, masterOf, trainLv, type Animal } from '../sim/animals';
-import { TICKS_PER_HOUR } from '../core/time';
 
 /** 攻撃されたときの反撃のしやすさ */
 function temperLabel(r: number): string {
@@ -591,6 +591,10 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
         </button>
       </div>
       {c.drafted && <p class="small hint">マップをタップで移動・敵をタップで攻撃。命令モード中は食事も睡眠もとりません</p>}
+      <p class="small hostile-row">
+        敵を見つけたら <HostileButtons game={game} cs={[c]} />
+        <span class="muted"> {HOSTILE_RESPONSES.find((r) => r.key === (c.hostile ?? 'flee'))!.desc}</span>
+      </p>
       <SpellBar game={game} c={c} />
       {c.downed && !c.tended && <p class="small neg">{bleedRate(c.health) > 0 ? '出血中！ 医療係が手当てしないと力尽きます' : '医療係の手当てを待っています'}</p>}
       <div class="bars">
@@ -749,7 +753,7 @@ function thingStatus(w: World, th: Thing): string {
   if (d.table) return 'テーブルの方を向いた椅子を隣に置くと、座って食事・くつろげる';
   if (d.joy) return `娯楽家具：${d.joy.label}（娯楽が1時間に${Math.round(d.joy.perHour * 100)}%回復${d.joy.thought ? '・入ると気分アップ' : ''}）`;
   if (d.antenna) return '魔石錬成釜の隣（上下左右）に置くと、釜の生産間隔が0.5日縮む（燃料は不要）';
-  if (d.spring) return `1日に液化マナ 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える） ・ たまり ${Math.floor((th.acc ?? 0) * 100)}%`;
+  if (d.spring) return `1日に液化マナ 約${w.springRate(th).toFixed(1)}個が湧く（近くの魔石の鉱脈で増える）。置いてから1日ごとにまとめて出す ・ いま${Math.floor(th.acc ?? 0)}個たまっている${th.cool !== undefined ? `（あと${Math.max(0, (th.cool - w.tick) / TICKS_PER_HOUR).toFixed(1)}時間で出る）` : ''}`;
   if (d.trap) return (th.cool ?? 0) > w.tick ? `再装填中（敵が踏むとダメージ${d.trap.damage}前後）` : `準備よし（敵が踏むとダメージ${d.trap.damage}前後。住人はかからない）`;
   if (d.animalBed) {
     const user = w.animals.find((a) => a.tame && !a.gone && a.bedId === th.id);
