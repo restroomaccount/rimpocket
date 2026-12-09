@@ -21,7 +21,6 @@ import { negotiatorOf, traderPresent } from '../sim/visitors';
 import { TradeModal, TradeStartModal } from './TradeModal';
 import { ScheduleModal } from './ScheduleModal';
 import { EventsModal } from './EventsModal';
-import { NewGameModal } from './NewGameModal';
 import { LooksModal } from './LooksModal';
 import { TraitsModal } from './TraitsModal';
 import { moodColor } from './Bar';
@@ -335,7 +334,6 @@ export function Modals({ game }: { game: Game }) {
   if (game.modal === 'trade') return <TradeModal game={game} />;
   if (game.modal === 'tradeStart') return <TradeStartModal game={game} />;
   if (game.modal === 'events') return <EventsModal game={game} />;
-  if (game.modal === 'newgame') return <NewGameModal game={game} />;
   if (game.modal === 'looks') return <LooksModal game={game} />;
   if (game.modal === 'traits') return <TraitsModal game={game} />;
   if (game.modal === 'apparel') return <ApparelModal game={game} />;

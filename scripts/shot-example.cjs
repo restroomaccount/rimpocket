@@ -8,6 +8,8 @@ const { chromium, devices } = require('playwright');
   p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:4173/');
   await p.waitForTimeout(2500);
+  await p.click('.splash');                       // 起動画面をタップ
+  await p.click('.wood:has-text("新規ゲーム")');   // タイトル→開拓地選び
   await p.click('.btn.go');
   await p.waitForTimeout(800);
   await p.click('.tabs button:has-text("システム")');

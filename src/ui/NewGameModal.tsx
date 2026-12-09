@@ -38,17 +38,13 @@ function MapPreview({ seed, biome }: { seed: number; biome: string }) {
   return <canvas ref={ref} width={100} height={100} class="map-preview" />;
 }
 
-export function NewGameModal({ game }: { game: Game }) {
-  const first = game.firstRun;
-  const [biome, setBiome] = useState(game.world.biome ?? 'temperate');
+/** 開拓地選び（タイトルの「新規ゲーム」から） */
+export function NewGameModal({ game, onBack, hasAutosave }: { game: Game; onBack: () => void; hasAutosave: boolean }) {
+  const [biome, setBiome] = useState('temperate');
   const [seed, setSeed] = useState(randSeed);
-  const close = () => game.openModal(null);
   const start = () => {
-    if (!first && !confirm('今のコロニーを破棄して新しく始めますか？')) return;
     game.newGame(seed, biome);
-    game.firstRun = false;
-    game.openModal(null);
-    game.setSpeed(1);
+    game.enterGame(1);
   };
   const b = BIOME_BY_KEY[biome];
   const tr = tempRange(biome);
@@ -57,7 +53,7 @@ export function NewGameModal({ game }: { game: Game }) {
       <div class="modal newgame" onClick={(e) => e.stopPropagation()}>
         <div class="row-between">
           <h2>開拓地をえらぶ</h2>
-          {!first && <button class="close static" onClick={close} aria-label="閉じる">✕</button>}
+          <button class="close static" onClick={onBack} aria-label="もどる">✕</button>
         </div>
         <div class="ng-top">
           <MapPreview seed={seed} biome={biome} />
@@ -79,6 +75,7 @@ export function NewGameModal({ game }: { game: Game }) {
           ))}
         </div>
         <p class="muted small">植物は0℃以下では育ちません。寒い土地では温調の魔晶で温めた部屋の中に畑を作るのも手です。</p>
+        {hasAutosave && <p class="small warn-note">自動セーブの枠は新しいコロニーで上書きされます。今のコロニーを残したいときは、先にロードしてスロットにセーブしてください。</p>}
         <button class="btn wide go" onClick={start}>この土地ではじめる</button>
       </div>
     </div>

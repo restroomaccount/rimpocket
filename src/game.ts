@@ -110,13 +110,14 @@ export class Game {
   tabCategory: Record<string, string> = {};
   /** 下のパネルで開いているタブ */
   tab: 'residents' | 'build' | 'manage' | 'system' = 'residents';
-  modal: 'priorities' | 'schedule' | 'research' | 'researchDone' | 'equip' | 'trade' | 'tradeStart' | 'events' | 'newgame' | 'looks' | 'traits' | 'apparel' | null = null;
+  modal: 'priorities' | 'schedule' | 'research' | 'researchDone' | 'equip' | 'trade' | 'tradeStart' | 'events' | 'looks' | 'traits' | 'apparel' | null = null;
   /** 直近に完了した研究（お知らせ用） */
   researchDone: string | null = null;
   /** カメラが追いかける住人（0 = なし） */
   followId = 0;
   /** はじめての起動（開拓地選びが終わるまで） */
-  firstRun = false;
+  /** 画面: 起動直後の「タップで開始」→ タイトル → ゲーム本編 */
+  screen: 'splash' | 'title' | 'game' = 'splash';
   /** 装備モーダル: 対象の住人と枠 */
   equipTarget: { colonistId: number; slot: Slot } | null = null;
   /** 取引モーダルの相手 */
@@ -177,6 +178,8 @@ export class Game {
   }
 
   update(dtSec: number): number {
+    // タイトル画面などでは時間を進めない（自動セーブもしない）
+    if (this.screen !== 'game') return 0;
     const dt = Math.min(dtSec, 0.25);
     this.acc += dt * TICKS_PER_SECOND * this.speed;
     let steps = Math.floor(this.acc);
@@ -361,6 +364,8 @@ export class Game {
 
   /** 自動セーブ（枠0）。手動セーブは saveSlot を使う */
   async save(auto = true): Promise<void> {
+    // タイトル画面の間は自動セーブ枠を上書きしない
+    if (this.screen !== 'game') return;
     this.lastAutosave = Date.now();
     try {
       await storage.set(SAVE_KEY, this.exportSave());
@@ -419,28 +424,39 @@ export class Game {
     this.addLog(`新しいコロニーを開拓しました（${BIOME_BY_KEY[biome].name}・シード ${seed}）`);
   }
 
-  static async boot(): Promise<Game> {
-    let world: World | null = null;
-    let note = '';
+  /** タイトルからゲーム本編へ */
+  enterGame(speed: Speed = 1): void {
+    this.screen = 'game';
+    this.lastAutosave = Date.now();
+    this.setSpeed(speed);
+  }
+
+  /** ゲーム本編からタイトルへ（セーブはしない） */
+  toTitle(): void {
+    this.openModal(null);
+    this.setSpeed(0);
+    this.selection = null;
+    this.tool = null;
+    this.pending = null;
+    this.spellAim = null;
+    this.screen = 'title';
+    this.changed.emit();
+  }
+
+  /** 自動セーブがあるか（タイトルの「つづきから」用） */
+  async hasAutosave(): Promise<boolean> {
     try {
-      const text = await storage.get(SAVE_KEY);
-      if (text) {
-        world = World.deserialize(JSON.parse(text));
-        note = 'セーブデータから再開しました';
-      }
-    } catch (e) {
-      note = `セーブの読み込みに失敗したため新規開始します: ${(e as Error).message}`;
+      return !!(await storage.get(SAVE_KEY));
+    } catch {
+      return false;
     }
-    const seed = (Math.random() * 2 ** 32) >>> 0;
-    const game = new Game(world ?? World.create(seed));
-    if (world) game.addLog(note);
-    else {
-      // はじめての起動: 開拓地選びから
-      if (note) game.addLog(note);
-      game.setSpeed(0);
-      game.firstRun = true;
-      game.modal = 'newgame';
-    }
+  }
+
+  static async boot(): Promise<Game> {
+    // 中身はタイトルで「つづきから／ロード／新規」を選んだときに差し替える。
+    // ここではマップ表示の初期化用に仮の世界を作るだけ
+    const game = new Game(World.create((Math.random() * 2 ** 32) >>> 0));
+    game.setSpeed(0);
 
     const flush = () => void game.save(true);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());

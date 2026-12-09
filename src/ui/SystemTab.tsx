@@ -59,9 +59,11 @@ function SaveView({ game }: { game: Game }) {
       <div class="btn-row">
         <button
           class="btn danger"
-          onClick={() => game.openModal('newgame')}
+          onClick={() => {
+            if (confirm('タイトルへ戻ります。\nセーブしていない進行は失われます（自動セーブは最後に保存された時点のまま）。よろしいですか？')) game.toTitle();
+          }}
         >
-          新規ゲーム
+          タイトルへ戻る
         </button>
       </div>
       <div class="btn-row">
