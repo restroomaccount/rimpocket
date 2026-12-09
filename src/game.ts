@@ -260,7 +260,7 @@ export class Game {
     const t = this.tool, p = this.pending;
     if (!p || t?.kind !== 'build') return null;
     if (t.pack && this.world.packsAvailable(t.def, t.stuff) <= 0) return `しまってある${thingName({ def: t.def, stuff: t.stuff })}がありません`;
-    return this.world.placeProblem(t.def, p.x, p.y, t.rot ?? 0, t.moveId || t.pack ? -1 : 0, t.stuff);
+    return t.moveId ? this.world.reinstallProblem(t.moveId, p.x, p.y, t.rot ?? 0) : this.world.placeProblem(t.def, p.x, p.y, t.rot ?? 0, t.pack ? -1 : 0, t.stuff);
   }
   confirmPending(): void {
     const p = this.pending;

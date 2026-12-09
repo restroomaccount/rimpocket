@@ -1752,22 +1752,43 @@ export class World implements PathGrid {
     for (const th of this.things.values()) if (th.bp?.from === id) return th;
     return undefined;
   }
-  /** 再設置の行き先を決める（前の予定は取り消し） */
+  /**
+   * 再設置の行き先に置けない理由（置けるなら null）。元の家具が今あるマスと、前に決めた行き先には重なってよい
+   * （2×2 を1マスずらす・その場で回す）。元と同じ場所・向きは置けない
+   */
+  reinstallProblem(id: number, x: number, y: number, rot = 0): string | null {
+    const th = this.things.get(id);
+    if (!th || !this.canReinstall(th)) return '再設置できません';
+    const r = THING_BY_KEY[th.def].rotatable ? rot : 0;
+    if (th.x === x && th.y === y && (th.rot ?? 0) === r) return 'いまと同じ場所です';
+    // 前に決めた行き先の設計図のマスは空いているものとして調べる
+    const old = this.reinstallOf(id);
+    const freed = old ? this.tilesOf(old).filter((i) => this.mainGrid[i] === old.id) : [];
+    for (const i of freed) this.mainGrid[i] = 0;
+    const p = this.placeProblem(th.def, x, y, rot, id);
+    for (const i of freed) this.mainGrid[i] = old!.id;
+    return p;
+  }
+  /** 再設置の行き先を決める（前の予定は取り消し）。行き先の設計図は、元の家具と重なるマスを取り外すまで元の家具に譲る */
   placeReinstall(id: number, x: number, y: number, rot = 0): boolean {
     const th = this.things.get(id);
-    if (!th || !this.canReinstall(th) || this.placeProblem(th.def, x, y, rot, -1)) return false;
+    if (!th || this.reinstallProblem(id, x, y, rot)) return false;
     const old = this.reinstallOf(id);
     if (old) this.cancelBlueprint(old);
     this.addThing(th.def, x, y, { bp: { delivered: {}, progress: 0, from: id }, ...(THING_BY_KEY[th.def].rotatable && rot ? { rot } : {}) });
+    const g = this.grid(THING_BY_KEY[th.def]);
+    for (const i of this.tilesOf(th)) g[i] = th.id;
     this.autoExpandHome(th.def, x, y, rot);
     return true;
   }
-  /** 元の家具を取り外して、行き先の設計図に預ける */
+  /** 元の家具を取り外して、行き先の設計図に預ける（元の家具のマスが空いたら設計図が入る） */
   uninstall(bp: Thing): void {
     const th = bp.bp?.from ? this.things.get(bp.bp.from) : undefined;
     if (!th || !bp.bp) return;
     bp.bp.held = structuredClone(th);
     this.removeThing(th.id);
+    const g = this.grid(THING_BY_KEY[bp.def]);
+    for (const i of this.tilesOf(bp)) if (!g[i]) g[i] = bp.id;
   }
   /** 行き先に据え付ける（向き・持ち主・魔石・作りかけなどはそのまま） */
   finishReinstall(bp: Thing): void {
@@ -2150,6 +2171,14 @@ export class World implements PathGrid {
       if (d.version < 34 && th.def === 'bed') continue; // 1×2 になったので後で置き直す
       const g = w.grid(THING_BY_KEY[th.def]);
       for (const i of w.tilesOf(th)) g[i] = th.id;
+    }
+    // 再設置の行き先の設計図が元の家具と重なっているマスは、元の家具のもの
+    for (const th of w.things.values()) {
+      if (!th.bp?.from || th.bp.held) continue;
+      const orig = w.things.get(th.bp.from);
+      if (!orig) continue;
+      const g = w.grid(THING_BY_KEY[orig.def]);
+      for (const i of w.tilesOf(orig)) g[i] = orig.id;
     }
     // v13以前: 作業台に立ち位置がなかった → 立ち位置が空いている向きに回す（どこも空いていなければそのまま）
     if (d.version < 14) {

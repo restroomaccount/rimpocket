@@ -2211,7 +2211,7 @@ export class MapView {
       if (s !== null) this.drawSpot(og, ...w.xy(s), 0xffc04a);
     }
     const one = (x: number, y: number) => {
-      const bad = !!w.placeProblem(tool.def, x, y, rot, tool.moveId || tool.pack ? -1 : 0, tool.stuff);
+      const bad = !!(tool.moveId ? w.reinstallProblem(tool.moveId, x, y, rot) : w.placeProblem(tool.def, x, y, rot, tool.pack ? -1 : 0, tool.stuff));
       const col = bad ? 0xff5a4a : 0x7cf29a;
       const [fw, fh] = footprint(tool.def, rot);
       og.rect(x * TILE, y * TILE, fw * TILE, fh * TILE).fill({ color: col, alpha: 0.28 }).stroke({ width: lw * 1.5, color: col });

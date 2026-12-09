@@ -1542,6 +1542,33 @@ describe('家具の再設置', () => {
     expect(w.countItem('wood')).toBe(before); // 材料は増えも減りもしない
   });
 
+  it('元の場所に重ねて置ける（2×2 を右に1マスずらす・その場で回す）。同じ場所には置けない', () => {
+    const { w, c, bed } = setup(73);
+    const table = w.addThing('table2x2', c.x + 6, c.y);
+    const [tx, ty] = [table.x, table.y];
+    expect(w.reinstallProblem(table.id, tx, ty)).not.toBeNull(); // 同じ場所
+    expect(w.placeReinstall(table.id, tx + 1, ty)).toBe(true);
+    // 取り外すまで、重なるマスは元のテーブルのもの
+    expect(w.mainAt(w.idx(tx + 1, ty))).toBe(table);
+    expect(w.mainAt(w.idx(tx + 2, ty))?.bp?.from).toBe(table.id);
+    // 行き先を決め直すとき、前の行き先にも重ねられる
+    expect(w.placeReinstall(table.id, tx + 1, ty + 1)).toBe(true);
+    expect(w.placeReinstall(table.id, tx + 1, ty)).toBe(true);
+    // セーブ→ロードしてもマスの持ち主は同じ
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.mainAt(b.idx(tx + 1, ty))?.id).toBe(table.id);
+    run(w, 6000);
+    const moved = w.things.get(table.id)!;
+    expect([moved.x, moved.y, moved.bp]).toEqual([tx + 1, ty, undefined]);
+    expect(w.mainAt(w.idx(tx, ty))).toBeUndefined();
+    for (const [dx, dy] of [[1, 0], [2, 0], [1, 1], [2, 1]]) expect(w.mainAt(w.idx(tx + dx, ty + dy))).toBe(moved);
+    expect([...w.things.values()].filter((t) => t.def === 'table2x2')).toHaveLength(1);
+    // ベッドをその場で回す（向きが変わるので重なってよい）
+    expect(w.placeReinstall(bed.id, bed.x, bed.y, 2)).toBe(true);
+    run(w, 6000);
+    expect(w.things.get(bed.id)!.rot).toBe(2);
+  });
+
   it('取り外す前にやめれば元のまま。取り外し後にやめると元の場所に戻す', () => {
     const { w, c, bed } = setup(72);
     w.placeReinstall(bed.id, c.x + 6, c.y + 3);
