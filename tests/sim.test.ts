@@ -8460,7 +8460,7 @@ describe('動物の飢え', () => {
   });
 });
 
-import { MAP_SIZES } from '../src/data/mapSizes';
+import { MAP_SIZES, wildScaleFor } from '../src/data/mapSizes';
 import { wildTargetToday } from '../src/sim/animals';
 
 describe('マップの広さ', () => {
@@ -8483,7 +8483,7 @@ describe('マップの広さ', () => {
     expect(open).toBeGreaterThan(80);
   });
 
-  it('広いマップほど野生の動物が多い（広さに比例）', () => {
+  it('広いマップほど野生の動物が多い（密度は広いほど薄く: 極小×0.5〜極大×0.25）', () => {
     const small = World.create(3, 'temperate');
     const big = World.create(3, 'temperate', 250);
     expect(big.areaScale).toBeCloseTo(6.25);
@@ -8492,7 +8492,12 @@ describe('マップの広さ', () => {
       for (let k = 0; k < 40; k++) s += wildTargetToday(w);
       return s / 40;
     };
-    expect(avg(big) / avg(small)).toBeGreaterThan(4.5);
+    // 標準 250×250: 面積6.25倍 × 密度0.39 ≒ 2.4倍
+    const r = avg(big) / avg(small);
+    expect(r).toBeGreaterThan(2);
+    expect(r).toBeLessThan(3);
+    expect(wildScaleFor(125, 125)).toBeCloseTo(1.5625 * 0.5);
+    expect(wildScaleFor(400, 400)).toBeCloseTo(16 * 0.25);
   });
 
   it('地形で分かれた別の陸地へは探さずにあきらめる・遠くへの道は見つかる', () => {

@@ -6,7 +6,7 @@ import { castProgress } from '../sim/spellcast';
 import { lyingBedId, workGauge } from '../sim/jobs';
 import { SPELL_BY_KEY, orderEffect, spellRadius, spellRange } from '../data/spells';
 import type { Visitor } from '../sim/visitors';
-import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
+import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Matrix, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHUNK, ChunkLayer } from './chunkLayer';
 import { CHAR_RES, charT, lazyTexVersion, loadArt, OUTFITS, T } from './art/textures';
 import { BED_COVER } from './art/svg';
@@ -44,7 +44,9 @@ export const TILE = 32;
 /** 焼いておく地形の塊の数の上限（1つ 800×800px ≒ 2.5MB。見えている分はこれを超えても残す） */
 const MAX_TERRAIN_CHUNKS = 36;
 /** 1フレームに焼く地形の塊の数（ズームを戻したときに固まらないように。焼けるまでは全体図が見える） */
-const BAKE_PER_FRAME = 3;
+const BAKE_PER_FRAME = 1;
+/** 使い回すために取っておく塊の画像の数 */
+const CHUNK_TEX_POOL = 6;
 /** 遠景用の全体図の1マスのピクセル数 */
 const OVERVIEW_PX = 4;
 /** 全体図の地形の色（地形の絵の平均の色。はじめて全体図を作るときに絵から求める） */
@@ -260,6 +262,14 @@ export class MapView {
   private overviewTex?: Texture;
   /** 全体図で描き直しの要るマス */
   private overviewDirty: number[] = [];
+  /** 捨てた塊の画像（次の塊に使い回す） */
+  private chunkTexPool: Texture[] = [];
+  /** 前のフレームのカメラ（動いている間は先読みしない） */
+  private lastCam = '';
+  /** 塊を焼くときに使い回すタイルの絵と境目 */
+  private bakeTiles = new Container();
+  private bakeSprites: Sprite[] = [];
+  private bakeEdges = new Graphics();
   /** 全体図だけで見せているか */
   private farMode = false;
   private decor = new ChunkLayer(TILE, false, TILE);
@@ -276,7 +286,9 @@ export class MapView {
   private itemLayer = new ChunkLayer(TILE, false, TILE);
   private marks = new Graphics();
   private doorIds = new Set<number>();
-  private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number; rot?: number }>();
+  /** 物の絵。gen: 最後に見た drawObjects の回（なくなった物を消す）、sig: 木・茂みの変わりうる所の要約 */
+  private thingSprites = new Map<number, { s: Sprite; key: string; bp: boolean; stage: number; rot?: number; gen: number; sig: number }>();
+  private objGen = 0;
   private itemSprites = new Map<number, { c: Container; key: string; n?: BitmapText }>();
   /** 小さな文字（スタック数・ベッドの持ち主）。引いて見ているときは隠す */
   private labels = new ChunkLayer(TILE, false, TILE * 2);
@@ -468,9 +480,15 @@ export class MapView {
     this.overviewTex?.destroy(true);
     this.overviewTex = undefined;
     this.overviewDirty = [];
+    for (const t of this.chunkTexPool) t.destroy(true);
+    this.chunkTexPool = [];
   }
   private dropChunk(c: { spr: Sprite; decor: Container; idx: number[] }): void {
-    c.spr.destroy({ texture: true, textureSource: true } as never);
+    // 画像は使い回す（GPUの画像を作り直すのは重い）
+    if (this.chunkTexPool.length < CHUNK_TEX_POOL) {
+      this.chunkTexPool.push(c.spr.texture);
+      c.spr.destroy();
+    } else c.spr.destroy({ texture: true, textureSource: true } as never);
     c.decor.destroy({ children: true });
     for (const i of c.idx) this.decorAt.delete(i);
   }
@@ -531,7 +549,10 @@ export class MapView {
     // 見えている塊（1フレームに BAKE_PER_FRAME まで）→ まわり1塊（先読みは1フレームに1つまで）
     let missing = false;
     if (!far) {
-      let budget = BAKE_PER_FRAME, ahead = 1;
+      // カメラが動いている間（拡大縮小・スクロール中）は先読みしない
+      const camKey = `${cam.x}:${cam.y}:${cam.scale}`;
+      let budget = BAKE_PER_FRAME, ahead = camKey === this.lastCam ? 1 : 0;
+      this.lastCam = camKey;
       for (let r = 0; r <= 1; r++) {
         for (let cy = cy0 - r; cy <= cy1 + r; cy++) {
           for (let cx = cx0 - r; cx <= cx1 + r; cx++) {
@@ -639,7 +660,9 @@ export class MapView {
     const x0 = cx * CHUNK, y0 = cy * CHUNK;
     const x1 = Math.min(map.width, x0 + CHUNK), y1 = Math.min(map.height, y0 + CHUNK);
     // タイルは一時的なコンテナに並べ、塊の画像に焼き付ける。ふちの絵は隣のマスにはみ出すので1マス広く描く
-    const tiles = new Container();
+    // タイルの絵と境目の Graphics は使い回す（毎回 625 枚作ると重い）
+    const tiles = this.bakeTiles;
+    let used = 0;
     const decor = new Container();
     const idx: number[] = [];
     const desert = w.biome === 'desert';
@@ -649,17 +672,24 @@ export class MapView {
         const n = tileNoise(x, y);
         // 雪原の森は雪におおわれている
         const tk = w.biome === 'tundra' && t.key === 'forest' ? 'snow' : t.key;
-        const s = sprite(T(`t:${tk}:${Math.floor(n * 4)}`));
-        if (tk !== t.key) s.tint = 0xdfe8ef;
-        s.position.set(x * TILE, y * TILE);
+        let s = this.bakeSprites[used];
+        if (!s) {
+          s = this.bakeSprites[used] = new Sprite();
+          tiles.addChildAt(s, used);
+        }
+        used++;
+        s.visible = true;
+        const tex = T(`t:${tk}:${Math.floor(n * 4)}`);
+        s.texture = tex;
+        s.width = TILE;
+        s.height = (TILE * tex.height) / tex.width;
+        s.tint = tk !== t.key ? 0xdfe8ef : 0xffffff;
         // 同じ絵が並ばないように向きを変える（地形は上下左右どちらでも自然）
         const rot = Math.floor(tileNoise(y + 7, x + 3) * 4);
-        if (rot) {
-          s.anchor.set(0.5);
-          s.position.set((x + 0.5) * TILE, (y + 0.5) * TILE);
-          s.rotation = (rot * Math.PI) / 2;
-        }
-        tiles.addChild(s);
+        s.anchor.set(rot ? 0.5 : 0);
+        s.rotation = (rot * Math.PI) / 2;
+        if (rot) s.position.set((x + 0.5) * TILE, (y + 0.5) * TILE);
+        else s.position.set(x * TILE, y * TILE);
         // 装飾
         const cands = desert && t.key === 'sand' ? DESERT_DECOR : DECOR_BY_TERRAIN[t.key];
         if (!cands) continue;
@@ -681,12 +711,15 @@ export class MapView {
         }
       }
     }
-    const edges = new Graphics();
+    for (let k = used; k < this.bakeSprites.length; k++) this.bakeSprites[k].visible = false;
+    const edges = this.bakeEdges.clear();
     this.drawEdges(edges, x0 - 1, y0 - 1, x1 + 1, y1 + 1);
-    tiles.addChild(edges);
+    if (edges.parent !== tiles) tiles.addChild(edges);
     const frame = new Rectangle(x0 * TILE, y0 * TILE, (x1 - x0) * TILE, (y1 - y0) * TILE);
-    const tex = this.app.renderer.generateTexture({ target: tiles, frame, resolution: 1 });
-    tiles.destroy({ children: true });
+    let tex: Texture | undefined = this.chunkTexPool.pop();
+    if (tex && (tex.width !== frame.width || tex.height !== frame.height)) (tex.destroy(true), (tex = undefined));
+    if (tex) this.app.renderer.render({ container: tiles, target: tex, clear: true, transform: new Matrix().translate(-frame.x, -frame.y) });
+    else tex = this.app.renderer.generateTexture({ target: tiles, frame, resolution: 1 });
     const spr = new Sprite(tex);
     spr.position.set(frame.x, frame.y);
     spr.cullable = true;
@@ -873,24 +906,35 @@ export class MapView {
   private drawObjects(): void {
     const w = this.game.world;
     // 物（差分だけ更新）
-    const live = new Set<number>();
+    const gen = ++this.objGen;
+    this.doorIds.clear();
     for (const th of w.things.values()) {
-      live.add(th.id);
+      if (th.def === 'door') this.doorIds.add(th.id);
+      let e = this.thingSprites.get(th.id);
+      // 野生の木・茂み（数万本になる）は、変わりうる所（設計図・育ち具合）だけ見て、変わっていなければ飛ばす
+      const plant = th.def === 'tree' || th.def === 'bush';
+      const sig = plant ? (th.bp ? 100 : 0) + (th.mature === undefined ? 50 : Math.min(3, Math.floor(th.mature * 4)) * 10) + ((th.growth ?? 0) >= 1 ? 1 : 0) : -1;
+      if (e) {
+        e.gen = gen;
+        if (plant && e.sig === sig) continue;
+      }
       const key = this.thingKey(th);
       const bp = !!th.bp;
       // 芽吹いたばかりの植物は小さく描く（4段階）
       const young = d0(th).crop && CROP_BY_KEY[d0(th).crop!].wood ? ((th.growth ?? 0) < 1 ? th.growth ?? 0 : undefined) : th.mature;
       const stage = young === undefined ? 4 : Math.min(3, Math.floor(young * 4));
-      let e = this.thingSprites.get(th.id);
       const d = THING_BY_KEY[th.def];
       const rot = d.size ? 0 : th.rot ?? 0; // 大きい物は縦横の絵を使う。1マスの物は絵を回す
-      if (e && e.key === key && e.bp === bp && e.stage === stage && e.rot === rot) continue;
+      if (e && e.key === key && e.bp === bp && e.stage === stage && e.rot === rot) {
+        if (e.key) e.sig = sig;
+        continue;
+      }
       if (!e) {
         const layer = THING_BY_KEY[th.def].layer;
         const s = new Sprite();
         s.cullable = true;
         (layer === 'floor' ? this.floors : layer === 'rug' ? this.rugs : layer === 'conduit' ? this.conduits : this.thingLayer).put(s, th.x, th.y);
-        e = { s, key: '', bp, stage };
+        e = { s, key: '', bp, stage, gen, sig: -1 };
         this.thingSprites.set(th.id, e);
       }
       const tex = T(key);
@@ -934,10 +978,9 @@ export class MapView {
       e.s.visible = !(this.farMode && isWildPlantKey(key));
       e.bp = bp;
       e.stage = stage;
+      e.sig = e.key ? sig : -1; // 絵ができるまでは毎回見直す
     }
-    for (const [id, e] of this.thingSprites) if (!live.has(id)) (e.s.destroy(), this.thingSprites.delete(id));
-    this.doorIds.clear();
-    for (const th of w.things.values()) if (th.def === 'door') this.doorIds.add(th.id);
+    for (const [id, e] of this.thingSprites) if (e.gen !== gen) (e.s.destroy(), this.thingSprites.delete(id));
 
     // 汚れ（種類と厚みで絵を変える。マスごとに向きを変えて単調にしない）
     for (const [i, f] of w.filth) {
