@@ -8401,3 +8401,32 @@ describe('よそ者の満腹・睡眠', () => {
     expect(b.enemies[0].food).toBe(0.42);
   });
 });
+
+describe('動物の飢え', () => {
+  it('家畜も満腹0が続くと飢え死にする', () => {
+    const w = World.create(41);
+    w.nextThreatAt = Infinity;
+    w.nextEventAt = Infinity;
+    const a = spawnHerd(w)[0];
+    tameAnimal(w, a);
+    a.food = 0;
+    a.starve = STARVE_DAYS - 0.002;
+    run(w, 200);
+    expect(a.gone).toBe(true);
+    expect([...w.items.values()].some((s) => s.def === `corpse_${a.def}`)).toBe(true);
+  });
+  it('野生の動物は飢えはじめるとマップを去る', () => {
+    const w = World.create(42);
+    w.nextThreatAt = Infinity;
+    w.nextEventAt = Infinity;
+    const a = spawnHerd(w)[0];
+    a.leaveAt = Infinity;
+    a.food = 0;
+    a.starve = 0.5;
+    run(w, 30);
+    expect(a.leaveAt).toBeLessThanOrEqual(w.tick);
+    run(w, TICKS_PER_DAY * 0.5);
+    expect(a.gone).toBe(true);
+    expect([...w.items.values()].some((s) => s.def === `corpse_${a.def}`)).toBe(false); // 死なずに去った
+  });
+});

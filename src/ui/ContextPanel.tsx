@@ -28,7 +28,7 @@ import type { Colonist, Designation, ItemStack, Thing } from '../sim/types';
 import { reactorPerDay, type AetherNet } from '../sim/aether';
 import { DARK_LIGHT, type World } from '../sim/world';
 import { Bar, moodColor } from './Bar';
-import { needsNote, STARVING, type OutsiderNeeds } from '../sim/outsider';
+import { needsNote, STARVE_DAYS, STARVING, type OutsiderNeeds } from '../sim/outsider';
 import { ANIMAL_BY_KEY, DIET_NAME, TAME_INTERVAL_HOURS, FEED_VALUE, HUNGRY, OBEDIENCE_DECAY_DAYS, TRAINS, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance } from '../data/animals';
 import { animalStatus } from './animalStatus';
 import { ZonePanel } from './ZonePanel';
@@ -508,7 +508,8 @@ function AnimalInfo({ game, a }: { game: Game; a: Animal }) {
       {a.huntWanted && !hunters && <p class="small neg">狩猟できる住人がいません（仕事「狩猟」が有効な住人が必要）</p>}
       {a.huntWanted && d.revenge >= 0.5 && <p class="small neg">⚠ 反撃してくることが多い動物です。弓・杖で離れて狩るか、強い武器で</p>}
       {!a.tame && a.caravan === undefined && <p class="small muted">しばらくすると去っていきます（手なずけ・狩猟の指定中は留まります）。仕留めると死体が残り、解体場でお肉にできます</p>}
-      {!a.tame && a.food <= STARVING && <p class="small neg">飢えて弱っている（このままだと力尽きます）</p>}
+      {!a.tame && a.food <= STARVING && <p class="small neg">飢えて弱っている（餌を求めてマップを去ろうとしている）</p>}
+      {a.tame && a.food <= STARVING && <p class="small neg">⚠ 飢えています（あと{fmtHours((STARVE_DAYS - (a.starve ?? 0)) * 24)}で死んでしまいます）。{d.diet === 'carnivore' ? '餌箱にお肉を' : '放牧地か餌箱を'}用意しよう</p>}
       {a.tame && a.food < HUNGRY && <p class="small neg">おなかがすいて産物が止まっています。{d.diet === 'carnivore' ? '餌箱にお肉を用意しよう' : '放牧地や餌箱を用意しよう'}</p>}
       {a.tame && (
         <p class="small muted">

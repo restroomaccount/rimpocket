@@ -20,7 +20,7 @@ import { summonDealt, summonTaken, tickSummon, vanishSummon, type SummonState } 
 import { curseAcc, curseDmg, curseMove, deathlessHeal } from './necro';
 import { blastMove, shieldAbsorb } from './blast';
 import { parried } from './paladin';
-import { tickStarve } from './outsider';
+import { STARVE_DAYS, STARVING, tickStarve } from './outsider';
 
 export interface Animal {
   /** 重ならないようにずらされて歩いている（src/sim/stand.ts） */
@@ -553,11 +553,18 @@ export function tickAnimal(a: Animal, w: World): void {
   }
   // 眠気（起きている間に減り、眠ると戻る）
   if (!a.asleep && !a.downed) a.rest = Math.max(0, (a.rest ?? 1) - 1 / (18 * TICKS_PER_HOUR));
-  // よそ者（野生・駄載獣）は満腹0が続くと力尽きる（家畜は弱るだけ）
-  if (!a.tame && tickStarve(a)) return killAnimal(w, a, `${def.name}は飢えて力尽きた`);
+  // 満腹0が続くと力尽きる（家畜も）。家畜は飢えはじめて1日たつと知らせる
+  const starved = a.starve ?? 0;
+  if (tickStarve(a)) {
+    if (a.tame) w.notice(`💀 ${a.name}（${def.name}）が飢えて死んでしまった…`);
+    return killAnimal(w, a, a.tame ? `${a.name}は飢えて力尽きた` : `${def.name}は飢えて力尽きた`);
+  }
+  if (a.tame && starved < 1 && (a.starve ?? 0) >= 1) w.notice(`⚠ ${a.name}が飢えています。放牧地か餌箱を用意しないと${STARVE_DAYS - 1}日ほどで死んでしまいます`);
+  // 野生の動物は飢えはじめたら、力尽きる前に餌を求めてマップを去る
+  if (isWild(a) && a.food <= STARVING) a.leaveAt = Math.min(a.leaveAt, w.tick);
   if (a.downed) return;
   if (a.cooldown) a.cooldown--;
-  // おなかがすいていると産物は育たない（死にはしない）
+  // おなかがすいていると産物は育たない（満腹0が続くと飢え死にする）
   if (a.tame && a.food >= HUNGRY && def.produce) {
     a.produce = Math.min(1, a.produce + 1 / (def.produce.days * TICKS_PER_DAY));
     if (a.produce >= 1 && def.produce.mode === 'auto') {
@@ -650,7 +657,7 @@ export function tickAnimal(a: Animal, w: World): void {
     return;
   }
   // 野生の動物は夜（または眠気が限界）になったらその場で眠る（逃げている間・狩りの最中は眠らない）
-  if (!a.tame && ((sleepTime(w) && (a.rest ?? 1) < 0.9) || (a.rest ?? 1) < 0.1) && (a.fleeUntil ?? 0) <= w.tick && w.tick % 30 === a.id % 30) {
+  if (!a.tame && a.food >= 0.1 && ((sleepTime(w) && (a.rest ?? 1) < 0.9) || (a.rest ?? 1) < 0.1) && (a.fleeUntil ?? 0) <= w.tick && w.tick % 30 === a.id % 30) {
     a.asleep = true;
     a.path = [];
     a.emote = { text: 'z', until: w.tick + 120 };

@@ -2,6 +2,7 @@ import { ANIMAL_BY_KEY, HUNGRY } from '../data/animals';
 import { TICKS_PER_HOUR } from '../core/time';
 import { fightsWithMaster, type Animal } from '../sim/animals';
 import type { World } from '../sim/world';
+import { STARVING } from '../sim/outsider';
 
 /** 一覧・詳細に出す家畜の様子 */
 export function animalStatus(w: World, a: Animal): string {
@@ -28,6 +29,7 @@ export function animalStatus(w: World, a: Animal): string {
   }
   if (fightsWithMaster(w, a)) return `${fightsWithMaster(w, a)!.name}のそばで待機`;
   if (a.trough !== undefined) return '餌箱へ向かっている';
+  if (a.food <= STARVING) return '⚠ 飢えている（このままだと死んでしまう）';
   if (a.food < HUNGRY) return 'おなかぺこぺこ';
   if (a.path.length) return 'おさんぽ中';
   return w.isPasture(w.idx(a.x, a.y)) ? '草をもぐもぐ' : 'のんびり';
