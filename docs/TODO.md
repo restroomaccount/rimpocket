@@ -247,9 +247,9 @@
 - 起動 → `game.screen` が `splash`（黒地に - TAP TO START -。タップで `unlockAudio()`〔`src/core/audio.ts`〕）→ `title` → `game`。`Game.update` と自動セーブは `screen === 'game'` の間だけ。
 - 起動時は仮の世界を作るだけで、セーブは読まない。「つづきから」＝自動セーブ枠をロード。新規ゲームは開拓地選び（`NewGameModal`）をタイトルの上に出す。
 - 「タイトルへ戻る」（システム→セーブ）はセーブせずに戻る（確認あり）。
-- 背景: `src/ui/titleArt.ts` の `TITLE_BACKGROUNDS` からランダム。今は SVG の仮の絵（月夜・夕焼け・雪）。画像を用意したら `public/title/` に置いて足す。
+- 背景: `src/ui/titleArt.ts` の `TITLE_BACKGROUNDS`（`public/title/` の画像）からランダムに1枚。起動画面の間に先読み。今は「魔晶の草原」（meadow.jpg・672×1454）の1枚。ロゴは太い縁取り（text-shadow の重ね）。
 - オプション: BGM/効果音の音量を localStorage（`rimpocket.audio`）に保存するだけ（音はまだ無い）。
-- 未決: 本番の背景画像・ロゴ・タイトルBGM。
+- 未決: 背景の高解像度版（1170×2532 以上）・2枚目以降・タイトルBGM。
 
 ## 調整（その3）の仕様メモ（SAVE_VERSION 53）
 - よそ者の満腹・睡眠（`src/sim/outsider.ts`。ユーザー決定: 敵は眠気0でその場で眠り込む・魔物にも付ける・空腹が続くと死ぬこともある）:

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { SAVE_SLOTS, type Game, type SlotInfo } from '../game';
 import { unlockAudio, loadAudioOptions, saveAudioOptions, type AudioOptions } from '../core/audio';
 import { useGameTick } from './useGame';
@@ -6,6 +6,10 @@ import { NewGameModal } from './NewGameModal';
 import { pickTitleBackground } from './titleArt';
 
 type View = 'menu' | 'new' | 'load' | 'options' | 'credits';
+
+/** 今回の背景（起動画面の間に先読みしておく） */
+const BG = pickTitleBackground();
+new Image().src = BG;
 
 /** 起動画面（タップで開始）とタイトル画面 */
 export function TitleRoot({ game }: { game: Game }) {
@@ -30,7 +34,6 @@ export function TitleRoot({ game }: { game: Game }) {
 }
 
 function Title({ game }: { game: Game }) {
-  const bg = useMemo(pickTitleBackground, []);
   const [view, setView] = useState<View>('menu');
   const [hasAuto, setHasAuto] = useState(false);
   useEffect(() => void game.hasAutosave().then(setHasAuto), [view]);
@@ -45,7 +48,7 @@ function Title({ game }: { game: Game }) {
   };
 
   return (
-    <div class="title" style={{ backgroundImage: `url("${bg}")` }}>
+    <div class="title" style={{ backgroundImage: `url("${BG}")` }}>
       <div class="title-shade" />
       <div class="title-head">
         <div class="title-logo">RimPocket</div>
