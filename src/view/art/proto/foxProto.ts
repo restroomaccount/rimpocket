@@ -60,7 +60,7 @@ interface Part {
 const KH = 0.74;
 const KB = 0.86;
 /** 首は短く（ユーザー指摘）: あごを服の襟のすぐ上に置く */
-const HEAD_CHIN = 31.6;
+const HEAD_CHIN = 32.2;
 const GT = {
   h: `translate(20 ${HEAD_CHIN}) scale(${KH}) translate(-20 -28.6)`,
   b: `translate(20 53.5) scale(${KB}) translate(-20 -53.8)`,
@@ -94,7 +94,7 @@ const HAIR_TOP = `M9.4 19.5 C8.4 11.4 13.2 6.6 20 6.6 C26.8 6.6 31.6 11.4 30.6 1
 const BANG_SHADOW = `M9 14 L31 14 L31 ${19.5 + 1.4}${strandEdge(BANG_PTS.map(([x, y]) => [x, +(y + 1.5).toFixed(2)] as [number, number]), 0.5)} Z`;
 
 /** 顔（上は前髪に隠れる） */
-const FACE = 'M11.6 13 L28.4 13 L28.4 18.2 C28.4 24.8 24.6 28.6 20 28.6 C15.4 28.6 11.6 24.8 11.6 18.2 Z';
+const FACE = 'M11.6 13 L28.4 13 L28.4 18.2 C28.6 24 26.8 28.6 20 28.6 C13.2 28.6 11.4 24 11.6 18.2 Z';
 
 /** 横の髪（左）。顔の横を胸のあたりまで */
 const SIDE_LOCK = 'M9.6 16.6 Q7.8 23.6 8.6 30.4 Q9.4 32.8 10.4 31.6 Q10.8 33.4 11.8 31.4 Q12.6 25.2 12.6 18.6 Z';
