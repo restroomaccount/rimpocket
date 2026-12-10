@@ -231,8 +231,8 @@ function eye(): string {
     `<ellipse cx="${cx}" cy="${cy + 0.3}" rx="2.05" ry="2.6" fill="none" stroke="${PAL.iris2}" stroke-width="0.35"/>`,
     `</g>`,
     // 光
-    `<circle cx="${cx + 0.9}" cy="${cy - 0.5}" r="0.7" fill="#ffffff"/>`,
-    `<circle cx="${cx - 0.9}" cy="${cy + 1.3}" r="0.35" fill="#ffffff"/>`,
+    `<circle cx="${cx + 0.9}" cy="${cy - 0.5}" r="0.42" fill="#ffffff"/>`,
+    `<circle cx="${cx - 0.9}" cy="${cy + 1.3}" r="0.22" fill="#ffffff"/>`,
     // 上まつ毛（太い。外の端をはねる）と、まぶたの影
     `<path d="M12.4 21.9 Q15.6 19.6 19.4 21.0 L19.0 21.9 Q15.8 20.9 13.2 22.6 Z" fill="${INK}"/>`,
     `<path d="M12.4 21.9 L11.4 21.4 L12.8 22.8 Z" fill="${INK}"/>`,
@@ -245,7 +245,7 @@ function eye(): string {
 }
 
 function faceParts(): string {
-  const big = (s: string) => `<g transform="translate(16 22.8) scale(1.12) translate(-16 -22.8)">${s}</g>`;
+  const big = (s: string) => `<g transform="translate(16 22.8) scale(0.96) translate(-16 -22.8)">${s}</g>`;
   const right = `<g transform="${MIR}">${big(eye().replace(/eyeC/g, 'eyeCR'))}</g>`;
   return big(eye()) + right
     // ほお
