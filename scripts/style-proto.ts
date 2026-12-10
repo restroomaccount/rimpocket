@@ -11,13 +11,13 @@ import { writeFileSync } from 'node:fs';
 import { pawnSvg } from '../src/view/art/pawn';
 import { rollLook } from '../src/sim/looks';
 import { protoPawnSvg } from '../src/view/art/proto/foxProto';
-import { baseFoxSvg } from '../src/view/art/proto/foxBase1';
+import { baseFox2Svg } from '../src/view/art/proto/foxBase2';
 
 const look = { ...rollLook(11, 5, 'kitsune', 'female'), hair: 'long', hairColor: 0xee8a2c };
 const cur = pawnSvg({ look, species: 'kitsune', outfit: '#2a2430' });
 const items: [string, string][] = [
   ['今の絵', cur],
-  ['基準絵1', baseFoxSvg()],
+  ['基準絵2', baseFox2Svg()],
   ['試作（輪郭）', protoPawnSvg()],
   ['試作（影なし）', protoPawnSvg({ shade: 0 })],
 ];
