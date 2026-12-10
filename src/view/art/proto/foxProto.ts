@@ -245,7 +245,7 @@ function eye(): string {
 }
 
 function faceParts(): string {
-  const big = (s: string) => `<g transform="translate(16 22.2) scale(0.77) translate(-16 -22.8)">${s}</g>`;
+  const big = (s: string) => `<g transform="translate(16 22.2) scale(0.84) translate(-16 -22.8)">${s}</g>`;
   const right = `<g transform="${MIR}">${big(eye().replace(/eyeC/g, 'eyeCR'))}</g>`;
   return big(eye()) + right
     // ほお
