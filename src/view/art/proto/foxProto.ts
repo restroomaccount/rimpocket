@@ -1,5 +1,6 @@
 /**
  * 見た目の作り直しの試作（手順2-1）。ゲームからは呼ばない。見比べは `scripts/style-proto.ts`。
+ * 腕と袖は描かない（ユーザー決定）。
  * 目標: アニメ調のデフォルメ（約2.5頭身・太い外側の輪郭と細い内側の線・影2段＋ハイライト・描き込んだ目・強い明暗の対比）。
  * キャンバスは今と同じ 40×56（足の裏 y≈53.5、横の中心 x=20）。座標はキャンバスで直接描く。
  *
@@ -116,9 +117,6 @@ const NECK = 'M18.4 24 L18.4 30.6 L21.6 30.6 L21.6 24 Z';
 const DRESS = 'M16.2 29.4 Q13.8 29.8 13.6 32.4 L15.4 36.2 Q13.4 39.6 12.4 42.6 Q20 44.6 27.6 42.6 Q26.6 39.6 24.6 36.2 L26.4 32.4 Q26.2 29.8 23.8 29.4 Z';
 /** 白い襟（前の合わせ） */
 const COLLAR = 'M16.4 29.4 L20 35.2 L23.6 29.4 L22 29.4 L20 32.6 L18 29.4 Z';
-/** 白い袖（左）。巫女の袖のようにふくらむ */
-const SLEEVE = 'M15.2 30.2 Q11.6 30.6 10.8 34.4 Q10.2 37.8 10.6 40.2 Q12.8 41.2 15 40 L15.8 35.6 Z';
-const HAND = 'M11.6 39.4 Q11.2 41.6 12.6 42.2 Q14.2 42.2 14.4 40.4 Z';
 /** 脚（左）。太ももは太め、ひざ上まで黒い長靴下 */
 const LEG = 'M14.8 41.2 Q14.4 45.2 15.4 48.6 Q15.9 50.6 16.0 52.4 L18.8 52.4 Q18.8 50.4 19.1 48.6 Q19.7 45.2 19.5 41.2 Z';
 const SOCK = 'M14 46.4 Q17 47.2 20 46.2 L20 54 L14 54 Z';
@@ -174,16 +172,6 @@ function parts(): Part[] {
       g: 'b', id: 'collar', d: COLLAR, fill: PAL.white,
       layers: [[1, 'M20 32.6 L22 29.4 L23.6 29.4 L20.6 34.4 Z', PAL.white1]],
     },
-    {
-      g: 'b', id: 'sleeve', d: SLEEVE, fill: PAL.white, sil: true, pair: true,
-      layers: [
-        [1, 'M13.2 31 Q14.6 35 14.6 40.6 L16 40.6 L16 30 Z', PAL.white1],
-        [1, 'M10 38.6 Q12.6 39.6 15.4 38.4 L15.4 41 L10 41 Z', PAL.white1],
-        [3, 'M10 38.8 Q12.6 39.8 15.4 38.6 L15.4 39.6 Q12.6 40.8 10 39.8 Z', PAL.accent],
-      ],
-      extra: '<path d="M12.2 32.6 Q11.6 35.4 12 38.2" stroke="#a8a0b0" stroke-width="0.4" fill="none" stroke-linecap="round"/>',
-    },
-    { g: 'b', id: 'hand', d: HAND, fill: PAL.skin, sil: true, pair: true, line: PAL.skinLine, layers: [[1, 'M13.2 40 L15 40 L15 42.4 L13.4 42.4 Z', PAL.skin1]] },
     {
       g: 'h', id: 'face', d: FACE, fill: PAL.skin, sil: true, line: PAL.skinLine,
       layers: [
