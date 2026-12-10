@@ -4,7 +4,7 @@
  * キャンバスは今と同じ 40×56（足の裏 y≈53.5、横の中心 x=20）。座標はキャンバスで直接描く。
  *
  * 描き方:
- * 1. 外側の輪郭: すべての部品の形を濃い色の太い線で塗った「影絵」を一番下に敷く（rim なら、その下に白い縁）
+ * 1. 外側の輪郭: すべての部品の形を濃い色の太い線で塗った「影絵」を一番下に敷く（白い縁は付けない: ユーザー決定）
  * 2. 部品ごとに 基本色 → 影1 → 影2 → ハイライト（部品の形で切り抜く）→ 細い内側の線
  */
 import { svg } from '../svg';
@@ -12,8 +12,6 @@ import { svg } from '../svg';
 export interface ProtoOpt {
   /** 外側の輪郭の太さ（線の幅。外に見えるのは半分） */
   outline?: number;
-  /** 白い縁（参考の絵のステッカーのような縁）の太さ。0 でなし */
-  rim?: number;
   /** 影の段数（0〜2）。比べる用 */
   shade?: number;
 }
@@ -60,7 +58,8 @@ interface Part {
  */
 const KH = 0.74;
 const KB = 0.86;
-const HEAD_CHIN = 29.6;
+/** 首は短く（ユーザー指摘）: あごを服の襟のすぐ上に置く */
+const HEAD_CHIN = 31.6;
 const GT = {
   h: `translate(20 ${HEAD_CHIN}) scale(${KH}) translate(-20 -28.6)`,
   b: `translate(20 53.5) scale(${KB}) translate(-20 -53.8)`,
@@ -274,7 +273,6 @@ const RIBBON = `<path d="M18 30.6 L20 31.6 L22 30.6 L21.8 32.8 L20 31.8 L18.2 32
 
 export function protoPawnSvg(o: ProtoOpt = {}): string {
   const outline = o.outline ?? 2.4;
-  const rim = o.rim ?? 0;
   const shade = o.shade ?? 2;
   const ps = parts();
   const inG = (g: 'h' | 'b', s: string) => `<g transform="${GT[g]}">${s}</g>`;
@@ -288,7 +286,6 @@ export function protoPawnSvg(o: ProtoOpt = {}): string {
   let b = '<defs>';
   for (const p of ps) b += `<clipPath id="c-${p.id}"><path d="${p.d}"/></clipPath>`;
   b += '</defs>';
-  if (rim > 0) b += sil('b', '#ffffff', outline + rim * 2) + sil('h', '#ffffff', outline + rim * 2);
   b += sil('b', INK, outline) + sil('h', INK, outline);
   for (const p of ps) {
     const g = p.g ?? 'b';

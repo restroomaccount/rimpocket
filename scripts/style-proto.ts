@@ -17,7 +17,6 @@ const cur = pawnSvg({ look, species: 'kitsune', outfit: '#2a2430' });
 const items: [string, string][] = [
   ['今の絵', cur],
   ['試作（輪郭）', protoPawnSvg()],
-  ['試作（輪郭＋白い縁）', protoPawnSvg({ rim: 1.1 })],
   ['試作（影なし）', protoPawnSvg({ shade: 0 })],
 ];
 const data = JSON.stringify(items.map(([t, s]) => [t, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)]));
