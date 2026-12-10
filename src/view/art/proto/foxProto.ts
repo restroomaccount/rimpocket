@@ -60,7 +60,7 @@ interface Part {
 const KH = 0.74;
 const KB = 0.86;
 /** 首は短く（ユーザー指摘）: あごを服の襟のすぐ上に置く */
-const HEAD_CHIN = 32.2;
+const HEAD_CHIN = 32.6;
 const GT = {
   h: `translate(20 ${HEAD_CHIN}) scale(${KH}) translate(-20 -28.6)`,
   b: `translate(20 53.5) scale(${KB}) translate(-20 -53.8)`,
@@ -114,7 +114,7 @@ const TAIL_TIP = 'M28 12 L46 12 L46 30.8 L43.4 29 L41.4 30.8 L39.4 28.4 L37.2 30
 /** 首 */
 const NECK = 'M18.4 24 L18.4 30.6 L21.6 30.6 L21.6 24 Z';
 /** 上着（黒い短い着物風のワンピース。肩→腰→広がるすそ） */
-const DRESS = 'M16.2 29.4 Q13.8 29.8 13.6 32.4 L15.4 36.2 Q12.2 38.4 11.6 42.6 Q20 44.8 28.4 42.6 Q27.8 38.4 24.6 36.2 L26.4 32.4 Q26.2 29.8 23.8 29.4 Z';
+const DRESS = 'M16.2 29.4 Q13.8 29.8 13.6 32.4 Q14.0 36.6 16.8 38.6 Q12.0 40.0 11.6 42.8 Q20 45.0 28.4 42.8 Q28.0 40.0 23.2 38.6 Q26.0 36.6 26.4 32.4 Q26.2 29.8 23.8 29.4 Z';
 /** 胸（左）。服の上にふくらみを重ねる。下側に影、上に光 */
 const BUST = 'M13.7 30.8 Q12.2 33.6 13.8 35.6 Q16.4 37.6 19.4 36.2 Q20.6 35.0 20.2 32.6 L19.8 30.4 Z';
 /** 白い襟（前の合わせ） */
@@ -162,12 +162,12 @@ function parts(): Part[] {
       layers: [
         [1, 'M20.4 32 Q22.6 37 23.2 43.4 L28 43 L28 28 L23.6 28 Z', PAL.cloth1],
         [1, 'M10 40.4 Q20 42.4 30 40.4 L30 46 L10 46 Z', PAL.cloth1],
-        [2, 'M15.2 36.2 Q20 37.4 24.8 36.2 L24.6 37.6 Q20 38.8 15.4 37.6 Z', PAL.cloth2],
+        [2, 'M15.6 38.4 Q20 39.6 24.4 38.4 L24.4 39.8 Q20 41.0 15.6 39.8 Z', PAL.cloth2],
         [2, 'M17.4 39 L16.2 43.6 L17.8 43.6 Z M22.4 39 L23.4 43.6 L21.8 43.6 Z', PAL.cloth2],
         [0, 'M14.4 31.2 Q15.6 30 17 30 L15.8 31.6 Z', PAL.clothHi],
         [3, 'M10 41.6 Q20 43.6 30 41.6 L30 46 L10 46 Z', PAL.accent],
       ],
-      extra: `<path d="M15.2 36.2 Q20 37.4 24.8 36.2" stroke="${PAL.accent}" stroke-width="0.9" fill="none"/>`,
+      extra: `<path d="M15.2 38.4 Q20 39.6 24.8 38.4" stroke="${PAL.accent}" stroke-width="0.9" fill="none"/>`,
     },
     {
       g: 'b', id: 'bust', d: BUST, fill: PAL.cloth, sil: true, pair: true,
