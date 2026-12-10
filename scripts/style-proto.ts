@@ -20,6 +20,8 @@ const items: [string, string][] = [
   ['基準絵2', baseFox2Svg()],
   ['試作（輪郭）', protoPawnSvg()],
   ['試作（影なし）', protoPawnSvg({ shade: 0 })],
+  ['今の素体', pawnSvg({ look, species: 'kitsune', outfit: '#2a2430' }, { nude: true })],
+  ['試作の素体', protoPawnSvg({ nude: true })],
 ];
 const data = JSON.stringify(items.map(([t, s]) => [t, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)]));
 

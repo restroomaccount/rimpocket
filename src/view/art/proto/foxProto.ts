@@ -15,6 +15,8 @@ export interface ProtoOpt {
   outline?: number;
   /** 影の段数（0〜2）。比べる用 */
   shade?: number;
+  /** 素体（何も身につけていない体。確認用） */
+  nude?: boolean;
 }
 
 const INK = '#22141f';
@@ -121,6 +123,39 @@ const COLLAR = 'M16.4 29.4 L20 35.2 L23.6 29.4 L22 29.4 L20 32.6 L18 29.4 Z';
 const LEG = 'M13.7 41.2 Q13.1 44.6 14.9 46.8 Q16.3 49.2 16.6 52.4 L18.4 52.4 Q18.4 49.6 19.0 47.2 Q19.9 44.6 19.8 41.2 Z';
 const SOCK = 'M12.8 46.4 Q16.6 47.4 20 46.2 L20 54 L12.8 54 Z';
 const SHOE = 'M16.3 51.6 Q15.7 52.6 16.0 53.3 Q16.6 54.0 17.6 53.9 L18.7 53.7 Q18.9 52.6 18.5 51.6 Z';
+
+/** 素体の胴（服の形に合わせる: なで肩 → くびれ → お尻） */
+const BODY = 'M16.4 29.4 Q14.0 29.8 13.8 32.4 Q14.0 36.4 16.0 38.6 Q12.4 40.0 12.6 42.6 Q14.6 43.8 17.2 43.2 L20 42.2 L22.8 43.2 Q25.4 43.8 27.4 42.6 Q27.6 40.0 24.0 38.6 Q26.0 36.4 26.2 32.4 Q26.0 29.8 23.6 29.4 Z';
+/** 素足（左） */
+const FOOT = 'M16.5 51.4 Q15.9 52.6 16.2 53.3 Q16.8 54.0 17.7 53.9 L18.6 53.7 Q18.8 52.6 18.4 51.4 Z';
+
+/** 素体の部品に置き換える: 服・襟・靴を外し、胴と素足を肌で描く。脚の靴下の塗りも外す */
+function nudeParts(ps: Part[]): Part[] {
+  const cloth = new Set<string>([PAL.cloth, PAL.cloth1, PAL.cloth2, PAL.clothHi]);
+  const out: Part[] = [];
+  for (const p of ps) {
+    if (p.id === 'collar') continue;
+    // 首は胴より先に描く（首の下の縁の線が首輪のように見えないように）
+    if (p.id === 'neck') continue;
+    if (p.id === 'leg') out.push({ ...p, layers: (p.layers ?? []).filter(([, , c]) => !cloth.has(c)) });
+    else if (p.id === 'shoe') out.push({ g: 'b', id: 'foot', d: FOOT, fill: PAL.skin, sil: true, pair: true, line: PAL.skinLine, layers: [[1, 'M17.6 51 L19 51 L19 54 L17.8 54 Z', PAL.skin1]] });
+    else if (p.id === 'dress') {
+      const neck = ps.find((q) => q.id === 'neck');
+      if (neck) out.push(neck);
+      out.push({
+        g: 'b', id: 'body', d: BODY, fill: PAL.skin, sil: true, line: PAL.skinLine,
+        layers: [
+          [1, 'M21.4 30 Q23.8 35 23.2 38.6 Q26.4 40.6 25.6 43.6 L28 43.6 L28 29 Z', PAL.skin1],
+          [1, 'M15.2 34.2 Q17.4 35.4 19.4 34.6 Q17.6 36.2 15.6 35.6 Z M24.8 34.2 Q22.6 35.4 20.6 34.6 Q22.4 36.2 24.4 35.6 Z', PAL.skin1],
+          [2, 'M17.2 43.2 L20 42.2 L22.8 43.2 L20 44 Z', PAL.skin2],
+          [0, 'M15.0 31.4 Q16.2 30.4 17.6 30.4 Q16.2 31.2 15.6 32.4 Z', '#fff4ec'],
+        ],
+        extra: `<path d="M20 38.4 l0 0.9" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="0.7"/><path d="M17.6 30.4 Q18.8 31.0 20 30.8 Q21.2 31.0 22.4 30.4" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" opacity="0.6"/>`,
+      });
+    } else out.push(p);
+  }
+  return out;
+}
 
 function parts(): Part[] {
   return [
@@ -262,7 +297,7 @@ const RIBBON = `<path d="M18 30.6 L20 31.6 L22 30.6 L21.8 32.8 L20 31.8 L18.2 32
 export function protoPawnSvg(o: ProtoOpt = {}): string {
   const outline = o.outline ?? 2.4;
   const shade = o.shade ?? 2;
-  const ps = parts();
+  const ps = o.nude ? nudeParts(parts()) : parts();
   const inG = (g: 'h' | 'b', s: string) => `<g transform="${GT[g]}">${s}</g>`;
   const AHO = 'M19.6 7.4 Q18.6 3.6 21.4 2.6 Q20 4.4 20.8 7.2';
   // 影絵（外側の輪郭）。線の幅は倍率で割って、キャンバスでの太さをそろえる
@@ -286,6 +321,6 @@ export function protoPawnSvg(o: ProtoOpt = {}): string {
   }
   // アホ毛・顔のパーツ（頭）と胸のリボン（体）
   b += inG('h', `<path d="${AHO}" fill="${PAL.hair}" stroke="${PAL.hairLine}" stroke-width="0.6" stroke-linejoin="round"/>` + faceParts());
-  b += inG('b', RIBBON);
+  if (!o.nude) b += inG('b', RIBBON);
   return svg(40, 56, b);
 }
