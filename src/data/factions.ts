@@ -22,7 +22,7 @@ export interface FactionDef {
 
 export const FACTIONS: FactionDef[] = [
   {
-    key: 'tsukimi', name: '月見の里', desc: '山あいにある狐耳族と兎耳族の里。おだやかで、食べ物の贈り物を喜ぶ',
+    key: 'tsukimi', name: '月見の里', desc: '山あいにあるフォクシーとウサリアの里。おだやかで、食べ物の贈り物を喜ぶ',
     color: 0xe0a050, species: ['kitsune', 'usagi'], start: 20, trades: true, raids: false,
     stock: [['potato', 40], ['rice', 40], ['wheat', 60], ['flour', 30], ['herb', 6], ['berry', 30], ['egg', 15], ['cacao', 15], ['bread', 8], ['nikujaga', 6], ['cookie', 6], ['wool', 20], ['cotton', 30], ['charm', 1], ['feather', 1], ['strawhat', 1], ['yukata', 1], ['onepiece', 1], ['tunic', 1]],
   },

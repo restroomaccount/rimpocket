@@ -26,14 +26,14 @@ export interface SpeciesDef {
 
 export const SPECIES: SpeciesDef[] = [
   {
-    key: 'neko', name: '猫耳族', moveSpeed: 1.05, tail: 'cat', comfort: [14, 33],
+    key: 'neko', name: 'ミャオ', moveSpeed: 1.05, tail: 'cat', comfort: [14, 33],
     ears: [['cat', 5], ['catBig', 3], ['catFold', 1]],
     hairColors: [0x2e2a30, 0xf4efe8, 0x8a8a94, 0xe08a3a, 0x7a5236, 0xe8cfa0, 0x4a4a58],
     earInner: 0xf4a8b8,
     earTips: [[0x2e2a30, 0.12]],
   },
   {
-    key: 'kitsune', name: '狐耳族', moveSpeed: 1.0, tail: 'fox', comfort: [5, 28],
+    key: 'kitsune', name: 'フォクシー', moveSpeed: 1.0, tail: 'fox', comfort: [5, 28],
     ears: [['fox', 5], ['foxWide', 3]],
     hairColors: [0xe0822b, 0xf0b24a, 0xc85a28, 0xf2ead8, 0xc8c8d4, 0x5a3a2a],
     earInner: 0xfff4e0,
@@ -41,13 +41,13 @@ export const SPECIES: SpeciesDef[] = [
     tailTip: 0xffffff,
   },
   {
-    key: 'usagi', name: '兎耳族', moveSpeed: 1.1, tail: 'rabbit', comfort: [8, 26],
+    key: 'usagi', name: 'ウサリア', moveSpeed: 1.1, tail: 'rabbit', comfort: [8, 26],
     ears: [['rabbit', 5], ['rabbitLop', 2], ['rabbitHalf', 2]],
     hairColors: [0xf6f2ec, 0xe8d8c0, 0xa07a5a, 0x9a9aa6, 0x3a3236, 0xf2c8d4],
     earInner: 0xf4b8c8,
   },
   {
-    key: 'inu', name: '犬耳族', moveSpeed: 1.0, tail: 'dog', comfort: [10, 31],
+    key: 'inu', name: 'ガルフ', moveSpeed: 1.0, tail: 'dog', comfort: [10, 31],
     ears: [['dogDrop', 4], ['dogPrick', 3], ['dogSemi', 2]],
     hairColors: [0x6a4a30, 0x2e2a2c, 0xe8d0a8, 0xf2ede4, 0xc8743a, 0x8a8a90, 0xa0703e],
     earInner: 0xf0c8b0,

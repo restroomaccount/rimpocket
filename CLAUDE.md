@@ -1,7 +1,7 @@
 # RimPocket 開発メモ（Claude 向け）
 
 ケモみみ種族のコロニー見守りシム。スマホ縦画面専用のブラウザゲーム。RimWorld に着想。
-概要・ディレクトリ・マイルストーンは `README.md`、残作業は `docs/TODO.md` を参照。
+概要・ディレクトリ・マイルストーンは `README.md`、残作業は `docs/TODO.md`、種族の拡張計画は `docs/races-plan.md` を参照。
 
 ## 進め方
 - **ユーザーへの応答は常に日本語。**
