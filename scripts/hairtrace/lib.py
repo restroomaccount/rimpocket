@@ -1,5 +1,7 @@
 import json, numpy as np, cv2
-R=json.load(open('tr/skel.json'))
+import os
+STYLE=os.environ.get('STYLE','f07')
+R=json.load(open(f'tr/{STYLE}/skel.json'))
 def seg(view,i,rev=False,a=None,b=None):
     p=[tuple(v) for v in R[view][i]['pts']]
     if a is not None or b is not None: p=p[a:b]

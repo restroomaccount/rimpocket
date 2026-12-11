@@ -1,4 +1,5 @@
-import cv2, numpy as np
+import cv2, numpy as np, os
+ST=os.environ.get('STYLE','f07'); KBo=float(os.environ.get('KB','0'))
 KH=0.74; chin=53.5-(53.8-29.5)*0.86; P=40  # 描画は 40px/単位
 U=20  # 比較画像: 20px/頭の単位, 範囲 x0..40, y0..50
 def pw(lm, Y):
@@ -10,11 +11,12 @@ cfg={
 }
 rows=[]
 for v,c in cfg.items():
-    ref=cv2.imread(f'tr/{v}.png',0)
-    ref[555:]=255
+    ref=cv2.imread(f'tr/{ST}/{v}.png',0)
+    ref[int(os.environ.get('CUT','555')):]=255
     if v=='front': ref[:60,:130]=255
     ref[:30]=255
     our=cv2.imread(f'tr/our_{v}.png')
+    if KBo: c=dict(c, y=[(40,6.2),(299,20.3),(485,28.6),(640,28.6+155*KBo)])
     Y,X=np.mgrid[0:50*U,0:40*U].astype(np.float32)/U
     # 参考
     xs=sorted(c['x'],key=lambda t:t[1]); ry=pw(c['y'],Y[:,0]); rx=pw(xs,X[0])
@@ -30,4 +32,4 @@ for v,c in cfg.items():
     refonly=cv2.cvtColor(rw,cv2.COLOR_GRAY2BGR)
     rows.append(np.hstack([refonly,ow,comp.astype(np.uint8)]))
 img=np.vstack(rows)
-cv2.imwrite('tr/overlay.png',cv2.resize(img,None,fx=0.5,fy=0.5,interpolation=cv2.INTER_AREA))
+cv2.imwrite(f'tr/overlay_{ST}.png',cv2.resize(img,None,fx=0.5,fy=0.5,interpolation=cv2.INTER_AREA))

@@ -15,6 +15,7 @@
 import type { PawnLook } from '../../../data/looks';
 import { hex, mix, svg } from '../svg';
 import { L_FRONT, L_BACK, L_BANG_SHADOW, L_FRONT_LINES, L_FRONT_EDGE, L_FRONT_SEAM, L_FRONT_CAST, L_BACK_LINES, LS_CROWN, LS_CROWN_LINE, LS_CROWN_LINES, LS_BACK, LS_BACK_LINE, LS_BACK_LINES, LB_FULL, LB_LINES } from './hairLong';
+import { BOB } from './hairBob';
 
 
 
@@ -369,6 +370,14 @@ function nudeParts(ps: Part[]): Part[] {
 /** 描き分けのできている髪型（ほかは仮にロング） */
 const HAIR_DONE = new Set(['long', 'bob', 'pony']);
 let HAIR_STYLE = 'long';
+/** 髪型表の線画から領域ごと写した髪型（scripts/hairtrace/region.py）。正面・横・後ろとも1つの部品 */
+interface Traced { front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string }
+const TRACED: Record<string, Traced> = { bob: BOB };
+const traced = (): Traced | undefined => TRACED[HAIR_STYLE];
+/** 写した髪の部品（頭の髪の色・線・やわらかい中の線） */
+function tracedPart(id: string, d: string, lines: string, layers: [number, string, string][]): Part {
+  return { g: 'h', id, d, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, layers, extra: `<path d="${lines}" fill="${PAL.hairSoft}"/>` };
+}
 
 /** 束ねた房（ポニーテールなど）の陰影: 右側を影1、先を影2、光の筋 */
 function tuftLayers(x0: number, x1: number, yTip: number): [number, string, string][] {
@@ -423,6 +432,7 @@ function shineDashes(cx: number, top: number, y: number, h: number): string {
 
 /** 正面: 体の後ろに描く髪 */
 function hairFrontBehind(): Part[] {
+  if (traced()) return [];
   switch (HAIR_STYLE) {
     case 'bob':
       return [{ g: 'h', id: 'bhair', d: BOB_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, layers: [[2, 'M12 13 L28 13 L28 31 L12 31 Z', PAL.hair2]] }];
@@ -447,6 +457,7 @@ function hairFrontBehind(): Part[] {
 
 /** 正面: 顔の横の髪（左右対） */
 function hairFrontLock(): Part[] {
+  if (traced()) return [];
   switch (HAIR_STYLE) {
     case 'bob':
       return [{
@@ -476,6 +487,8 @@ const BACK_SHINE = 'M11.0 13.4 Q13.2 10.6 16.2 9.8 L16.6 11.0 Q14 11.6 12.0 14.4
 
 /** 後ろ姿の髪 */
 function hairBack(): Part[] {
+  const tr = traced();
+  if (tr) return [tracedPart('bfull', tr.back, tr.backLines, [[1, 'M23 7 C29 10 31.6 16 31.6 24 C32.6 30 33.4 37 33.8 46 L36 46 L36 6 Z', PAL.hair1], [0, shineDashes(20, 6.2, 12.2, 3.8), PAL.hairHi]])];
   const st = (d: string, op = 0.55) => `<path d="${d}" stroke="${PAL.hairLine}" stroke-width="0.45" fill="none" stroke-linecap="round" opacity="${op}"/>`;
   switch (HAIR_STYLE) {
     case 'bob':
@@ -526,6 +539,7 @@ function hairSideOver(): Part[] {
 
 /** 横向き: 頭の後ろ（体の後ろ）に描く髪 */
 function hairSideBehind(): Part[] {
+  if (traced()) return [];
   switch (HAIR_STYLE) {
     case 'bob':
       return [{ g: 'h', id: 'sback', d: S_BOB_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, layers: [[2, 'M4 26.4 Q9 30 15 26.8 L15 32 L4 32 Z', PAL.hair2]] }];
@@ -598,7 +612,7 @@ function parts(): Part[] {
     {
       g: 'h', id: 'face', d: FACE, fill: PAL.skin, sil: true, line: PAL.skinLine,
       layers: [
-        [1, HAIR_STYLE === 'long' ? L_BANG_SHADOW : BANG_SHADOW, PAL.skin1],
+        [1, traced()?.shadow ?? (HAIR_STYLE === 'long' ? L_BANG_SHADOW : BANG_SHADOW), PAL.skin1],
         [2, 'M14 26.6 Q20 29.8 26 26.6 L26 30 L14 30 Z', PAL.skin1],
       ],
     },
@@ -613,7 +627,10 @@ function parts(): Part[] {
       extra: '<path d="M10.2 10.6 q0.8 -2.4 2.4 -3.4 M11.4 11.2 q0.8 -1.8 2.2 -2.4" stroke="#ffffff" stroke-width="0.4" fill="none" stroke-linecap="round"/>',
     },
     ...hairFrontLock(),
-    HAIR_STYLE === 'long' ? {
+    traced() ? tracedPart('htop', traced()!.front, traced()!.frontLines, [
+      [1, 'M24 6 C30 8 33 13 31.6 22 C32 26 33 29 34 32 L40 32 L40 4 Z', PAL.hair1],
+      [0, shineDashes(20, 6.2, 10.4, 3.2), PAL.hairHi],
+    ]) : HAIR_STYLE === 'long' ? {
       g: 'h', id: 'htop', d: L_FRONT, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: L_FRONT_EDGE,
       layers: [
         // 影: 右側と、横の髪の顔の側
@@ -911,7 +928,10 @@ function sideParts(nude: boolean): Part[] {
       g: 'h', id: 'earN', d: EAR, fill: PAL.hair, sil: true, tf: 'translate(4.4 -2.8) rotate(4 12 12)', line: PAL.hairLine,
       layers: [[3, EAR_IN, PAL.earIn], [3, EAR_TIP, PAL.earTip], [1, 'M14.6 9.6 Q12.8 4.6 7 0.6 L18 0 L18 10 Z', PAL.hair1]],
     },
-    HAIR_STYLE === 'long' ? {
+    traced() ? tracedPart('scrown', traced()!.side, traced()!.sideLines, [
+      [1, 'M2 22 C6 25 10 25.4 16.9 25.2 L16.9 34 L2 34 Z', PAL.hair1],
+      [0, shineDashes(18.6, 6.2, 10.0, 3.0), PAL.hairHi],
+    ]) : HAIR_STYLE === 'long' ? {
       g: 'h', id: 'scrown', d: LS_CROWN, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: LS_CROWN_LINE,
       layers: [
         // 影: 耳の前の髪の後ろ半分と、後頭部の下

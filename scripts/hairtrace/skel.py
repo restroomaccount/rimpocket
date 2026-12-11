@@ -1,8 +1,9 @@
-import cv2, numpy as np, json
+import cv2, numpy as np, json, sys
+st=sys.argv[1]; CUT=int(sys.argv[2]) if len(sys.argv)>2 else 555
 from skimage.morphology import skeletonize
 res={}
 for k in ['front','side','back']:
-    g=cv2.imread(f'tr/{k}.png',0); g[555:]=255
+    g=cv2.imread(f'tr/{st}/{k}.png',0); g[CUT:]=255
     if k=='front': g[:60,:130]=255
     m=(g<175)
     m=cv2.morphologyEx(m.astype(np.uint8),cv2.MORPH_CLOSE,np.ones((3,3),np.uint8))>0
@@ -35,6 +36,6 @@ for k in ['front','side','back']:
         c=tuple(int(v) for v in rng.integers(0,200,3))
         cv2.polylines(out,[np.array(p['pts'])],False,c,2)
         x,y=p['pts'][len(p['pts'])//2]; cv2.putText(out,str(i),(x+3,y),cv2.FONT_HERSHEY_SIMPLEX,0.4,c,1)
-    cv2.imwrite(f'tr/{k}_sk.png',out)
-json.dump(res,open('tr/skel.json','w'))
+    cv2.imwrite(f'tr/{st}/{k}_sk.png',out)
+json.dump(res,open(f'tr/{st}/skel.json','w'))
 for k in res: print(k,len(res[k]))
