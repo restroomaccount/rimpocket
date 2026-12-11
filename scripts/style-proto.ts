@@ -11,16 +11,16 @@ import { writeFileSync } from 'node:fs';
 import { pawnSvg } from '../src/view/art/pawn';
 import { rollLook } from '../src/sim/looks';
 import { protoPawnSvg } from '../src/view/art/proto/foxProto';
-import { baseFox3Svg } from '../src/view/art/proto/foxBase3';
+import { baseFox4Svg } from '../src/view/art/proto/foxBase4';
 
 const look = { ...rollLook(11, 5, 'kitsune', 'female'), hair: 'long', hairColor: 0xee8a2c };
 const cur = pawnSvg({ look, species: 'kitsune', outfit: '#2a2430' });
 const items: [string, string][] = [
   ['今の絵', cur],
-  ['基準絵3', baseFox3Svg()],
+  ['基準絵4', baseFox4Svg()],
   ['試作（輪郭）', protoPawnSvg()],
   ['試作（影なし）', protoPawnSvg({ shade: 0 })],
-  ['基準絵3の素体', baseFox3Svg({ nude: true })],
+  ['基準絵4の素体', baseFox4Svg({ nude: true })],
   ['試作の素体', protoPawnSvg({ nude: true })],
 ];
 const data = JSON.stringify(items.map(([t, s]) => [t, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)]));
