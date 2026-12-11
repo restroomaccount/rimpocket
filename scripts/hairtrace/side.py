@@ -8,7 +8,7 @@ def my(y):
     return 28.4+(y-CHIN)*(44-28.4)/(BOT-CHIN)
 K=0.06
 def mx(x): return 29.8-(x-92)*K
-def M(pts): return curl_in([(mx(x),my(y)) for x,y in pts],cx=17.0,k=0.3)
+def M(pts): return [(mx(x),my(y)) for x,y in pts]
 def poly(pts): return 'M'+' L'.join(f'{f(x)} {f(y)}' for x,y in pts)
 S=lambda p,e=1.6: simplify(p,e)
 one=[tuple(p) for p in R[V][1]['pts']]  # 後ろの下(541,546) → 前(63,240)

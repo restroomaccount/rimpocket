@@ -12,15 +12,20 @@ def mx(x):
     if x<150: return 11.6-(150-x)*K*0.68
     return 20+(x-290)*K
 def mxd(x): return 20+(x-327)*K
-def M(pts,f=mx): return curl_in([(f(x),my(y)) for x,y in pts])
+def M(pts,f=mx,ym=None): return narrow_out([(f(x),(ym or my)(y)) for x,y in pts])
+def myL(y):  # 横髪: 後ろの髪より短く（毛先 y40.5）
+    return my(y) if y<=CHIN else 28.6+(y-CHIN)*(40.5-28.6)/(BOT-CHIN)
 def mir(pts): return [(40-x,y) for x,y in pts][::-1]
 S=lambda p,e=1.6: simplify(p,e)
 dome=R[V][16]['pts']
 domeR=[tuple(p) for p in dome if p[0]>=327]
 domeR.sort(key=lambda p:p[1])  # 上→下
 # 右の横髪: 外側（上→毛先）と内側（毛先→上: 顔のわき）
-outR=M(S(chain(V,[52,41,14,22],first_rev=True)))
-inR=M(S(chain(V,[48,35],first_rev=True)))  # 下(415,532)→上(430,298)
+outR=M(S(chain(V,[52,41,14,22],first_rev=True)),ym=myL)
+inR=M(S(chain(V,[48,35],first_rev=True)),ym=myL)
+# 毛先はとがらせる: 外と内の終わりの間の少し下に先を置く
+tipR=((outR[-1][0]+inR[0][0])/2-0.3,max(outR[-1][1],inR[0][1])+1.2)
+outR=outR+[tipR]  # 下(415,532)→上(430,298)
 # 前髪の縁（右→左）
 bang=M(simplify(chain(V,[20,5,18,40,27,3,17,26],first_rev=True),3.5,sigma=1.5))
 # 頭頂: ドームの右の (447,72) あたりから上を通って左へ
@@ -36,7 +41,7 @@ FRONT=cr(cl)+' L'+cr(outR)[1:]+' L'+cr(inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(
 # 後ろの髪: ドームの右半分を左右に。すそは毛先の小さな山
 dR=M(S(domeR,1.6),mxd)   # 上→下
 left=mir(dR)
-BACK=cr(dR)+hem_u(dR[-1][0],left[0][0],8)+' L'+cr(left)[1:]+' Z'
+BACK=cr(dR)+hem_clumps(dR[-1][0],left[0][0],9)+' L'+cr(left)[1:]+' Z'
 # 前髪のかげ（顔に落ちる）: 前髪の縁を 1.0 下げ、上を閉じる
 sh=[(x,y+1.0) for x,y in bang]
 SHADOW=f'M{f(sh[0][0]+0.6)} 13 L{f(sh[0][0]+0.6)} {f(sh[0][1])} L'+poly(sh)[1:]+f' L{f(sh[-1][0]-0.6)} {f(sh[-1][1])} L{f(sh[-1][0]-0.6)} 13 Z'

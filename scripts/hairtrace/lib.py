@@ -87,3 +87,20 @@ def hem_u(a,b,n,cx=20.0,y=44.4,lift=1.1):
     for p,q in zip(xs,xs[1:]):
         m=(p+q)/2; s+=f' Q{f(m)} {f(yy(m)+0.7)} {f(q)} {f(yy(q))}'
     return s
+
+def narrow_out(pts,cx=20.0,w=8.4,y0=20.0,y1=44.0,k=0.3):
+    """顔の外の部分だけ、下ほど内へ詰める（頭と肩に沿わせる）"""
+    out=[]
+    for x,y in pts:
+        t=min(max((y-y0)/(y1-y0),0),1)
+        d=x-cx; a=abs(d)
+        if a>w: a=w+(a-w)*(1-k*t)
+        out.append((cx+(a if d>=0 else -a),y))
+    return out
+def hem_clumps(a,b,n,y=44.2,valley=1.5,var=(0.0,0.5,0.15,0.6,0.25,0.55,0.1,0.45,0.3)):
+    """とがった房の並ぶすそ。a→b を n 房で。var は房ごとの長さの差"""
+    s=''; xs=[a+(b-a)*i/n for i in range(n+1)]
+    for i,(p,q) in enumerate(zip(xs,xs[1:])):
+        m=(p+q)/2; yt=y+0.6-var[i%len(var)]; yv=y-valley
+        s+=f' Q{f(p+(m-p)*0.55)} {f(yt-0.5)} {f(m)} {f(yt)} Q{f(m+(q-m)*0.45)} {f(yt-0.5)} {f(q)} {f(yv if i<n-1 else y)}'
+    return s
