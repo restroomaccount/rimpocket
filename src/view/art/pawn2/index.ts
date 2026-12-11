@@ -473,11 +473,12 @@ const n2 = (v: number) => v.toFixed(2);
 function eyeHi(sp: EyeSpec, x: number, y: number, k = 1): string {
   const star = (cx: number, cy: number, r: number) => `<path d="M${n2(cx)} ${n2(cy - r)} Q${n2(cx + r * 0.18)} ${n2(cy - r * 0.18)} ${n2(cx + r)} ${n2(cy)} Q${n2(cx + r * 0.18)} ${n2(cy + r * 0.18)} ${n2(cx)} ${n2(cy + r)} Q${n2(cx - r * 0.18)} ${n2(cy + r * 0.18)} ${n2(cx - r)} ${n2(cy)} Q${n2(cx - r * 0.18)} ${n2(cy - r * 0.18)} ${n2(cx)} ${n2(cy - r)} Z" fill="#ffffff"/>`;
   const dot = (cx: number, cy: number, r: number) => `<circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(r * k)}" fill="#ffffff"/>`;
+  // 光は下半分に置く（参考の絵）。大きい光は目頭側の下、小さい光は目尻側の下
   switch (sp.hi) {
-    case 'big': return dot(x + 0.9, y - 0.5, 0.6) + dot(x - 0.9, y + 1.3, 0.3);
-    case 'star': return star(x + 0.8, y - 0.4, 0.95 * k) + dot(x - 0.9, y + 1.3, 0.3) + star(x - 0.3, y + 0.7, 0.4 * k);
-    case 'small': return dot(x + 0.9, y + 0.1, 0.36) + dot(x - 0.9, y + 1.3, 0.2);
-    default: return dot(x + 0.9, y - 0.5, 0.42) + dot(x - 0.9, y + 1.3, 0.22);
+    case 'big': return dot(x + 0.85, y + 0.9, 0.55) + dot(x - 0.95, y + 1.45, 0.28);
+    case 'star': return star(x + 0.8, y + 0.85, 0.9 * k) + dot(x - 0.95, y + 1.45, 0.28) + star(x - 0.5, y + 0.2, 0.38 * k);
+    case 'small': return dot(x + 0.85, y + 0.95, 0.34) + dot(x - 0.95, y + 1.45, 0.2);
+    default: return dot(x + 0.85, y + 0.9, 0.42) + dot(x - 0.95, y + 1.45, 0.22);
   }
 }
 
