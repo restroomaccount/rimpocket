@@ -1,0 +1,69 @@
+import sys; sys.path.insert(0,'tr')
+from lib import *
+V='front'
+TOP,BANG,CHIN,BOT=40,299,485,549
+def my(y):
+    if y<=BANG: return 6.2+(y-TOP)*(20.3-6.2)/(BANG-TOP)
+    if y<=CHIN: return 20.3+(y-BANG)*(28.6-20.3)/(CHIN-BANG)
+    return 28.6+(y-CHIN)*(44-28.6)/(BOT-CHIN)
+K=16.8/280
+def mx(x):
+    if x>430: return 28.4+(x-430)*K*0.68
+    if x<150: return 11.6-(150-x)*K*0.68
+    return 20+(x-290)*K
+def mxd(x): return 20+(x-327)*K
+def M(pts,f=mx): return [(f(x),my(y)) for x,y in pts]
+def mir(pts): return [(40-x,y) for x,y in pts][::-1]
+S=lambda p,e=1.6: simplify(p,e)
+dome=R[V][16]['pts']
+domeR=[tuple(p) for p in dome if p[0]>=327]
+domeR.sort(key=lambda p:p[1])  # 上→下
+# 右の横髪: 外側（上→毛先）と内側（毛先→上: 顔のわき）
+outR=M(S(chain(V,[52,41,14,22],first_rev=True)))
+inR=M(S(chain(V,[48,35],first_rev=True)))  # 下(415,532)→上(430,298)
+# 前髪の縁（右→左）
+bang=M(S(chain(V,[20,5,18,40,27,3,17,26],first_rev=True),1.2))
+# 頭頂: ドームの右の (447,72) あたりから上を通って左へ
+topR=[p for p in domeR if p[1]<=72]
+topRm=M(S(sorted(topR,key=lambda p:-p[1])),mxd)  # 下→上（右側）
+crownTop=topRm+mir(topRm)[1:]  # 右下→頂→左下
+# 横髪の上の端（外側の線の始まり）とドームを結ぶ
+start=crownTop[-1]
+front=[crownTop, mir(outR)[::-1][::-1]]
+def poly(pts): return 'M'+' L'.join(f'{f(x)} {f(y)}' for x,y in pts)
+cl=crownTop[::-1]
+FRONT=cr(cl)+' L'+cr(outR)[1:]+' L'+cr(inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(inR))[1:]+' L'+cr(mir(outR))[1:]+' Z'
+# 後ろの髪: ドームの右半分を左右に。すそは毛先の小さな山
+dR=M(S(domeR,1.6),mxd)   # 上→下
+hem=[]
+xs=[35.6,32.2,28.4,24.4,20,15.6,11.6,7.8,4.4]
+for a,b in zip(xs,xs[1:]):
+    m=(a+b)/2; hem.append(f'Q{f(m)} {f(44.9)} {f(b)} {f(44.0 if b not in (4.4,) else 43.6)}')
+BACK=cr(mir(dR)[::-1][::-1])  # placeholder
+left=mir(dR)  # 左: 下→上
+BACK=cr(dR)+' '+' '.join(hem)+' L'+cr(left)[1:]+' Z'
+# 前髪のかげ（顔に落ちる）: 前髪の縁を 1.0 下げ、上を閉じる
+sh=[(x,y+1.0) for x,y in bang]
+SHADOW=f'M{f(sh[0][0]+0.6)} 13 L{f(sh[0][0]+0.6)} {f(sh[0][1])} L'+poly(sh)[1:]+f' L{f(sh[-1][0]-0.6)} {f(sh[-1][1])} L{f(sh[-1][0]-0.6)} 13 Z'
+# 毛の流れの線
+W=0.42
+fl=[]
+for i in [21,36,53,9,15]:
+    p=seg(V,i); p=sorted(p,key=lambda q:-q[1])  # 下→上
+    fl.append(taper(M(S(p,1.0)),W,(0,1)))
+for i in [32,31]:
+    p=sorted(seg(V,i),key=lambda q:-q[1]); fl.append(taper(M(S(p,1.0)),W,(0,1)))
+FRONT_LINES=' '.join(fl)
+bl=[]
+for i in [29,51]:
+    p=sorted(seg(V,i),key=lambda q:q[1]); m=M(S(p,1.0),mxd); e=0 if p[-1][1]>=538 else 1; bl.append(taper(m,W,(1,e))); bl.append(taper(mir(m),W,(1,e)))
+BACK_LINES=' '.join(bl)
+out=f"""// 自動生成: ミニキャラ髪型表（線画）F07 の正面を写したもの。scripts/hairtrace/front.py で作る
+export const L_FRONT = '{FRONT}';
+export const L_BACK = '{BACK}';
+export const L_BANG_SHADOW = '{SHADOW}';
+export const L_FRONT_LINES = '{FRONT_LINES}';
+export const L_BACK_LINES = '{BACK_LINES}';
+"""
+open('/home/user/rimpocket/src/view/art/pawn2/hairLong.ts','w').write(out)
+print(len(out))
