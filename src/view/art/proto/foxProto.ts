@@ -374,8 +374,8 @@ function backParts(nude: boolean): Part[] {
 // =====================================================================
 
 /** 横顔（右向き）。小さな鼻、丸いほお */
-/** 横顔（右向き）。鼻をとがらせ、鼻の下から口・あごを前に出す（平らにしない）。あごの先から耳の下へ斜めに戻る */
-const S_FACE = 'M14 14 L25.6 14 C26.6 16.2 27.1 18.6 27.3 20.6 L28.9 22.7 L27.7 23.4 C27.9 24.2 28.1 24.9 27.8 25.5 C27.8 26.8 27.0 27.9 25.6 28.3 C22.6 29.0 18.0 27.8 14.4 25.0 Z';
+/** 横顔（右向き）。額から鼻へはなだらかに前へ出し、鼻の先からあごの先までは直線。あごの先から耳の下へ斜めに戻る */
+const S_FACE = 'M14 14 L25.6 14 C26.6 16.6 27.6 19.6 29.0 22.8 L26.8 28.2 C24.0 29.2 18.2 27.8 14.4 25.0 Z';
 /** 横から見た頭の髪（後頭部が大きく、前髪は額に、横の髪が耳の前に垂れる） */
 const S_CROWN = 'M8.4 20.4 C7.4 11.2 13.0 6.6 19.0 6.6 C24.8 6.6 28.8 10.2 28.4 15.6'
   + strandEdge([[28.4, 15.6], [27.4, 19.8], [25.8, 16.6], [24.4, 19.8], [22.8, 16.2], [21.2, 19.4], [19.8, 16.4]], 0.4)
@@ -471,22 +471,23 @@ function sideParts(nude: boolean): Part[] {
 
 /** 横顔の目・口・ほお（右向き） */
 function sideFace(): string {
+  // 目は横に広く（前後に長い）。目尻（耳の側＝左）をはねる
   const cx = 24.4, cy = 22.4;
-  const sc = 'M22.9 21.0 Q24.4 20.4 25.7 21.0 Q25.9 23.8 24.4 24.4 Q23.0 24.0 22.9 21.0 Z';
+  const sc = 'M21.6 21.0 Q24.0 20.1 26.1 21.0 Q26.3 23.8 24.4 24.4 Q22.0 24.1 21.6 21.0 Z';
   return `<g transform="translate(${cx} ${cy - 0.6}) scale(0.84) translate(${-cx} ${-cy})">`
     + `<path d="${sc}" fill="#ffffff"/><clipPath id="eyeS"><path d="${sc}"/></clipPath><g clip-path="url(#eyeS)">`
-    + `<ellipse cx="${cx + 0.2}" cy="${cy + 0.3}" rx="1.25" ry="2.4" fill="${PAL.iris}"/>`
-    + `<ellipse cx="${cx + 0.2}" cy="${cy - 0.5}" rx="1.25" ry="1.8" fill="${PAL.iris1}"/>`
-    + `<path d="M${cx - 1.2} ${cy - 1.4} Q${cx + 0.2} ${cy - 0.3} ${cx + 1.5} ${cy - 1.4} L${cx + 1.5} ${cy - 3} L${cx - 1.2} ${cy - 3} Z" fill="${PAL.iris2}"/>`
-    + `<ellipse cx="${cx + 0.2}" cy="${cy + 1.5}" rx="0.8" ry="0.7" fill="${PAL.irisHi}" opacity="0.85"/>`
-    + `<ellipse cx="${cx + 0.2}" cy="${cy + 0.2}" rx="0.4" ry="1.4" fill="${PAL.iris2}"/></g>`
-    + `<circle cx="${cx + 0.7}" cy="${cy - 0.5}" r="0.38" fill="#ffffff"/>`
-    // 上まつ毛（目尻は耳の側＝左へはねる）
-    + `<path d="M26.0 21.2 Q24.4 19.6 22.4 21.0 L22.9 21.8 Q24.4 20.8 25.8 21.6 Z" fill="${INK}"/><path d="M22.4 21.0 L21.4 20.4 L22.6 21.9 Z" fill="${INK}"/>`
-    + `<path d="M23.2 24.2 Q24.4 24.8 25.4 24.0" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`
-    + `<path d="M22.6 18.8 Q24.4 18.0 26.0 18.6" stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.7"/></g>`
-    + `<ellipse cx="24.0" cy="25.4" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="0.45"/>`
-    + `<path d="M26.4 25.9 Q27.0 26.3 27.6 25.9" stroke="${PAL.skinLine}" stroke-width="0.45" fill="none" stroke-linecap="round"/>`;
+    + `<ellipse cx="${cx + 0.3}" cy="${cy + 0.3}" rx="1.55" ry="2.4" fill="${PAL.iris}"/>`
+    + `<ellipse cx="${cx + 0.3}" cy="${cy - 0.5}" rx="1.55" ry="1.8" fill="${PAL.iris1}"/>`
+    + `<path d="M${cx - 1.6} ${cy - 1.4} Q${cx + 0.3} ${cy - 0.3} ${cx + 1.9} ${cy - 1.4} L${cx + 1.9} ${cy - 3} L${cx - 1.6} ${cy - 3} Z" fill="${PAL.iris2}"/>`
+    + `<ellipse cx="${cx + 0.3}" cy="${cy + 1.5}" rx="1.0" ry="0.7" fill="${PAL.irisHi}" opacity="0.85"/>`
+    + `<ellipse cx="${cx + 0.3}" cy="${cy + 0.2}" rx="0.42" ry="1.4" fill="${PAL.iris2}"/></g>`
+    + `<circle cx="${cx + 0.9}" cy="${cy - 0.5}" r="0.38" fill="#ffffff"/>`
+    + `<path d="M26.3 21.2 Q24.0 19.3 21.1 21.0 L21.6 21.8 Q24.0 20.5 26.1 21.6 Z" fill="${INK}"/><path d="M21.1 21.0 L20.0 20.3 L21.3 21.9 Z" fill="${INK}"/>`
+    + `<path d="M22.4 24.1 Q24.2 24.9 25.8 24.0" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`
+    + `<path d="M21.8 18.8 Q24.0 18.0 26.2 18.6" stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.7"/></g>`
+    + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="0.45"/>`
+    // 口（あごへの直線の少し内側）
+    + `<path d="M26.6 26.3 L27.4 26.1" stroke="${PAL.skinLine}" stroke-width="0.45" fill="none" stroke-linecap="round"/>`;
 }
 
 export function protoPawnSvg(o: ProtoOpt = {}): string {
