@@ -371,7 +371,7 @@ function nudeParts(ps: Part[]): Part[] {
 const HAIR_DONE = new Set(['long', 'bob', 'pony']);
 let HAIR_STYLE = 'long';
 /** 髪型表の線画から領域ごと写した髪型（scripts/hairtrace/region.py）。正面・横・後ろとも1つの部品 */
-interface Traced { front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string }
+interface Traced { front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string; under?: string }
 const TRACED: Record<string, Traced> = { bob: BOB };
 const traced = (): Traced | undefined => TRACED[HAIR_STYLE];
 /** 写した髪の部品（頭の髪の色・線・やわらかい中の線） */
@@ -432,7 +432,8 @@ function shineDashes(cx: number, top: number, y: number, h: number): string {
 
 /** 正面: 体の後ろに描く髪 */
 function hairFrontBehind(): Part[] {
-  if (traced()) return [];
+  const tr = traced();
+  if (tr) return tr.under ? [{ g: 'h', id: 'bhair', d: tr.under, fill: PAL.hair2, sil: true, line: PAL.hairLine, lw: 0.6 }] : [];
   switch (HAIR_STYLE) {
     case 'bob':
       return [{ g: 'h', id: 'bhair', d: BOB_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, layers: [[2, 'M12 13 L28 13 L28 31 L12 31 Z', PAL.hair2]] }];
