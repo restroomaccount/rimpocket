@@ -1,6 +1,6 @@
 # 髪型の作り方（pawn2）
 
-新しい人型の絵（`src/view/art/pawn2/`）の髪型を作る手順。ロング（F07）とボブ（F06）で試して決めたもの。
+新しい人型の絵（`src/view/art/pawn2/`）の髪型を作る手順。ロング（F07）とボブ（F06）、ポニーテール（F02）で試して決めたもの。
 参考は ミニキャラ髪型表（線画・正面/横/後ろ）`docs/ref/hairstyle-sheet.jpg`。髪型は表の番号で呼ぶ（F07 ロング、F06 ボブ、F02 ポニーテール…）。
 
 ## 1. 決めごと（全部の髪型で守る）
@@ -49,7 +49,8 @@
    - 横: 前髪の先 → 頭頂 → 後頭部の丸み → 襟足で締めて外ハネ → 段 → 耳の前の髪 → 前髪の束。
    - 後ろ: 頭頂 → 襟足で締める → 外ハネ → 段と深めの抜け → 中心。
 3. 流れの線は `flow()`（3次曲線をつむじから、首元を通って毛先の抜けへ）。下の方だけ描く（`frac`）。
-4. 出力は `hair<名前>.ts` に `{ front, frontLines, shadow, under, side, sideLines, back, backLines }`。`index.ts` の `TRACED` に足すと、正面・横・後ろとも1つの部品として描かれる（`under` は首の後ろの暗い髪）。
+4. 束ねた房（ポニーテールなど）は別の形にして `tail: { front, frontLines, side, sideLines, back, backLines, tieSide, tieBack }` に入れる（`pony_design.py`）。正面・横は頭と体の後ろ、後ろ姿は頭の髪の上に描かれ、結び目（`tieSide`/`tieBack` = [x, y, 回転]）に髪飾りが付く。房の長さは `sq()` で下を詰めて調整（肩甲骨まで）。狐などの耳で頭の上は隠れやすいので、房のふくらみは耳の外にも少し出す。
+5. 出力は `hair<名前>.ts` に `{ front, frontLines, shadow, under, side, sideLines, back, backLines }`。`index.ts` の `TRACED` に足すと、正面・横・後ろとも1つの部品として描かれる（`under` は首の後ろの暗い髪）。
 
 （中間に「線画の囲まれた領域を切り出す」`region.py` もある。輪郭は早く取れるが、決めごとを守るには結局手直しが要るので、ボブは B に切り替えた。）
 
