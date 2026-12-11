@@ -18,6 +18,8 @@ import { L_FRONT, L_BACK, L_BANG_SHADOW, L_FRONT_LINES, L_FRONT_EDGE, L_FRONT_SE
 import { BOB } from './hairBob';
 import { PONY } from './hairPony';
 import { TWIN } from './hairTwin';
+import { HIME } from './hairHime';
+import { WAVE } from './hairWave';
 
 
 
@@ -370,15 +372,20 @@ function nudeParts(ps: Part[]): Part[] {
 // ---------------------------------------------------------------------
 
 /** 描き分けのできている髪型（ほかは仮にロング） */
-const HAIR_DONE = new Set(['long', 'bob', 'pony', 'twin']);
+const HAIR_DONE = new Set(['long', 'bob', 'pony', 'twin', 'hime', 'wave']);
 let HAIR_STYLE = 'long';
 /** 髪型表の線画から領域ごと写した髪型（scripts/hairtrace/region.py）。正面・横・後ろとも1つの部品 */
 interface Traced {
   front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string; under?: string;
+  /** 長い後ろ髪: 正面で体の後ろに見える分と、横向きで体の後ろに下りる分 */
+  frontBack?: string; frontBackLines?: string; sideBack?: string; sideBackLines?: string;
   /** 束ねた房（ポニーテールなど）: 正面・横は頭と体の後ろ、後ろ姿は頭の髪の上。結び目の位置 [x, y, 回転] */
   tail?: {
     front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string;
-    tieSide: [number, number, number]; tieBack: [number, number, number];
+    /** 結び目 [x, y, 回転]（お団子などは無し） */
+    tieSide?: [number, number, number]; tieBack?: [number, number, number];
+    /** 房の影（右側の hair1）。省くと決まった位置 */
+    shade?: { front?: string; side?: string; back?: string };
     /** 正面で見える結び目（頭の横で結ぶとき） */
     tieFront?: [number, number, number];
     /** 左右に2つ（正面・後ろは反転して描く。横は奥の房を頭の後ろに） */
@@ -387,7 +394,7 @@ interface Traced {
     sideOver?: boolean;
   };
 }
-const TRACED: Record<string, Traced> = { bob: BOB, pony: PONY, twin: TWIN };
+const TRACED: Record<string, Traced> = { bob: BOB, pony: PONY, twin: TWIN, hime: HIME, wave: WAVE };
 const MIRROR = 'matrix(-1 0 0 1 40 0)';
 /** 部品を左右反転（id に 2 を付ける） */
 const mirrored = (p: Part): Part => ({ ...p, id: p.id + '2', tf: p.tf ? `${MIRROR} ${p.tf}` : MIRROR });
@@ -453,8 +460,15 @@ function hairFrontBehind(): Part[] {
   const tr = traced();
   if (tr) {
     const out: Part[] = [];
+    if (tr.frontBack) {
+      out.push({
+        g: 'h', id: 'bhair', d: tr.frontBack, fill: PAL.hair1, sil: true, line: PAL.hairLine, lw: 0.6,
+        layers: [[2, 'M12 13 L28 13 L28 50 L12 50 Z', PAL.hair2]],
+        extra: tr.frontBackLines ? `<path d="${tr.frontBackLines}" fill="${PAL.hairSoft}"/>` : undefined,
+      });
+    }
     if (tr.tail) {
-      const ft = tracedPart('ftail', tr.tail.front, tr.tail.frontLines, [[1, 'M32 0 L40 0 L40 44 L35 44 Q34.2 24 32 8 Z', PAL.hair2]]);
+      const ft = tracedPart('ftail', tr.tail.front, tr.tail.frontLines, [[1, tr.tail.shade?.front ?? 'M32 0 L40 0 L40 44 L35 44 Q34.2 24 32 8 Z', PAL.hair2]]);
       out.push(ft);
       if (tr.tail.twin) out.push(mirrored({ ...ft, layers: [[1, 'M32 0 L40 0 L40 44 L35.6 44 Q35.2 24 34 8 Z', PAL.hair1]] }));
     }
@@ -518,12 +532,17 @@ function hairBack(): Part[] {
   const tr = traced();
   if (tr) {
     const out = [tracedPart('bfull', tr.back, tr.backLines, [[1, 'M23 7 C29 10 31.6 16 31.6 24 C32.6 30 33.4 37 33.8 46 L36 46 L36 6 Z', PAL.hair1], [0, shineDashes(20, 6.2, 12.2, 3.8), PAL.hairHi]])];
-    if (tr.tail) {
-      const [x, y, r] = tr.tail.tieBack;
-      if (tr.tail.twin) {
-        const bt = tracedPart('btail', tr.tail.back, tr.tail.backLines, [[1, 'M34.6 9 C36 16 35.6 28 35.4 40 L40 40 L40 8 Z', PAL.hair1]]);
-        out.push(bt, mirrored({ ...bt, layers: [[1, 'M34 9 C35.4 16 35 28 34.8 40 L40 40 L40 8 Z', PAL.hair1]] }), hairTie('tieB', x, y, r), hairTie('tieB2', 40 - x, y, -r));
-      } else out.push(tracedPart('btail', tr.tail.back, tr.tail.backLines, [[1, 'M21.6 9 C23.6 16 23.6 28 22.6 40 L28 40 L28 8 Z', PAL.hair1]]), hairTie('tieB', x, y, r));
+    const t = tr.tail;
+    if (t) {
+      const tb = t.tieBack;
+      if (t.twin) {
+        const bt = tracedPart('btail', t.back, t.backLines, [[1, t.shade?.back ?? 'M34.6 9 C36 16 35.6 28 35.4 40 L40 40 L40 8 Z', PAL.hair1]]);
+        out.push(bt, mirrored({ ...bt, layers: [[1, t.shade?.back ?? 'M34 9 C35.4 16 35 28 34.8 40 L40 40 L40 8 Z', PAL.hair1]] }));
+        if (tb) out.push(hairTie('tieB', tb[0], tb[1], tb[2]), hairTie('tieB2', 40 - tb[0], tb[1], -tb[2]));
+      } else {
+        out.push(tracedPart('btail', t.back, t.backLines, [[1, t.shade?.back ?? 'M21.6 9 C23.6 16 23.6 28 22.6 40 L28 40 L28 8 Z', PAL.hair1]]));
+        if (tb) out.push(hairTie('tieB', ...tb));
+      }
     }
     return out;
   }
@@ -572,7 +591,7 @@ function hairBack(): Part[] {
 
 /** 横向きの房 */
 function sideTail(t: NonNullable<Traced['tail']>): Part {
-  return tracedPart('stail', t.side, t.sideLines, [[1, 'M5.2 6 C4 14 4.4 26 5.4 40 L9 40 L9 6 Z', PAL.hair1]]);
+  return tracedPart('stail', t.side, t.sideLines, [[1, t.shade?.side ?? 'M5.2 6 C4 14 4.4 26 5.4 40 L9 40 L9 6 Z', PAL.hair1]]);
 }
 /** 正面: 頭の髪の上に重ねるもの（頭の横の結び目） */
 function hairFrontOver(): Part[] {
@@ -585,7 +604,7 @@ function hairFrontOver(): Part[] {
 /** 横向き: 頭の髪の上に重ねるもの（結び目など） */
 function hairSideOver(): Part[] {
   const t = traced()?.tail;
-  if (t) return [...(t.sideOver ? [sideTail(t)] : []), hairTie('tieS', ...t.tieSide)];
+  if (t) return [...(t.sideOver ? [sideTail(t)] : []), ...(t.tieSide ? [hairTie('tieS', ...t.tieSide)] : [])];
   return HAIR_STYLE === 'pony' ? [hairTie('tieS', 9.2, 12.0, -75)] : [];
 }
 
@@ -593,11 +612,19 @@ function hairSideOver(): Part[] {
 function hairSideBehind(): Part[] {
   const tr = traced();
   if (tr) {
+    const out: Part[] = [];
+    if (tr.sideBack) {
+      out.push({
+        g: 'h', id: 'sback', d: tr.sideBack, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6,
+        layers: [[1, 'M2 24 C6 27 10 27.4 15 27.2 L18 27 L18 50 L2 50 Z', PAL.hair1], [2, 'M11.6 26 C12.2 32 12.4 38 13.0 50 L18 50 L18 26 Z', PAL.hair2]],
+        extra: tr.sideBackLines ? `<path d="${tr.sideBackLines}" fill="${PAL.hairSoft}"/>` : undefined,
+      });
+    }
     const t = tr.tail;
-    if (!t) return [];
+    if (!t) return out;
     // 頭の横で結ぶ2つの房: 奥の房は少し後ろへずらして暗く
-    if (t.sideOver) return t.twin ? [{ ...sideTail(t), id: 'stail2', tf: 'translate(1.6 -0.4)', layers: [[2, 'M0 0 L40 0 L40 46 L0 46 Z', PAL.hair1]], extra: undefined }] : [];
-    return [sideTail(t)];
+    if (t.sideOver) return t.twin ? [...out, { ...sideTail(t), id: 'stail2', tf: 'translate(1.6 -0.4)', layers: [[2, 'M0 0 L40 0 L40 46 L0 46 Z', PAL.hair1]], extra: undefined }] : out;
+    return [...out, sideTail(t)];
   }
   switch (HAIR_STYLE) {
     case 'bob':
