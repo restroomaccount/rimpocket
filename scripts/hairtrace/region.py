@@ -114,6 +114,17 @@ for view,seed,ix,mapx,mirror,face in [('front',[(290,380)],inv_x_front,mx_front,
         hull=cv2.convexHull(pts); tm=np.zeros(hm.shape,np.uint8); cv2.fillPoly(tm,[hull],1)
         tm[int(13*U):]=0
         hm=hm|(tm>0)
+    if view=='front':
+        # 正面の頭の上は だ円で丸く（横・後ろと同じ丸み）: y=CY より上を だ円に置きかえる
+        CY=float(os.environ.get('CAPY','19'))*U; cy=int(CY)
+        row=np.nonzero(hm[cy])[0]; xl,xr=row.min(),row.max()
+        ys=np.nonzero(hm.any(axis=1))[0]; yt=ys.min()-float(os.environ.get('CAPUP','0.8'))*U
+        a=(xr-xl)/2; b=CY-yt; cxp=(xl+xr)/2; ex=float(os.environ.get('CAPEX','2.0'))
+        Y,X=np.mgrid[0:cy,0:hm.shape[1]]
+        cs,_=cv2.findContours(hm.astype(np.uint8),cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)
+        filled=np.zeros(hm.shape,np.uint8); cv2.drawContours(filled,cs,-1,1,-1)
+        holes=(filled>0)&~hm
+        hm[:cy]=((np.abs((X-cxp)/a)**ex+np.abs((Y-CY)/b)**ex)<=1)&~holes[:cy]
     # 毛先（下の方）はなめらかに: ぼかして しきい値で切る
     sig=float(os.environ.get('TIPSIG','0.45'))*U
     bl=cv2.GaussianBlur(hm.astype(np.float32),(0,0),sig)>0.5
