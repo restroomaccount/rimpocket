@@ -1,5 +1,5 @@
 import cv2, sys, os
-SHEET=os.environ.get('SHEET','/root/.claude/uploads/60f1ace2-631d-5b80-a0cd-2b2ded868448/1b2f03a5-image.jpg')
+SHEET=os.environ.get('SHEET','docs/ref/hairstyle-sheet.jpg')
 # 髪型表のマス（左上の位置）。正面・横・後ろはマスの中の決まった位置
 CELLS={'f07':(293,440),'f06':(37,440),'f02':(293,340)}
 OFF={'front':11,'side':89,'back':163}
