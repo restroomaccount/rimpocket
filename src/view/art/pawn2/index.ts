@@ -233,6 +233,14 @@ function bust(dl: string, dr: string): string {
   const k = bustK(); const dy = bustDy();
   return `${xform(dl, 17.2, 34.0, k, k, 0, dy)} ${xform(dr, 22.8, 34.0, k, k, 0, dy)}`;
 }
+/** 胸の谷間（しっかりだけ。体つきに合わせて濃く・長く） */
+function cleavage(): string {
+  const t = Math.max(0, BUILD);
+  if (t === 0) return '';
+  const y = 35.2 + 0.6 * t;
+  return `<path d="M19.2 33.2 Q19.6 ${(y - 1.4).toFixed(2)} 20 ${y.toFixed(2)} Q20.4 ${(y - 1.4).toFixed(2)} 20.8 33.2 Q20.3 34.0 20 ${(y - 0.6).toFixed(2)} Q19.7 34.0 19.2 33.2 Z" fill="${PAL.skin2}" opacity="${(0.55 * t).toFixed(2)}"/>`
+    + `<path d="M18.8 32.8 Q19.7 34.0 20 ${y.toFixed(2)} Q20.3 34.0 21.2 32.8" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round" opacity="${(0.75 * t).toFixed(2)}"/>`;
+}
 /** 胴の横の影・光は体の幅に合わせて左右に広げる */
 const wide = (d: string) => xform(d, 20, 40, bv(0.93, 1, 1.08), 1);
 /** 素足（左） */
@@ -267,7 +275,7 @@ function nudeParts(ps: Part[]): Part[] {
           [0, 'M15.0 31.4 Q16.2 30.4 17.6 30.4 Q16.2 31.2 15.6 32.4 Z', PAL.skinHi],
           [0, wide('M13.6 41.6 Q13.6 43.6 14.8 45.4 Q14.4 43.4 14.6 41.4 Z'), PAL.skinHi],
         ],
-        extra: `<path d="M20 38.4 l0 0.9" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="0.7"/><path d="M17.6 30.4 Q18.8 31.0 20 30.8 Q21.2 31.0 22.4 30.4" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" opacity="0.6"/>`,
+        extra: `<path d="M20 38.4 l0 0.9" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="0.7"/><path d="M17.6 30.4 Q18.8 31.0 20 30.8 Q21.2 31.0 22.4 30.4" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" opacity="0.6"/>${cleavage()}`,
       });
     } else out.push(p);
   }
@@ -488,7 +496,7 @@ const sBack = () => byBuild(
 const sFront = () => byBuild(
   'M21.0 48.0 C21.4 47.4 22.2 46.4 22.6 45.0 C23.0 43.0 23.0 41.0 22.6 39.4 C22.2 38.0 21.8 37.0 21.8 36.0 C22.6 35.6 23.4 34.4 23.2 32.8 C23.0 31.2 22.4 30.0 21.6 29.4',
   'M21.2 48.0 C21.6 47.4 22.6 46.4 23.0 45.0 C23.6 43.0 23.6 41.0 23.0 39.4 C22.6 38.0 22.2 37.0 22.2 36.0 C23.2 35.6 24.2 34.4 24.0 32.8 C23.8 31.2 22.8 30.0 21.8 29.4',
-  'M21.4 48.0 C22.0 47.4 23.0 46.4 23.4 45.0 C24.2 43.0 24.2 41.0 23.6 39.4 C23.0 38.0 22.6 37.0 22.6 36.2 C24.2 36.0 26.2 34.8 26.0 32.6 C25.8 30.8 23.4 30.0 21.8 29.4',
+  'M21.4 48.0 C22.0 47.4 23.0 46.4 23.4 45.0 C24.2 43.0 24.2 41.0 23.6 39.4 C23.0 38.0 22.6 37.0 22.6 36.2 C24.4 36.2 26.4 35.6 26.2 33.4 C26.0 31.2 23.6 30.0 21.8 29.4',
 );
 /** 横から見た胴（素体）。右が前: 胸 → おなか → 太ももの前、左が後ろ: 背中 → くびれ → お尻 */
 const sBody = () => `${sBack()} L${sFront().slice(1)} Z`;
@@ -540,8 +548,8 @@ function sideParts(nude: boolean): Part[] {
       g: 'b', id: 'sbody', d: sBody(), fill: PAL.skin, sil: true, line: PAL.skinLine, stroke: sBodyLine(),
       layers: [
         [1, xform('M14 30 Q18.4 34 17.8 38.6 Q15.8 41.6 17.4 48.4 L14 48.4 Z', 18, 40, bv(0.9, 1, 1.12), 1), PAL.skin1],
-        [1, xform('M19.8 35.4 Q21.8 36.6 23.6 34.6 L24 36.6 L19.8 36.6 Z', 22.2, 34, bustK(), bustK(), 0, bustDy()), PAL.skin1],
-        [0, xform('M21.6 31.0 Q22.8 31.6 23.0 32.8 Q22.2 32.2 21.4 32.0 Z', 22.2, 33, bustK(), bustK(), 0, bustDy()), PAL.skinHi],
+        [1, xform('M19.8 35.4 Q21.8 36.6 23.6 34.6 L24 36.6 L19.8 36.6 Z', 22.2, 34, bustK(), bustK(), 0, bustDy() + 0.5 * Math.max(0, BUILD)), PAL.skin1],
+        [0, xform('M21.6 31.0 Q22.8 31.6 23.0 32.8 Q22.2 32.2 21.4 32.0 Z', 22.2, 33, bustK(), bustK(), 0, bustDy() + 0.5 * Math.max(0, BUILD)), PAL.skinHi],
         [0, 'M21.4 41.0 Q22.0 43.0 21.4 45.4 Q21.2 43.0 20.8 41.0 Z', PAL.skinHi],
       ],
       extra: `<path d="M21.2 38.6 l0.2 0.8" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="0.7"/>`,
