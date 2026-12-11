@@ -22,7 +22,7 @@ domeR.sort(key=lambda p:p[1])  # 上→下
 outR=M(S(chain(V,[52,41,14,22],first_rev=True)))
 inR=M(S(chain(V,[48,35],first_rev=True)))  # 下(415,532)→上(430,298)
 # 前髪の縁（右→左）
-bang=M(S(chain(V,[20,5,18,40,27,3,17,26],first_rev=True),1.2))
+bang=M(simplify(chain(V,[20,5,18,40,27,3,17,26],first_rev=True),3.5,sigma=1.5))
 # 頭頂: ドームの右の (447,72) あたりから上を通って左へ
 topR=[p for p in domeR if p[1]<=72]
 topRm=M(S(sorted(topR,key=lambda p:-p[1])),mxd)  # 下→上（右側）
@@ -58,7 +58,7 @@ bl=[]
 for i in [29,51]:
     p=sorted(seg(V,i),key=lambda q:q[1]); m=M(S(p,1.0),mxd); e=0 if p[-1][1]>=538 else 1; bl.append(taper(m,W,(1,e))); bl.append(taper(mir(m),W,(1,e)))
 BACK_LINES=' '.join(bl)
-out=f"""// 自動生成: ミニキャラ髪型表（線画）F07 の正面を写したもの。scripts/hairtrace/front.py で作る
+out=f"""// 自動生成: ミニキャラ髪型表（線画）F07 の正面を写したもの。scratchpad の tr/front.py で作る
 export const L_FRONT = '{FRONT}';
 export const L_BACK = '{BACK}';
 export const L_BANG_SHADOW = '{SHADOW}';

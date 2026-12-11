@@ -15,7 +15,7 @@ one=[tuple(p) for p in R[V][1]['pts']]  # 後ろの下(541,546) → 前(63,240)
 iy=next(i for i,p in enumerate(one) if p[1]<=400)
 outline=M(S(one[iy:]))           # (513,400) → 上 → 前髪の先
 front=M(S(chain(V,[29])))        # (62,242) → (84,297)
-bang=M(S(chain(V,[34,22,41,20,16,36]),1.0))
+bang=M(simplify(chain(V,[34,22,41,20,16,36]),3.5,sigma=1.5))
 lockF=M(S(chain(V,[13,18,31]),1.4))  # 前の縁 上→毛先
 lockB=M(S(chain(V,[28,21],first_rev=True),1.4))  # 毛先(230,525) → 上(315,316)
 lockB=[p for p in lockB if p[1]>=my(415)-0.01] or lockB

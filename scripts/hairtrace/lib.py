@@ -4,7 +4,23 @@ def seg(view,i,rev=False,a=None,b=None):
     p=[tuple(v) for v in R[view][i]['pts']]
     if a is not None or b is not None: p=p[a:b]
     return p[::-1] if rev else p
-def simplify(pts,eps=1.6,closed=False):
+def smooth(pts,sigma=5.0,step=1.5):
+    """弧長で並べ直してガウスでならす（端は動かさない）"""
+    P=np.array(pts,float)
+    if len(P)<3: return [tuple(p) for p in P]
+    d=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]
+    L=d[-1]
+    if L<step*3: return [tuple(p) for p in P]
+    t=np.linspace(0,L,max(3,int(L/step)))
+    Q=np.c_[np.interp(t,d,P[:,0]),np.interp(t,d,P[:,1])]
+    r=min(int(sigma*3),len(Q)-1); k=np.exp(-0.5*(np.arange(-r,r+1)/sigma)**2); k/=k.sum()
+    pad=np.r_[[2*Q[0]-Q[i] for i in range(r,0,-1)],Q,[2*Q[-1]-Q[-1-i] for i in range(1,r+1)]]
+    S=np.c_[np.convolve(pad[:,0],k,'valid'),np.convolve(pad[:,1],k,'valid')]
+    S[0]=Q[0]; S[-1]=Q[-1]
+    return [tuple(p) for p in S]
+def simplify(pts,eps=1.6,closed=False,sigma=5.0):
+    if sigma: pts=smooth(pts,sigma)
+    eps=max(eps,2.2)
     a=np.array(pts,np.float32).reshape(-1,1,2)
     s=cv2.approxPolyDP(a,eps,closed).reshape(-1,2)
     return [tuple(map(float,v)) for v in s]
