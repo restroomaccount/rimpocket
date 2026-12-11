@@ -437,9 +437,8 @@ function hairFrontBehind(): Part[] {
         g: 'h', id: 'bhair', d: L_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, lw: 0.6,
         layers: [
           [2, 'M12 13 L28 13 L28 46 L12 46 Z', PAL.hair2],
-          // 横髪の落とす影と、下ほど暗く
+          // 横髪の落とす影
           [2, L_FRONT_CAST, PAL.hair2],
-          [2, 'M0 38 Q10 36.6 20 37.4 Q30 36.6 40 38 L40 50 L0 50 Z', PAL.hair2],
         ],
         extra: `<path d="${L_BACK_LINES}" fill="${PAL.hairSoft}"/>`,
       }];
@@ -620,8 +619,6 @@ function parts(): Part[] {
         // 影: 右側と、横の髪の顔の側
         [1, 'M24 6 C30 8 33 13 31.6 22 L27.6 22 Q29.2 13 24 6 Z', PAL.hair1],
         [1, 'M27.6 20 C27.4 26 27.0 32 27.2 40 L26 40 L26 20 Z M12.4 20 C12.6 26 13.0 32 12.8 40 L14 40 L14 20 Z', PAL.hair1],
-        // 横髪は下ほど暗く（毛先は影）
-        [1, 'M0 35 Q10 33.8 20 34.4 Q30 33.8 40 35 L40 50 L0 50 Z', PAL.hair1],
         // 頭の丸みの光の輪と、左の横髪の光
         [0, shineDashes(20, 6.2, 10.4, 3.2), PAL.hairHi],
         [0, 'M9.0 21 Q8.6 25 9.2 29 L9.8 29 Q9.3 25 9.6 21 Z', PAL.hairHi],
