@@ -6,16 +6,19 @@
 import { writeFileSync } from 'node:fs';
 import { pawn2Svg } from '../src/view/art/pawn2';
 import { rollLook } from '../src/sim/looks';
-import { SKIN_TONES, type PawnLook } from '../src/data/looks';
+import { SKIN_TONES, EYE_STYLES, EYE_COLORS, MOUTHS, type PawnLook } from '../src/data/looks';
 
 type Dir = 'front' | 'side' | 'back';
 const DIRS: Dir[] = ['front', 'side', 'back'];
-const base: PawnLook = { ...rollLook(11, 5, 'kitsune', 'female'), hairColor: 0xee8a2c, eyeColor: 0xf0a020, skin: SKIN_TONES[1], height: 0, build: 0 };
+const base: PawnLook = { ...rollLook(11, 5, 'kitsune', 'female'), hairColor: 0xee8a2c, eyeColor: 0xf0a020, skin: SKIN_TONES[1], height: 0, build: 0, eyes: 'round', mouth: 'smile' };
 const url = (s: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
-const cell = (label: string, look: PawnLook, dir: Dir = 'front') => ({ label, src: url(pawn2Svg({ look, species: 'kitsune' }, { dir })) });
+const cell = (label: string, look: PawnLook, dir: Dir = 'front', sleep = false) => ({ label, src: url(pawn2Svg({ look, species: 'kitsune' }, { dir, sleep })) });
 
 const rows: { title: string; big?: boolean; cells: { label: string; src: string }[] }[] = [];
 rows.push({ title: '向き（ふつう）', big: true, cells: DIRS.map((d) => cell(d, base, d)) });
+for (const d of ['front', 'side'] as Dir[]) rows.push({ title: `目の形（7種＋寝顔・${d}）`, big: true, cells: [...EYE_STYLES.map((e) => cell(e.name, { ...base, eyes: e.key }, d)), cell('寝顔', base, d, true)] });
+rows.push({ title: '目の色（8色）', cells: EYE_COLORS.map((c, i) => cell(`色${i + 1}`, { ...base, eyeColor: c })) });
+rows.push({ title: '口（4種・正面と横）', cells: MOUTHS.flatMap((m) => [cell(m.name, { ...base, mouth: m.key }), cell(m.name, { ...base, mouth: m.key }, 'side')]) });
 rows.push({ title: '肌の色（5種）', cells: SKIN_TONES.map((s, i) => cell(`肌${i + 1}`, { ...base, skin: s })) });
 for (const d of DIRS) {
   const cs = [];
