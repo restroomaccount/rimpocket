@@ -237,9 +237,34 @@ function bust(dl: string, dr: string): string {
 function cleavage(): string {
   const t = Math.max(0, BUILD);
   if (t === 0) return '';
-  const y = 35.2 + 0.6 * t;
-  return `<path d="M19.2 33.2 Q19.6 ${(y - 1.4).toFixed(2)} 20 ${y.toFixed(2)} Q20.4 ${(y - 1.4).toFixed(2)} 20.8 33.2 Q20.3 34.0 20 ${(y - 0.6).toFixed(2)} Q19.7 34.0 19.2 33.2 Z" fill="${PAL.skin2}" opacity="${(0.55 * t).toFixed(2)}"/>`
-    + `<path d="M18.8 32.8 Q19.7 34.0 20 ${y.toFixed(2)} Q20.3 34.0 21.2 32.8" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round" opacity="${(0.75 * t).toFixed(2)}"/>`;
+  // 参考の絵のように、左右の胸を丸い形で描き、内側どうしが中央で寄って谷間になる。上の縁は胸元になじませて線を引かない
+  const k = bustK();
+  const rx = 2.0 * k; const ry = 1.8 * k; const cy = 34.0 + bustDy();
+  const f = (v: number) => v.toFixed(2);
+  const op = (v: number) => (v * t).toFixed(2);
+  let s = '';
+  for (const side of [-1, 1]) {
+    const cx = 20 + side * rx * 0.96;
+    const pt = (deg: number) => { const r = (deg * Math.PI) / 180; return [cx + side * -rx * Math.cos(r), cy + ry * Math.sin(r)]; };
+    // 外側の上（200°）→ 下 → 内側の上（-55°）。左右で回る向きが逆
+    const [x0, y0] = pt(200); const [x1, y1] = pt(-55);
+    const sweep = side < 0 ? 0 : 1;
+    const arc = `M${f(x0)} ${f(y0)} A${f(rx)} ${f(ry)} 0 1 ${sweep} ${f(x1)} ${f(y1)}`;
+    s += `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${PAL.skin}" opacity="${op(1)}"/>`;
+    // 下側と外側の影（右の胸は体の右の影に合わせて濃いめ）
+    const [sx0, sy0] = pt(170); const [sx1, sy1] = pt(10);
+    s += `<path d="M${f(sx0)} ${f(sy0)} A${f(rx)} ${f(ry)} 0 0 ${sweep} ${f(sx1)} ${f(sy1)} Q${f(cx)} ${f(cy + ry * 0.35)} ${f(sx0)} ${f(sy0)} Z" fill="${PAL.skin1}" opacity="${op(side > 0 ? 0.9 : 0.55)}"/>`;
+    if (side > 0) s += `<path d="M${f(cx + rx * 0.35)} ${f(cy - ry)} A${f(rx)} ${f(ry)} 0 0 1 ${f(cx + rx * 0.35)} ${f(cy + ry)} Q${f(cx + rx * 0.75)} ${f(cy)} ${f(cx + rx * 0.35)} ${f(cy - ry)} Z" fill="${PAL.skin1}" opacity="${op(0.8)}"/>`;
+    // 光（外側の上）
+    const hx = cx - side * rx * 0.35; const hy = cy - ry * 0.4;
+    s += `<ellipse cx="${f(hx)}" cy="${f(hy)}" rx="${f(rx * 0.32)}" ry="${f(ry * 0.2)}" fill="${PAL.skinHi}" opacity="${op(0.9)}" transform="rotate(${-side * 20} ${f(hx)} ${f(hy)})"/>`;
+    s += `<path d="${arc}" stroke="${PAL.skinLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="${op(0.9)}"/>`;
+  }
+  // 谷間の影と、中央の短い線
+  const yb = cy + ry * 0.55;
+  s += `<path d="M19.0 ${f(cy - ry * 0.75)} Q20 ${f(cy - ry * 0.2)} 21.0 ${f(cy - ry * 0.75)} L20 ${f(yb)} Z" fill="${PAL.skin2}" opacity="${op(0.5)}"/>`;
+  s += `<path d="M20 ${f(cy - ry * 0.5)} L20 ${f(yb)}" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="${op(0.9)}"/>`;
+  return s;
 }
 /** 胴の横の影・光は体の幅に合わせて左右に広げる */
 const wide = (d: string) => xform(d, 20, 40, bv(0.93, 1, 1.08), 1);
