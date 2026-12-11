@@ -40,6 +40,22 @@ cl=crownTop[::-1]
 FRONT=cr(cl)+' L'+cr(outR)[1:]+' L'+cr(inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(inR))[1:]+' L'+cr(mir(outR))[1:]+' Z'
 # 後ろの髪: ドームの右半分を左右に。すそは毛先の小さな山
 dR=M(S(domeR,1.6),mxd)   # 上→下
+# 正面で見える後ろの髪の幅: 1 = 線画のまま、0 = 横髪の外側の線と同じ
+import os
+BW=float(os.environ.get('BW','1'))
+if BW<1:
+    lk=outR[:-1]  # とがった先を除いた横髪の外側
+    ly=np.array([p[1] for p in lk]); lx=np.array([p[0] for p in lk])
+    y0=lk[0][1]
+    dense=smooth(dR,1.0,0.3)
+    out=[]
+    for x,y in dense:
+        if y<y0-3: out.append((x,y)); continue
+        xl=float(np.interp(y,ly,lx))
+        r=min(max((y-(y0-3))/5,0),1)  # 上は少しずつ寄せる
+        sb=1-(1-BW)*r
+        out.append((xl+sb*(x-xl),y))
+    dR=simplify(out,0.05,sigma=0)
 left=mir(dR)
 BACK=cr(dR)+hem_clumps(dR[-1][0],left[0][0],9)+' L'+cr(left)[1:]+' Z'
 # 前髪のかげ（顔に落ちる）: 前髪の縁を 1.0 下げ、上を閉じる
