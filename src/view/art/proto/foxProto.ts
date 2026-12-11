@@ -396,12 +396,6 @@ const S_FOOT = 'M17.1 51.4 Q16.8 53.8 17.9 53.9 L21.0 53.9 Q21.8 53.2 20.8 52.4 
 /** 横向きの頭のずらし（頭の座標）。顔の前が体の胸より少し前に出るくらい */
 const SIDE_HEAD_DX = -2.4;
 
-/** 曲げた脚: 太もも（ひざを丸く）とすね（上を丸く）。ひざの軸 (18.8, 48)、股の軸 (19, 41.5) */
-const S_THIGH = 'M15.0 41.0 Q14.2 45.0 16.2 47.6 Q18.6 49.6 21.2 47.6 Q23.4 45.0 23.0 41.0 Z';
-const S_SHIN = 'M16.6 47.0 Q16.0 50.2 17.2 52.4 L19.6 52.4 Q19.8 50.2 21.0 47.0 Q18.8 45.6 16.6 47.0 Z';
-const BEND_THIGH = 'rotate(-32 19 41.5)';
-const BEND_SHIN = `${BEND_THIGH} rotate(44 18.8 48)`;
-
 function sideParts(nude: boolean): Part[] {
   const sock: [number, string, string][] = nude ? [] : [
     [3, 'M14 46.4 Q18 47.6 22 46.6 L22 54 L14 54 Z', PAL.cloth],
@@ -424,10 +418,8 @@ function sideParts(nude: boolean): Part[] {
     },
     leg('legF', 'translate(-1.0 0)', true),
     foot('footF', 'translate(-1.0 0)', true),
-    // 手前の脚はひざを曲げる: 太ももを少し前へ、すねを後ろへ跳ね上げる（すねを先に描き、ひざは太ももで隠す）
-    { ...leg('shinN', BEND_SHIN, false), d: S_SHIN },
-    foot('footN', BEND_SHIN, false),
-    { ...leg('thighN', BEND_THIGH, false), d: S_THIGH },
+    leg('legN', undefined, false),
+    foot('footN', undefined, false),
   ];
   // 首は胴より先に（首の下の縁の線が首輪に見えないように）
   out.push({ g: 'b', id: 'sneck', d: 'M18.6 24 L18.6 30.0 L21.4 30.0 L21.4 24 Z', fill: PAL.skin1, line: PAL.skinLine });
