@@ -6,7 +6,7 @@
 import { writeFileSync } from 'node:fs';
 import { pawn2Svg } from '../src/view/art/pawn2';
 import { rollLook } from '../src/sim/looks';
-import { SKIN_TONES, EYE_STYLES, EYE_COLORS, MOUTHS, type PawnLook } from '../src/data/looks';
+import { SKIN_TONES, HAIR_STYLES, EYE_STYLES, EYE_COLORS, MOUTHS, type PawnLook } from '../src/data/looks';
 
 type Dir = 'front' | 'side' | 'back';
 const DIRS: Dir[] = ['front', 'side', 'back'];
@@ -17,6 +17,7 @@ const cell = (label: string, look: PawnLook, dir: Dir = 'front', sleep = false) 
 const rows: { title: string; big?: boolean; cells: { label: string; src: string }[] }[] = [];
 rows.push({ title: '向き（ふつう）', big: true, cells: DIRS.map((d) => cell(d, base, d)) });
 for (const d of ['front', 'side'] as Dir[]) rows.push({ title: `目の形（7種＋寝顔・${d}）`, big: true, cells: [...EYE_STYLES.map((e) => cell(e.name, { ...base, eyes: e.key }, d)), cell('寝顔', base, d, true)] });
+for (const h of ['long', 'bob', 'pony']) rows.push({ title: `髪型 ${HAIR_STYLES.find((x) => x.key === h)!.name}（正面・横・後ろ）`, big: true, cells: DIRS.map((d) => cell(d, { ...base, hair: h }, d)) });
 rows.push({ title: '目の色（8色）', cells: EYE_COLORS.map((c, i) => cell(`色${i + 1}`, { ...base, eyeColor: c })) });
 rows.push({ title: '口（4種・正面と横）', cells: MOUTHS.flatMap((m) => [cell(m.name, { ...base, mouth: m.key }), cell(m.name, { ...base, mouth: m.key }, 'side')]) });
 rows.push({ title: '肌の色（5種）', cells: SKIN_TONES.map((s, i) => cell(`肌${i + 1}`, { ...base, skin: s })) });

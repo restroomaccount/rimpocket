@@ -39,6 +39,8 @@ export interface Pal {
   cloth: string; cloth1: string; cloth2: string; clothHi: string;
   white: string; white1: string;
   accent: string; accent1: string;
+  /** 髪飾り（見た目の差し色） */
+  ribbon: string; ribbon1: string;
   iris: string; iris1: string; iris2: string; irisHi: string;
   blush: string;
   /** 口の中 */
@@ -56,6 +58,7 @@ export function palette(l: PawnLook): Pal {
     cloth: '#2a2430', cloth1: '#18141e', cloth2: '#0c0a10', clothHi: '#585068',
     white: '#fbf8f4', white1: '#d6d0d8',
     accent: '#d8283a', accent1: '#8e1424',
+    ribbon: hex(l.accent), ribbon1: mix(l.accent, 0x3a1830, 0.55),
     iris: hex(ec), iris1: mix(ec, 0x200808, 0.3), iris2: mix(ec, INK_N, 0.7), irisHi: mix(ec, 0xffffff, 0.5),
     blush: '#ff8a8a',
     mouth: mix(sk, 0x902038, 0.6),
@@ -183,11 +186,7 @@ const BANG_SHADOW = `M9 14 L31 14 L31 ${19.5 + 1.4}${strandEdge(BANG_PTS.map(([x
 /** 顔（上は前髪に隠れる） */
 const FACE = 'M11.6 13 L28.4 13 L28.4 18.2 C28.6 24 26.8 28.6 20 28.6 C13.2 28.6 11.4 24 11.6 18.2 Z';
 
-/** 横の髪（左）。顔の横を胸のあたりまで */
-const SIDE_LOCK = 'M9.6 16.6 Q7.8 23.6 8.6 30.4 Q9.4 32.8 10.4 31.6 Q10.8 33.4 11.8 31.4 Q12.6 25.2 12.6 18.6 Z';
 
-/** 後ろ髪（背中に流れる長い髪） */
-const BACK_HAIR = 'M9.6 13.6 C5.4 21 5.8 33.6 7.4 40.6 Q9.2 38.6 10.4 41.4 Q11.8 38.4 13.6 40 L26.4 40 Q28.2 38.4 29.6 41.4 Q30.8 38.6 32.6 40.6 C34.2 33.6 34.6 21 30.4 13.6 Z';
 
 /** 耳（左）。大きく、外へ開く */
 const EAR = 'M11.2 13.4 Q6.6 6.8 7.0 0.6 Q13.8 2.4 17.0 9.2 Z';
@@ -341,6 +340,186 @@ function nudeParts(ps: Part[]): Part[] {
   return out;
 }
 
+// ---------------------------------------------------------------------
+// 髪（区切り3）。髪型ごとに 正面: 後ろの髪（体の後ろ）・横の髪（顔の横）、後ろ: 頭と背中の髪、横: 後ろに垂れる髪 を持つ。
+// 頭頂と前髪（htop / scrown）は全部の髪型で共通（前髪の種類は別に描き分ける）
+// ---------------------------------------------------------------------
+
+/** 描き分けのできている髪型（ほかは仮にロング） */
+const HAIR_DONE = new Set(['long', 'bob', 'pony']);
+let HAIR_STYLE = 'long';
+
+/** 束ねた房（ポニーテールなど）の陰影: 右側を影1、先を影2、光の筋 */
+function tuftLayers(x0: number, x1: number, yTip: number): [number, string, string][] {
+  const mid = (x0 + x1) / 2;
+  return [
+    [1, `M${n2(mid + 0.4)} 0 Q${n2(mid + 1.6)} ${n2(yTip * 0.6)} ${n2(mid + 0.6)} ${n2(yTip + 2)} L${n2(x1 + 4)} ${n2(yTip + 2)} L${n2(x1 + 4)} 0 Z`, PAL.hair1],
+    [2, `M${n2(x0 - 4)} ${n2(yTip - 3.4)} Q${n2(mid)} ${n2(yTip - 1.6)} ${n2(x1 + 4)} ${n2(yTip - 3.4)} L${n2(x1 + 4)} ${n2(yTip + 3)} L${n2(x0 - 4)} ${n2(yTip + 3)} Z`, PAL.hair2],
+  ];
+}
+/** 結び目のリボン（差し色）。外側の輪郭も付く部品 */
+function hairTie(id: string, x: number, y: number, rot = 0): Part {
+  const d = `M${n2(x - 2.4)} ${n2(y - 1.3)} L${n2(x)} ${n2(y)} L${n2(x - 2.4)} ${n2(y + 1.3)} Z M${n2(x + 2.4)} ${n2(y - 1.3)} L${n2(x)} ${n2(y)} L${n2(x + 2.4)} ${n2(y + 1.3)} Z`
+    + ` M${n2(x - 0.8)} ${n2(y)} A0.8 0.8 0 1 0 ${n2(x + 0.8)} ${n2(y)} A0.8 0.8 0 1 0 ${n2(x - 0.8)} ${n2(y)} Z`;
+  return {
+    g: 'h', id, d, fill: PAL.ribbon, sil: true, line: PAL.ribbon1, lw: 0.3, tf: `translate(${x} ${y}) rotate(${rot}) scale(1.3) translate(${-x} ${-y})`,
+    layers: [[1, `M${n2(x - 3)} ${n2(y + 0.3)} L${n2(x + 3)} ${n2(y + 0.3)} L${n2(x + 3)} ${n2(y + 2)} L${n2(x - 3)} ${n2(y + 2)} Z`, PAL.ribbon1]],
+  };
+}
+
+// --- ロング（基準絵） ---
+/** 正面: 背中に流れる長い髪 */
+const BACK_HAIR = 'M9.6 13.6 C5.4 21 5.8 33.6 7.4 40.6 Q9.2 38.6 10.4 41.4 Q11.8 38.4 13.6 40 L26.4 40 Q28.2 38.4 29.6 41.4 Q30.8 38.6 32.6 40.6 C34.2 33.6 34.6 21 30.4 13.6 Z';
+/** 正面: 横の髪（左）。顔の横を胸のあたりまで */
+const SIDE_LOCK = 'M9.6 16.6 Q7.8 23.6 8.6 30.4 Q9.4 32.8 10.4 31.6 Q10.8 33.4 11.8 31.4 Q12.6 25.2 12.6 18.6 Z';
+/** 後ろ: 頭全体と、背中を腰まで覆う長い髪（毛先はぎざぎざ） */
+const BACK_FULL = 'M9.4 19.5 C8.4 11.4 13.2 6.6 20 6.6 C26.8 6.6 31.6 11.4 30.6 19.5 C32.8 26 32.4 34 30.4 40.0 Q29.0 38.6 28.0 40.8 Q26.8 38.8 25.6 41.2 Q24.2 39.2 22.8 41.6 Q21.4 39.6 20 42.0 Q18.6 39.6 17.2 41.6 Q15.8 39.2 14.4 41.2 Q13.2 38.8 12.0 40.8 Q11.0 38.6 9.6 40.0 C7.6 34 7.2 26 9.4 19.5 Z';
+/** 横: 後ろに垂れる長い髪 */
+const S_BACK = 'M9.6 13.6 C5.0 19.6 4.6 30 6.0 40.6 Q7.8 38.8 9.2 41.2 Q10.6 38.6 12.2 40.6 Q13.4 34 14.4 25.6 Z';
+
+// --- ボブ: あごの下で切りそろえ、毛先は内に巻く。後ろはうなじが見える ---
+const BOB_BACK = 'M9.2 14 C6.4 18.4 6.2 24.6 7.4 28.6 Q9.0 29.8 10.8 29.2 L29.2 29.2 Q31.0 29.8 32.6 28.6 C33.8 24.6 33.6 18.4 30.8 14 Z';
+const BOB_LOCK = 'M9.4 16.4 Q7.2 21.6 7.6 25.8 Q8.0 28.8 10.6 29.0 Q12.6 28.8 12.6 27.4 Q11.6 27.6 11.4 26.6 Q12.6 22.6 12.6 18.6 Z';
+const BOB_BACK_FULL = 'M9.4 19.5 C8.4 11.4 13.2 6.6 20 6.6 C26.8 6.6 31.6 11.4 30.6 19.5 C32.0 22.6 32.2 26.4 31.0 29.0 Q29.6 30.4 27.6 29.8 Q25.6 30.8 23.8 30.0 Q22 31.0 20 30.2 Q18 31.0 16.2 30.0 Q14.4 30.8 12.4 29.8 Q10.4 30.4 9.0 29.0 C7.8 26.4 8.0 22.6 9.4 19.5 Z';
+const S_BOB_BACK = 'M9.6 13.6 C6.0 17.2 5.4 23.6 6.6 28.4 Q8.0 30.0 10.0 29.4 Q11.8 30.2 13.2 28.8 Q14.2 27.4 14.4 25.6 Z';
+
+// --- ポニーテール: 頭の高い後ろで結ぶ。正面からは房が左の肩の後ろにのぞく ---
+const PONY_LOCK = 'M9.8 16.6 Q8.6 21.0 9.2 25.4 Q9.8 27.0 10.6 25.8 Q11.2 26.8 11.8 25.4 Q12.4 21.6 12.6 18.6 Z';
+const PONY_TAIL_F = 'M13.0 9.2 C7.6 9.6 4.4 14.4 4.4 21.0 C4.4 26.6 5.2 31.0 6.8 35.6 Q7.6 33.4 8.6 34.8 Q8.8 31.6 10.0 31.6 Q9.0 26 10.0 20.4 Q11.0 15 13.6 12.2 Z';
+const PONY_BACK_FULL = 'M9.4 19.5 C8.4 11.4 13.2 6.6 20 6.6 C26.8 6.6 31.6 11.4 30.6 19.5 C31.0 22.4 30.4 25.0 29.2 26.8 Q24.6 28.6 20 28.2 Q15.4 28.6 10.8 26.8 C9.6 25.0 9.0 22.4 9.4 19.5 Z';
+const PONY_TAIL_B = 'M18.2 10.4 C15.4 14.2 15.2 20.6 16.0 26.6 C16.6 30.6 17.4 33.8 18.6 37.4 Q19.6 35.2 20.4 37.0 Q21.4 34.8 22.6 36.2 C23.6 31 24.8 24.6 23.8 17.6 C23.4 14.4 22.6 12.2 21.8 10.4 Z';
+const S_PONY_TAIL = 'M11.2 9.6 C5.4 10.2 2.6 15.0 2.8 21.2 C3.0 26.2 4.0 30.4 5.6 34.6 Q6.2 32.2 7.2 33.6 Q7.4 30.2 8.6 30.6 C7.8 25.4 7.8 19.6 9.8 14.6 Q10.8 12.2 12.4 11.0 Z';
+
+/** 正面: 体の後ろに描く髪 */
+function hairFrontBehind(): Part[] {
+  switch (HAIR_STYLE) {
+    case 'bob':
+      return [{ g: 'h', id: 'bhair', d: BOB_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, layers: [[2, 'M12 13 L28 13 L28 31 L12 31 Z', PAL.hair2]] }];
+    case 'pony':
+      return [{
+        g: 'h', id: 'bhair', d: PONY_TAIL_F, fill: PAL.hair1, sil: true, line: PAL.hairLine,
+        layers: [[2, 'M10.6 12 Q8.0 22 9.6 36 L14 36 L14 10 Z', PAL.hair2], [2, 'M3 30 Q7 33 11 30 L11 37 L3 37 Z', PAL.hair2], [0, 'M6.2 17 Q5.4 22 6.0 27 L6.6 27 Q6.2 22 6.9 17 Z', PAL.hair]],
+        extra: `<path d="M8.4 13 Q6.0 20 7.2 30" stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.6"/>`,
+      }];
+    default:
+      return [{
+        g: 'h', id: 'bhair', d: BACK_HAIR, fill: PAL.hair1, sil: true, line: PAL.hairLine,
+        layers: [
+          [2, 'M6 30 Q12 36 13.6 40 L26.4 40 Q28 36 34 30 L34 44 L6 44 Z', PAL.hair2],
+          [2, 'M12 13 L28 13 L28 40 L12 40 Z', PAL.hair2],
+        ],
+        extra: `<path d="M8.2 26 Q8.4 33 9.4 38.4 M31.8 26 Q31.6 33 30.6 38.4" stroke="${PAL.hairLine}" stroke-width="0.45" fill="none" stroke-linecap="round" opacity="0.7"/>`,
+      }];
+  }
+}
+
+/** 正面: 顔の横の髪（左右対） */
+function hairFrontLock(): Part[] {
+  switch (HAIR_STYLE) {
+    case 'bob':
+      return [{
+        g: 'h', id: 'lock', d: BOB_LOCK, fill: PAL.hair, sil: true, pair: true, line: PAL.hairLine,
+        layers: [[1, 'M11 18 Q11.6 23 11.0 27 Q12 28 13 27 L13 18 Z', PAL.hair1], [2, 'M7 26.4 Q9.6 28.4 12.8 26.8 L12.8 30 L7 30 Z', PAL.hair2], [0, 'M8.8 20.4 Q8.2 23 8.6 25.6 L9.2 25.6 Q8.9 23 9.5 20.4 Z', PAL.hairHi]],
+      }];
+    case 'pony':
+      return [{
+        g: 'h', id: 'lock', d: PONY_LOCK, fill: PAL.hair, sil: true, pair: true, line: PAL.hairLine,
+        layers: [[1, 'M11 18 Q11.4 22 10.8 26 L13 26 L13 18 Z', PAL.hair1], [2, 'M8 24.4 Q10 25.6 12.6 24.4 L12.6 28 L8 28 Z', PAL.hair2]],
+      }];
+    default:
+      return [{
+        g: 'h', id: 'lock', d: SIDE_LOCK, fill: PAL.hair, sil: true, pair: true, line: PAL.hairLine,
+        layers: [
+          [1, 'M11 18 Q11.4 25 10.4 32 L13 32 L13 18 Z', PAL.hair1],
+          [2, 'M8 28.6 Q9.6 30.2 12.6 28.8 L12.6 34 L8 34 Z', PAL.hair2],
+          [0, 'M9.2 21 Q8.8 24 9.2 26.6 L9.8 26.6 Q9.5 24 9.9 21 Z', PAL.hairHi],
+        ],
+      }];
+  }
+}
+
+/** 後ろ姿の頭の光の輪（どの髪型も同じ） */
+const BACK_SHINE = 'M11.0 13.4 Q13.2 10.6 16.2 9.8 L16.6 11.0 Q14 11.6 12.0 14.4 Z M17.8 9.4 Q20.6 9.0 23.2 9.6 L23 10.8 Q20.6 10.3 18 10.6 Z M24.8 10.0 Q27.4 11.0 28.8 12.8 L27.8 13.6 Q26.4 12.0 24.4 11.2 Z';
+
+/** 後ろ姿の髪 */
+function hairBack(): Part[] {
+  const st = (d: string, op = 0.55) => `<path d="${d}" stroke="${PAL.hairLine}" stroke-width="0.45" fill="none" stroke-linecap="round" opacity="${op}"/>`;
+  switch (HAIR_STYLE) {
+    case 'bob':
+      return [{
+        g: 'h', id: 'bfull', d: BOB_BACK_FULL, fill: PAL.hair, sil: true, line: PAL.hairLine,
+        layers: [
+          [1, 'M20.6 7 Q27.6 14 26.8 32 L36 32 L36 6 Z', PAL.hair1],
+          [2, 'M27.4 13 Q31.4 22 29.6 32 L36 32 L36 8 Z', PAL.hair2],
+          [2, 'M6 27.0 Q20 29.4 34 27.0 L34 32 L6 32 Z', PAL.hair2],
+          [0, BACK_SHINE, PAL.hairHi],
+          [0, 'M10.4 19 Q9.8 23 10.4 27 L11.0 27 Q10.6 23 11.0 19 Z', PAL.hairHi],
+        ],
+        extra: st('M20 7.4 Q19.4 16 20 29.6 M15 8.6 Q12.8 16 13.6 29 M25 8.6 Q27.2 16 26.4 29 M17.4 18 Q17.0 24 17.4 29.6 M22.6 18 Q23.0 24 22.6 29.6'),
+      }];
+    case 'pony':
+      return [
+        {
+          g: 'h', id: 'bfull', d: PONY_BACK_FULL, fill: PAL.hair, sil: true, line: PAL.hairLine,
+          layers: [
+            [1, 'M20.6 7 Q27.6 14 26.8 30 L36 30 L36 6 Z', PAL.hair1],
+            [2, 'M27.4 13 Q31.4 22 29.6 30 L36 30 L36 8 Z', PAL.hair2],
+            [1, 'M6 24.6 Q20 28.6 34 24.6 L34 30 L6 30 Z', PAL.hair1],
+            [0, BACK_SHINE, PAL.hairHi],
+          ],
+          // 髪は結び目へ向かって集まる
+          extra: st('M11.4 24.4 Q13.4 15 18.6 11.2 M14.6 26.8 Q15.6 17 19.2 11.4 M28.6 24.4 Q26.6 15 21.4 11.2 M25.4 26.8 Q24.4 17 20.8 11.4 M20 27.6 L20 12'),
+        },
+        {
+          g: 'h', id: 'tuftB', d: PONY_TAIL_B, fill: PAL.hair, sil: true, line: PAL.hairLine,
+          layers: [...tuftLayers(16, 24, 36.4), [0, 'M17.4 15 Q16.6 22 17.4 29 L18.0 29 Q17.4 22 18.1 15 Z', PAL.hairHi]],
+          extra: st('M19.6 12 Q18.6 22 19.6 34 M21.2 12 Q22.2 22 21.4 33'),
+        },
+        hairTie('tieB', 20, 10.8),
+      ];
+    default:
+      return [{
+        g: 'h', id: 'bfull', d: BACK_FULL, fill: PAL.hair, sil: true, line: PAL.hairLine,
+        layers: [
+          // 毛の流れに沿った縦の影: 右側（光の反対）を濃く、束の間に細い影
+          [1, 'M20.6 7 Q27.6 14 26.2 43 L36 43 L36 6 Z', PAL.hair1],
+          [2, 'M27.4 13 Q31.4 24 29.4 43 L36 43 L36 8 Z', PAL.hair2],
+          [1, 'M15.4 13 Q14.2 26 15.6 41 Q16.6 27 15.4 13 Z M11.8 18 Q10.6 28 12.0 40 Q12.8 29 11.8 18 Z M23.4 13 Q24.4 27 23.2 41 Q22.4 27 23.4 13 Z', PAL.hair1],
+          // 毛先は濃く
+          [2, 'M6 38.6 Q20 40.6 34 38.6 L34 44 L6 44 Z', PAL.hair2],
+          // 光の輪
+          [0, BACK_SHINE, PAL.hairHi],
+          [0, 'M10.4 20 Q9.6 26 10.2 32 L10.8 32 Q10.4 26 11.0 20 Z', PAL.hairHi],
+        ],
+        extra: st('M20 7.4 Q19.2 14 19.6 24 Q19.8 32 20 41 M15 8.6 Q12.8 16 13.4 26 M25 8.6 Q27.2 16 26.6 26 M17.6 22 Q17.2 31 17.8 40 M22.2 22 Q22.8 31 22.2 40'),
+      }];
+  }
+}
+
+/** 横向き: 頭の髪の上に重ねるもの（結び目など） */
+function hairSideOver(): Part[] {
+  return HAIR_STYLE === 'pony' ? [hairTie('tieS', 9.2, 12.0, -75)] : [];
+}
+
+/** 横向き: 頭の後ろ（体の後ろ）に描く髪 */
+function hairSideBehind(): Part[] {
+  switch (HAIR_STYLE) {
+    case 'bob':
+      return [{ g: 'h', id: 'sback', d: S_BOB_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, layers: [[2, 'M4 26.4 Q9 30 15 26.8 L15 32 L4 32 Z', PAL.hair2]] }];
+    case 'pony':
+      return [{
+        g: 'h', id: 'sback', d: S_PONY_TAIL, fill: PAL.hair1, sil: true, line: PAL.hairLine,
+        layers: [[2, 'M2 29 Q6 32.6 10 29 L10 36 L2 36 Z', PAL.hair2], [2, 'M8.6 14 Q6.8 22 8.6 31 L12 31 L12 12 Z', PAL.hair2], [0, 'M4.6 17 Q3.8 22 4.4 27 L5.0 27 Q4.6 22 5.3 17 Z', PAL.hair]],
+        extra: `<path d="M7.4 12.6 Q5.0 19 6.0 29" stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.6"/>`,
+      }];
+    default:
+      return [{
+        g: 'h', id: 'sback', d: S_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine,
+        layers: [[2, 'M4 30 Q9 35 15 31 L15 44 L4 44 Z', PAL.hair2], [0, 'M8.0 20 Q6.6 26 7.4 32 L8.0 32 Q7.4 26 8.6 20 Z', PAL.hair]],
+      }];
+  }
+}
+
 function parts(): Part[] {
   return [
     {
@@ -355,14 +534,7 @@ function parts(): Part[] {
       ],
       extra: `<path d="M26.8 40.2 Q32 39.4 35.4 35 M29.4 41.8 Q35.4 40.8 37.8 35.8 M35.6 20.6 Q37.4 21.6 38.4 23.6" stroke="${PAL.hairLine}" stroke-width="0.5" fill="none" stroke-linecap="round" opacity="0.7"/>`,
     },
-    {
-      g: 'h', id: 'bhair', d: BACK_HAIR, fill: PAL.hair1, sil: true, line: PAL.hairLine,
-      layers: [
-        [2, 'M6 30 Q12 36 13.6 40 L26.4 40 Q28 36 34 30 L34 44 L6 44 Z', PAL.hair2],
-        [2, 'M12 13 L28 13 L28 40 L12 40 Z', PAL.hair2],
-      ],
-      extra: `<path d="M8.2 26 Q8.4 33 9.4 38.4 M31.8 26 Q31.6 33 30.6 38.4" stroke="${PAL.hairLine}" stroke-width="0.45" fill="none" stroke-linecap="round" opacity="0.7"/>`,
-    },
+    ...hairFrontBehind(),
     {
       g: 'b', id: 'leg', d: LEG, fill: PAL.skin, sil: true, pair: true, line: PAL.skinLine,
       layers: [
@@ -410,14 +582,7 @@ function parts(): Part[] {
       ],
       extra: '<path d="M10.2 10.6 q0.8 -2.4 2.4 -3.4 M11.4 11.2 q0.8 -1.8 2.2 -2.4" stroke="#ffffff" stroke-width="0.4" fill="none" stroke-linecap="round"/>',
     },
-    {
-      g: 'h', id: 'lock', d: SIDE_LOCK, fill: PAL.hair, sil: true, pair: true, line: PAL.hairLine,
-      layers: [
-        [1, 'M11 18 Q11.4 25 10.4 32 L13 32 L13 18 Z', PAL.hair1],
-        [2, 'M8 28.6 Q9.6 30.2 12.6 28.8 L12.6 34 L8 34 Z', PAL.hair2],
-        [0, 'M9.2 21 Q8.8 24 9.2 26.6 L9.8 26.6 Q9.5 24 9.9 21 Z', PAL.hairHi],
-      ],
-    },
+    ...hairFrontLock(),
     {
       g: 'h', id: 'htop', d: HAIR_TOP, fill: PAL.hair, sil: true, line: PAL.hairLine,
       layers: [
@@ -577,8 +742,6 @@ const ribbon = () => `<path d="M18 30.6 L20 31.6 L22 30.6 L21.8 32.8 L20 31.8 L1
 // 後ろ向き
 // =====================================================================
 
-/** 後ろから見た髪: 頭全体と、背中を腰まで覆う長い髪（毛先はぎざぎざ） */
-const BACK_FULL = 'M9.4 19.5 C8.4 11.4 13.2 6.6 20 6.6 C26.8 6.6 31.6 11.4 30.6 19.5 C32.8 26 32.4 34 30.4 40.0 Q29.0 38.6 28.0 40.8 Q26.8 38.8 25.6 41.2 Q24.2 39.2 22.8 41.6 Q21.4 39.6 20 42.0 Q18.6 39.6 17.2 41.6 Q15.8 39.2 14.4 41.2 Q13.2 38.8 12.0 40.8 Q11.0 38.6 9.6 40.0 C7.6 34 7.2 26 9.4 19.5 Z';
 
 function backParts(nude: boolean): Part[] {
   const f = nude ? nudeParts(parts()) : parts();
@@ -604,21 +767,9 @@ function backParts(nude: boolean): Part[] {
   // 耳（後ろから見ると外側だけ。少し濃い色）
   const ear = get('ear');
   out.push({ ...ear, fill: PAL.hair1, layers: [[3, EAR_TIP, PAL.earTip], [2, 'M12.6 12 Q10.4 7 9.8 2.4 L7 0.6 Q6.6 6.8 11.2 13.4 Z', PAL.hair2]], extra: undefined });
-  out.push({
-    g: 'h', id: 'bfull', d: BACK_FULL, fill: PAL.hair, sil: true, line: PAL.hairLine,
-    layers: [
-      // 毛の流れに沿った縦の影: 右側（光の反対）を濃く、束の間に細い影
-      [1, 'M20.6 7 Q27.6 14 26.2 43 L36 43 L36 6 Z', PAL.hair1],
-      [2, 'M27.4 13 Q31.4 24 29.4 43 L36 43 L36 8 Z', PAL.hair2],
-      [1, 'M15.4 13 Q14.2 26 15.6 41 Q16.6 27 15.4 13 Z M11.8 18 Q10.6 28 12.0 40 Q12.8 29 11.8 18 Z M23.4 13 Q24.4 27 23.2 41 Q22.4 27 23.4 13 Z', PAL.hair1],
-      // 毛先は濃く
-      [2, 'M6 38.6 Q20 40.6 34 38.6 L34 44 L6 44 Z', PAL.hair2],
-      // 光の輪
-      [0, 'M11.0 13.4 Q13.2 10.6 16.2 9.8 L16.6 11.0 Q14 11.6 12.0 14.4 Z M17.8 9.4 Q20.6 9.0 23.2 9.6 L23 10.8 Q20.6 10.3 18 10.6 Z M24.8 10.0 Q27.4 11.0 28.8 12.8 L27.8 13.6 Q26.4 12.0 24.4 11.2 Z', PAL.hairHi],
-      [0, 'M10.4 20 Q9.6 26 10.2 32 L10.8 32 Q10.4 26 11.0 20 Z', PAL.hairHi],
-    ],
-    extra: `<path d="M20 7.4 Q19.2 14 19.6 24 Q19.8 32 20 41 M15 8.6 Q12.8 16 13.4 26 M25 8.6 Q27.2 16 26.6 26 M17.6 22 Q17.2 31 17.8 40 M22.2 22 Q22.8 31 22.2 40" stroke="${PAL.hairLine}" stroke-width="0.45" fill="none" stroke-linecap="round" opacity="0.55"/>`,
-  });
+  // 髪（髪型ごと）。短い髪は首が見えるので首も描く
+  if (HAIR_STYLE !== 'long') out.splice(2, 0, get('neck'));
+  out.push(...hairBack());
   // 尻尾は髪の手前（腰から出る）
   out.push({ ...get('tail'), id: 'tailB', tf: 'translate(-2.2 0)' });
   return out;
@@ -635,8 +786,6 @@ const S_FACE = 'M14 14 L25.6 14 C26.8 15.8 26.8 18.0 26.8 19.6 C26.8 21.0 28.0 2
 const S_CROWN = 'M8.4 20.4 C7.4 11.2 13.0 6.6 19.0 6.6 C24.8 6.6 28.8 10.2 28.4 15.6'
   + strandEdge([[28.4, 15.6], [27.4, 19.8], [25.8, 16.6], [24.4, 19.8], [22.8, 16.2], [21.2, 19.4], [19.8, 16.4]], 0.4)
   + ' Q18.8 20.4 18.6 24.6 L17.4 28.2 Q16.0 26.0 13.6 26.8 Q10.6 24.6 8.4 20.4 Z';
-/** 後ろに垂れる長い髪 */
-const S_BACK = 'M9.6 13.6 C5.0 19.6 4.6 30 6.0 40.6 Q7.8 38.8 9.2 41.2 Q10.6 38.6 12.2 40.6 Q13.4 34 14.4 25.6 Z';
 /** 横から見た胴（素体）。右が前: 胸 → おなか → 太ももの前、左が後ろ: 背中 → くびれ → お尻 */
 /** 背中側の線（首 → 背中 → くびれ → お尻 → 太ももの裏） */
 const sBack = () => byBuild(
@@ -684,10 +833,7 @@ function sideParts(nude: boolean): Part[] {
   const out: Part[] = [
     // 尻尾（後ろへ流れる。正面の尻尾を左右反転）
     { ...parts().find((p) => p.id === 'tail')!, id: 'tailS', tf: 'matrix(-1 0 0 1 38.6 -1.2)' },
-    {
-      g: 'h', id: 'sback', d: S_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine,
-      layers: [[2, 'M4 30 Q9 35 15 31 L15 44 L4 44 Z', PAL.hair2], [0, 'M8.0 20 Q6.6 26 7.4 32 L8.0 32 Q7.4 26 8.6 20 Z', PAL.hair]],
-    },
+    ...hairSideBehind(),
     leg('legF', 'translate(-1.0 0)', true),
     foot('footF', 'translate(-1.0 0)', true),
     leg('legN', undefined, false),
@@ -737,6 +883,7 @@ function sideParts(nude: boolean): Part[] {
       ],
       extra: `<path d="M12 10 Q10.2 15 10.8 21 M16 8.4 Q14.6 14 15.4 19 M22 8.2 Q22.6 12 21.8 16" stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.55"/>`,
     },
+    ...hairSideOver(),
   );
   return out;
 }
@@ -799,6 +946,7 @@ export interface Pawn2Art {
 export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   PAL = palette(a.look);
   LOOK = a.look;
+  HAIR_STYLE = HAIR_DONE.has(a.look.hair) ? a.look.hair : 'long';
   SLEEP = !!o.sleep;
   setGeo(a.look);
   o = { ...o, nude: true };
