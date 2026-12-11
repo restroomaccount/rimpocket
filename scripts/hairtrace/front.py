@@ -63,6 +63,10 @@ FRONT_LINES=' '.join(fl)
 # 線の分け方: 黒い線 = 頭の上の輪郭・顔に接する縁・毛先、やわらかい線 = 横髪と後ろ髪の境
 EDGE=cr(cl)+' M'+cr([outR[-1]]+inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(inR)+[mir(outR)[0]])[1:]
 SEAM=cr(outR)+' '+cr(mir(outR))
+# 横髪が後ろの髪に落とす影（外側へ 1.1 の帯）
+def band(p,dx):
+    return cr(p)+' L'+cr([(x+dx,y+0.6) for x,y in p][::-1])[1:]+' Z'
+CAST=band(outR,1.1)+' '+band(mir(outR),-1.1)
 bl=[]
 for i in [29,51]:
     p=sorted(seg(V,i),key=lambda q:q[1]); m=M(S(p,1.0),mxd); e=0 if p[-1][1]>=538 else 1; bl.append(taper(m,W,(1,e))); bl.append(taper(mir(m),W,(1,e)))
@@ -74,6 +78,7 @@ export const L_BANG_SHADOW = '{SHADOW}';
 export const L_FRONT_LINES = '{FRONT_LINES}';
 export const L_FRONT_EDGE = '{EDGE}';
 export const L_FRONT_SEAM = '{SEAM}';
+export const L_FRONT_CAST = '{CAST}';
 export const L_BACK_LINES = '{BACK_LINES}';
 """
 open('/home/user/rimpocket/src/view/art/pawn2/hairLong.ts','w').write(out)
