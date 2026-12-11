@@ -24,3 +24,33 @@ def bang_shadow(bang):
     """前髪が顔に落とす影: 前髪の縁を 0.8 下へ"""
     sh=[(x,y+0.8) for x,y,_ in bang]
     return 'M'+f(sh[0][0])+' 13 '+' '.join(f'L{f(x)} {f(y)}' for x,y in sh)+' L'+f(sh[-1][0])+' 13 Z'
+
+def braid(p0,p1,p2,p3,w=3.2,n=4,tuft=2.4,taperk=0.75,notch=0.66,bulge=1.15):
+    """三つ編み: 中心線（3次曲線）に沿って、左右の縁に互い違いのふくらみ（房のつなぎ目は c）。
+    返り値: (外形, 中の線, 先の点)。先に房の先（毛先の小さな束）が付く"""
+    import math
+    C=bez(p0,p1,p2,p3,200)
+    def at(t):
+        i=min(199,int(t*199)); x,y=C[i]; x2,y2=C[min(199,i+1)] if i<199 else C[i]; x1,y1=C[max(0,i-1)]
+        dx,dy=x2-x1,y2-y1; L=math.hypot(dx,dy) or 1; return x,y,-dy/L,dx/L
+    half=lambda t: w/2*(1-(1-taperk)*t)
+    L_=[];R_=[];lines=[]
+    for k in range(n):
+        for side,ph,acc in ((-1,0.0,L_),(1,0.5,R_)):
+            t0=min(1,(k+ph)/n); tm=min(1,(k+ph+0.5)/n)
+            x,y,nx,ny=at(t0); acc.append((x+side*nx*half(t0)*notch,y+side*ny*half(t0)*notch,'c'))
+            x,y,nx,ny=at(tm); acc.append((x+side*nx*half(tm)*bulge,y+side*ny*half(tm)*bulge,'s'))
+        # 中の線: 左の切れ目から中心の少し下へ / 右も
+        for ph,side in ((0.0,-1),(0.5,1)):
+            t0=(k+ph)/n; t1=min(1,(k+ph+0.55)/n)
+            if t0<=0: continue
+            x,y,nx,ny=at(t0); a=(x+side*nx*half(t0)*notch,y+side*ny*half(t0)*notch)
+            xc,yc,_,_=at(t1); b=(xc,yc)
+            lines.append(taper([a,((a[0]+b[0])/2,(a[1]+b[1])/2+0.2),b],0.3,(0,1)))
+    xe,ye,nx,ny=at(1.0); he=half(1.0)*0.75
+    # 結び目の下の毛先（3つの小さな束）
+    tip=[(xe+nx*he,ye+ny*he,'c'),(xe+nx*he*1.6,ye+tuft*0.85,'c'),(xe+nx*he*0.5,ye+tuft*0.6,'c'),(xe,ye+tuft,'c'),
+         (xe-nx*he*0.5,ye+tuft*0.6,'c'),(xe-nx*he*1.6,ye+tuft*0.85,'c'),(xe-nx*he,ye-ny*he,'c')]
+    pts=L_[::-1]   # 上から: 左の縁を上へ戻る順にするため後で並べる
+    outline=[(R_[0][0],R_[0][1],'c')]+R_[1:]+tip[:]+L_[::-1]
+    return shape(outline),' '.join(lines),(xe,ye)
