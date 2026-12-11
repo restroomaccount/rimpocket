@@ -234,36 +234,63 @@ function bust(dl: string, dr: string): string {
   return `${xform(dl, 17.2, 34.0, k, k, 0, dy)} ${xform(dr, 22.8, 34.0, k, k, 0, dy)}`;
 }
 /** 胸の谷間（しっかりだけ。体つきに合わせて濃く・長く） */
-function cleavage(): string {
+/** しっかりの胸の大きさと位置（左右の胸は楕円。内側どうしが中央で少し重なる） */
+function bustGeo() {
   const t = Math.max(0, BUILD);
-  if (t === 0) return '';
-  // 参考の絵のように、左右の胸を丸い形で描き、内側どうしが中央で寄って谷間になる。上の縁は胸元になじませて線を引かない
   const k = bustK();
   const rx = 2.55 * k; const ry = 2.0 * k; const cy = 34.0 + bustDy() + 0.3 * t;
-  const f = (v: number) => v.toFixed(2);
-  const op = (v: number) => (v * t).toFixed(2);
-  let s = '';
+  const off = 0.96;
+  /** 左右の胸の点。deg 0 が内側、90 が下、180 が外側 */
+  const pt = (side: number, deg: number): [number, number] => {
+    const r = (deg * Math.PI) / 180;
+    return [20 + side * rx * off - side * rx * Math.cos(r), cy + ry * Math.sin(r)];
+  };
+  /** 左右の胸が交わる角度（中央の線の下の端） */
+  const meet = (Math.acos(off) * 180) / Math.PI;
+  return { t, rx, ry, cy, pt, meet };
+}
+const f2 = (v: number) => v.toFixed(2);
+/**
+ * しっかりの胸（正面・素体）。参考の絵のように左右を丸い形で描き、外側は体の輪郭からはみ出してよい（シルエットに入れる）。
+ * 線は外側 → 下 → 中央まで。上の縁は胸元になじませて線を引かない。谷間はI字の線。
+ */
+function bustPart(): Part | null {
+  const { t, rx, ry, cy, pt, meet } = bustGeo();
+  if (t === 0) return null;
+  let d = ''; let line = ''; let extra = '';
   for (const side of [-1, 1]) {
     const cx = 20 + side * rx * 0.96;
-    const pt = (deg: number) => { const r = (deg * Math.PI) / 180; return [cx + side * -rx * Math.cos(r), cy + ry * Math.sin(r)]; };
-    // 外側（体の輪郭に重なる。胴の形で切り取る）→ 下 → 内側の下（35°）で止めて、谷間はI字にする。左右で回る向きが逆
-    const [x0, y0] = pt(190); const [x1, y1] = pt(35);
+    d += `M${f2(cx - rx)} ${f2(cy)} A${f2(rx)} ${f2(ry)} 0 1 0 ${f2(cx + rx)} ${f2(cy)} A${f2(rx)} ${f2(ry)} 0 1 0 ${f2(cx - rx)} ${f2(cy)} Z `;
     const sweep = side < 0 ? 0 : 1;
-    const arc = `M${f(x0)} ${f(y0)} A${f(rx)} ${f(ry)} 0 0 ${sweep} ${f(x1)} ${f(y1)}`;
-    s += `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${PAL.skin}" opacity="${op(1)}"/>`;
-    // 下側と外側の影（右の胸は体の右の影に合わせて濃いめ）
-    const [sx0, sy0] = pt(170); const [sx1, sy1] = pt(10);
-    s += `<path d="M${f(sx0)} ${f(sy0)} A${f(rx)} ${f(ry)} 0 0 ${sweep} ${f(sx1)} ${f(sy1)} Q${f(cx)} ${f(cy + ry * 0.35)} ${f(sx0)} ${f(sy0)} Z" fill="${PAL.skin1}" opacity="${op(side > 0 ? 0.9 : 0.55)}"/>`;
-    if (side > 0) s += `<path d="M${f(cx + rx * 0.35)} ${f(cy - ry)} A${f(rx)} ${f(ry)} 0 0 1 ${f(cx + rx * 0.35)} ${f(cy + ry)} Q${f(cx + rx * 0.75)} ${f(cy)} ${f(cx + rx * 0.35)} ${f(cy - ry)} Z" fill="${PAL.skin1}" opacity="${op(0.8)}"/>`;
+    const [x0, y0] = pt(side, 190); const [x1, y1] = pt(side, meet);
+    line += `M${f2(x0)} ${f2(y0)} A${f2(rx)} ${f2(ry)} 0 0 ${sweep} ${f2(x1)} ${f2(y1)} `;
+    // 下側の影（右の胸は体の右の影に合わせて濃いめ）
+    const [sx0, sy0] = pt(side, 170); const [sx1, sy1] = pt(side, 10);
+    extra += `<path d="M${f2(sx0)} ${f2(sy0)} A${f2(rx)} ${f2(ry)} 0 0 ${sweep} ${f2(sx1)} ${f2(sy1)} Q${f2(cx)} ${f2(cy + ry * 0.35)} ${f2(sx0)} ${f2(sy0)} Z" fill="${PAL.skin1}" opacity="${side > 0 ? 0.9 : 0.55}"/>`;
+    if (side > 0) extra += `<path d="M${f2(cx + rx * 0.35)} ${f2(cy - ry)} A${f2(rx)} ${f2(ry)} 0 0 1 ${f2(cx + rx * 0.35)} ${f2(cy + ry)} Q${f2(cx + rx * 0.75)} ${f2(cy)} ${f2(cx + rx * 0.35)} ${f2(cy - ry)} Z" fill="${PAL.skin1}" opacity="0.8"/>`;
     // 光（外側の上）
     const hx = cx - side * rx * 0.35; const hy = cy - ry * 0.4;
-    s += `<ellipse cx="${f(hx)}" cy="${f(hy)}" rx="${f(rx * 0.32)}" ry="${f(ry * 0.2)}" fill="${PAL.skinHi}" opacity="${op(0.9)}" transform="rotate(${-side * 20} ${f(hx)} ${f(hy)})"/>`;
-    s += `<path d="${arc}" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="${op(0.95)}"/>`;
+    extra += `<ellipse cx="${f2(hx)}" cy="${f2(hy)}" rx="${f2(rx * 0.32)}" ry="${f2(ry * 0.2)}" fill="${PAL.skinHi}" opacity="0.9" transform="rotate(${-side * 20} ${f2(hx)} ${f2(hy)})"/>`;
   }
-  // 谷間（I字）: 中央の細い影と、まっすぐな短い線
-  const ya = cy - ry * 0.55; const yb = cy + ry * 0.6;
-  s += `<path d="M19.6 ${f(ya)} Q20 ${f(cy)} 19.7 ${f(yb)} L20.3 ${f(yb)} Q20 ${f(cy)} 20.4 ${f(ya)} Z" fill="${PAL.skin1}" opacity="${op(0.8)}"/>`;
-  s += `<path d="M20 ${f(ya + 0.3)} L20 ${f(yb)}" stroke="${PAL.skinLine}" stroke-width="0.25" stroke-linecap="round" opacity="${op(0.75)}"/>`;
+  // 谷間（I字）: 中央の細い影と、まっすぐな線（下の端で左右の胸の線とつながる）
+  const ya = cy - ry * 0.55; const yb = pt(-1, meet)[1];
+  extra += `<path d="M19.6 ${f2(ya)} Q20 ${f2(cy)} 19.75 ${f2(yb)} L20.25 ${f2(yb)} Q20 ${f2(cy)} 20.4 ${f2(ya)} Z" fill="${PAL.skin1}" opacity="0.8"/>`;
+  line += `M20 ${f2(ya + 0.3)} L20 ${f2(yb)}`;
+  return { g: 'b', id: 'bust', d, fill: PAL.skin, sil: true, line: PAL.skinLine, lw: 0.26, stroke: line, extra };
+}
+/** しっかりの胸の下（胴に描く）: 濃いめの影と、谷間の下の三角（線と同じ色の墨だまり） */
+function bustUnder(): string {
+  const { t, rx, ry, cy, pt, meet } = bustGeo();
+  if (t === 0) return '';
+  let s = '';
+  // 胸の形を下へずらした影（胸に隠れない下の縁だけが見える）
+  for (const side of [-1, 1]) {
+    const cx = 20 + side * rx * 0.96;
+    s += `<ellipse cx="${f2(cx)}" cy="${f2(cy + 0.7)}" rx="${f2(rx * 0.98)}" ry="${f2(ry)}" fill="${PAL.skin2}" opacity="0.55"/>`;
+  }
+  const [xm, ym] = pt(-1, meet);
+  const [xl, yl] = pt(-1, 58); const [xr, yr] = pt(1, 58);
+  s += `<path d="M${f2(xm)} ${f2(ym)} A${f2(rx)} ${f2(ry)} 0 0 1 ${f2(xl)} ${f2(yl)} Q20 ${f2(yl - 0.5)} ${f2(xr)} ${f2(yr)} A${f2(rx)} ${f2(ry)} 0 0 1 ${f2(xm)} ${f2(ym)} Z" fill="${PAL.skinLine}"/>`;
   return s;
 }
 /** 胴の横の影・光は体の幅に合わせて左右に広げる */
@@ -300,8 +327,10 @@ function nudeParts(ps: Part[]): Part[] {
           [0, 'M15.0 31.4 Q16.2 30.4 17.6 30.4 Q16.2 31.2 15.6 32.4 Z', PAL.skinHi],
           [0, wide('M13.6 41.6 Q13.6 43.6 14.8 45.4 Q14.4 43.4 14.6 41.4 Z'), PAL.skinHi],
         ],
-        extra: `<path d="M20 38.4 l0 0.9" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="0.7"/><path d="M17.6 30.4 Q18.8 31.0 20 30.8 Q21.2 31.0 22.4 30.4" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" opacity="0.6"/>${cleavage()}`,
+        extra: `<path d="M20 38.4 l0 0.9" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="0.7"/><path d="M17.6 30.4 Q18.8 31.0 20 30.8 Q21.2 31.0 22.4 30.4" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" opacity="0.6"/>${bustUnder()}`,
       });
+      const bp = bustPart();
+      if (bp) out.push(bp);
     } else out.push(p);
   }
   return out;
