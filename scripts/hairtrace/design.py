@@ -54,3 +54,17 @@ def braid(p0,p1,p2,p3,w=3.2,n=4,tuft=2.4,taperk=0.75,notch=0.66,bulge=1.15):
     pts=L_[::-1]   # 上から: 左の縁を上へ戻る順にするため後で並べる
     outline=[(R_[0][0],R_[0][1],'c')]+R_[1:]+tip[:]+L_[::-1]
     return shape(outline),' '.join(lines),(xe,ye)
+
+def open_shape(pts):
+    """閉じない線（両端は c）。shape と同じ曲線になるよう、角 c で区切って曲線にする"""
+    idx=[i for i,p in enumerate(pts) if p[2]=='c']
+    assert idx[0]==0 and idx[-1]==len(pts)-1
+    s=''
+    for a,b in zip(idx, idx[1:]):
+        c=cr([p[:2] for p in pts[a:b+1]])
+        s+= c if not s else ' L'+c[1:]
+    return s
+def side_stroke(pts, a, b):
+    """横向きの頭の髪の線: 生えぎわの点 a から前・上を回って後頭部の点 b まで（後ろ髪と重なる所は線を引かない）"""
+    ia=[p[:2] for p in pts].index(a); ib=[p[:2] for p in pts].index(b)
+    return open_shape(pts[ia:]+pts[:ib+1])

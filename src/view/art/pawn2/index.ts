@@ -383,6 +383,8 @@ interface Traced {
   front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string; under?: string;
   /** 長い後ろ髪: 正面で体の後ろに見える分と、横向きで体の後ろに下りる分 */
   frontBack?: string; frontBackLines?: string; sideBack?: string; sideBackLines?: string;
+  /** 横向きの頭の髪の線（省くと外形を一周）。後ろ髪と重なる所を除くとき */
+  sideStroke?: string;
   /** 束ねた房（ポニーテールなど）: 正面・横は頭と体の後ろ、後ろ姿は頭の髪の上。結び目の位置 [x, y, 回転] */
   tail?: {
     front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string;
@@ -595,6 +597,21 @@ function hairBack(): Part[] {
   }
 }
 
+/** 横向きの頭の髪。長い後ろ髪があるときは、影を後ろ髪とそろえ、重なる後ろ側には線を引かない（一体に見せる） */
+function sideCrown(tr: Traced): Part {
+  const p = tracedPart('scrown', tr.side, tr.sideLines, tr.sideBack ? [
+    [1, SIDE_BACK_SHADE1, PAL.hair1],
+    [2, SIDE_BACK_SHADE2, PAL.hair2],
+    [0, shineDashes(18.6, 6.2, 10.0, 3.0), PAL.hairHi],
+  ] : [
+    [1, 'M2 22 C6 25 10 25.4 16.9 25.2 L16.9 34 L2 34 Z', PAL.hair1],
+    [0, shineDashes(18.6, 6.2, 10.0, 3.0), PAL.hairHi],
+  ]);
+  return tr.sideStroke ? { ...p, stroke: tr.sideStroke } : p;
+}
+const SIDE_BACK_SHADE1 = 'M2 24 C6 27 10 27.4 15 27.2 L18 27 L18 50 L2 50 Z';
+const SIDE_BACK_SHADE2 = 'M11.6 26 C12.2 32 12.4 38 13.0 50 L18 50 L18 26 Z';
+
 /** 横向きの房 */
 function sideTail(t: NonNullable<Traced['tail']>): Part {
   return tracedPart('stail', t.side, t.sideLines, [[1, t.shade?.side ?? 'M5.2 6 C4 14 4.4 26 5.4 40 L9 40 L9 6 Z', PAL.hair1]]);
@@ -622,7 +639,7 @@ function hairSideBehind(): Part[] {
     if (tr.sideBack) {
       out.push({
         g: 'h', id: 'sback', d: tr.sideBack, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6,
-        layers: [[1, 'M2 24 C6 27 10 27.4 15 27.2 L18 27 L18 50 L2 50 Z', PAL.hair1], [2, 'M11.6 26 C12.2 32 12.4 38 13.0 50 L18 50 L18 26 Z', PAL.hair2]],
+        layers: [[1, SIDE_BACK_SHADE1, PAL.hair1], [2, SIDE_BACK_SHADE2, PAL.hair2]],
         extra: tr.sideBackLines ? `<path d="${tr.sideBackLines}" fill="${PAL.hairSoft}"/>` : undefined,
       });
     }
@@ -1021,10 +1038,7 @@ function sideParts(nude: boolean): Part[] {
       g: 'h', id: 'earN', d: EAR, fill: PAL.hair, sil: true, tf: 'translate(4.4 -2.8) rotate(4 12 12)', line: PAL.hairLine,
       layers: [[3, EAR_IN, PAL.earIn], [3, EAR_TIP, PAL.earTip], [1, 'M14.6 9.6 Q12.8 4.6 7 0.6 L18 0 L18 10 Z', PAL.hair1]],
     },
-    traced() ? tracedPart('scrown', traced()!.side, traced()!.sideLines, [
-      [1, 'M2 22 C6 25 10 25.4 16.9 25.2 L16.9 34 L2 34 Z', PAL.hair1],
-      [0, shineDashes(18.6, 6.2, 10.0, 3.0), PAL.hairHi],
-    ]) : HAIR_STYLE === 'long' ? {
+    traced() ? sideCrown(traced()!) : HAIR_STYLE === 'long' ? {
       g: 'h', id: 'scrown', d: LS_CROWN, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: LS_CROWN_LINE,
       layers: [
         // 影: 耳の前の髪の後ろ半分と、後頭部の下
