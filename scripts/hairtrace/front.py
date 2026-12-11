@@ -65,8 +65,8 @@ EDGE=cr(cl)+' M'+cr([outR[-1]]+inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(inR)+[mi
 SEAM=cr(outR)+' '+cr(mir(outR))
 # 横髪が後ろの髪に落とす影（外側へ 1.1 の帯）
 def band(p,dx):
-    return cr(p)+' L'+cr([(x+dx,y+0.6) for x,y in p][::-1])[1:]+' Z'
-CAST=band(outR,1.1)+' '+band(mir(outR),-1.1)
+    return cr(p)+' L'+cr([(x+dx,y+0.35) for x,y in p][::-1])[1:]+' Z'
+CAST=band(outR,0.6)+' '+band(mir(outR),-0.6)
 bl=[]
 for i in [29,51]:
     p=sorted(seg(V,i),key=lambda q:q[1]); m=M(S(p,1.0),mxd); e=0 if p[-1][1]>=538 else 1; bl.append(taper(m,W,(1,e))); bl.append(taper(mir(m),W,(1,e)))
