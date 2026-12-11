@@ -14,7 +14,7 @@
  */
 import type { PawnLook } from '../../../data/looks';
 import { hex, mix, svg } from '../svg';
-import { L_FRONT, L_BACK, L_BANG_SHADOW, L_FRONT_LINES, L_BACK_LINES, LS_CROWN, LS_CROWN_LINE, LS_CROWN_LINES, LS_BACK, LS_BACK_LINE, LS_BACK_LINES, LB_FULL, LB_LINES } from './hairLong';
+import { L_FRONT, L_BACK, L_BANG_SHADOW, L_FRONT_LINES, L_FRONT_EDGE, L_FRONT_SEAM, L_BACK_LINES, LS_CROWN, LS_CROWN_LINE, LS_CROWN_LINES, LS_BACK, LS_BACK_LINE, LS_BACK_LINES, LB_FULL, LB_LINES } from './hairLong';
 
 
 
@@ -35,6 +35,8 @@ const INK = '#22141f';
 const INK_N = 0x22141f;
 export interface Pal {
   hair: string; hair1: string; hair2: string; hairHi: string; hairLine: string;
+  /** 髪の中の細い線（境目・毛の流れ）。黒い線より柔らかい */
+  hairSoft: string;
   tipW: string; tipW1: string;
   earIn: string; earIn1: string; earTip: string;
   skin: string; skin1: string; skin2: string; skinLine: string; skinHi: string;
@@ -53,7 +55,7 @@ export interface Pal {
 export function palette(l: PawnLook): Pal {
   const hc = l.hairColor, sk = l.skin, ec = l.eyeColor;
   return {
-    hair: hex(hc), hair1: mix(hc, 0x5a1a20, 0.25), hair2: mix(hc, 0x2a0c18, 0.5), hairHi: mix(hc, 0xffffff, 0.32), hairLine: mix(hc, INK_N, 0.85),
+    hair: hex(hc), hair1: mix(hc, 0x5a1a20, 0.25), hair2: mix(hc, 0x2a0c18, 0.5), hairHi: mix(hc, 0xffffff, 0.32), hairLine: mix(hc, INK_N, 0.85), hairSoft: mix(hc, 0x2a0c18, 0.62),
     tipW: '#fbf6ee', tipW1: '#d8cfc4',
     earIn: '#fff0dc', earIn1: '#f0c8a0', earTip: l.earTip !== undefined ? hex(l.earTip) : '#2c1c1e',
     skin: hex(sk), skin1: mix(sk, 0xd06048, 0.27), skin2: mix(sk, 0xa84038, 0.45), skinLine: mix(sk, 0x6a1830, 0.55), skinHi: mix(sk, 0xffffff, 0.6),
@@ -434,7 +436,7 @@ function hairFrontBehind(): Part[] {
       return [{
         g: 'h', id: 'bhair', d: L_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, lw: 0.6,
         layers: [[2, 'M12 13 L28 13 L28 46 L12 46 Z', PAL.hair2]],
-        extra: `<path d="${L_BACK_LINES}" fill="${PAL.hairLine}"/>`,
+        extra: `<path d="${L_BACK_LINES}" fill="${PAL.hairSoft}"/>`,
       }];
   }
 }
@@ -608,14 +610,14 @@ function parts(): Part[] {
     },
     ...hairFrontLock(),
     HAIR_STYLE === 'long' ? {
-      g: 'h', id: 'htop', d: L_FRONT, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6,
+      g: 'h', id: 'htop', d: L_FRONT, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: L_FRONT_EDGE,
       layers: [
         // 影: 右側と、横の髪の顔の側
         [1, 'M24 6 C30 8 33 13 31.6 22 L27.6 22 Q29.2 13 24 6 Z', PAL.hair1],
         [1, 'M27.6 20 C27.4 26 27.0 32 27.2 40 L26 40 L26 20 Z M12.4 20 C12.6 26 13.0 32 12.8 40 L14 40 L14 20 Z', PAL.hair1],
         [0, shineDashes(20, 6.2, 10.4, 3.2), PAL.hairHi],
       ],
-      extra: `<path d="${L_FRONT_LINES}" fill="${PAL.hairLine}"/>`,
+      extra: `<path d="${L_FRONT_LINES}" fill="${PAL.hairSoft}"/><path d="${L_FRONT_SEAM}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.7"/>`,
     } : {
       g: 'h', id: 'htop', d: HAIR_TOP, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: HAIR_TOP_LINE,
       layers: [

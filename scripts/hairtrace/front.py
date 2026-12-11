@@ -45,15 +45,24 @@ BACK=cr(dR)+' '+' '.join(hem)+' L'+cr(left)[1:]+' Z'
 # 前髪のかげ（顔に落ちる）: 前髪の縁を 1.0 下げ、上を閉じる
 sh=[(x,y+1.0) for x,y in bang]
 SHADOW=f'M{f(sh[0][0]+0.6)} 13 L{f(sh[0][0]+0.6)} {f(sh[0][1])} L'+poly(sh)[1:]+f' L{f(sh[-1][0]-0.6)} {f(sh[-1][1])} L{f(sh[-1][0]-0.6)} 13 Z'
-# 毛の流れの線
-W=0.42
+# 毛の流れの線（細く短く: 前髪の縁の側だけ残す）
+W=0.34
+def keep(p,frac):
+    p=S(p,1.0); m=M(p)
+    d=np.r_[0,np.cumsum(np.hypot(*np.diff(np.array(m),axis=0).T))]
+    return [q for q,dd in zip(m,d) if dd<=d[-1]*frac] if len(m)>2 else m
 fl=[]
 for i in [21,36,53,9,15]:
-    p=seg(V,i); p=sorted(p,key=lambda q:-q[1])  # 下→上
-    fl.append(taper(M(S(p,1.0)),W,(0,1)))
+    p=sorted(seg(V,i),key=lambda q:-q[1])  # 下→上
+    k=keep(p,0.6)
+    if len(k)>=2: fl.append(taper(k,W,(0,1)))
 for i in [32,31]:
-    p=sorted(seg(V,i),key=lambda q:-q[1]); fl.append(taper(M(S(p,1.0)),W,(0,1)))
+    p=sorted(seg(V,i),key=lambda q:-q[1]); k=keep(p,0.4)
+    if len(k)>=2: fl.append(taper(k,W,(0,1)))
 FRONT_LINES=' '.join(fl)
+# 線の分け方: 黒い線 = 頭の上の輪郭・顔に接する縁・毛先、やわらかい線 = 横髪と後ろ髪の境
+EDGE=cr(cl)+' M'+cr([outR[-1]]+inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(inR)+[mir(outR)[0]])[1:]
+SEAM=cr(outR)+' '+cr(mir(outR))
 bl=[]
 for i in [29,51]:
     p=sorted(seg(V,i),key=lambda q:q[1]); m=M(S(p,1.0),mxd); e=0 if p[-1][1]>=538 else 1; bl.append(taper(m,W,(1,e))); bl.append(taper(mir(m),W,(1,e)))
@@ -63,6 +72,8 @@ export const L_FRONT = '{FRONT}';
 export const L_BACK = '{BACK}';
 export const L_BANG_SHADOW = '{SHADOW}';
 export const L_FRONT_LINES = '{FRONT_LINES}';
+export const L_FRONT_EDGE = '{EDGE}';
+export const L_FRONT_SEAM = '{SEAM}';
 export const L_BACK_LINES = '{BACK_LINES}';
 """
 open('/home/user/rimpocket/src/view/art/pawn2/hairLong.ts','w').write(out)
