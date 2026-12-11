@@ -11,17 +11,17 @@ import { writeFileSync } from 'node:fs';
 import { pawnSvg } from '../src/view/art/pawn';
 import { rollLook } from '../src/sim/looks';
 import { protoPawnSvg } from '../src/view/art/proto/foxProto';
-import { baseFox4Svg } from '../src/view/art/proto/foxBase4';
+import { baseFox5Svg } from '../src/view/art/proto/foxBase5';
 
 const look = { ...rollLook(11, 5, 'kitsune', 'female'), hair: 'long', hairColor: 0xee8a2c };
 const cur = pawnSvg({ look, species: 'kitsune', outfit: '#2a2430' });
 const items: [string, string][] = [
   ['今の絵', cur],
-  ['基準絵4', baseFox4Svg()],
+  ['基準絵5 横', baseFox5Svg({ dir: 'side' })],
   ['試作 正面', protoPawnSvg()],
   ['試作 横', protoPawnSvg({ dir: 'side' })],
   ['試作 後ろ', protoPawnSvg({ dir: 'back' })],
-  ['基準絵4の素体', baseFox4Svg({ nude: true })],
+  ['基準絵5の素体 横', baseFox5Svg({ nude: true, dir: 'side' })],
   ['素体 正面', protoPawnSvg({ nude: true })],
   ['素体 横', protoPawnSvg({ nude: true, dir: 'side' })],
   ['素体 後ろ', protoPawnSvg({ nude: true, dir: 'back' })],
