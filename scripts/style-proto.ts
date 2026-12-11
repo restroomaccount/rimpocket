@@ -18,10 +18,13 @@ const cur = pawnSvg({ look, species: 'kitsune', outfit: '#2a2430' });
 const items: [string, string][] = [
   ['今の絵', cur],
   ['基準絵4', baseFox4Svg()],
-  ['試作（輪郭）', protoPawnSvg()],
-  ['試作（影なし）', protoPawnSvg({ shade: 0 })],
+  ['試作 正面', protoPawnSvg()],
+  ['試作 横', protoPawnSvg({ dir: 'side' })],
+  ['試作 後ろ', protoPawnSvg({ dir: 'back' })],
   ['基準絵4の素体', baseFox4Svg({ nude: true })],
-  ['試作の素体', protoPawnSvg({ nude: true })],
+  ['素体 正面', protoPawnSvg({ nude: true })],
+  ['素体 横', protoPawnSvg({ nude: true, dir: 'side' })],
+  ['素体 後ろ', protoPawnSvg({ nude: true, dir: 'back' })],
 ];
 const data = JSON.stringify(items.map(([t, s]) => [t, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)]));
 
