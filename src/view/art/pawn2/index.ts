@@ -23,6 +23,7 @@ import { WAVE } from './hairWave';
 import { SIDE_TAIL } from './hairSide';
 import { BRAIDS } from './hairBraids';
 import { BUN } from './hairBun';
+import { SHORT } from './hairShort';
 
 
 
@@ -375,7 +376,7 @@ function nudeParts(ps: Part[]): Part[] {
 // ---------------------------------------------------------------------
 
 /** 描き分けのできている髪型（ほかは仮にロング） */
-const HAIR_DONE = new Set(['long', 'bob', 'pony', 'twin', 'hime', 'wave', 'side', 'braids', 'bun']);
+const HAIR_DONE = new Set(['long', 'bob', 'pony', 'twin', 'hime', 'wave', 'side', 'braids', 'bun', 'short']);
 let HAIR_STYLE = 'long';
 /** 髪型表の線画から領域ごと写した髪型（scripts/hairtrace/region.py）。正面・横・後ろとも1つの部品 */
 interface Traced {
@@ -399,7 +400,7 @@ interface Traced {
     sideOver?: boolean;
   };
 }
-const TRACED: Record<string, Traced> = { bob: BOB, pony: PONY, twin: TWIN, hime: HIME, wave: WAVE, side: SIDE_TAIL, braids: BRAIDS, bun: BUN };
+const TRACED: Record<string, Traced> = { bob: BOB, pony: PONY, twin: TWIN, hime: HIME, wave: WAVE, side: SIDE_TAIL, braids: BRAIDS, bun: BUN, short: SHORT };
 const MIRROR = 'matrix(-1 0 0 1 40 0)';
 /** 部品を左右反転（id に 2 を付ける） */
 const mirrored = (p: Part): Part => ({ ...p, id: p.id + '2', tf: p.tf ? `${MIRROR} ${p.tf}` : MIRROR });
