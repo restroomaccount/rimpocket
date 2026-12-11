@@ -16,6 +16,7 @@ import type { PawnLook } from '../../../data/looks';
 import { hex, mix, svg } from '../svg';
 import { L_FRONT, L_BACK, L_BANG_SHADOW, L_FRONT_LINES, L_FRONT_EDGE, L_FRONT_SEAM, L_FRONT_CAST, L_BACK_LINES, LS_CROWN, LS_CROWN_LINE, LS_CROWN_LINES, LS_BACK, LS_BACK_LINE, LS_BACK_LINES, LB_FULL, LB_LINES } from './hairLong';
 import { BOB } from './hairBob';
+import { PONY } from './hairPony';
 
 
 
@@ -371,8 +372,12 @@ function nudeParts(ps: Part[]): Part[] {
 const HAIR_DONE = new Set(['long', 'bob', 'pony']);
 let HAIR_STYLE = 'long';
 /** 髪型表の線画から領域ごと写した髪型（scripts/hairtrace/region.py）。正面・横・後ろとも1つの部品 */
-interface Traced { front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string; under?: string }
-const TRACED: Record<string, Traced> = { bob: BOB };
+interface Traced {
+  front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string; under?: string;
+  /** 束ねた房（ポニーテールなど）: 正面・横は頭と体の後ろ、後ろ姿は頭の髪の上。結び目の位置 [x, y, 回転] */
+  tail?: { front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; tieSide: [number, number, number]; tieBack: [number, number, number] };
+}
+const TRACED: Record<string, Traced> = { bob: BOB, pony: PONY };
 const traced = (): Traced | undefined => TRACED[HAIR_STYLE];
 /** 写した髪の部品（頭の髪の色・線・やわらかい中の線） */
 function tracedPart(id: string, d: string, lines: string, layers: [number, string, string][]): Part {
@@ -433,7 +438,12 @@ function shineDashes(cx: number, top: number, y: number, h: number): string {
 /** 正面: 体の後ろに描く髪 */
 function hairFrontBehind(): Part[] {
   const tr = traced();
-  if (tr) return tr.under ? [{ g: 'h', id: 'bhair', d: tr.under, fill: PAL.hair2, sil: true, line: PAL.hairLine, lw: 0.6 }] : [];
+  if (tr) {
+    const out: Part[] = [];
+    if (tr.tail) out.push(tracedPart('ftail', tr.tail.front, tr.tail.frontLines, [[1, 'M32 0 L40 0 L40 44 L35 44 Q34.2 24 32 8 Z', PAL.hair2]]));
+    if (tr.under) out.push({ g: 'h', id: 'bhair', d: tr.under, fill: PAL.hair2, sil: true, line: PAL.hairLine, lw: 0.6 });
+    return out;
+  }
   switch (HAIR_STYLE) {
     case 'bob':
       return [{ g: 'h', id: 'bhair', d: BOB_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, layers: [[2, 'M12 13 L28 13 L28 31 L12 31 Z', PAL.hair2]] }];
@@ -489,7 +499,14 @@ const BACK_SHINE = 'M11.0 13.4 Q13.2 10.6 16.2 9.8 L16.6 11.0 Q14 11.6 12.0 14.4
 /** 後ろ姿の髪 */
 function hairBack(): Part[] {
   const tr = traced();
-  if (tr) return [tracedPart('bfull', tr.back, tr.backLines, [[1, 'M23 7 C29 10 31.6 16 31.6 24 C32.6 30 33.4 37 33.8 46 L36 46 L36 6 Z', PAL.hair1], [0, shineDashes(20, 6.2, 12.2, 3.8), PAL.hairHi]])];
+  if (tr) {
+    const out = [tracedPart('bfull', tr.back, tr.backLines, [[1, 'M23 7 C29 10 31.6 16 31.6 24 C32.6 30 33.4 37 33.8 46 L36 46 L36 6 Z', PAL.hair1], [0, shineDashes(20, 6.2, 12.2, 3.8), PAL.hairHi]])];
+    if (tr.tail) {
+      const [x, y, r] = tr.tail.tieBack;
+      out.push(tracedPart('btail', tr.tail.back, tr.tail.backLines, [[1, 'M21.6 9 C23.6 16 23.6 28 22.6 40 L28 40 L28 8 Z', PAL.hair1]]), hairTie('tieB', x, y, r));
+    }
+    return out;
+  }
   const st = (d: string, op = 0.55) => `<path d="${d}" stroke="${PAL.hairLine}" stroke-width="0.45" fill="none" stroke-linecap="round" opacity="${op}"/>`;
   switch (HAIR_STYLE) {
     case 'bob':
@@ -535,12 +552,15 @@ function hairBack(): Part[] {
 
 /** 横向き: 頭の髪の上に重ねるもの（結び目など） */
 function hairSideOver(): Part[] {
+  const t = traced()?.tail;
+  if (t) return [hairTie('tieS', ...t.tieSide)];
   return HAIR_STYLE === 'pony' ? [hairTie('tieS', 9.2, 12.0, -75)] : [];
 }
 
 /** 横向き: 頭の後ろ（体の後ろ）に描く髪 */
 function hairSideBehind(): Part[] {
-  if (traced()) return [];
+  const tr = traced();
+  if (tr) return tr.tail ? [tracedPart('stail', tr.tail.side, tr.tail.sideLines, [[1, 'M5.2 6 C4 14 4.4 26 5.4 40 L9 40 L9 6 Z', PAL.hair1]])] : [];
   switch (HAIR_STYLE) {
     case 'bob':
       return [{ g: 'h', id: 'sback', d: S_BOB_BACK, fill: PAL.hair1, sil: true, line: PAL.hairLine, layers: [[2, 'M4 26.4 Q9 30 15 26.8 L15 32 L4 32 Z', PAL.hair2]] }];
