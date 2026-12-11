@@ -239,17 +239,17 @@ function cleavage(): string {
   if (t === 0) return '';
   // 参考の絵のように、左右の胸を丸い形で描き、内側どうしが中央で寄って谷間になる。上の縁は胸元になじませて線を引かない
   const k = bustK();
-  const rx = 2.0 * k; const ry = 1.8 * k; const cy = 34.0 + bustDy();
+  const rx = 2.55 * k; const ry = 2.0 * k; const cy = 34.0 + bustDy() + 0.3 * t;
   const f = (v: number) => v.toFixed(2);
   const op = (v: number) => (v * t).toFixed(2);
   let s = '';
   for (const side of [-1, 1]) {
     const cx = 20 + side * rx * 0.96;
     const pt = (deg: number) => { const r = (deg * Math.PI) / 180; return [cx + side * -rx * Math.cos(r), cy + ry * Math.sin(r)]; };
-    // 外側の上（200°）→ 下 → 内側の上（-55°）。左右で回る向きが逆
-    const [x0, y0] = pt(200); const [x1, y1] = pt(-55);
+    // 外側（体の輪郭に重なる。胴の形で切り取る）→ 下 → 内側の下（35°）で止めて、谷間はI字にする。左右で回る向きが逆
+    const [x0, y0] = pt(190); const [x1, y1] = pt(35);
     const sweep = side < 0 ? 0 : 1;
-    const arc = `M${f(x0)} ${f(y0)} A${f(rx)} ${f(ry)} 0 1 ${sweep} ${f(x1)} ${f(y1)}`;
+    const arc = `M${f(x0)} ${f(y0)} A${f(rx)} ${f(ry)} 0 0 ${sweep} ${f(x1)} ${f(y1)}`;
     s += `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${PAL.skin}" opacity="${op(1)}"/>`;
     // 下側と外側の影（右の胸は体の右の影に合わせて濃いめ）
     const [sx0, sy0] = pt(170); const [sx1, sy1] = pt(10);
@@ -258,12 +258,12 @@ function cleavage(): string {
     // 光（外側の上）
     const hx = cx - side * rx * 0.35; const hy = cy - ry * 0.4;
     s += `<ellipse cx="${f(hx)}" cy="${f(hy)}" rx="${f(rx * 0.32)}" ry="${f(ry * 0.2)}" fill="${PAL.skinHi}" opacity="${op(0.9)}" transform="rotate(${-side * 20} ${f(hx)} ${f(hy)})"/>`;
-    s += `<path d="${arc}" stroke="${PAL.skinLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="${op(0.9)}"/>`;
+    s += `<path d="${arc}" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="${op(0.95)}"/>`;
   }
-  // 谷間の影と、中央の短い線
-  const yb = cy + ry * 0.55;
-  s += `<path d="M19.0 ${f(cy - ry * 0.75)} Q20 ${f(cy - ry * 0.2)} 21.0 ${f(cy - ry * 0.75)} L20 ${f(yb)} Z" fill="${PAL.skin2}" opacity="${op(0.5)}"/>`;
-  s += `<path d="M20 ${f(cy - ry * 0.5)} L20 ${f(yb)}" stroke="${PAL.skinLine}" stroke-width="0.4" stroke-linecap="round" opacity="${op(0.9)}"/>`;
+  // 谷間（I字）: 中央の細い影と、まっすぐな短い線
+  const ya = cy - ry * 0.55; const yb = cy + ry * 0.6;
+  s += `<path d="M19.6 ${f(ya)} Q20 ${f(cy)} 19.7 ${f(yb)} L20.3 ${f(yb)} Q20 ${f(cy)} 20.4 ${f(ya)} Z" fill="${PAL.skin1}" opacity="${op(0.8)}"/>`;
+  s += `<path d="M20 ${f(ya + 0.3)} L20 ${f(yb)}" stroke="${PAL.skinLine}" stroke-width="0.25" stroke-linecap="round" opacity="${op(0.75)}"/>`;
   return s;
 }
 /** 胴の横の影・光は体の幅に合わせて左右に広げる */
