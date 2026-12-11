@@ -546,6 +546,8 @@ function eye(id: string): string {
   ].join('');
 }
 
+/** 顔の中の配置（目の中心の x・目の大きさ・口を下げる量） */
+const FACE_LAYOUT = { eyeX: 15.6, eyeK: 0.76, mouthDy: 0.5 };
 /** 口（正面）。微笑み・無表情・猫口・ぽかん */
 function mouth(): string {
   const st = `stroke="${PAL.skinLine}" stroke-width="0.45" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
@@ -558,13 +560,14 @@ function mouth(): string {
 }
 
 function faceParts(): string {
-  const big = (s: string) => `<g transform="translate(16 22.2) scale(0.84) translate(-16 -22.8)">${s}</g>`;
+  // 目は参考の絵のように 間を広く（目と目の間がほぼ目1つ分）・少し小さく。口は少し下
+  const big = (s: string) => `<g transform="translate(${FACE_LAYOUT.eyeX} 22.2) scale(${FACE_LAYOUT.eyeK}) translate(-16 -22.8)">${s}</g>`;
   const right = `<g transform="${MIR}">${big(eye('eyeCR'))}</g>`;
   return big(eye('eyeC')) + right
     // ほお
     // ほお（参考の絵に合わせて うすく・斜線なし）
     + `<ellipse cx="13.6" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.22"/><ellipse cx="26.4" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.22"/>`
-    + mouth();
+    + `<g transform="translate(0 ${FACE_LAYOUT.mouthDy})">${mouth()}</g>`;
 }
 
 /** 胸のリボン（差し色） */
@@ -782,9 +785,9 @@ function sideFace(): string {
       default: return `<path d="M27.0 26.4 L27.8 26.2" ${st}/>`;
     }
   })();
-  return `<g transform="translate(${cx} ${cy - 0.6}) scale(0.84) translate(${-cx} ${-cy})">${e}</g>`
+  return `<g transform="translate(${cx - 0.2} ${cy - 0.6}) scale(${FACE_LAYOUT.eyeK}) translate(${-cx} ${-cy})">${e}</g>`
     + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="0.22"/>`
-    + m;
+    + `<g transform="translate(-0.25 0.5)">${m}</g>`;
 }
 
 export interface Pawn2Art {
