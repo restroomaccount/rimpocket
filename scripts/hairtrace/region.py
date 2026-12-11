@@ -79,7 +79,8 @@ def lines_of(view,hair_ref,mapx,mirror):
     out=[]
     for p in R[view]:
         pts=p['pts']
-        if len(pts)<18: continue
+        if len(pts)<int(os.environ.get('MINLINE','30')): continue
+        if np.mean([y for x,y in pts])>float(os.environ.get('LINEMAXY','460')): continue  # 毛先の細かい線は描かない
         inside=np.mean([dist[y,x]>7 for x,y in pts])
         if inside<0.6: continue
         if mirror and np.mean([x for x,y in pts])<(290 if view=='front' else 296): continue
@@ -106,6 +107,18 @@ for view,seed,ix,mapx,mirror,face in [('front',[(290,380)],inv_x_front,mx_front,
         hm=hm | (fm & ~ours & side_ok)   # 参考の顔が自分の顔より大きいところ（顔のわき）は髪で埋める
         hm=hm & ~(fm & ours)
     if mirror: hm=sym(hm)
+    # 頭のてっぺんは丸く（左右に写したときのへこみを消す）: 上の部分を凸包で埋める
+    top=hm.copy(); top[int(15*U):]=False
+    pts=cv2.findNonZero(top.astype(np.uint8))
+    if pts is not None:
+        hull=cv2.convexHull(pts); tm=np.zeros(hm.shape,np.uint8); cv2.fillPoly(tm,[hull],1)
+        tm[int(13*U):]=0
+        hm=hm|(tm>0)
+    # 毛先（下の方）はなめらかに: ぼかして しきい値で切る
+    sig=float(os.environ.get('TIPSIG','0.45'))*U
+    bl=cv2.GaussianBlur(hm.astype(np.float32),(0,0),sig)>0.5
+    y0=int(float(os.environ.get('TIPY','26'))*U)
+    hm=np.r_[hm[:y0],bl[y0:]]
     if view=='front':
         # 前髪が顔に落とす影: 髪を 1.0 下へずらし、顔の中で髪のない所
         sh=np.zeros_like(hm); d=int(1.0*U); sh[d:]=hm[:-d]
