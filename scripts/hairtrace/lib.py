@@ -72,3 +72,18 @@ def chain(view,ids,first_rev=False):
             if np.hypot(p[-1][0]-e[0],p[-1][1]-e[1])<np.hypot(p[0][0]-e[0],p[0][1]-e[1]): p=p[::-1]
         out+=p
     return out
+def curl_in(pts,cx=20.0,y0=33.0,y1=44.0,k=0.3):
+    """毛先を内へ寄せる（y0 から下で、中心 cx へ k の割合まで二乗で寄る）"""
+    out=[]
+    for x,y in pts:
+        t=min(max((y-y0)/(y1-y0),0),1.05)
+        out.append((cx+(x-cx)*(1-k*t**2.6),y))
+    return out
+def hem_u(a,b,n,cx=20.0,y=44.4,lift=1.1):
+    """丸く内に巻いたすそ（外ほど上がる）。a→b を n 個の小さな山で"""
+    s=''; xs=[a+(b-a)*i/n for i in range(n+1)]
+    hw=max(abs(a-cx),abs(b-cx))
+    yy=lambda x: y-lift*(abs(x-cx)/hw)**3
+    for p,q in zip(xs,xs[1:]):
+        m=(p+q)/2; s+=f' Q{f(m)} {f(yy(m)+0.7)} {f(q)} {f(yy(q))}'
+    return s

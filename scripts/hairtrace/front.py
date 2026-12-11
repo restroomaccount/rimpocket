@@ -12,7 +12,7 @@ def mx(x):
     if x<150: return 11.6-(150-x)*K*0.68
     return 20+(x-290)*K
 def mxd(x): return 20+(x-327)*K
-def M(pts,f=mx): return [(f(x),my(y)) for x,y in pts]
+def M(pts,f=mx): return curl_in([(f(x),my(y)) for x,y in pts])
 def mir(pts): return [(40-x,y) for x,y in pts][::-1]
 S=lambda p,e=1.6: simplify(p,e)
 dome=R[V][16]['pts']
@@ -35,13 +35,8 @@ cl=crownTop[::-1]
 FRONT=cr(cl)+' L'+cr(outR)[1:]+' L'+cr(inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(inR))[1:]+' L'+cr(mir(outR))[1:]+' Z'
 # 後ろの髪: ドームの右半分を左右に。すそは毛先の小さな山
 dR=M(S(domeR,1.6),mxd)   # 上→下
-hem=[]
-xs=[35.6,32.2,28.4,24.4,20,15.6,11.6,7.8,4.4]
-for a,b in zip(xs,xs[1:]):
-    m=(a+b)/2; hem.append(f'Q{f(m)} {f(44.9)} {f(b)} {f(44.0 if b not in (4.4,) else 43.6)}')
-BACK=cr(mir(dR)[::-1][::-1])  # placeholder
-left=mir(dR)  # 左: 下→上
-BACK=cr(dR)+' '+' '.join(hem)+' L'+cr(left)[1:]+' Z'
+left=mir(dR)
+BACK=cr(dR)+hem_u(dR[-1][0],left[0][0],8)+' L'+cr(left)[1:]+' Z'
 # 前髪のかげ（顔に落ちる）: 前髪の縁を 1.0 下げ、上を閉じる
 sh=[(x,y+1.0) for x,y in bang]
 SHADOW=f'M{f(sh[0][0]+0.6)} 13 L{f(sh[0][0]+0.6)} {f(sh[0][1])} L'+poly(sh)[1:]+f' L{f(sh[-1][0]-0.6)} {f(sh[-1][1])} L{f(sh[-1][0]-0.6)} 13 Z'
