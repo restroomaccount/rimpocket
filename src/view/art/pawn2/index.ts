@@ -482,14 +482,20 @@ function eyeHi(sp: EyeSpec, x: number, y: number, k = 1): string {
   }
 }
 
-/** 虹彩（3層＋縦長の瞳孔）。白目で切り取る */
+/** 虹彩の大きさ（参考の絵: 虹彩は目の幅の半分くらいで、左右に白目が見える） */
+const IRIS_K = 0.8;
+/**
+ * 虹彩（縦長の瞳孔）。白目で切り取る。参考の絵のように明暗の差を強く:
+ * 上は黒に近い濃い色を広く、真ん中は鮮やかな色、下にかけて明るく、縁は濃い
+ */
 function iris(x: number, y: number, rx: number, ry: number, pr: number): string {
-  return `<ellipse cx="${n2(x)}" cy="${n2(y + 0.3)}" rx="${n2(rx)}" ry="${n2(ry)}" fill="${PAL.iris}"/>`
-    + `<ellipse cx="${n2(x)}" cy="${n2(y - 0.5)}" rx="${n2(rx)}" ry="${n2(ry * 0.73)}" fill="${PAL.iris1}"/>`
-    + `<path d="M${n2(x - rx - 0.1)} ${n2(y - 1.4)} Q${n2(x)} ${n2(y - 0.2)} ${n2(x + rx + 0.1)} ${n2(y - 1.4)} L${n2(x + rx + 0.1)} ${n2(y - 4)} L${n2(x - rx - 0.1)} ${n2(y - 4)} Z" fill="${PAL.iris2}"/>`
-    + `<ellipse cx="${n2(x)}" cy="${n2(y + 1.5)}" rx="${n2(rx * 0.63)}" ry="${n2(ry * 0.3)}" fill="${PAL.irisHi}" opacity="0.85"/>`
-    + `<ellipse cx="${n2(x)}" cy="${n2(y + 0.2)}" rx="${n2(pr)}" ry="${n2(ry * 0.58)}" fill="${PAL.iris2}"/>`
-    + `<ellipse cx="${n2(x)}" cy="${n2(y + 0.3)}" rx="${n2(rx)}" ry="${n2(ry)}" fill="none" stroke="${PAL.iris2}" stroke-width="0.35"/>`;
+  const yc = y + 0.3;
+  return `<ellipse cx="${n2(x)}" cy="${n2(yc)}" rx="${n2(rx)}" ry="${n2(ry)}" fill="${PAL.iris}"/>`
+    + `<ellipse cx="${n2(x)}" cy="${n2(yc + ry * 0.45)}" rx="${n2(rx * 0.8)}" ry="${n2(ry * 0.42)}" fill="${PAL.irisHi}" opacity="0.9"/>`
+    + `<path d="M${n2(x - rx - 0.1)} ${n2(yc - ry * 0.05)} Q${n2(x)} ${n2(yc - ry * 0.45 + ry * 0.75)} ${n2(x + rx + 0.1)} ${n2(yc - ry * 0.05)} L${n2(x + rx + 0.1)} ${n2(y - 4)} L${n2(x - rx - 0.1)} ${n2(y - 4)} Z" fill="${PAL.iris1}"/>`
+    + `<path d="M${n2(x - rx - 0.1)} ${n2(yc - ry * 0.45)} Q${n2(x)} ${n2(yc + ry * 0.05)} ${n2(x + rx + 0.1)} ${n2(yc - ry * 0.45)} L${n2(x + rx + 0.1)} ${n2(y - 4)} L${n2(x - rx - 0.1)} ${n2(y - 4)} Z" fill="${PAL.iris2}"/>`
+    + `<ellipse cx="${n2(x)}" cy="${n2(yc - 0.1)}" rx="${n2(pr)}" ry="${n2(ry * 0.62)}" fill="${PAL.iris2}"/>`
+    + `<ellipse cx="${n2(x)}" cy="${n2(yc)}" rx="${n2(rx)}" ry="${n2(ry)}" fill="none" stroke="${PAL.iris2}" stroke-width="0.45"/>`;
 }
 
 /**
@@ -520,7 +526,7 @@ function eye(id: string): string {
   return [
     `<path d="${white}" fill="#ffffff"/>`,
     `<clipPath id="${id}"><path d="${white}"/></clipPath><g clip-path="url(#${id})">`,
-    iris(cx, cy + bot * 0.4, 2.05 * k, 2.6 * k, 0.55 * k),
+    iris(cx, cy + bot * 0.4, 2.05 * k * IRIS_K, 2.6 * k * IRIS_K, 0.5 * k * IRIS_K),
     `</g>`,
     eyeHi(sp, cx, cy + bot * 0.4),
     // 上まつ毛（上まぶたに沿う太い帯。目尻をはねる）と、まぶたの影
@@ -531,8 +537,11 @@ function eye(id: string): string {
     `<path d="M${n2(O[0] + 0.4)} ${n2(O[1] + 0.6)} Q${n2(T[0])} ${n2(T[1] + 0.8)} ${n2(I[0] - 0.1)} ${n2(I[1] + 0.4)}" stroke="#5a3a50" stroke-width="0.35" fill="none" opacity="0.5"/>`,
     // ジト目はまぶたの上にしわ
     flat > 0 ? `<path d="M13.6 ${n2(21.2)} Q16 ${n2(20.6)} 18.4 ${n2(21.0)}" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.6"/>` : '',
-    // 下まつ毛（細い）
-    `<path d="M${n2(B2[0] + 1.2)} ${n2(B2[1])} Q${n2(Bm[0])} ${n2(Bm[1] + 0.3)} ${n2(B1[0] - 1.0)} ${n2(B1[1])}" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`,
+    // 下まつ毛（目尻側だけの短い濃い線）と、下の縁のうすい線
+    `<path d="M${n2(B2[0] + 1.2)} ${n2(B2[1])} Q${n2(Bm[0])} ${n2(Bm[1] + 0.3)} ${n2(B1[0] - 1.0)} ${n2(B1[1])}" stroke="${PAL.skinLine}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.6"/>`,
+    `<path d="M${n2(O[0] + 0.1)} ${n2(O[1] + 1.4 + (B2[1] - O[1]) * 0.25)} Q${n2(B2[0] + 0.1)} ${n2(B2[1] - 0.1)} ${n2(B2[0] + 1.5)} ${n2(B2[1] + 0.15)}" stroke="${INK}" stroke-width="0.38" fill="none" stroke-linecap="round"/>`,
+    // 二重まぶたの細い線（上まつ毛の上に並ぶ）
+    flat > 0 ? '' : `<path d="M${n2(O[0] + 0.5)} ${n2(O[1] - 0.6)} Q${n2(T[0] - 0.3)} ${n2(T[1] - lw - 0.9)} ${n2(I[0] - 0.6)} ${n2(I[1] - 1.0)}" stroke="${INK}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.85"/>`,
     brow,
   ].join('');
 }
@@ -553,8 +562,8 @@ function faceParts(): string {
   const right = `<g transform="${MIR}">${big(eye('eyeCR'))}</g>`;
   return big(eye('eyeC')) + right
     // ほお
-    + `<ellipse cx="13.6" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.45"/><ellipse cx="26.4" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.45"/>`
-    + `<path d="M12.8 25.6 l0.6 -0.5 M13.8 25.6 l0.6 -0.5" stroke="${PAL.skinLine}" stroke-width="0.25" opacity="0.6"/>`
+    // ほお（参考の絵に合わせて うすく・斜線なし）
+    + `<ellipse cx="13.6" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.22"/><ellipse cx="26.4" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.22"/>`
     + mouth();
 }
 
@@ -754,12 +763,14 @@ function sideFace(): string {
     const [fx, fy] = sp.flick ?? [-1.1, -0.7];
     const lw = 0.8 * lash;
     e = `<path d="${sc}" fill="#ffffff"/><clipPath id="eyeS"><path d="${sc}"/></clipPath><g clip-path="url(#eyeS)">`
-      + iris(cx + 0.3, cy + bot * 0.4, 1.8 * k, 2.4 * k, 0.42 * k) + `</g>`
+      + iris(cx + 0.3, cy + bot * 0.4, 1.8 * k * IRIS_K, 2.4 * k * IRIS_K, 0.4 * k * IRIS_K) + `</g>`
       + eyeHi(sp, cx, cy + bot * 0.4, 0.9)
       + `<path d="M${n2(I[0] + 0.2)} ${n2(I[1] + 0.2)} Q${n2(T[0])} ${n2(T[1] - lw)} ${n2(O[0] - 0.5)} ${n2(O[1])} L${n2(O[0])} ${n2(O[1] + 0.9)} Q${n2(T[0])} ${n2(T[1] + 0.65)} ${n2(I[0])} ${n2(I[1] + 0.6)} Z" fill="${INK}"/>`
       + `<path d="M${n2(O[0] - 0.5)} ${n2(O[1])} L${n2(O[0] - 0.5 + fx)} ${n2(O[1] + fy)} L${n2(O[0] - 0.3)} ${n2(O[1] + 0.9)} Z" fill="${INK}"/>`
       + (flat > 0 ? `<path d="M21.4 ${n2(20.7)} Q23.8 20.1 26.2 20.6" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.6"/>` : '')
-      + `<path d="M21.8 ${n2(23.8 + bot)} Q24.2 ${n2(24.6 + bot)} 26.2 ${n2(23.7 + bot)}" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`
+      + `<path d="M21.8 ${n2(23.8 + bot)} Q24.2 ${n2(24.6 + bot)} 26.2 ${n2(23.7 + bot)}" stroke="${PAL.skinLine}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.6"/>`
+      + `<path d="M${n2(O[0] + 0.1)} ${n2(O[1] + 1.6)} Q${n2(O[0] + 0.4)} ${n2(23.4 + bot + tilt * 0.4)} ${n2(O[0] + 1.6)} ${n2(23.9 + bot + tilt * 0.3)}" stroke="${INK}" stroke-width="0.38" fill="none" stroke-linecap="round"/>`
+      + (flat > 0 ? '' : `<path d="M${n2(O[0] + 0.4)} ${n2(O[1] - 0.7)} Q${n2(T[0])} ${n2(T[1] - lw - 0.9)} ${n2(I[0] - 0.6)} ${n2(I[1] - 0.9)}" stroke="${INK}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.85"/>`)
       + brow;
   }
   const st = `stroke="${PAL.skinLine}" stroke-width="0.45" fill="none" stroke-linecap="round"`;
@@ -772,7 +783,7 @@ function sideFace(): string {
     }
   })();
   return `<g transform="translate(${cx} ${cy - 0.6}) scale(0.84) translate(${-cx} ${-cy})">${e}</g>`
-    + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="0.45"/>`
+    + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="0.22"/>`
     + m;
 }
 
