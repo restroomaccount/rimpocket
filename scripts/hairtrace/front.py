@@ -42,7 +42,7 @@ FRONT=cr(cl)+' L'+cr(outR)[1:]+' L'+cr(inR)[1:]+' L'+poly(bang)[1:]+' L'+cr(mir(
 dR=M(S(domeR,1.6),mxd)   # 上→下
 # 正面で見える後ろの髪の幅: 1 = 線画のまま、0 = 横髪の外側の線と同じ
 import os
-BW=float(os.environ.get('BW','1'))
+BW=float(os.environ.get('BW','0.33'))
 if BW<1:
     lk=outR[:-1]  # とがった先を除いた横髪の外側
     ly=np.array([p[1] for p in lk]); lx=np.array([p[0] for p in lk])
