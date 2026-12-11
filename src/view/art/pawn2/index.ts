@@ -450,12 +450,17 @@ interface EyeSpec {
   /** 閉じた目: up = 笑ったような ∩（細目）、down = 寝顔の ∪ */
   closed?: 'up' | 'down';
 }
+/**
+ * 目全体の「キリッと」の調整（参考の絵: 上まぶたが平らで太く、縦に少し細い切れ長）。
+ * o/t/i: 目尻・山・目頭の上まぶたの高さ、b: 下の縁を上げる量、lash: まつ毛の帯の下の縁の厚み
+ */
+const KIRI = { o: 21.5, t: 21.0, i: 21.5, b: 0.4, lash: 0.75 };
 const EYE_SPECS: Record<string, EyeSpec> = {
-  round: { open: -0.75, bot: 0.25, irisK: 1.1, lash: 0.85, flick: [-0.7, -0.3], hi: 'big', brow: [0.1, -0.4, 0] },
+  round: { open: -0.5, bot: 0.15, irisK: 1.1, lash: 0.85, flick: [-0.7, -0.3], hi: 'big', brow: [0.1, -0.4, 0] },
   tare: { tilt: 0.9, open: -0.2, bot: 0.1, flick: [-1.0, 0.8], hi: 'dot', brow: [0.8, 0, -0.2] },
   tsuri: { tilt: -1.0, lash: 1.1, flick: [-1.3, -0.9], hi: 'dot', brow: [-0.8, 0, 0.35] },
   jito: { flat: 1, lash: 1.15, flick: [-0.9, -0.2], hi: 'small', brow: [0.45, 0.5, 0.45] },
-  sparkle: { open: -0.75, bot: 0.25, irisK: 1.1, lash: 0.85, flick: [-0.7, -0.3], hi: 'star', brow: [0.1, -0.4, 0] },
+  sparkle: { open: -0.5, bot: 0.15, irisK: 1.1, lash: 0.85, flick: [-0.7, -0.3], hi: 'star', brow: [0.1, -0.4, 0] },
   normal: { open: 0.35, lash: 0.8, flick: [-0.6, -0.2], hi: 'dot', brow: [0, 0, 0] },
   hoso: { closed: 'up', brow: [0.1, -0.2, 0] },
 };
@@ -503,10 +508,10 @@ function eye(id: string): string {
   }
   const tilt = sp.tilt ?? 0, open = sp.open ?? 0, flat = sp.flat ?? 0, bot = sp.bot ?? 0, lash = sp.lash ?? 1;
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-  const O = [13.0, lerp(21.6 + open * 0.35 + tilt, 22.4, flat)];
-  const T = [16.0, lerp(20.4 + open, 22.3, flat)];
-  const I = [18.9, lerp(21.4 + open * 0.35, 22.2, flat)];
-  const B1 = [19.2, 24.6 + bot], Bm = [16.2, 25.4 + bot], B2 = [13.2, 25.0 + bot + tilt * 0.5];
+  const O = [13.0, lerp(KIRI.o + open * 0.35 + tilt, 22.4, flat)];
+  const T = [16.0, lerp(KIRI.t + open, 22.3, flat)];
+  const I = [18.9, lerp(KIRI.i + open * 0.35, 22.2, flat)];
+  const B1 = [19.2, 24.6 - KIRI.b + bot], Bm = [16.2, 25.4 - KIRI.b + bot], B2 = [13.2, 25.0 - KIRI.b + bot + tilt * 0.5];
   const white = `M${n2(O[0])} ${n2(O[1])} Q${n2(T[0])} ${n2(T[1])} ${n2(I[0])} ${n2(I[1])} Q${n2(B1[0])} ${n2(B1[1])} ${n2(Bm[0])} ${n2(Bm[1])} Q${n2(B2[0])} ${n2(B2[1])} ${n2(O[0])} ${n2(O[1])} Z`;
   const k = sp.irisK ?? 1;
   const [fx, fy] = sp.flick ?? [-1.0, -0.5];
@@ -518,7 +523,9 @@ function eye(id: string): string {
     `</g>`,
     eyeHi(sp, cx, cy + bot * 0.4),
     // 上まつ毛（上まぶたに沿う太い帯。目尻をはねる）と、まぶたの影
-    `<path d="M${n2(O[0] - 0.6)} ${n2(O[1] + 0.3)} Q${n2(T[0] - 0.4)} ${n2(T[1] - lw)} ${n2(I[0] + 0.5)} ${n2(I[1] - 0.4)} L${n2(I[0] + 0.1)} ${n2(I[1] + 0.5)} Q${n2(T[0] - 0.2)} ${n2(T[1] + 0.5)} ${n2(O[0] + 0.2)} ${n2(O[1] + 1.0)} Z" fill="${INK}"/>`,
+    `<path d="M${n2(O[0] - 0.6)} ${n2(O[1] + 0.3)} Q${n2(T[0] - 0.4)} ${n2(T[1] - lw)} ${n2(I[0] + 0.5)} ${n2(I[1] - 0.4)} L${n2(I[0] + 0.1)} ${n2(I[1] + 0.5)} Q${n2(T[0] - 0.2)} ${n2(T[1] + KIRI.lash)} ${n2(O[0] + 0.2)} ${n2(O[1] + 1.1)} Z" fill="${INK}"/>`,
+    // 目頭の小さな切れ込み（キリッと見せる）
+    `<path d="M${n2(I[0] + 0.05)} ${n2(I[1] + 0.5)} l0.25 0.7" stroke="${INK}" stroke-width="0.32" stroke-linecap="round"/>`,
     `<path d="M${n2(O[0] - 0.6)} ${n2(O[1] + 0.3)} L${n2(O[0] - 0.6 + fx)} ${n2(O[1] + 0.3 + fy)} L${n2(O[0] - 0.2)} ${n2(O[1] + 1.2)} Z" fill="${INK}"/>`,
     `<path d="M${n2(O[0] + 0.4)} ${n2(O[1] + 0.6)} Q${n2(T[0])} ${n2(T[1] + 0.8)} ${n2(I[0] - 0.1)} ${n2(I[1] + 0.4)}" stroke="#5a3a50" stroke-width="0.35" fill="none" opacity="0.5"/>`,
     // ジト目はまぶたの上にしわ
@@ -739,19 +746,19 @@ function sideFace(): string {
     const tilt = sp.tilt ?? 0, open = sp.open ?? 0, flat = sp.flat ?? 0, bot = sp.bot ?? 0, lash = sp.lash ?? 1;
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
     const O = [20.9, lerp(21.0 + open * 0.35 + tilt, 21.9, flat)];
-    const T = [23.8, lerp(20.0 + open, 21.8, flat)];
-    const I = [26.6, lerp(21.0 + open * 0.35, 21.7, flat)];
-    const sc = `M${n2(O[0])} ${n2(O[1])} Q${n2(T[0])} ${n2(T[1])} ${n2(I[0])} ${n2(I[1])} Q26.8 ${n2(23.8 + bot)} 24.6 ${n2(24.4 + bot)} Q21.4 ${n2(24.1 + bot + tilt * 0.5)} ${n2(O[0])} ${n2(O[1])} Z`;
+    const T = [23.8, lerp(20.6 + open, 21.8, flat)];
+    const I = [26.6, lerp(21.1 + open * 0.35, 21.7, flat)];
+    const sc = `M${n2(O[0])} ${n2(O[1])} Q${n2(T[0])} ${n2(T[1])} ${n2(I[0])} ${n2(I[1])} Q26.8 ${n2(23.5 + bot)} 24.6 ${n2(24.1 + bot)} Q21.4 ${n2(23.8 + bot + tilt * 0.5)} ${n2(O[0])} ${n2(O[1])} Z`;
     const k = sp.irisK ?? 1;
     const [fx, fy] = sp.flick ?? [-1.1, -0.7];
     const lw = 0.8 * lash;
     e = `<path d="${sc}" fill="#ffffff"/><clipPath id="eyeS"><path d="${sc}"/></clipPath><g clip-path="url(#eyeS)">`
       + iris(cx + 0.3, cy + bot * 0.4, 1.8 * k, 2.4 * k, 0.42 * k) + `</g>`
       + eyeHi(sp, cx, cy + bot * 0.4, 0.9)
-      + `<path d="M${n2(I[0] + 0.2)} ${n2(I[1] + 0.2)} Q${n2(T[0])} ${n2(T[1] - lw)} ${n2(O[0] - 0.5)} ${n2(O[1])} L${n2(O[0])} ${n2(O[1] + 0.8)} Q${n2(T[0])} ${n2(T[1] + 0.4)} ${n2(I[0])} ${n2(I[1] + 0.6)} Z" fill="${INK}"/>`
+      + `<path d="M${n2(I[0] + 0.2)} ${n2(I[1] + 0.2)} Q${n2(T[0])} ${n2(T[1] - lw)} ${n2(O[0] - 0.5)} ${n2(O[1])} L${n2(O[0])} ${n2(O[1] + 0.9)} Q${n2(T[0])} ${n2(T[1] + 0.65)} ${n2(I[0])} ${n2(I[1] + 0.6)} Z" fill="${INK}"/>`
       + `<path d="M${n2(O[0] - 0.5)} ${n2(O[1])} L${n2(O[0] - 0.5 + fx)} ${n2(O[1] + fy)} L${n2(O[0] - 0.3)} ${n2(O[1] + 0.9)} Z" fill="${INK}"/>`
       + (flat > 0 ? `<path d="M21.4 ${n2(20.7)} Q23.8 20.1 26.2 20.6" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.6"/>` : '')
-      + `<path d="M21.8 ${n2(24.1 + bot)} Q24.2 ${n2(24.9 + bot)} 26.2 ${n2(24.0 + bot)}" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`
+      + `<path d="M21.8 ${n2(23.8 + bot)} Q24.2 ${n2(24.6 + bot)} 26.2 ${n2(23.7 + bot)}" stroke="${PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`
       + brow;
   }
   const st = `stroke="${PAL.skinLine}" stroke-width="0.45" fill="none" stroke-linecap="round"`;
