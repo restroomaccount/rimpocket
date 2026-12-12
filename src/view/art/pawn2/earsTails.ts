@@ -213,6 +213,9 @@ export const EARS: Record<string, EarDef> = {
     up: 3.4,
     k: 1.4,
     base: [13.2, 12.2],
+    // 横向き: 付け根が頭の髪に埋まるように、立ち耳の標準より低く
+    sideTf: 'translate(3.8 0.6) rotate(2 12 12)',
+    sideFarTf: 'translate(1.4 0.2) rotate(-10 12 12)',
   },
 
 
