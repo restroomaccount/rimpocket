@@ -11,6 +11,8 @@ import { shades, firstSegs, segsFrom, socks, kneeSocks, shoes, boots, rawPart, f
 const SOCK = shades(0x2a2430);
 const WHITE_SOCK = shades(0xf4f0ea);
 const SHOE = shades(0x3a2834);
+/** ズボンに合わせる靴（すそと見分けやすい茶色） */
+const LOAFER = shades(0x6a4430);
 /** 横幅を体つきに合わせる */
 const wide = (c: Ctx, d: string, cy = 42) => c.xform(d, 20, cy, c.bv(0.93, 1, 1.12), 1);
 const wideS = (c: Ctx, d: string, cy = 42) => c.xform(d, 19.4, cy, c.bv(0.93, 1, 1.12), 1);
@@ -72,26 +74,27 @@ function pantsUpper(c: Ctx, id: string, s: Shades, loose: number, hem?: number, 
     const hx = hip.match(/-?[\d.]+/g)!.map(Number).slice(-2)[0];
     const lx = 20 - 6.7 * c.bv(0.95, 1, 1.08) * legK;
     left = `${hip} C${n(hx - 0.1)} 45.0 ${n(lx - 0.1)} 47.4 ${n(lx)} 50.0`;
-    bottom = ` L19.7 50.0 L20 46.0 L20.3 50.0 L${n(40 - lx)} 50.0`;
+    bottom = ` L${n(40 - lx)} 50.0`;
   } else {
     const hip = c.xform(firstSegs(segsFrom(c.bodyL(), 3), 1), 20, 42, loose, 1);
     const hx = hip.match(/-?[\d.]+/g)!.map(Number).slice(-2)[0];
     left = `${hip} C${n(hx - flare * 0.3)} ${n(hem - 2.4)} ${n(hx - flare)} ${n(hem - 1.0)} ${n(hx - flare)} ${n(hem)}`;
-    bottom = ` Q15.6 ${n(hem + 0.7)} 19.1 ${n(hem - 0.2)} L20 ${n(hem - 2.6)} L20.9 ${n(hem - 0.2)} Q24.4 ${n(hem + 0.7)} ${n(40 - hx + flare)} ${n(hem)}`;
+    bottom = ` Q15.6 ${n(hem + 0.7)} 20 ${n(hem + 0.1)} Q24.4 ${n(hem + 0.7)} ${n(40 - hx + flare)} ${n(hem)}`;
   }
   // 右の線は左の外側の線を反転
   const right = c.mirrorRev(left);
   const waist = ` Q20 ${n(wy + 0.7)} ${wx} ${wy}`;
   const d = `${left}${bottom} ${right.replace(/^M/, 'L')}${waist} Z`;
-  const stroke = hem === undefined ? `${left} M19.7 50.0 L20 46.0 L20.3 50.0 ${right}${waist}` : `${d.replace(/ Z$/, '')}`;
-  const seam = back ? `M20 ${n(wy + 1.4)} L20 ${hem === undefined ? 49 : n(hem - 1.4)}` : `M20.6 ${n(wy + 1.2)} Q20.8 ${n(wy + 2.8)} 20 ${n(wy + 3.6)}`;
+  const stroke = hem === undefined ? `${left} ${right}${waist}` : `${d.replace(/ Z$/, '')}`;
+  // 股は切れ込みにせず線だけ（ユーザー決定）
+  const crotch = ` M20 ${hem === undefined ? 45.4 : n(hem - 2.6)} L20 ${hem === undefined ? 50 : n(hem + 0.1)}`;
+  const seam = (back ? `M20 ${n(wy + 1.4)} L20 ${hem === undefined ? 45.4 : n(hem - 2.6)}` : `M20.6 ${n(wy + 1.2)} Q20.8 ${n(wy + 2.8)} 20 ${n(wy + 3.6)}`) + crotch;
   const seat = back && (hem === undefined || hem > 45.6) ? ' M15.0 44.0 Q17.4 45.4 19.8 44.6 M25.0 44.0 Q22.6 45.4 20.2 44.6' : '';
   const pockets = back ? ' M15.2 40.4 L17.4 40.6 M24.8 40.4 L22.6 40.6' : ` M${n(wx - 0.2)} ${n(wy + 1.0)} Q15.6 ${n(wy + 2.0)} 15.0 ${n(wy + 3.0)} M${n(40 - wx + 0.2)} ${n(wy + 1.0)} Q24.4 ${n(wy + 2.0)} 25.0 ${n(wy + 3.0)}`;
   return {
     g: 'b', id, d, fill: s.c, sil: true, line: s.line, lw: 0.45, stroke,
     layers: [
       [1, c.xform('M22.0 37.6 Q25.8 40.6 25.4 44.6 Q25.2 47 24.6 50 L34 50 L34 37.6 Z', 20, 42, loose, 1), s.c1],
-      ...(back ? [] : [[1, 'M18.8 44.0 Q19.6 46 19.2 50 L20.8 50 Q20.4 46 21.2 44.0 L20 43.2 Z', s.c1] as [number, string, string]]),
       [2, `M4 ${n(wy - 0.1)} Q20 ${n(wy + 0.6)} 36 ${n(wy - 0.1)} L36 ${n(wy + 0.8)} Q20 ${n(wy + 1.5)} 4 ${n(wy + 0.8)} Z`, s.c1],
     ],
     extra: `<path d="${seam}${seat}${pockets}" stroke="${s.line}" stroke-width="0.3" fill="none"/><path d="M4 ${n(wy + 0.8)} Q20 ${n(wy + 1.5)} 36 ${n(wy + 0.8)}" stroke="${s.line}" stroke-width="0.3" fill="none"/>${back ? '' : `<circle cx="20" cy="${n(wy + 0.45)}" r="0.3" fill="${s.line}"/>`}`,
@@ -102,16 +105,16 @@ function pantsUpper(c: Ctx, id: string, s: Shades, loose: number, hem?: number, 
 function trouserLeg(c: Ctx, id: string, s: Shades, k = 1): Part {
   const side = c.dir === 'side';
   const d = side
-    ? c.xform('M14.8 47.0 Q15.0 50 15.8 53.0 L21.2 53.0 Q21.4 50 22.4 47.0 Z', 18.6, 50, c.bv(0.95, 1, 1.08) * k, 1)
-    : c.xform('M12.9 47.0 Q13.3 50 14.1 53.0 L19.9 53.0 Q19.9 50 20.0 47.0 Z', 20, 50, c.bv(0.95, 1, 1.08), 1);
+    ? c.xform('M14.8 47.0 Q15.0 50 15.5 51.9 L21.3 51.9 Q21.4 50 22.4 47.0 Z', 18.6, 50, c.bv(0.95, 1, 1.08) * k, 1)
+    : c.xform('M12.9 47.0 Q13.3 50 13.8 51.9 L19.95 51.9 Q19.9 50 20.0 47.0 Z', 20, 50, c.bv(0.95, 1, 1.08), 1);
   const dd = !side && k !== 1 ? c.xform(d, 20, 50, 1, 1, -(k - 1) * 3, 0) : d;
   return {
     g: 'b', id, d: dd, fill: s.c, sil: true, pair: !side, line: s.line, lw: 0.45,
     layers: [
       [1, side ? 'M12 46 Q17.4 48 16.8 54 L12 54 Z' : 'M17.6 46 Q18.4 49 17.8 53 L22 53 L22 46 Z', s.c1],
-      [2, 'M0 52.2 L40 52.2 L40 53.2 L0 53.2 Z', s.c1],
+      [2, 'M0 51.2 L40 51.2 L40 53 L0 53 Z', s.c1],
     ],
-    extra: `<path d="M0 52.2 L40 52.2" stroke="${s.line}" stroke-width="0.3"/>`,
+    extra: `<path d="M0 51.2 L40 51.2" stroke="${s.line}" stroke-width="0.3"/>`,
   };
 }
 
@@ -119,7 +122,7 @@ function trouserLeg(c: Ctx, id: string, s: Shades, k = 1): Part {
 
 function pants(c: Ctx, col: number): Out {
   const s = shades(col);
-  return [['leg', socks(c, SOCK)], ['leg', trouserLeg(c, 'pantLeg', s)], ['foot', shoes(c, SHOE)], ['body', pantsUpper(c, 'pants', s, 1.08)]];
+  return [['leg', socks(c, SOCK)], ['foot', shoes(c, LOAFER)], ['foot', trouserLeg(c, 'pantLeg', s)], ['body', pantsUpper(c, 'pants', s, 1.08)]];
 }
 function woolpants(c: Ctx, col: number): Out {
   const s = shades(col);
