@@ -1347,7 +1347,8 @@ function dressUp(ps: Part[], dir: 'front' | 'side' | 'back', wear: string[]): Pa
   if (!ws.length) return ps;
   const ctx = wearCtx(dir);
   const by: Record<Anchor, Part[]> = { behind: [], leg: [], foot: [], body: [] };
-  for (const k of ws) for (const [a, p] of PAWN2_WEAR[k].draw(ctx, GEAR_BY_KEY[k]?.color ?? 0x2a2430)) by[a].push(p);
+  // 服に光沢は付けない（ユーザー決定）: ハイライトの段（0）を外す
+  for (const k of ws) for (const [a, p] of PAWN2_WEAR[k].draw(ctx, GEAR_BY_KEY[k]?.color ?? 0x2a2430)) by[a].push({ ...p, layers: p.layers?.filter(([lv]) => lv !== 0) });
   const out: Part[] = [];
   const far = (p: Part, sfx: string, tf: string | undefined, dim: number): Part => ({ ...p, id: p.id + sfx, tf, dim, sil: false });
   const bodyId = dir === 'side' ? 'sbody' : ps.some((p) => p.id === 'bust') ? 'bust' : 'body';

@@ -4,7 +4,8 @@
  * - 服は素体の部品のあいだに差し込む部品（Part）の集まり。差し込む場所 `Anchor`:
  *   behind = 脚より後ろ（後ろに長いすそ）/ leg = 脚の上（靴下）/ foot = 足の上（靴）/ body = 胴の上（服の本体）
  *   横向きの leg・foot は奥と手前の脚に1つずつ置く（奥は暗く）。
- * - 色は服の色だけ（ユーザー決定）。服の基本色から 影2段・ハイライト・線 を `shades` で作る。
+ * - 色は服の色だけ（ユーザー決定）。服の基本色から 影2段・線 を `shades` で作る。
+ * - 光沢は付けない（ユーザー決定）。ハイライトの段（0）は描くときに外す（index.ts の dressUp）。フリルの筋など形を表す明るい線はよい。
  * - 腕は描かない。袖は肩のふくらみと体の横の形で表す（ユーザー決定）。
  * - 形は体つき（ほっそり・ふつう・しっかり）で変える。体の線は素体と同じもの（Ctx）から作る。
  * 見本は `npx vite-node scripts/pawn2-apparel.ts <出力.html>`。
@@ -96,7 +97,6 @@ function bow(x: number, y: number, w: number, s: Shades): string {
   const tail = (k: number) => `M${f2(x + k * 0.2)} ${f2(y + 0.2)} L${f2(x + k * w * 0.55)} ${f2(y + h * 2.3)} L${f2(x + k * w * 0.2)} ${f2(y + h * 2.0)} L${f2(x + k * 0.05)} ${f2(y + 0.3)} Z`;
   return `<path d="${tail(-1)} ${tail(1)}" fill="${s.c1}" stroke="${s.line}" stroke-width="0.25" stroke-linejoin="round"/>`
     + `<path d="${wing(-1)} ${wing(1)}" fill="${s.c}" stroke="${s.line}" stroke-width="0.3" stroke-linejoin="round"/>`
-    + `<path d="M${f2(x - w * 0.75)} ${f2(y - h * 0.55)} L${f2(x - w * 0.35)} ${f2(y - h * 0.25)}" stroke="${s.hi}" stroke-width="0.3" stroke-linecap="round"/>`
     + `<ellipse cx="${f2(x)}" cy="${f2(y)}" rx="${f2(w * 0.22)}" ry="${f2(h * 0.45)}" fill="${s.c1}" stroke="${s.line}" stroke-width="0.25"/>`;
 }
 
