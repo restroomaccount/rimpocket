@@ -588,6 +588,12 @@ function hairFrontLock(): Part[] {
   }
 }
 
+// --- アホ毛: 見た目で「あり」のときだけ。頭のてっぺんから立ち上がってくるんと曲がる毛束。根元は頭の髪の後ろに隠す ---
+const AHO_F = 'M20.92 7.18 L20.84 6.94 L20.78 6.71 L20.72 6.48 L20.67 6.25 L20.63 6.01 L20.59 5.78 L20.56 5.54 L20.53 5.31 L20.52 5.07 L20.51 4.83 L20.5 4.6 L20.51 4.36 L20.52 4.12 L20.53 3.89 L20.56 3.66 L20.59 3.43 L20.63 3.2 L20.68 2.97 L20.73 2.74 L20.8 2.52 L20.87 2.31 L20.95 2.1 L21.04 1.89 L21.14 1.69 L21.24 1.5 L21.36 1.32 L21.48 1.16 L21.58 0.98 L21.69 0.8 L21.81 0.64 L21.94 0.49 L22.09 0.36 L22.25 0.25 L22.43 0.17 L22.63 0.11 L22.84 0.09 L23.07 0.1 L23.3 0.14 L23.53 0.22 L23.76 0.33 L23.98 0.46 L24.16 0.64 L24.24 0.56 L24.06 0.37 L23.89 0.17 L23.7 -0.03 L23.48 -0.22 L23.24 -0.38 L22.97 -0.51 L22.67 -0.6 L22.35 -0.65 L22.02 -0.64 L21.69 -0.58 L21.38 -0.48 L21.08 -0.34 L20.8 -0.18 L20.54 0.01 L20.3 0.23 L20.12 0.48 L19.96 0.73 L19.81 0.99 L19.68 1.26 L19.56 1.53 L19.46 1.8 L19.37 2.08 L19.28 2.36 L19.22 2.63 L19.16 2.91 L19.11 3.19 L19.07 3.47 L19.04 3.76 L19.02 4.04 L19.01 4.32 L19 4.6 L19.01 4.88 L19.02 5.16 L19.04 5.44 L19.07 5.72 L19.11 6 L19.15 6.27 L19.2 6.55 L19.26 6.82 L19.33 7.09 L19.4 7.36 L19.48 7.62 Z';
+const AHO_S = 'M19.52 7.2 L19.46 6.96 L19.4 6.73 L19.35 6.49 L19.31 6.26 L19.27 6.02 L19.24 5.78 L19.22 5.55 L19.2 5.31 L19.2 5.07 L19.19 4.83 L19.2 4.59 L19.21 4.36 L19.24 4.12 L19.27 3.88 L19.3 3.65 L19.35 3.42 L19.4 3.19 L19.46 2.96 L19.53 2.74 L19.6 2.53 L19.69 2.31 L19.78 2.11 L19.88 1.91 L19.99 1.72 L20.11 1.54 L20.24 1.37 L20.36 1.2 L20.47 1.02 L20.59 0.86 L20.72 0.71 L20.87 0.57 L21.03 0.46 L21.21 0.37 L21.41 0.32 L21.63 0.29 L21.85 0.3 L22.09 0.35 L22.32 0.42 L22.55 0.53 L22.77 0.66 L22.96 0.84 L23.04 0.76 L22.86 0.57 L22.68 0.36 L22.49 0.16 L22.28 -0.03 L22.03 -0.19 L21.75 -0.32 L21.45 -0.41 L21.13 -0.46 L20.8 -0.45 L20.47 -0.39 L20.15 -0.29 L19.84 -0.15 L19.56 0.01 L19.29 0.2 L19.07 0.42 L18.89 0.67 L18.72 0.93 L18.57 1.19 L18.43 1.46 L18.31 1.73 L18.2 2 L18.1 2.27 L18.02 2.55 L17.94 2.83 L17.88 3.11 L17.82 3.39 L17.78 3.68 L17.74 3.96 L17.72 4.24 L17.7 4.53 L17.69 4.81 L17.7 5.1 L17.71 5.38 L17.72 5.66 L17.75 5.95 L17.78 6.23 L17.83 6.51 L17.88 6.78 L17.94 7.06 L18 7.34 L18.08 7.6 Z';
+const AHO_B = 'M20.52 7.62 L20.6 7.36 L20.67 7.09 L20.74 6.82 L20.8 6.55 L20.85 6.27 L20.89 6 L20.93 5.72 L20.96 5.44 L20.98 5.16 L20.99 4.88 L21 4.6 L20.99 4.32 L20.98 4.04 L20.96 3.76 L20.93 3.47 L20.89 3.19 L20.84 2.91 L20.78 2.63 L20.72 2.36 L20.63 2.08 L20.54 1.8 L20.44 1.53 L20.32 1.26 L20.19 0.99 L20.04 0.73 L19.88 0.48 L19.7 0.23 L19.46 0.01 L19.2 -0.18 L18.92 -0.34 L18.62 -0.48 L18.31 -0.58 L17.98 -0.64 L17.65 -0.65 L17.33 -0.6 L17.03 -0.51 L16.76 -0.38 L16.52 -0.22 L16.3 -0.03 L16.11 0.17 L15.94 0.37 L15.76 0.56 L15.84 0.64 L16.02 0.46 L16.24 0.33 L16.47 0.22 L16.7 0.14 L16.93 0.1 L17.16 0.09 L17.37 0.11 L17.57 0.17 L17.75 0.25 L17.91 0.36 L18.06 0.49 L18.19 0.64 L18.31 0.8 L18.42 0.98 L18.52 1.16 L18.64 1.32 L18.76 1.5 L18.86 1.69 L18.96 1.89 L19.05 2.1 L19.13 2.31 L19.2 2.52 L19.27 2.74 L19.32 2.97 L19.37 3.2 L19.41 3.43 L19.44 3.66 L19.47 3.89 L19.48 4.12 L19.49 4.36 L19.5 4.6 L19.49 4.83 L19.48 5.07 L19.47 5.31 L19.44 5.54 L19.41 5.78 L19.37 6.01 L19.33 6.25 L19.28 6.48 L19.22 6.71 L19.16 6.94 L19.08 7.18 Z';
+const ahoge = (d: string): Part[] => (LOOK.ahoge ? [{ g: 'h', id: 'aho', d, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, layers: [[1, 'M21.4 -3 L27 -3 L27 8 L22.0 8 Q20.6 3 21.4 -3 Z', PAL.hair1]] }] : []);
+
 /** 後ろ姿の頭の光の輪（どの髪型も同じ） */
 const BACK_SHINE = 'M11.0 13.4 Q13.2 10.6 16.2 9.8 L16.6 11.0 Q14 11.6 12.0 14.4 Z M17.8 9.4 Q20.6 9.0 23.2 9.6 L23 10.8 Q20.6 10.3 18 10.6 Z M24.8 10.0 Q27.4 11.0 28.8 12.8 L27.8 13.6 Q26.4 12.0 24.4 11.2 Z';
 
@@ -801,6 +807,7 @@ function parts(): Part[] {
       extra: '<path d="M10.2 10.6 q0.8 -2.4 2.4 -3.4 M11.4 11.2 q0.8 -1.8 2.2 -2.4" stroke="#ffffff" stroke-width="0.4" fill="none" stroke-linecap="round"/>',
     },
     ...hairFrontLock(),
+    ...ahoge(AHO_F),
     traced() ? frontTop(traced()!) : HAIR_STYLE === 'long' ? {
       g: 'h', id: 'htop', d: withBang(LF_FRONT, L_BANG_F, false), fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: withBang(LF_EDGE, L_BANG_F, false),
       layers: [
@@ -995,7 +1002,7 @@ function backParts(nude: boolean): Part[] {
   out.push({ ...ear, fill: PAL.hair1, layers: [[3, EAR_TIP, PAL.earTip], [2, 'M12.6 12 Q10.4 7 9.8 2.4 L7 0.6 Q6.6 6.8 11.2 13.4 Z', PAL.hair2]], extra: undefined });
   // 髪（髪型ごと）。短い髪は首が見えるので首も描く
   if (HAIR_STYLE !== 'long') out.splice(2, 0, get('neck'));
-  out.push(...hairBack());
+  out.push(...ahoge(AHO_B), ...hairBack());
   // 尻尾は髪の手前（腰から出る）
   out.push({ ...get('tail'), id: 'tailB', tf: 'translate(-2.2 0)' });
   return out;
@@ -1100,6 +1107,7 @@ function sideParts(nude: boolean): Part[] {
       g: 'h', id: 'earN', d: EAR, fill: PAL.hair, sil: true, tf: 'translate(4.4 -2.8) rotate(4 12 12)', line: PAL.hairLine,
       layers: [[3, EAR_IN, PAL.earIn], [3, EAR_TIP, PAL.earTip], [1, 'M14.6 9.6 Q12.8 4.6 7 0.6 L18 0 L18 10 Z', PAL.hair1]],
     },
+    ...ahoge(AHO_S),
     traced() ? sideCrown(traced()!) : HAIR_STYLE === 'long' ? {
       g: 'h', id: 'scrown', d: withBang(LS_CROWN_B, L_BANG_S, true), fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: withBang(LS_CROWN_LINE_B, L_BANG_S, true),
       layers: [
@@ -1191,11 +1199,9 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   const ps = dir === 'back' ? backParts(!!o.nude) : dir === 'side' ? sideParts(!!o.nude) : o.nude ? nudeParts(parts()) : parts();
   const inG = (g: 'h' | 'b', s: string) => `<g transform="${GT[g]}${g === 'h' && dir === 'side' ? ` translate(${SIDE_HEAD_DX} 0)` : ''}">${s}</g>`;
   const tfG = (p: Part, s: string) => (p.tf ? `<g transform="${p.tf}">${s}</g>` : s);
-  const AHO = dir === 'side' ? 'M18.6 7.4 Q17.4 3.8 20.2 2.6 Q18.8 4.4 19.8 7.2' : 'M19.6 7.4 Q18.6 3.6 21.4 2.6 Q20 4.4 20.8 7.2';
   // 影絵（外側の輪郭）。線の幅は倍率で割って、キャンバスでの太さをそろえる
   const sil = (g: 'h' | 'b', fill: string, w: number) => {
-    const d = ps.filter((p) => p.sil && (p.g ?? 'b') === g).map((p) => tfG(p, p.pair ? both(`<path d="${p.d}"/>`) : `<path d="${p.d}"/>`)).join('')
-      + (g === 'h' ? `<path d="${AHO}"/>` : '');
+    const d = ps.filter((p) => p.sil && (p.g ?? 'b') === g).map((p) => tfG(p, p.pair ? both(`<path d="${p.d}"/>`) : `<path d="${p.d}"/>`)).join('');
     return inG(g, `<g fill="${fill}" stroke="${fill}" stroke-width="${(w / GK[g]).toFixed(2)}" stroke-linejoin="round">${d}</g>`);
   };
   let b = '<defs>';
@@ -1211,12 +1217,10 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     s += `<path d="${p.stroke ?? p.d}" fill="none" stroke="${p.line ?? INK}" stroke-width="${((p.lw ?? 0.55) / GK[g]).toFixed(2)}" stroke-linejoin="round"/>`;
     b += inG(g, tfG(p, p.pair ? both(s) : s));
   }
-  // アホ毛・顔のパーツ（頭）と胸のリボン（体）
-  const aho = `<path d="${AHO}" fill="${PAL.hair}" stroke="${PAL.hairLine}" stroke-width="0.6" stroke-linejoin="round"/>`;
+  // 顔のパーツ（頭）と胸のリボン（体）
   if (dir === 'front') {
-    b += inG('h', aho + faceParts());
+    b += inG('h', faceParts());
     if (!o.nude) b += inG('b', ribbon());
-  } else if (dir === 'side') b += inG('h', aho + sideFace());
-  else b += inG('h', aho);
+  } else if (dir === 'side') b += inG('h', sideFace());
   return svg(40, 56, b);
 }
