@@ -82,6 +82,9 @@ function torso(c: Ctx, id: string, s: Shades, o: TorsoOpt, extraLayers: [number,
   return { g: 'b', id, d: front ? `${d} ${c.bustD()}` : d, fill: s.c, sil: true, line: s.line, lw: 0.45, stroke: d, layers: [...layers, ...extraLayers], extra };
 }
 
+/** 袖を描くか（試しに消している: 胴の形だけで服を表す） */
+const SLEEVES = false;
+
 interface SleeveOpt {
   /** 袖口の高さ（puff はふくらんだ短い袖） */
   len: number;
@@ -137,7 +140,7 @@ function dressshirt(c: Ctx, col: number): Out {
   const hem = 41.8;
   const out: Out = [['body', torso(c, 'shirt', s, { loose: 1.05, hem, neck: 'high' }, [],
     c.dir === 'front' ? `<path d="M20 30.6 L20 ${hem}" stroke="${s.line}" stroke-width="0.3"/>${[32.6, 35.0, 37.4, 39.8].map((y) => `<circle cx="20.6" cy="${y}" r="0.25" fill="${s.line}"/>`).join('')}` : '')]];
-  out.push(['body', sleeve(c, 'shirtSleeve', s, { len: 39.6, cuff: true })]);
+  if (SLEEVES) out.push(['body', sleeve(c, 'shirtSleeve', s, { len: 39.6, cuff: true })]);
   // 襟
   if (c.dir === 'front') out.push(['body', { g: 'b', id: 'shirtCollar', d: 'M16.4 29.0 L20 30.8 L23.6 29.0 L24.0 30.4 L21.6 32.0 L20 30.9 L18.4 32.0 L16.0 30.4 Z', fill: s.c, sil: true, line: s.line, lw: 0.35, layers: [[1, 'M20 30.8 L23.6 29 L24 30.4 L21.6 32 Z', s.c1]] }]);
   else if (c.dir === 'side') out.push(['body', { g: 'b', id: 'shirtCollarS', d: 'M17.6 28.8 L21.6 28.8 L22.6 30.8 L20.8 31.2 L19.6 30.0 L17.4 30.4 Z', fill: s.c, sil: true, line: s.line, lw: 0.35 }]);
@@ -155,7 +158,7 @@ function tunic(c: Ctx, col: number): Out {
   const lace = c.dir === 'front' ? `<path d="M19.2 31.4 L20.8 32.2 M20.8 31.4 L19.2 32.2 M19.4 32.6 L20.6 33.2 M20.6 32.6 L19.4 33.2" stroke="${s.line}" stroke-width="0.25"/>` : '';
   const out: Out = [['body', torso(c, 'tunic', s, { loose: 1.07, hem, flare: 0.8, neck: 'v' }, [[3, belt, s.c2]],
     `<path d="${c.dir === 'side' ? 'M4 38.0 L36 37.6 M4 39.4 L36 39.0' : 'M4 38.0 Q20 38.8 36 38.0 M4 39.4 Q20 40.2 36 39.4'}" stroke="${s.line}" stroke-width="0.3" fill="none"/>${lace}${c.dir === 'front' ? `<rect x="19.2" y="38.2" width="1.6" height="1.3" fill="none" stroke="#c8b070" stroke-width="0.3"/>` : ''}`)]];
-  out.push(['body', sleeve(c, 'tunicSleeve', s, { len: 39.4, cuff: false })]);
+  if (SLEEVES) out.push(['body', sleeve(c, 'tunicSleeve', s, { len: 39.4, cuff: false })]);
   return out;
 }
 
@@ -164,7 +167,7 @@ function blouse(c: Ctx, col: number): Out {
   const s = shades(col);
   const out: Out = [['body', torso(c, 'blouse', s, { loose: 1.04, hem: 40.4, neck: 'high' }, [],
     c.dir === 'front' ? `<path d="M20 32 L20 40.4" stroke="${s.c1}" stroke-width="0.3"/>` : '')]];
-  out.push(['body', sleeve(c, 'blousePuff', s, { len: 36, puff: true })]);
+  if (SLEEVES) out.push(['body', sleeve(c, 'blousePuff', s, { len: 36, puff: true })]);
   if (c.dir === 'front') {
     out.push(['body', { g: 'b', id: 'blouseCollar', d: 'M16.2 29.2 Q18 29.8 20 30.4 Q22 29.8 23.8 29.2 Q24.8 31.8 22.4 32.0 Q20.8 31.8 20 30.8 Q19.2 31.8 17.6 32.0 Q15.2 31.8 16.2 29.2 Z', fill: s.c, sil: true, line: s.line, lw: 0.35 }]);
     const r = shades(0xc84a5a);
@@ -185,7 +188,7 @@ function hoodie(c: Ctx, col: number): Out {
   const pocket = c.dir === 'front' ? 'M16.0 38.8 L24.0 38.8 L25.0 41.4 L15.0 41.4 Z' : '';
   out.push(['body', torso(c, 'hoodie', s, { loose: 1.1, hem, neck: 'crew' }, [hemBand(c, hem, s)],
     hemLine(c, hem, s) + (pocket ? `<path d="${pocket}" fill="${s.c1}" stroke="${s.line}" stroke-width="0.3"/><path d="M16.0 38.8 L15.0 41.4 M24.0 38.8 L25.0 41.4" stroke="${s.line}" stroke-width="0.3"/>` : ''))]);
-  out.push(['body', sleeve(c, 'hoodieSleeve', s, { len: 40.2, thick: 1.15, cuff: true })]);
+  if (SLEEVES) out.push(['body', sleeve(c, 'hoodieSleeve', s, { len: 40.2, thick: 1.15, cuff: true })]);
   // フード
   if (c.dir === 'front') {
     out.push(['body', { g: 'b', id: 'hood', d: 'M14.2 28.6 Q15.0 31.6 20 32.0 Q25.0 31.6 25.8 28.6 L24.4 29.0 Q22.4 30.8 20 30.8 Q17.6 30.8 15.6 29.0 Z', fill: s.c, sil: true, line: s.line, lw: 0.4, layers: [[1, 'M20 30 L26 28 L26 32 L20 32 Z', s.c1]] }]);
@@ -207,7 +210,7 @@ function sweater(c: Ctx, col: number): Out {
     ? `<path d="M19.4 31 L19.6 41 M21.6 31 L22.2 41" stroke="${s.c1}" stroke-width="0.4" stroke-dasharray="0.5 0.35" fill="none"/>`
     : `<path d="M17.4 31 L17.0 41 M20 31 L20 41.4 M22.6 31 L23.0 41" stroke="${s.c1}" stroke-width="0.45" stroke-dasharray="0.5 0.35" fill="none"/>`;
   const out: Out = [['body', torso(c, 'sweater', s, { loose: 1.12, hem, neck: 'crew' }, [hemBand(c, hem, s, 1.2)], knit + hemLine(c, hem, s, 1.2))]];
-  out.push(['body', sleeve(c, 'sweaterSleeve', s, { len: 40.0, thick: 1.2, cuff: true })]);
+  if (SLEEVES) out.push(['body', sleeve(c, 'sweaterSleeve', s, { len: 40.0, thick: 1.2, cuff: true })]);
   // 首のリブ
   const neck = c.dir === 'front' ? 'M16.4 29.2 Q20 31.6 23.6 29.2 L23.8 30.2 Q20 32.6 16.2 30.2 Z'
     : c.dir === 'back' ? 'M16.4 29.0 Q20 29.6 23.6 29.0 L23.8 30.0 Q20 30.6 16.2 30.0 Z'
@@ -227,7 +230,7 @@ function duffle(c: Ctx, col: number): Out {
   const pockets = front ? `<path d="${c.xform('M13.6 40.6 L17.4 40.6 L17.6 44.2 L13.6 44.2 Z M26.4 40.6 L22.6 40.6 L22.4 44.2 L26.4 44.2 Z', 20, 42, c.bv(0.95, 1, 1.1), 1)}" fill="${s.c1}" stroke="${s.line}" stroke-width="0.3"/>` : '';
   const placket = front ? `<path d="M20.4 32.0 L20.6 ${hem}" stroke="${s.line}" stroke-width="0.3"/>` : c.dir === 'back' ? `<path d="M20 36 L20 ${hem}" stroke="${s.line}" stroke-width="0.3"/>` : '';
   out.push(['body', torso(c, 'duffle', s, { loose: 1.14, hem, flare: 0.9, neck: 'high' }, [], placket + pockets + tg)]);
-  out.push(['body', sleeve(c, 'duffleSleeve', s, { len: 40.6, thick: 1.25, cuff: true })]);
+  if (SLEEVES) out.push(['body', sleeve(c, 'duffleSleeve', s, { len: 40.6, thick: 1.25, cuff: true })]);
   if (front) {
     out.push(['body', { g: 'b', id: 'duffleHood', d: 'M14.0 28.4 Q14.6 31.4 20 31.6 Q25.4 31.4 26.0 28.4 L24.6 28.8 Q22.4 30.4 20 30.4 Q17.6 30.4 15.4 28.8 Z', fill: s.c, sil: true, line: s.line, lw: 0.4, layers: [[1, 'M20 30 L26 28 L26 32 L20 32 Z', s.c1]] }]);
   } else if (c.dir === 'back') {
