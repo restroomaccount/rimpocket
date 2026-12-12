@@ -51,6 +51,8 @@ export interface Pal {
   hairSoft: string;
   tipW: string; tipW1: string;
   earIn: string; earIn1: string; earTip: string;
+  /** 耳の背の濃い色（狐）・耳の内側の明るい色・内側の毛 */
+  earDark: string; earHi: string; furIn: string; furLine: string;
   skin: string; skin1: string; skin2: string; skinLine: string; skinHi: string;
   cloth: string; cloth1: string; cloth2: string; clothHi: string;
   white: string; white1: string;
@@ -70,6 +72,7 @@ export function palette(l: PawnLook): Pal {
     hair: hex(hc), hair1: mix(hc, 0x5a1a20, 0.25), hair2: mix(hc, 0x2a0c18, 0.5), hairHi: mix(hc, 0xffffff, 0.32), hairLine: mix(hc, INK_N, 0.85), hairSoft: mix(hc, 0x2a0c18, 0.62),
     tipW: '#fbf6ee', tipW1: '#d8cfc4',
     earIn: '#fff0dc', earIn1: '#f0c8a0', earTip: l.earTip !== undefined ? hex(l.earTip) : '',
+    earDark: mix(hc, 0x1a0c10, 0.72), earHi: '#fff4f4', furIn: '#fbf4e8', furLine: '#cdbba4',
     skin: hex(sk), skin1: mix(sk, 0xd06048, 0.27), skin2: mix(sk, 0xa84038, 0.45), skinLine: mix(sk, 0x6a1830, 0.55), skinHi: mix(sk, 0xffffff, 0.6),
     cloth: '#2a2430', cloth1: '#18141e', cloth2: '#0c0a10', clothHi: '#585068',
     white: '#fbf8f4', white1: '#d6d0d8',
@@ -751,27 +754,49 @@ const withTf = (a: string, b?: string) => [a, b].filter(Boolean).join(' ') || un
 function earPart(id: string, e: EarDef, o: { back?: boolean; far?: boolean; tf?: string; pair?: boolean }): Part {
   const layers: [number, string, string][] = [];
   const tip = PAL.earTip && e.tip ? e.tip : '';
-  if (o.back || o.far) {
-    if (tip) layers.push([3, tip, PAL.earTip]);
+  const dark = PAL.earTip || PAL.earDark;
+  const front = !o.back && !o.far;
+  if (!front) {
     if (o.back && e.shade) layers.push([2, e.shade, PAL.hair2]);
+    if (e.dark) layers.push([3, (o.back && e.backDark) || e.dark, dark]);
+    if (tip) layers.push([3, tip, PAL.earTip]);
   } else {
+    // 塗る順: 毛の影 → 濃い範囲（内側の前なので縁取りになる）→ 内側 → 内側の影・溝・明るさ → 内側の毛
+    if (e.shade) layers.push([1, e.shade, PAL.hair1]);
+    if (e.dark) layers.push([3, e.dark, dark]);
+    if (tip) layers.push([3, tip, PAL.earTip]);
     if (e.inner) layers.push([3, e.inner, PAL.earIn]);
     if (e.innerShade) layers.push([1, e.innerShade, PAL.earIn1]);
-    if (tip) layers.push([3, tip, PAL.earTip]);
-    if (e.shade) layers.push([1, e.shade, PAL.hair1]);
+    if (e.groove) layers.push([1, e.groove, PAL.earIn1]);
+    if (e.glow) layers.push([0, e.glow, PAL.earHi]);
+    if (e.fur) layers.push([3, e.fur, PAL.furIn]);
   }
-  const flap = !o.back && !o.far && e.flap
-    ? (e.flap.trim().endsWith('Z')
+  let ex = '';
+  if (front) {
+    if (e.veins) ex += `<path d="${e.veins}" stroke="${PAL.earIn1}" stroke-width="0.22" fill="none" stroke-linecap="round" opacity="0.55"/>`;
+    if (e.fur) ex += `<path d="${e.fur}" fill="none" stroke="${PAL.furLine}" stroke-width="0.25" stroke-linejoin="round"/>`;
+    if (e.marks) ex += `<path d="${e.marks}" stroke="${e.droop ? PAL.hairSoft : PAL.skinLine}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`;
+    if (e.fluff) ex += e.droop
+      ? `<path d="${e.fluff}" stroke="${PAL.hairHi}" stroke-width="0.5" fill="none" stroke-linecap="round"/>`
+      : `<path d="${e.fluff}" stroke="#ffffff" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.9"/>`;
+    if (e.flap) ex += e.flap.trim().endsWith('Z')
       ? `<path d="${e.flap}" fill="${PAL.hair1}" stroke="${PAL.hairLine}" stroke-width="0.5" stroke-linejoin="round"/>`
-      : `<path d="${e.flap}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.5" stroke-linecap="round"/>`)
-    : '';
-  const fl = !o.back && !o.far && e.fluff && !e.droop
-    ? `<path d="${e.fluff}" stroke="#ffffff" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.9"/>`
-    : !o.back && !o.far && e.fluff ? `<path d="${e.fluff}" stroke="${PAL.hairHi}" stroke-width="0.5" fill="none" stroke-linecap="round"/>` : '';
+      : `<path d="${e.flap}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.5" stroke-linecap="round"/>`;
+  }
   return {
     g: 'h', id, d: e.d, fill: o.back || o.far ? PAL.hair1 : PAL.hair, sil: true, pair: o.pair, line: PAL.hairLine, tf: withTf(o.tf ?? '', e.up ? `translate(0 ${-e.up})` : ''),
-    layers, extra: fl + flap || undefined,
+    layers, extra: ex || undefined,
   };
+}
+
+/** 耳からはみ出す飾り毛（狐の耳毛・猫の先の房毛）。耳の手前に、切り抜かずに描く */
+function earTuft(id: string, e: EarDef, o: { tf?: string; pair?: boolean }): Part[] {
+  if (!e.tuft) return [];
+  const lynx = e.tuft.length < 80;
+  return [{
+    g: 'h', id, d: e.tuft, fill: lynx ? PAL.hair1 : PAL.furIn, pair: o.pair, line: lynx ? PAL.hairLine : PAL.furLine, lw: 0.3,
+    tf: withTf(o.tf ?? '', e.up ? `translate(0 ${-e.up})` : ''),
+  }];
 }
 
 /** 正面の耳。over=false: 立ち耳（頭の髪の後ろ）、over=true: 垂れ耳（頭の髪の上） */
@@ -784,7 +809,7 @@ function earsFront(over: boolean): Part[] {
       earPart('earR', EARS.rabbitBent, { tf: withTf(earScale() ?? '', MIR) }),
     ];
   }
-  return [earPart('ear', e, { pair: true, tf: earScale() })];
+  return [earPart('ear', e, { pair: true, tf: earScale() }), ...earTuft('tuft', e, { pair: true, tf: earScale() })];
 }
 
 /** 後ろ姿の耳（外側だけ。少し濃い） */
@@ -808,7 +833,7 @@ function earsSide(over: boolean, far: boolean): Part[] {
   // 垂れ耳の奥の耳は頭に隠れる
   if (e.droop && far) return [];
   const tf = withTf(far ? earSideFarTf(e) : earSideTf(e), earScale());
-  return [earPart(far ? 'earF' : 'earN', e, { far, tf })];
+  return [earPart(far ? 'earF' : 'earN', e, { far, tf }), ...(far ? [] : earTuft('tuftN', e, { tf }))];
 }
 
 /** 尻尾（正面の形。横向き・後ろは tf でずらす） */
@@ -1260,6 +1285,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   if (sp) {
     PAL.earIn = hex(sp.earInner);
     PAL.earIn1 = mix(sp.earInner, 0xa84038, 0.3);
+    PAL.earHi = mix(sp.earInner, 0xffffff, 0.55);
     if (sp.tailTip !== undefined) { PAL.tipW = hex(sp.tailTip); PAL.tipW1 = mix(sp.tailTip, 0x6a5048, 0.22); }
   }
   HAIR_STYLE = HAIR_DONE.has(a.look.hair) ? a.look.hair : 'long';
