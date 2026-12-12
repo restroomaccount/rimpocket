@@ -39,6 +39,9 @@ export interface EarDef {
   veins?: string;
   /** 細い線の描き込み（猫の縁のポケットなど。毛の影の色） */
   marks?: string;
+  /** 耳だけの大きさの倍率と、その中心（付け根。頭の座標） */
+  k?: number;
+  base?: [number, number];
   /** 上へずらす（頭の座標。小さな耳を髪から出す） */
   up?: number;
   /** 横に垂れる（頭の髪の上に描く） */
@@ -72,6 +75,10 @@ export const EARS: Record<string, EarDef> = {
     tuft: 'M11.6 9.6 C11.6 7.6 11.8 5.6 12.2 3.8 L12.8 5.4 L13.2 3.0 L13.7 5.0 L14.6 4.2 L14.5 5.8 L15.9 5.6 L15.1 6.9 L16.5 7.4 L15.3 8.3 L16.2 9.4 L13.4 10.2 Z',
     shade: 'M15.6 9.6 C14.2 6.8 12.0 3.8 9.9 1.4 L12 -1 L20 -1 L20 10 Z',
     up: 2.2,
+    k: 1.4,
+    base: [13.6, 11.4],
+    sideTf: 'translate(4.4 -0.6) rotate(4 12 12)',
+    sideFarTf: 'translate(1.8 -0.4) rotate(-8 12 12)',
   },
 
   // 幅広の狐耳: 付け根が広く、少し低い
@@ -84,6 +91,10 @@ export const EARS: Record<string, EarDef> = {
     tuft: 'M10.8 9.8 C10.8 7.8 11.0 5.8 11.4 4.2 L12.0 5.8 L12.4 3.4 L13.0 5.4 L14.0 4.6 L13.9 6.2 L15.4 6.0 L14.6 7.3 L16.1 7.8 L14.9 8.7 L15.9 9.8 L13.0 10.4 Z',
     shade: 'M16.4 10.0 C14.0 7.2 11.4 4.4 8.7 2.2 L11 -1 L20 -1 L20 10.4 Z',
     up: 2.0,
+    k: 1.4,
+    base: [13.4, 11.8],
+    sideTf: 'translate(4.4 -0.6) rotate(4 12 12)',
+    sideFarTf: 'translate(1.8 -0.4) rotate(-8 12 12)',
   },
 
   // ---- 猫: 狐より小さく、先が少し丸い三角。外側の縁がまっすぐ ----
@@ -200,6 +211,8 @@ export const EARS: Record<string, EarDef> = {
     // 外側の毛並みのタッチ
     marks: 'M8.6 10.4 q0.7 -0.5 1.2 -0.1 M8.9 8.2 q0.6 -0.6 1.2 -0.3',
     up: 3.4,
+    k: 1.4,
+    base: [13.2, 12.2],
   },
 
 

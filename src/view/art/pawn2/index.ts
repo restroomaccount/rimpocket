@@ -747,8 +747,23 @@ function hairSideBehind(): Part[] {
 /** いま描いている人の尻尾の種類（種族で決まる） */
 let TAIL_KIND = 'fox';
 /** 耳の大きさの倍率の中心（頭の座標。両耳の真ん中なので、左右反転してもずれない） */
-const earScale = () => (LOOK.earSize === 1 ? '' : `translate(20 11) scale(${LOOK.earSize}) translate(-20 -11)`);
+const earScale = () => {
+  // もともと大きな耳（狐・狼）は、人ごとの大きさの差を半分に（絵の上の端からはみ出さないように）
+  const big = (EARS[LOOK.ear]?.k ?? 1) > 1;
+  const k = big ? 1 + (LOOK.earSize - 1) * 0.5 : LOOK.earSize;
+  return k === 1 ? '' : `translate(20 11) scale(${k}) translate(-20 -11)`;
+};
 const withTf = (a: string, b?: string) => [a, b].filter(Boolean).join(' ') || undefined;
+/** 耳ごとの置き方: 上へのずらしと、付け根を中心にした大きさ */
+const earOwnTf = (e: EarDef) => {
+  const k = EAR_K_TEST ?? e.k;
+  return [e.up ? `translate(0 ${-e.up})` : '', k && e.base ? `translate(${e.base[0]} ${e.base[1]}) scale(${k}) translate(${-e.base[0]} ${-e.base[1]})` : ''].filter(Boolean).join(' ');
+};
+/** 見比べ用: 狐と狼の耳の倍率を上書き（見本ページだけで使う） */
+let EAR_K_TEST: number | undefined;
+export function setEarKTest(k?: number) { EAR_K_TEST = k; }
+/** 左右の耳を2つの部品に（左右反転を耳ごとの置き方の外にかける） */
+const earPair = (p: Part): Part[] => [p, mirrored(p)];
 
 /** 片耳の部品（表＝内側が見える / 裏＝外側だけ） */
 function earPart(id: string, e: EarDef, o: { back?: boolean; far?: boolean; tf?: string; pair?: boolean }): Part {
@@ -784,7 +799,7 @@ function earPart(id: string, e: EarDef, o: { back?: boolean; far?: boolean; tf?:
       : `<path d="${e.flap}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.5" stroke-linecap="round"/>`;
   }
   return {
-    g: 'h', id, d: e.d, fill: o.back || o.far ? PAL.hair1 : PAL.hair, sil: true, pair: o.pair, line: PAL.hairLine, tf: withTf(o.tf ?? '', e.up ? `translate(0 ${-e.up})` : ''),
+    g: 'h', id, d: e.d, fill: o.back || o.far ? PAL.hair1 : PAL.hair, sil: true, pair: o.pair, line: PAL.hairLine, tf: withTf(o.tf ?? '', earOwnTf(e)),
     layers, extra: ex || undefined,
   };
 }
@@ -795,7 +810,7 @@ function earTuft(id: string, e: EarDef, o: { tf?: string; pair?: boolean }): Par
   const lynx = e.tuft.length < 80;
   return [{
     g: 'h', id, d: e.tuft, fill: lynx ? PAL.hair1 : PAL.furIn, pair: o.pair, line: lynx ? PAL.hairLine : PAL.furLine, lw: 0.3,
-    tf: withTf(o.tf ?? '', e.up ? `translate(0 ${-e.up})` : ''),
+    tf: withTf(o.tf ?? '', earOwnTf(e)),
   }];
 }
 
@@ -809,7 +824,7 @@ function earsFront(over: boolean): Part[] {
       earPart('earR', EARS.rabbitBent, { tf: withTf(earScale() ?? '', MIR) }),
     ];
   }
-  return [earPart('ear', e, { pair: true, tf: earScale() }), ...earTuft('tuft', e, { pair: true, tf: earScale() })];
+  return [...earPair(earPart('ear', e, { tf: earScale() })), ...earTuft('tuft', e, { tf: earScale() }).flatMap(earPair)];
 }
 
 /** 後ろ姿の耳（外側だけ。少し濃い） */
@@ -822,7 +837,7 @@ function earsBack(over: boolean): Part[] {
       earPart('earR', EARS.rabbit, { back: true, tf: withTf(earScale() ?? '', MIR) }),
     ];
   }
-  return [earPart('ear', e, { back: true, pair: true, tf: earScale() })];
+  return earPair(earPart('ear', e, { back: true, tf: earScale() }));
 }
 
 /** 横向きの耳。far=奥の耳（濃く、頭の後ろ）。over=垂れ耳（頭の髪の上） */
