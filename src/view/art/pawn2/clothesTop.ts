@@ -26,6 +26,8 @@ interface TorsoOpt {
   flare?: number;
   /** 正面の首まわり: crew 丸首 / v V字 / high 首の付け根まで */
   neck?: 'crew' | 'v' | 'high';
+  /** くびれに沿わず、肩からお尻へまっすぐ落とす（だぼだぼの服・和服） */
+  boxy?: boolean;
 }
 /** 胴の布の形（線）。正面・後ろ・横 */
 function torsoShape(c: Ctx, o: TorsoOpt): { d: string; hemY: number } {
@@ -36,21 +38,30 @@ function torsoShape(c: Ctx, o: TorsoOpt): { d: string; hemY: number } {
     const k = (d: string) => c.xform(d, 19.4, 34, loose, 1);
     const be = segEnds(c.sBack()); // 首・背中・くびれ・お尻・太もも
     const fe = segEnds(c.sFront()); // 太もも・太ももの前・おなか・胸の下・胸・首
-    const back = k(firstSegs(c.sBack(), 2));
-    const bx = 19.4 + (xAt([be[2], be[3], be[4]], hem) - 19.4) * loose - flare;
+    const back = o.boxy ? k(firstSegs(c.sBack(), 1)) : k(firstSegs(c.sBack(), 2));
+    const bx = o.boxy ? 19.4 + (be[3][0] - 19.4) * loose - flare : 19.4 + (xAt([be[2], be[3], be[4]], hem) - 19.4) * loose - flare;
     const fx = 19.4 + (xAt([fe[2], fe[1], fe[0]], hem) - 19.4) * loose + flare * 0.8;
     const [wx, wy] = nums(back).slice(-2);
     const f39 = nums(k(`M${fe[2][0]} ${fe[2][1]}`));
     const up = k(segsFrom(c.sFront(), 3)).replace(/^M[\d. -]+/, '');
     const [sx, sy] = nums(back).slice(0, 2);
-    const d = `${back} C${n(wx - 0.4)} ${n(wy + 1.6)} ${n(bx + 0.2)} ${n(hem - 1.4)} ${n(bx)} ${n(hem)} Q19.4 ${n(hem + 0.7)} ${n(fx)} ${n(hem - 0.2)} C${n(fx)} ${n(hem - 1.2)} ${n(f39[0])} ${n(f39[1] + 1.2)} ${n(f39[0])} ${n(f39[1])} ${up} Q19.6 28.8 ${sx} ${sy} Z`;
+    const bh = 19.4 + (be[3][0] - 19.4) * loose;
+    const down = o.boxy
+      ? `${back} C${n(wx - 0.3)} ${n(wy + 3)} ${n(bh)} ${n(be[3][1] - 3)} ${n(bh)} ${n(be[3][1])} C${n(bh)} ${n(be[3][1] + 2)} ${n(bx)} ${n(hem - 2)} ${n(bx)} ${n(hem)}`
+      : `${back} C${n(wx - 0.4)} ${n(wy + 1.6)} ${n(bx + 0.2)} ${n(hem - 1.4)} ${n(bx)} ${n(hem)}`;
+    const d = `${down} Q19.4 ${n(hem + 0.7)} ${n(fx)} ${n(hem - 0.2)} C${n(fx)} ${n(hem - 1.2)} ${n(f39[0])} ${n(f39[1] + 1.2)} ${n(f39[0])} ${n(f39[1])} ${up} Q19.6 28.8 ${sx} ${sy} Z`;
     return { d, hemY: hem };
   }
   const k = (d: string) => c.xform(d, 20, 34, loose, 1);
   const e = segEnds(c.bodyL()); // 首・肩・くびれ・お尻・ひざ
-  const hx = 20 + (xAt([e[2], e[3], e[4]], hem) - 20) * loose - flare;
+  const hipx = 20 + (e[3][0] - 20) * loose;
+  const hx = o.boxy ? hipx - flare : 20 + (xAt([e[2], e[3], e[4]], hem) - 20) * loose - flare;
   let left: string;
-  if (hem <= e[3][1] + 0.4) {
+  if (o.boxy) {
+    const sh = k(firstSegs(c.bodyL(), 1));
+    const [shx, shy] = nums(sh).slice(-2);
+    left = `${sh} C${n(shx - 0.3)} ${n(shy + 3)} ${n(hipx)} ${n(e[3][1] - 3)} ${n(hipx)} ${n(e[3][1])} C${n(hipx)} ${n(e[3][1] + 2)} ${n(hx)} ${n(hem - 2)} ${n(hx)} ${n(hem)}`;
+  } else if (hem <= e[3][1] + 0.4) {
     const upper = k(firstSegs(c.bodyL(), 2));
     const [wx, wy] = nums(upper).slice(-2);
     left = `${upper} C${n(wx - 0.3)} ${n(wy + 1.4)} ${n(hx + 0.3)} ${n(hem - 1.2)} ${n(hx)} ${n(hem)}`;
@@ -70,7 +81,7 @@ function torsoShape(c: Ctx, o: TorsoOpt): { d: string; hemY: number } {
 }
 
 /** 胴の部品（影・すその帯つき） */
-function torso(c: Ctx, id: string, s: Shades, o: TorsoOpt, extraLayers: [number, string, string][] = [], extra = ''): Part {
+export function torso(c: Ctx, id: string, s: Shades, o: TorsoOpt, extraLayers: [number, string, string][] = [], extra = ''): Part {
   const { d } = torsoShape(c, o);
   const front = c.dir === 'front';
   const side = c.dir === 'side';
@@ -114,6 +125,13 @@ function tunic(c: Ctx, col: number): Out {
   const out: Out = [['body', torso(c, 'tunic', s, { loose: 1.07, hem, flare: 0.8, neck: 'v' }, [[3, belt, s.c2]],
     `<path d="${c.dir === 'side' ? 'M4 38.0 L36 37.6 M4 39.4 L36 39.0' : 'M4 38.0 Q20 38.8 36 38.0 M4 39.4 Q20 40.2 36 39.4'}" stroke="${s.line}" stroke-width="0.3" fill="none"/>${lace}${c.dir === 'front' ? `<rect x="19.2" y="38.2" width="1.6" height="1.3" fill="none" stroke="#c8b070" stroke-width="0.3"/>` : ''}`)]];
   return out;
+}
+
+/** 丸い襟（ブラウス・ワンピースなど）。首の前のリボンは別 */
+export function roundCollar(c: Ctx, s: Shades, id = 'roundCollar'): Part {
+  if (c.dir === 'front') return { g: 'b', id, d: 'M16.2 29.2 Q18 29.8 20 30.4 Q22 29.8 23.8 29.2 Q24.8 31.8 22.4 32.0 Q20.8 31.8 20 30.8 Q19.2 31.8 17.6 32.0 Q15.2 31.8 16.2 29.2 Z', fill: s.c, sil: true, line: s.line, lw: 0.35 };
+  if (c.dir === 'back') return { g: 'b', id, d: 'M16.0 29.0 Q20 28.6 24.0 29.0 Q24.6 31.6 20 31.8 Q15.4 31.6 16.0 29.0 Z', fill: s.c, sil: true, line: s.line, lw: 0.35 };
+  return { g: 'b', id, d: 'M17.4 28.8 L21.8 28.8 Q23.0 30.8 21.6 31.2 Q19.4 31.4 17.2 30.6 Z', fill: s.c, sil: true, line: s.line, lw: 0.35 };
 }
 
 /** ブラウス: 丸い襟、首のリボン。すそは短め（下に入れる） */

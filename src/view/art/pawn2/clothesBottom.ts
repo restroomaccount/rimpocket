@@ -8,16 +8,16 @@
 import type { Part } from './index';
 import { shades, firstSegs, segsFrom, socks, kneeSocks, shoes, boots, rawPart, f2, scallop, symPts, type Ctx, type Out, type Shades, type WearArt } from './clothesKit';
 
-const SOCK = shades(0x2a2430);
-const WHITE_SOCK = shades(0xf4f0ea);
-const SHOE = shades(0x3a2834);
+export const SOCK = shades(0x2a2430);
+export const WHITE_SOCK = shades(0xf4f0ea);
+export const SHOE = shades(0x3a2834);
 /** ズボンに合わせる靴（すそと見分けやすい茶色） */
 const LOAFER = shades(0x6a4430);
 /** 横幅を体つきに合わせる */
-const wide = (c: Ctx, d: string, cy = 42) => c.xform(d, 20, cy, c.bv(0.93, 1, 1.12), 1);
-const wideS = (c: Ctx, d: string, cy = 42) => c.xform(d, 19.4, cy, c.bv(0.93, 1, 1.12), 1);
+export const wide = (c: Ctx, d: string, cy = 42) => c.xform(d, 20, cy, c.bv(0.93, 1, 1.12), 1);
+export const wideS = (c: Ctx, d: string, cy = 42) => c.xform(d, 19.4, cy, c.bv(0.93, 1, 1.12), 1);
 /** ウエストの高さ */
-const WAIST = 38.8;
+export const WAIST = 38.8;
 
 /**
  * 腰から下の布（ズボン・半ズボン・短パン）。体の輪郭より外に出る部品にして、布の厚みと肌とのあいだの空気を出す。
@@ -145,7 +145,7 @@ function shortsknee(c: Ctx, col: number): Out {
 // スカート（腰から広がる。ひだの線と、すその濃い帯）
 // ---------------------------------------------------------------------
 
-function skirtPart(c: Ctx, id: string, s: Shades, hem: number, flare: number): Part {
+export function skirtPart(c: Ctx, id: string, s: Shades, hem: number, flare: number): Part {
   if (c.dir === 'side') {
     const d = wideS(c, `M16.4 ${WAIST} Q19.6 ${WAIST + 0.6} 22.8 ${WAIST - 0.2} C${f2(24.4 + flare * 0.4)} 40.6 ${f2(25.0 + flare * 0.8)} 43.0 ${f2(25.6 + flare)} ${f2(hem - 0.4)} Q18 ${f2(hem + 0.8)} ${f2(11.2 - flare)} ${f2(hem)} C${f2(12.0 - flare * 0.6)} 43.0 ${f2(14.0 - flare * 0.2)} 40.6 16.4 ${WAIST} Z`);
     return {

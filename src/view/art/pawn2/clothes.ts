@@ -6,7 +6,7 @@
  *   横向きの leg・foot は奥と手前の脚に1つずつ置く（奥は暗く）。
  * - 色は服の色だけ（ユーザー決定）。服の基本色から 影2段・線 を `shades` で作る。
  * - 光沢は付けない（ユーザー決定）。ハイライトの段（0）は描くときに外す（index.ts の dressUp）。フリルの筋など形を表す明るい線はよい。
- * - 腕は描かない。袖は肩のふくらみと体の横の形で表す（ユーザー決定）。
+ * - 腕も袖も描かない。肩のふくらみ（パフ）は描いてよい（ユーザー決定）。
  * - 形は体つき（ほっそり・ふつう・しっかり）で変える。体の線は素体と同じもの（Ctx）から作る。
  * 見本は `npx vite-node scripts/pawn2-apparel.ts <出力.html>`。
  */
@@ -14,6 +14,7 @@ import { shades, type Ctx, type Out, type Shades, f2, rawPart, firstSegs, segsFr
 import { UNDER_WEAR } from './clothesUnder';
 import { BOTTOM_WEAR } from './clothesBottom';
 import { TOP_WEAR } from './clothesTop';
+import { DRESS_WEAR } from './clothesDress';
 export type { Ctx, Anchor, Dir, WearArt } from './clothesKit';
 
 // =====================================================================
@@ -209,6 +210,7 @@ export const PAWN2_WEAR: Record<string, WearArt> = {
   ...UNDER_WEAR,
   ...BOTTOM_WEAR,
   ...TOP_WEAR,
+  ...DRESS_WEAR,
   gothicdress: { layer: 5, draw: gothicDress },
   // 共通の部品の見本（アイテムではない。キーは _ で始める。色は見本用）
   _socks: { layer: 1, draw: (c) => [['leg', socks(c, shades(0xf4f0ea))]] },
