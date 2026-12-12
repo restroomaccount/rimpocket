@@ -108,6 +108,8 @@ interface Part {
   extra?: string;
   /** 部品だけにかける変形（形・切り抜き・影絵とも同じ座標で動く） */
   tf?: string;
+  /** 付け根に向かって透明にする（[不透明の点 x, y, 透明の点 x, y]。部品の座標） */
+  fade?: [number, number, number, number];
   /** 内側の線を引く形（省略で d）。閉じない線で、つなぎ目に線を出さないときに使う */
   stroke?: string;
   /** 頭（h）か体（b）か。頭と体は別の倍率で置く */
@@ -840,7 +842,34 @@ function earsBack(over: boolean): Part[] {
   return earPair(earPart('ear', e, { back: true, tf: earScale() }));
 }
 
+/** 横向きの手前の立ち耳を頭の髪の上に描く（耳/頭/耳）。false で頭の髪の後ろ（前のやり方） */
+const SIDE_EAR_OVER = true;
+/** 道の最初の点と、閉じる前の最後の点（耳の付け根の辺の両端） */
+function baseEnds(d: string): [number, number, number, number] {
+  const n = (d.replace(/\s*Z\s*$/, '').match(NUM) ?? []).map(Number);
+  return [n[0], n[1], n[n.length - 2], n[n.length - 1]];
+}
+/**
+ * 頭の髪の上に描く耳: 付け根の辺に線を引かず（閉じない線）、付け根に向かって透明にして頭の髪になじませる。
+ * 透明にする向きは、付け根の辺の真ん中から耳の形の中心へ
+ */
+function earOverHair(p: Part, e: EarDef): Part {
+  const [x0, y0, x1, y1] = baseEnds(e.d);
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const n = (e.d.match(NUM) ?? []).map(Number);
+  let cx = 0, cy = 0;
+  for (let i = 0; i + 1 < n.length; i += 2) { cx += n[i]; cy += n[i + 1]; }
+  cx /= n.length / 2; cy /= n.length / 2;
+  const len = Math.hypot(cx - mx, cy - my) || 1;
+  const ux = (cx - mx) / len, uy = (cy - my) / len;
+  const [a, b] = SIDE_EAR_FADE;
+  return { ...p, stroke: p.stroke ?? p.d.replace(/\s*Z\s*$/, ''), fade: [mx + ux * a, my + uy * a, mx + ux * b, my + uy * b] };
+}
+/** 付け根から [不透明になる距離, 透明になる距離]（頭の座標） */
+const SIDE_EAR_FADE = [3.0, 1.0];
+
 /** 横向きの耳。far=奥の耳（濃く、頭の後ろ）。over=垂れ耳（頭の髪の上） */
+const sideEarDef = () => EARS[LOOK.ear === 'rabbitHalf' ? 'rabbit' : LOOK.ear] ?? EARS.fox;
 function earsSide(over: boolean, far: boolean): Part[] {
   const key = LOOK.ear === 'rabbitHalf' ? (far ? 'rabbitBent' : 'rabbit') : LOOK.ear;
   const e = EARS[key] ?? EARS.fox;
@@ -1210,7 +1239,7 @@ function sideParts(nude: boolean): Part[] {
     // 奥の耳（頭の後ろ寄り、濃く）と顔、頭の髪、手前の耳
     ...earsSide(false, true),
     { g: 'h', id: 'sface', d: S_FACE, fill: PAL.skin, sil: true, line: PAL.skinLine, layers: [[1, 'M13 14 L20 14 L20 22 Q17 26 19 30 L13 30 Z', PAL.skin1]] },
-    ...earsSide(false, false),
+    ...(SIDE_EAR_OVER ? [] : earsSide(false, false)),
     ...ahoge(AHO_S),
     traced() ? sideCrown(traced()!) : HAIR_STYLE === 'long' ? {
       g: 'h', id: 'scrown', d: withBang(LS_CROWN_B, L_BANG_S, true), fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: withBang(LS_CROWN_LINE_B, L_BANG_S, true),
@@ -1230,6 +1259,8 @@ function sideParts(nude: boolean): Part[] {
       ],
       extra: hairLines([[13.4, 8.0, -3.4, 13], [17.6, 7.4, -0.4, 11], [22.2, 7.8, 1.6, 10]]),
     },
+    // 手前の立ち耳を頭の髪の上に（耳/頭/耳。試し）
+    ...(SIDE_EAR_OVER ? earsSide(false, false).map((p) => earOverHair(p, sideEarDef())) : []),
     ...earsSide(true, true),
     ...earsSide(true, false),
     ...hairSideOver(),
@@ -1320,6 +1351,12 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   };
   let b = '<defs>';
   for (const p of ps) b += `<clipPath id="c-${p.id}"><path d="${p.d}"/></clipPath>`;
+  for (const p of ps) {
+    if (!p.fade) continue;
+    const [ax, ay, bx, by] = p.fade.map(fx);
+    b += `<linearGradient id="fg-${p.id}" gradientUnits="userSpaceOnUse" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>`
+      + `<mask id="fm-${p.id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-60" y="-60" width="160" height="160"><rect x="-60" y="-60" width="160" height="160" fill="url(#fg-${p.id})"/></mask>`;
+  }
   b += '</defs>';
   b += sil('b', INK, outline) + sil('h', INK, outline);
   for (const p of ps) {
@@ -1329,6 +1366,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     if (ls.length) s += `<g clip-path="url(#c-${p.id})">${ls.map(([, d, c]) => `<path d="${d}" fill="${c}"/>`).join('')}</g>`;
     if (p.extra) s += `<g clip-path="url(#c-${p.id})">${p.extra}</g>`;
     s += `<path d="${p.stroke ?? p.d}" fill="none" stroke="${p.line ?? INK}" stroke-width="${((p.lw ?? 0.55) / GK[g]).toFixed(2)}" stroke-linejoin="round"/>`;
+    if (p.fade) s = `<g mask="url(#fm-${p.id})">${s}</g>`;
     b += inG(g, tfG(p, p.pair ? both(s) : s));
   }
   // 顔のパーツ（頭）と胸のリボン（体）
