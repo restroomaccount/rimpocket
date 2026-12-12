@@ -27,7 +27,7 @@ const LIST: A[] = [
   { key: 'underF', name: '綿の下着', slot: 'under', sex: 'female', tier: 'simple', color: 0xf8d4e0, cold: 1, cost: { cotton: 10 } },
   { key: 'trunks', name: '海パン', slot: 'under', sex: 'male', tier: 'complex', color: 0x3a7ad0, heat: 3, cost: { cotton: 10 } },
   { key: 'bikini', name: 'ビキニ', slot: 'under', sex: 'female', tier: 'complex', color: 0xf07a9a, heat: 3, cost: { cotton: 10 } },
-  { key: 'lingerie', name: 'ランジェリー', slot: 'under', sex: 'female', tier: 'special', color: 0x6a2a5a, cold: 1, heat: 1, cost: { cotton: 15 }, fancy: true },
+  { key: 'lingerie', name: 'ランジェリー', slot: 'under', sex: 'female', tier: 'special', color: 0x231e28, cold: 1, heat: 1, cost: { cotton: 15 }, fancy: true },
   // 頭
   { key: 'strawhat', name: '麦わら帽子', slot: 'head', tier: 'simple', color: 0xe8c870, heat: 8, cost: { cotton: 15 } },
   { key: 'knitcap', name: 'ニット帽', slot: 'head', tier: 'simple', color: 0xd86a6a, cold: 7, heat: -1, cost: { wool: 20 } },

@@ -13,7 +13,7 @@ const DIRS: Dir[] = ['front', 'side', 'back'];
 const base: PawnLook = { ...rollLook(11, 5, 'kitsune', 'female'), hair: 'long', hairColor: 0xee8a2c, eyeColor: 0xf0a020, skin: SKIN_TONES[1], height: 0, build: 0, eyes: 'round', mouth: 'smile' };
 const url = (s: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
 const only = process.argv[3]?.split(',');
-const keys = only ?? Object.keys(PAWN2_WEAR);
+const keys = only ?? [...Object.keys(PAWN2_WEAR).filter((k) => !k.startsWith('_')), '_socks+_shoes', '_kneesocks+_shoes', '_boots'];
 const rows: { title: string; big?: boolean; cells: { label: string; src: string }[] }[] = [];
 const cell = (label: string, look: PawnLook, dir: Dir, wear: string[]) => ({ label, src: url(pawn2Svg({ look, species: 'kitsune', wear }, { dir })) });
 for (const k of keys) {
