@@ -876,7 +876,10 @@ function earsSide(over: boolean, far: boolean): Part[] {
   if (!!e.droop !== over) return [];
   // 垂れ耳の奥の耳は頭に隠れる
   if (e.droop && far) return [];
-  const tf = withTf(far ? earSideFarTf(e) : earSideTf(e), earScale());
+  // 折れ耳は付け根の真ん中で左右反転（折れた先が前へ）
+  const [bx0, , bx1] = baseEnds(e.d);
+  const flip = e.sideFlip ? `translate(${fx(bx0 + bx1)} 0) scale(-1 1)` : '';
+  const tf = withTf(withTf(far ? earSideFarTf(e) : earSideTf(e), earScale()) ?? '', flip);
   return [earPart(far ? 'earF' : 'earN', e, { far, tf }), ...(far ? [] : earTuft('tuftN', e, { tf }))];
 }
 

@@ -46,6 +46,8 @@ export interface EarDef {
   up?: number;
   /** 横に垂れる（頭の髪の上に描く） */
   droop?: boolean;
+  /** 横向きでは左右反転する（折れた先が前＝顔の側へ向くように） */
+  sideFlip?: boolean;
   /** 横向きでの置き方（頭の座標。手前の耳）。省略で立ち耳の標準 */
   sideTf?: string;
   /** 横向きの奥の耳。省略で標準 */
@@ -137,6 +139,7 @@ export const EARS: Record<string, EarDef> = {
     tip: 'M6 0 L18 0 L18 5.6 Q13 4.6 6 6.6 Z',
     up: 1.4,
     flap: 'M10.4 5.4 Q12.2 3.0 15.2 3.8 Q16.4 4.6 16.0 5.8 Q13.8 6.2 12.6 8.2 Q11.0 7.4 10.4 5.4 Z',
+    sideFlip: true,
   },
 
   // ---- 兎: 長い立ち耳（楕円）。内側はピンクの長い帯 ----
@@ -182,6 +185,7 @@ export const EARS: Record<string, EarDef> = {
     shade: 'M1 3.0 C5 2.0 10 2.4 14.6 2.0 L14 5 L1 5 Z',
     tip: 'M0 -4 L6.4 -4 L5.6 6 L0 6 Z',
     flap: 'M11.2 0.2 Q13.0 1.4 14.6 2.0',
+    sideFlip: true,
   },
 
 
@@ -229,6 +233,7 @@ export const EARS: Record<string, EarDef> = {
     up: 1.6,
     flap: 'M7.0 7.4 Q6.8 6.6 7.6 6.0 Q9.4 3.4 12.4 2.8 Q14.8 2.6 15.6 4.8 Q13.6 5.4 12.0 6.6 Q9.6 7.0 7.0 7.4 Z',
     fluff: fluff(10.8, 11.4, 0.6),
+    sideFlip: true,
   },
 
 };
