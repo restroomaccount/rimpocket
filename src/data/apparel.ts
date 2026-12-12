@@ -56,7 +56,7 @@ const LIST: A[] = [
   { key: 'onepiece', name: 'ワンピース', slot: 'top', covers: ['bottom'], sex: 'female', tier: 'simple', color: 0xa8d0f0, cold: 4, heat: 5, cost: { cotton: 50 } },
   { key: 'bigtee', name: 'だぼだぼTシャツ', slot: 'top', covers: ['bottom'], tier: 'simple', color: 0xf0f0ea, cold: 2, heat: 5, cost: { cotton: 35 } },
   { key: 'witchdress', name: '魔女のワンピース', slot: 'top', covers: ['bottom'], sex: 'female', tier: 'complex', color: 0x2e2a38, cold: 9, heat: -1, cost: { cotton: 60, wool: 20 } },
-  { key: 'gothicdress', name: 'ゴシックドレス', slot: 'top', covers: ['bottom'], sex: 'female', tier: 'complex', color: 0x45305e, cold: 7, cost: { cotton: 70, wool: 10 } },
+  { key: 'gothicdress', name: 'ゴシックドレス', slot: 'top', covers: ['bottom'], sex: 'female', tier: 'complex', color: 0x2a2430, cold: 7, cost: { cotton: 70, wool: 10 } },
   { key: 'butler', name: '執事服', slot: 'top', covers: ['bottom'], sex: 'male', tier: 'special', color: 0x24202c, cold: 8, cost: { cotton: 80 }, fancy: true },
   { key: 'maid', name: 'メイド服', slot: 'top', covers: ['bottom'], sex: 'female', tier: 'special', color: 0x24202c, cold: 6, heat: 1, cost: { cotton: 80 }, fancy: true },
   { key: 'yukata', name: '浴衣', slot: 'top', covers: ['bottom'], tier: 'special', color: 0x3a5a9a, heat: 8, cost: { cotton: 60 }, fancy: true },

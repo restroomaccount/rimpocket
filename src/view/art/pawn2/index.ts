@@ -27,6 +27,8 @@ import { SHORT } from './hairShort';
 import { BANGS, BANG_FRONT, BANG_SIDE, type BangDef } from './hairBangs';
 import { EARS, TAILS, earSideTf, earSideFarTf, type EarDef } from './earsTails';
 import { SPECIES_BY_KEY } from '../../../data/species';
+import { GEAR_BY_KEY } from '../../../data/gear';
+import { PAWN2_WEAR, type Ctx, type Anchor } from './clothes';
 
 
 
@@ -91,7 +93,7 @@ let PAL: Pal = palette({ fem: true, skin: 0xffe6d6, hair: 'long', bangs: 'straig
 const MIR = 'matrix(-1 0 0 1 40 0)';
 const both = (s: string) => `${s}<g transform="${MIR}">${s}</g>`;
 
-interface Part {
+export interface Part {
   id: string;
   d: string;
   fill: string;
@@ -114,6 +116,10 @@ interface Part {
   stroke?: string;
   /** 頭（h）か体（b）か。頭と体は別の倍率で置く */
   g?: 'h' | 'b';
+  /** 暗くする（横向きの奥の脚の服など。0〜1） */
+  dim?: number;
+  /** 切り抜かずに一番上に重ねる絵（リボンなど部品の外にはみ出すもの） */
+  raw?: string;
 }
 
 /**
@@ -1107,8 +1113,6 @@ function faceParts(): string {
     + `<g transform="translate(0 ${FACE_LAYOUT.mouthDy})">${mouth()}</g>`;
 }
 
-/** 胸のリボン（差し色） */
-const ribbon = () => `<path d="M18 30.6 L20 31.6 L22 30.6 L21.8 32.8 L20 31.8 L18.2 32.8 Z" fill="${PAL.accent}" stroke="${PAL.accent1}" stroke-width="0.35"/><circle cx="20" cy="31.7" r="0.6" fill="${PAL.accent1}"/>`;
 
 // =====================================================================
 // 後ろ向き
@@ -1323,6 +1327,45 @@ function sideFace(): string {
 export interface Pawn2Art {
   look: PawnLook;
   species: string;
+  /** 着ている服のキー（`src/data/apparel.ts`）。新しい絵のない服は描かない */
+  wear?: string[];
+}
+
+/** 服を描くための素体の形（clothes.ts に渡す） */
+function wearCtx(dir: 'front' | 'side' | 'back'): Ctx {
+  return {
+    dir, bv, xform, mirrorRev, bodyL, body, legNude, sBack, sFront, sBody, sLeg, bust, bustK,
+    bustD: () => bustPart()?.d ?? '',
+    bustDrop: () => bustDy() + 0.3 * Math.max(0, BUILD),
+    skin: LOOK.skin,
+  };
+}
+
+/** 素体の部品のあいだに服の部品を差し込む */
+function dressUp(ps: Part[], dir: 'front' | 'side' | 'back', wear: string[]): Part[] {
+  const ws = wear.filter((k) => PAWN2_WEAR[k]).sort((a, b) => PAWN2_WEAR[a].layer - PAWN2_WEAR[b].layer);
+  if (!ws.length) return ps;
+  const ctx = wearCtx(dir);
+  const by: Record<Anchor, Part[]> = { behind: [], leg: [], foot: [], body: [] };
+  for (const k of ws) for (const [a, p] of PAWN2_WEAR[k].draw(ctx, GEAR_BY_KEY[k]?.color ?? 0x2a2430)) by[a].push(p);
+  const out: Part[] = [];
+  const far = (p: Part, sfx: string, tf: string | undefined, dim: number): Part => ({ ...p, id: p.id + sfx, tf, dim, sil: false });
+  const bodyId = dir === 'side' ? 'sbody' : ps.some((p) => p.id === 'bust') ? 'bust' : 'body';
+  for (const p of ps) {
+    if (p.id === (dir === 'side' ? 'legF' : 'leg')) out.push(...by.behind);
+    out.push(p);
+    if (dir === 'side') {
+      if (p.id === 'legF') out.push(...by.leg.map((q) => far(q, 'F', p.tf, 0.35)));
+      if (p.id === 'footF') out.push(...by.foot.map((q) => far(q, 'F', p.tf, 0.35)));
+      if (p.id === 'legN') out.push(...by.leg.map((q) => ({ ...q, id: q.id + 'N' })));
+      if (p.id === 'footN') out.push(...by.foot.map((q) => ({ ...q, id: q.id + 'N' })));
+    } else {
+      if (p.id === 'leg') out.push(...by.leg);
+      if (p.id === 'foot') out.push(...by.foot);
+    }
+    if (p.id === bodyId) out.push(...by.body);
+  }
+  return out;
 }
 
 /** 新しい人型の絵。区切り1では素体（nude を省略しても素体）。服は区切り5で足す */
@@ -1340,11 +1383,12 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   HAIR_STYLE = HAIR_DONE.has(a.look.hair) ? a.look.hair : 'long';
   SLEEP = !!o.sleep;
   setGeo(a.look);
-  o = { ...o, nude: true };
   const outline = o.outline ?? 2.4;
   const shade = o.shade ?? 2;
   const dir = o.dir ?? 'front';
-  const ps = dir === 'back' ? backParts(!!o.nude) : dir === 'side' ? sideParts(!!o.nude) : o.nude ? nudeParts(parts()) : parts();
+  // 素体の上に服を重ねる（基準絵の服の部品は使わない）
+  const naked = dir === 'back' ? backParts(true) : dir === 'side' ? sideParts(true) : nudeParts(parts());
+  const ps = o.nude ? naked : dressUp(naked, dir, a.wear ?? []);
   const inG = (g: 'h' | 'b', s: string) => `<g transform="${GT[g]}${g === 'h' && dir === 'side' ? ` translate(${SIDE_HEAD_DX} 0)` : ''}">${s}</g>`;
   const tfG = (p: Part, s: string) => (p.tf ? `<g transform="${p.tf}">${s}</g>` : s);
   // 影絵（外側の輪郭）。線の幅は倍率で割って、キャンバスでの太さをそろえる
@@ -1364,18 +1408,19 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   b += sil('b', INK, outline) + sil('h', INK, outline);
   for (const p of ps) {
     const g = p.g ?? 'b';
-    let s = `<path d="${p.d}" fill="${p.fill}"/>`;
+    let s = p.fill === 'none' ? '' : `<path d="${p.d}" fill="${p.fill}"/>`;
     const ls = (p.layers ?? []).filter(([lv]) => lv === 3 || lv === 0 || lv <= shade);
     if (ls.length) s += `<g clip-path="url(#c-${p.id})">${ls.map(([, d, c]) => `<path d="${d}" fill="${c}"/>`).join('')}</g>`;
     if (p.extra) s += `<g clip-path="url(#c-${p.id})">${p.extra}</g>`;
-    s += `<path d="${p.stroke ?? p.d}" fill="none" stroke="${p.line ?? INK}" stroke-width="${((p.lw ?? 0.55) / GK[g]).toFixed(2)}" stroke-linejoin="round"/>`;
+    if (p.dim) s += `<path d="${p.d}" fill="#140c18" opacity="${p.dim}"/>`;
+    if (p.stroke !== '') s += `<path d="${p.stroke ?? p.d}" fill="none" stroke="${p.line ?? INK}" stroke-width="${((p.lw ?? 0.55) / GK[g]).toFixed(2)}" stroke-linejoin="round"/>`;
+    if (p.raw) s += p.raw;
     if (p.fade) s = `<g mask="url(#fm-${p.id})">${s}</g>`;
     b += inG(g, tfG(p, p.pair ? both(s) : s));
   }
   // 顔のパーツ（頭）と胸のリボン（体）
   if (dir === 'front') {
     b += inG('h', faceParts());
-    if (!o.nude) b += inG('b', ribbon());
   } else if (dir === 'side') b += inG('h', sideFace());
   return svg(40, 56, b);
 }
