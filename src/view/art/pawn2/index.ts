@@ -1259,7 +1259,7 @@ function sideParts(nude: boolean): Part[] {
       ],
       extra: hairLines([[13.4, 8.0, -3.4, 13], [17.6, 7.4, -0.4, 11], [22.2, 7.8, 1.6, 10]]),
     },
-    // 手前の立ち耳を頭の髪の上に（耳/頭/耳。試し）
+    // 手前の立ち耳を頭の髪の上に（耳/頭/耳。ユーザー決定）
     ...(SIDE_EAR_OVER ? earsSide(false, false).map((p) => earOverHair(p, sideEarDef())) : []),
     ...earsSide(true, true),
     ...earsSide(true, false),
