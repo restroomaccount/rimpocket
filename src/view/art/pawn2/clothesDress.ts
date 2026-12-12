@@ -91,20 +91,6 @@ function bigtee(c: Ctx, col: number): Out {
     ? `<g transform="translate(20 ${f2(39.4 + dy)})"><circle cx="-1.7" cy="-1.6" r="0.75" fill="${bear.c}" stroke="${bear.line}" stroke-width="0.25"/><circle cx="1.7" cy="-1.6" r="0.75" fill="${bear.c}" stroke="${bear.line}" stroke-width="0.25"/><ellipse cx="0" cy="0" rx="2.3" ry="1.9" fill="${bear.c}" stroke="${bear.line}" stroke-width="0.25"/><ellipse cx="0" cy="0.6" rx="0.9" ry="0.65" fill="#f4e4cc"/><circle cx="-0.85" cy="-0.4" r="0.24" fill="${bear.line}"/><circle cx="0.85" cy="-0.4" r="0.24" fill="${bear.line}"/><circle cx="0" cy="0.4" r="0.2" fill="${bear.line}"/></g>`
     : '';
   out.push(['body', torso(c, 'bigtee', s, { loose: 1.14, hem, flare: -0.6, neck: 'crew', boxy: true }, [hemBand(c, hem, s, 1.3)], print + hemLine(c, hem, s, 1.3))]);
-  // 肩から落ちる短い袖口（腕は描かない。肩のふくらみの扱い）
-  const cuff = (y: number, x0: number, x1: number): [number, string, string] => [2, `M${x0} ${f2(y)} L${x1} ${f2(y - 0.2)} L${x1} 38 L${x0} 38 Z`, s.c1];
-  if (c.dir === 'side') {
-    out.push(['body', { g: 'b', id: 'teeSleeve', fill: s.c, sil: true, line: s.line, lw: 0.45,
-      d: 'M17.4 30.0 C19.6 29.0 22.2 30.0 22.4 32.4 L22.8 35.4 Q19.8 36.0 16.8 35.4 L17.0 32.6 C17.0 31.4 17.1 30.6 17.4 30.0 Z',
-      layers: [[1, 'M16 33 Q19.6 34 23 32.8 L23 37 L16 37 Z', s.c1], cuff(34.4, 16, 23.4)],
-      extra: `<path d="M16.9 34.4 Q19.8 34.9 22.7 34.2" stroke="${s.line}" stroke-width="0.3" fill="none"/>` }]);
-  } else {
-    const W = (d: string) => c.xform(d, 20, 32, c.bv(0.97, 1, 1.06), 1);
-    out.push(['body', { g: 'b', id: 'teeSleeve', fill: s.c, sil: true, pair: true, line: s.line, lw: 0.45,
-      d: W('M16.6 29.5 C14.0 29.5 12.0 30.8 11.4 33.2 L10.8 35.8 Q12.6 36.4 14.4 36.0 L14.8 33.8 C15.0 32.2 15.8 31.0 17.0 30.3 Z'),
-      layers: [[1, 'M13.8 31.4 Q13.2 34 13.6 37 L16 37 L16 31.4 Z', s.c1], cuff(35.0, 10, 15)],
-      extra: `<path d="${W('M10.95 35.0 Q12.7 35.6 14.55 35.2')}" stroke="${s.line}" stroke-width="0.3" fill="none"/>` }]);
-  }
   const neck = c.dir === 'front' ? 'M16.4 29.2 Q20 31.4 23.6 29.2 L23.8 30.0 Q20 32.2 16.2 30.0 Z'
     : c.dir === 'back' ? 'M16.4 29.0 Q20 29.6 23.6 29.0 L23.8 29.8 Q20 30.4 16.2 29.8 Z'
     : 'M17.8 28.8 L21.8 28.8 L22.1 29.8 L17.6 30.0 Z';
