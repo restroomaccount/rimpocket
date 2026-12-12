@@ -13,6 +13,7 @@
 import { shades, type Ctx, type Out, type Shades, f2, rawPart, firstSegs, segsFrom, scallop, symPts, cross, SILVER, SILVER1, bow, thighStocking, thighStockingSide, shinSock, boots, socks, kneeSocks, shoes, type WearArt } from './clothesKit';
 import { UNDER_WEAR } from './clothesUnder';
 import { BOTTOM_WEAR } from './clothesBottom';
+import { TOP_WEAR } from './clothesTop';
 export type { Ctx, Anchor, Dir, WearArt } from './clothesKit';
 
 // =====================================================================
@@ -207,6 +208,7 @@ function gothicSide(c: Ctx, s: Shades, w: Shades, sock: Shades): Out {
 export const PAWN2_WEAR: Record<string, WearArt> = {
   ...UNDER_WEAR,
   ...BOTTOM_WEAR,
+  ...TOP_WEAR,
   gothicdress: { layer: 5, draw: gothicDress },
   // 共通の部品の見本（アイテムではない。キーは _ で始める。色は見本用）
   _socks: { layer: 1, draw: (c) => [['leg', socks(c, shades(0xf4f0ea))]] },
