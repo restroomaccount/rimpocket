@@ -6,7 +6,7 @@
  * 形は体の座標（正面: くびれ y37.6・おへそ y38.4〜39.3・お尻 y42.6・股 y43.6・ひざ y48・足首 y51.6）。
  */
 import type { Part } from './index';
-import { shades, bodyPaint, socks, kneeSocks, shoes, boots, rawPart, f2, scallop, symPts, type Ctx, type Out, type Shades, type WearArt } from './clothesKit';
+import { shades, firstSegs, segsFrom, socks, kneeSocks, shoes, boots, rawPart, f2, scallop, symPts, type Ctx, type Out, type Shades, type WearArt } from './clothesKit';
 
 const SOCK = shades(0x2a2430);
 const WHITE_SOCK = shades(0xf4f0ea);
@@ -17,44 +17,101 @@ const wideS = (c: Ctx, d: string, cy = 42) => c.xform(d, 19.4, cy, c.bv(0.93, 1,
 /** ウエストの高さ */
 const WAIST = 38.8;
 
-/** 腰から下の布（ズボン・半ズボン）。hem: すその高さ（undefined で脚まで＝長いズボン） */
-function hipCloth(c: Ctx, id: string, s: Shades, hem?: number): Part {
+/**
+ * 腰から下の布（ズボン・半ズボン・短パン）。体の輪郭より外に出る部品にして、布の厚みと肌とのあいだの空気を出す。
+ * 体の線（くびれ → お尻 → ひざ）を loose 倍に広げ、ひざから下は脚に沿わせず まっすぐ落とす。
+ * hem: すその高さ（undefined で長いズボン＝ひざの下 49.2 まで。その下は trouserLeg）。flare: すそを外へ開く量
+ */
+function pantsUpper(c: Ctx, id: string, s: Shades, loose: number, hem?: number, flare = 0.6, legK = 1): Part {
+  const n = (v: number) => f2(v);
   if (c.dir === 'side') {
-    const h = hem ?? 56;
-    const shape = `M0 ${WAIST + 0.4} L40 ${WAIST - 0.3} L40 ${f2(h - 0.6)} L0 ${f2(h + 0.4)} Z`;
-    return bodyPaint(c, id, s, [[3, shape, s.c], [1, 'M0 39 Q16.4 40.4 16.6 56 L0 56 Z', s.c1], [2, `M0 ${WAIST + 0.4} L40 ${WAIST - 0.3} L40 ${WAIST + 0.5} L0 ${WAIST + 1.2} Z`, s.c1]],
-      `M12 ${WAIST + 0.35} L26 ${WAIST - 0.2} M12.4 ${WAIST + 1.15} L26 ${WAIST + 0.5}${hem ? ` M10 ${f2(h + 0.3)} L28 ${f2(h - 0.5)}` : ''} M21.4 ${WAIST + 1.4} Q22.4 41 22.8 42.4`,
-      [[WAIST - 0.4, hem ?? 48.4]]);
+    const back = c.xform(segsFrom(c.sBack(), 3), 19.4, 43, loose, 1);
+    const front = c.xform(firstSegs(c.sFront(), 2), 19.4, 43, loose, 1);
+    const bp = back.match(/-?[\d.]+/g)!.map(Number);
+    const fp = front.match(/-?[\d.]+/g)!.map(Number);
+    const [bx, by] = [bp[0], bp[1]];
+    const [fx0, fy0] = [fp[0], fp[1]];
+    const [fx1, fy1] = fp.slice(-2);
+    let d: string; let stroke: string;
+    if (hem === undefined) {
+      // お尻・太ももの前から すねの筒の外側（y50）へ落とす
+      const k = c.bv(0.95, 1, 1.08) * legK;
+      const lb = 18.6 + (15.1 - 18.6) * k, lf = 18.6 + (21.6 - 18.6) * k;
+      const hipB = c.xform(firstSegs(segsFrom(c.sBack(), 3), 1), 19.4, 43, loose, 1);
+      const hb = hipB.match(/-?[\d.]+/g)!.map(Number).slice(-2);
+      const thighF = c.xform(segsFrom(firstSegs(c.sFront(), 2), 2), 19.4, 43, loose, 1);
+      const tf = thighF.match(/-?[\d.]+/g)!.map(Number);
+      d = `${hipB} C${n(hb[0])} 46.0 ${n(lb)} 47.6 ${n(lb)} 50.0 L${n(lf)} 50.0 C${n(lf + 0.2)} 48.0 ${n(tf[0])} 46.6 ${n(tf[0])} ${n(tf[1])} ${thighF.replace(/^M[\d. -]+/, '')} Q19.6 ${n(fy1 - 1.0)} ${bx} ${by} Z`;
+      stroke = d.replace(` L${n(lf)} 50.0`, ` M${n(lf)} 50.0`).replace(/ Z$/, '');
+      void fx0; void fy0; void back;
+    } else {
+      // 短い: お尻の線の途中から まっすぐ すそへ（少し開く）
+      const hipBack = c.xform(firstSegs(segsFrom(c.sBack(), 3), 1), 19.4, 43, loose, 1);
+      const hb = hipBack.match(/-?[\d.]+/g)!.map(Number).slice(-2);
+      d = `${hipBack} L${n(hb[0] - flare * 0.6)} ${n(hem + 0.4)} Q19 ${n(hem + 0.9)} ${n(fx1 + 1.4 + flare)} ${n(hem - 0.4)} L${fx1} ${fy1} Q19.6 ${n(fy1 - 1.0)} ${bx} ${by} Z`;
+      stroke = d.replace(/ Z$/, '');
+    }
+    return {
+      g: 'b', id, d, fill: s.c, sil: true, line: s.line, lw: 0.45, stroke,
+      layers: [
+        [1, 'M8 37 Q17.4 39.6 17.0 50 L8 50 Z', s.c1],
+        [2, `M8 ${n(fy1 - 0.4)} L32 ${n(fy1 - 1.0)} L32 ${n(fy1 - 0.1)} L8 ${n(fy1 + 0.5)} Z`, s.c1],
+      ],
+      extra: `<path d="M21.4 ${n(fy1 + 0.8)} Q22.6 40.8 23.2 42.6 M16.2 ${n(fy1 + 1.4)} Q15.6 40.6 15.4 41.6" stroke="${s.c1}" stroke-width="0.35" fill="none"/><path d="M8 ${n(fy1 - 0.1)} L32 ${n(fy1 - 0.8)}" stroke="${s.line}" stroke-width="0.3"/>`,
+    };
   }
   const back = c.dir === 'back';
-  const h = hem ?? 56;
-  const shape = hem
-    ? wide(c, `M0 ${WAIST} Q20 ${WAIST + 0.6} 40 ${WAIST} L40 ${h} Q30 ${f2(h + 0.4)} 20.6 ${f2(h - 0.2)} L20 ${f2(h - 1.0)} L19.4 ${f2(h - 0.2)} Q10 ${f2(h + 0.4)} 0 ${h} Z`)
-    : `M0 ${WAIST} Q20 ${WAIST + 0.6} 40 ${WAIST} L40 56 L0 56 Z`;
-  const hemLine = hem ? wide(c, ` M8 ${f2(h + 0.1)} Q14 ${f2(h + 0.4)} 19.4 ${f2(h - 0.2)} L20 ${f2(h - 1.0)} L20.6 ${f2(h - 0.2)} Q26 ${f2(h + 0.4)} 32 ${f2(h + 0.1)}`) : '';
-  const seam = back ? `M20 ${WAIST + 1.0} L20 ${hem ? f2(h - 1.0) : 48}` : `M20 41.2 L20 ${hem ? f2(h - 1.0) : 48} M20.6 ${WAIST + 0.9} Q20.8 40.6 20 41.6`;
-  const seat = back && (!hem || hem > 45.6) ? wide(c, ' M15.4 44.2 Q17.6 45.4 19.8 44.6 M24.6 44.2 Q22.4 45.4 20.2 44.6') : '';
-  return bodyPaint(c, id, s, [
-    [3, shape, s.c],
-    [1, wide(c, 'M21.8 38 Q25.4 40.6 25.0 44.6 Q24.6 46.6 23.6 48.6 L40 48.6 L40 38 Z'), s.c1],
-    [1, 'M19.2 42 Q19.7 45 19.4 48.6 L20.6 48.6 Q20.3 45 20.8 42 L20 41.4 Z', s.c1],
-    [2, wide(c, `M0 ${WAIST} Q20 ${WAIST + 0.6} 40 ${WAIST} L40 ${WAIST + 0.8} Q20 ${WAIST + 1.4} 0 ${WAIST + 0.8} Z`), s.c1],
-  ], `${wide(c, `M8 ${WAIST} Q20 ${WAIST + 0.6} 32 ${WAIST} M8 ${WAIST + 0.8} Q20 ${WAIST + 1.4} 32 ${WAIST + 0.8}`)}${hemLine} ${seam}${seat}`,
-  [[WAIST, hem ? h + 0.4 : 48.4]],
-  back ? '' : `<circle cx="20" cy="${WAIST + 0.65}" r="0.3" fill="${s.line}"/>`);
+  // 左の外側の線: くびれ → お尻 → ひざ（体の線を広げる）
+  const outer = c.xform(segsFrom(c.bodyL(), 3), 20, 42, loose, 1);
+  const op = outer.match(/-?[\d.]+/g)!.map(Number);
+  const [wx, wy] = [op[0], op[1]];
+  let left: string; let bottom: string;
+  if (hem === undefined) {
+    // お尻から すねの筒の外側（y50）へ まっすぐ落とす
+    const hip = c.xform(firstSegs(segsFrom(c.bodyL(), 3), 1), 20, 42, loose, 1);
+    const hx = hip.match(/-?[\d.]+/g)!.map(Number).slice(-2)[0];
+    const lx = 20 - 6.7 * c.bv(0.95, 1, 1.08) * legK;
+    left = `${hip} C${n(hx - 0.1)} 45.0 ${n(lx - 0.1)} 47.4 ${n(lx)} 50.0`;
+    bottom = ` L19.7 50.0 L20 46.0 L20.3 50.0 L${n(40 - lx)} 50.0`;
+  } else {
+    const hip = c.xform(firstSegs(segsFrom(c.bodyL(), 3), 1), 20, 42, loose, 1);
+    const hx = hip.match(/-?[\d.]+/g)!.map(Number).slice(-2)[0];
+    left = `${hip} C${n(hx - flare * 0.3)} ${n(hem - 2.4)} ${n(hx - flare)} ${n(hem - 1.0)} ${n(hx - flare)} ${n(hem)}`;
+    bottom = ` Q15.6 ${n(hem + 0.7)} 19.1 ${n(hem - 0.2)} L20 ${n(hem - 2.6)} L20.9 ${n(hem - 0.2)} Q24.4 ${n(hem + 0.7)} ${n(40 - hx + flare)} ${n(hem)}`;
+  }
+  // 右の線は左の外側の線を反転
+  const right = c.mirrorRev(left);
+  const waist = ` Q20 ${n(wy + 0.7)} ${wx} ${wy}`;
+  const d = `${left}${bottom} ${right.replace(/^M/, 'L')}${waist} Z`;
+  const stroke = hem === undefined ? `${left} M19.7 50.0 L20 46.0 L20.3 50.0 ${right}${waist}` : `${d.replace(/ Z$/, '')}`;
+  const seam = back ? `M20 ${n(wy + 1.4)} L20 ${hem === undefined ? 49 : n(hem - 1.4)}` : `M20.6 ${n(wy + 1.2)} Q20.8 ${n(wy + 2.8)} 20 ${n(wy + 3.6)}`;
+  const seat = back && (hem === undefined || hem > 45.6) ? ' M15.0 44.0 Q17.4 45.4 19.8 44.6 M25.0 44.0 Q22.6 45.4 20.2 44.6' : '';
+  const pockets = back ? ' M15.2 40.4 L17.4 40.6 M24.8 40.4 L22.6 40.6' : ` M${n(wx - 0.2)} ${n(wy + 1.0)} Q15.6 ${n(wy + 2.0)} 15.0 ${n(wy + 3.0)} M${n(40 - wx + 0.2)} ${n(wy + 1.0)} Q24.4 ${n(wy + 2.0)} 25.0 ${n(wy + 3.0)}`;
+  return {
+    g: 'b', id, d, fill: s.c, sil: true, line: s.line, lw: 0.45, stroke,
+    layers: [
+      [1, c.xform('M22.0 37.6 Q25.8 40.6 25.4 44.6 Q25.2 47 24.6 50 L34 50 L34 37.6 Z', 20, 42, loose, 1), s.c1],
+      ...(back ? [] : [[1, 'M18.8 44.0 Q19.6 46 19.2 50 L20.8 50 Q20.4 46 21.2 44.0 L20 43.2 Z', s.c1] as [number, string, string]]),
+      [2, `M4 ${n(wy - 0.1)} Q20 ${n(wy + 0.6)} 36 ${n(wy - 0.1)} L36 ${n(wy + 0.8)} Q20 ${n(wy + 1.5)} 4 ${n(wy + 0.8)} Z`, s.c1],
+    ],
+    extra: `<path d="${seam}${seat}${pockets}" stroke="${s.line}" stroke-width="0.3" fill="none"/><path d="M4 ${n(wy + 0.8)} Q20 ${n(wy + 1.5)} 36 ${n(wy + 0.8)}" stroke="${s.line}" stroke-width="0.3" fill="none"/>${back ? '' : `<circle cx="20" cy="${n(wy + 0.45)}" r="0.3" fill="${s.line}"/>`}`,
+  };
 }
 
-/** ズボンのすね（脚の形を少し広げた筒。すそは足首の下まで） */
-function trouserLeg(c: Ctx, id: string, s: Shades, k = 1.14): Part {
+/** ズボンのすね（ひざから下。脚に沿わせず まっすぐ落とす筒。すそは足首の下まで） */
+function trouserLeg(c: Ctx, id: string, s: Shades, k = 1): Part {
   const side = c.dir === 'side';
-  const base = (side ? c.sLeg() : c.legNude()).replace(/52\.4/g, '52.8');
-  const d = c.xform(base, side ? 18.4 : 17.4, 48, k, 1);
+  const d = side
+    ? c.xform('M14.8 47.0 Q15.0 50 15.8 53.0 L21.2 53.0 Q21.4 50 22.4 47.0 Z', 18.6, 50, c.bv(0.95, 1, 1.08) * k, 1)
+    : c.xform('M12.9 47.0 Q13.3 50 14.1 53.0 L19.9 53.0 Q19.9 50 20.0 47.0 Z', 20, 50, c.bv(0.95, 1, 1.08), 1);
+  const dd = !side && k !== 1 ? c.xform(d, 20, 50, 1, 1, -(k - 1) * 3, 0) : d;
   return {
-    g: 'b', id, d, fill: s.c, sil: true, pair: !side, line: s.line, lw: 0.45,
+    g: 'b', id, d: dd, fill: s.c, sil: true, pair: !side, line: s.line, lw: 0.45,
     layers: [
-      [1, side ? 'M12 46 Q17 48 16.4 54 L12 54 Z' : 'M17.8 44 Q18.6 48 17.8 53 L22 53 L22 44 Z', s.c1],
-      [2, 'M0 52.0 L40 52.0 L40 53 L0 53 Z', s.c1],
+      [1, side ? 'M12 46 Q17.4 48 16.8 54 L12 54 Z' : 'M17.6 46 Q18.4 49 17.8 53 L22 53 L22 46 Z', s.c1],
+      [2, 'M0 52.2 L40 52.2 L40 53.2 L0 53.2 Z', s.c1],
     ],
+    extra: `<path d="M0 52.2 L40 52.2" stroke="${s.line}" stroke-width="0.3"/>`,
   };
 }
 
@@ -62,23 +119,23 @@ function trouserLeg(c: Ctx, id: string, s: Shades, k = 1.14): Part {
 
 function pants(c: Ctx, col: number): Out {
   const s = shades(col);
-  return [['leg', socks(c, SOCK)], ['leg', trouserLeg(c, 'pantLeg', s)], ['foot', shoes(c, SHOE)], ['body', hipCloth(c, 'pants', s)]];
+  return [['leg', socks(c, SOCK)], ['leg', trouserLeg(c, 'pantLeg', s)], ['foot', shoes(c, SHOE)], ['body', pantsUpper(c, 'pants', s, 1.08)]];
 }
 function woolpants(c: Ctx, col: number): Out {
   const s = shades(col);
-  const leg = trouserLeg(c, 'woolLeg', s, 1.24);
+  const leg = trouserLeg(c, 'woolLeg', s, 1.1);
   // 厚手: 太めの筒と、ひざのしわ
   leg.extra = `<path d="${c.dir === 'side' ? 'M16.6 48.4 Q18.6 49.0 20.8 48.2 M16.8 49.6 Q18.6 50.0 20.6 49.4' : 'M14.8 48.6 Q16.8 49.2 19.2 48.4 M15.0 49.8 Q17.0 50.2 19.2 49.6'}" stroke="${s.c1}" stroke-width="0.35" fill="none"/>`;
-  return [['leg', leg], ['foot', boots(c, SHOE)], ['body', hipCloth(c, 'woolpants', s)]];
+  return [['leg', leg], ['foot', boots(c, SHOE)], ['body', pantsUpper(c, 'woolpants', s, 1.12, undefined, 0, 1.1)]];
 }
 function shorts(c: Ctx, col: number): Out {
   const s = shades(col);
-  return [['leg', socks(c, WHITE_SOCK)], ['foot', shoes(c, SHOE)], ['body', hipCloth(c, 'shorts', s, 46.0)]];
+  return [['leg', socks(c, WHITE_SOCK)], ['foot', shoes(c, SHOE)], ['body', pantsUpper(c, 'shorts', s, 1.08, 46.4, 0.4)]];
 }
 /** 短パンニーソ（股下の短い短パンと、黒いニーソ） */
 function shortsknee(c: Ctx, col: number): Out {
   const s = shades(col);
-  return [['leg', kneeSocks(c, SOCK)], ['foot', shoes(c, SHOE)], ['body', hipCloth(c, 'hotpants', s, 44.2)]];
+  return [['leg', kneeSocks(c, SOCK)], ['foot', shoes(c, SHOE)], ['body', pantsUpper(c, 'hotpants', s, 1.04, 44.6, 0.2)]];
 }
 
 // ---------------------------------------------------------------------
