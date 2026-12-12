@@ -14,7 +14,7 @@
  */
 import type { PawnLook } from '../../../data/looks';
 import { hex, mix, svg } from '../svg';
-import { L_FRONT, L_BACK, L_BANG_SHADOW, L_FRONT_LINES, L_FRONT_EDGE, L_FRONT_SEAM, L_FRONT_CAST, L_BACK_LINES, LS_CROWN, LS_CROWN_LINE, LS_CROWN_LINES, LS_BACK, LS_BACK_LINE, LS_BACK_LINES, LB_FULL, LB_LINES } from './hairLong';
+import { L_FRONT, L_BACK, L_FRONT_EDGE, L_FRONT_SEAM, L_FRONT_CAST, L_BACK_LINES, LS_CROWN, LS_CROWN_LINE, LS_CROWN_LINES, LS_BACK, LS_BACK_LINE, LS_BACK_LINES, LB_FULL, LB_LINES } from './hairLong';
 import { BOB } from './hairBob';
 import { PONY } from './hairPony';
 import { TWIN } from './hairTwin';
@@ -24,6 +24,7 @@ import { SIDE_TAIL } from './hairSide';
 import { BRAIDS } from './hairBraids';
 import { BUN } from './hairBun';
 import { SHORT } from './hairShort';
+import { BANGS, BANG_FRONT, BANG_SIDE, type BangDef } from './hairBangs';
 
 
 
@@ -380,7 +381,9 @@ const HAIR_DONE = new Set(['long', 'bob', 'pony', 'twin', 'hime', 'wave', 'side'
 let HAIR_STYLE = 'long';
 /** 髪型表の線画から領域ごと写した髪型（scripts/hairtrace/region.py）。正面・横・後ろとも1つの部品 */
 interface Traced {
-  front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; shadow: string; under?: string;
+  front: string; frontLines: string; side: string; sideLines: string; back: string; backLines: string; under?: string;
+  /** 前髪の目印 BANG の両端（道の順） [x, y, x, y]。正面と横向き */
+  bangF: [number, number, number, number]; bangS: [number, number, number, number];
   /** 長い後ろ髪: 正面で体の後ろに見える分と、横向きで体の後ろに下りる分 */
   frontBack?: string; frontBackLines?: string; sideBack?: string; sideBackLines?: string;
   /** 横向きの頭の髪の線（省くと外形を一周）。後ろ髪と重なる所を除くとき */
@@ -407,6 +410,59 @@ const MIRROR = 'matrix(-1 0 0 1 40 0)';
 /** 部品を左右反転（id に 2 を付ける） */
 const mirrored = (p: Part): Part => ({ ...p, id: p.id + '2', tf: p.tf ? `${MIRROR} ${p.tf}` : MIRROR });
 const traced = (): Traced | undefined => TRACED[HAIR_STYLE];
+// --- 前髪4種（hairBangs.ts）: 頭の髪の目印 BANG に、髪型の両端に合わせて置く ---
+/** 前髪の種類。姫カットはいつもぱっつん */
+function bangDef(): BangDef {
+  if (HAIR_STYLE === 'hime') return BANGS.straight;
+  return BANGS[LOOK.bangs] ?? BANGS.airy;
+}
+/** 前髪の縁の点（道の順）。正面は右 → 左、横向きは耳の側 → 顔の前が基準の向き */
+function bangPts(ends: readonly number[], side: boolean): [number, number][] {
+  const [px, py, qx, qy] = ends;
+  const nat = side ? px < qx : px > qx;
+  const [ax, ay, bx, by] = nat ? [px, py, qx, qy] : [qx, qy, px, py];
+  const pts = (side ? bangDef().side : bangDef().front).map(([t, dy]) => [ax + t * (bx - ax), ay + t * (by - ay) + dy] as [number, number]);
+  return nat ? pts : pts.reverse();
+}
+/** 道の中の目印 BANG を前髪の縁に */
+function withBang(d: string, ends: readonly number[], side: boolean): string {
+  return d.replace('BANG', bangPts(ends, side).map(([x, y]) => `L${n2(x)} ${n2(y)}`).join(' '));
+}
+/** 前髪の流れの線（基準の両端で描いたもの）を髪型の両端へ */
+function bangLines(ends: readonly number[], side: boolean): string {
+  const [px, py, qx, qy] = ends;
+  const nat = side ? px < qx : px > qx;
+  const [ax, ay, bx, by] = nat ? [px, py, qx, qy] : [qx, qy, px, py];
+  const [cx, cy, dx, dy] = side ? BANG_SIDE : BANG_FRONT;
+  const sx = (bx - ax) / (dx - cx);
+  const tx = ax - sx * cx, ty = ((ay - cy) + (by - dy)) / 2;
+  return `<g transform="matrix(${n2(sx)} 0 0 1 ${n2(tx)} ${n2(ty)})"><path d="${side ? bangDef().sideLines : bangDef().frontLines}" fill="${PAL.hairSoft}"/></g>`;
+}
+/** 前髪が顔に落とす影（前髪の縁を 0.8 下へ） */
+function bangShadow(ends: readonly number[]): string {
+  const [px, py, qx, qy] = ends;
+  const pts: [number, number][] = [[px, py], ...bangPts(ends, false), [qx, qy]];
+  return `M${n2(px)} 13 ` + pts.map(([x, y]) => `L${n2(x)} ${n2(y + 0.8)}`).join(' ') + ` L${n2(qx)} 13 Z`;
+}
+/** ロング（線画から写した形）の前髪の部分を目印に置き換える */
+const L_BANG_F = [28.4, 20.25, 11.6, 20.25] as const;
+const L_BANG_S = [30.16, 20.3, 21.16, 20.19] as const;
+const cutBang = (d: string, from: string, to: string): string => {
+  const i = d.indexOf(from), j = d.indexOf(to, i);
+  if (i < 0 || j < 0) throw new Error('cutBang');
+  return d.slice(0, i) + 'BANG ' + d.slice(j);
+};
+const LF_FRONT = cutBang(L_FRONT, 'L28.34 20.25', 'L11.6 20.25');
+const LF_EDGE = cutBang(L_FRONT_EDGE, 'L28.34 20.25', 'L11.6 20.25');
+const LS_CROWN_B = cutBang(LS_CROWN, 'L29.09 20.5', 'L21.16 20.19');
+const LS_CROWN_LINE_B = cutBang(LS_CROWN_LINE, 'L29.09 20.5', 'L21.16 20.19');
+/** 横向きのロングの流れの線から前髪の分を除く（前髪は hairBangs が描く） */
+const LS_CROWN_LINES_NB = LS_CROWN_LINES.split(/(?=M)/).filter((sp) => {
+  const n = sp.match(/-?\d+\.?\d*/g)!.map(Number);
+  const xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
+  return !(Math.min(...xs) > 21 && Math.max(...xs) < 29 && Math.max(...ys) < 20.6);
+}).join(' ');
+
 /** 写した髪の部品（頭の髪の色・線・やわらかい中の線） */
 function tracedPart(id: string, d: string, lines: string, layers: [number, string, string][]): Part {
   return { g: 'h', id, d, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, layers, extra: `<path d="${lines}" fill="${PAL.hairSoft}"/>` };
@@ -599,7 +655,7 @@ function hairBack(): Part[] {
 
 /** 横向きの頭の髪。長い後ろ髪があるときは、影を後ろ髪とそろえ、重なる後ろ側には線を引かない（一体に見せる） */
 function sideCrown(tr: Traced): Part {
-  const p = tracedPart('scrown', tr.side, tr.sideLines, tr.sideBack ? [
+  const p = tracedPart('scrown', withBang(tr.side, tr.bangS, true), tr.sideLines, tr.sideBack ? [
     [1, SIDE_BACK_SHADE1, PAL.hair1],
     [2, SIDE_BACK_SHADE2, PAL.hair2],
     [0, shineDashes(18.6, 6.2, 10.0, 3.0), PAL.hairHi],
@@ -607,7 +663,16 @@ function sideCrown(tr: Traced): Part {
     [1, 'M2 22 C6 25 10 25.4 16.9 25.2 L16.9 34 L2 34 Z', PAL.hair1],
     [0, shineDashes(18.6, 6.2, 10.0, 3.0), PAL.hairHi],
   ]);
-  return tr.sideStroke ? { ...p, stroke: tr.sideStroke } : p;
+  const q = { ...p, extra: (p.extra ?? '') + bangLines(tr.bangS, true) };
+  return tr.sideStroke ? { ...q, stroke: withBang(tr.sideStroke, tr.bangS, true) } : q;
+}
+/** 正面の頭の髪（前髪をはめ込む） */
+function frontTop(tr: Traced): Part {
+  const p = tracedPart('htop', withBang(tr.front, tr.bangF, false), tr.frontLines, [
+    [1, 'M24 6 C30 8 33 13 31.6 22 C32 26 33 29 34 32 L40 32 L40 4 Z', PAL.hair1],
+    [0, shineDashes(20, 6.2, 10.4, 3.2), PAL.hairHi],
+  ]);
+  return { ...p, extra: (p.extra ?? '') + bangLines(tr.bangF, false) };
 }
 const SIDE_BACK_SHADE1 = 'M2 24 C6 27 10 27.4 15 27.2 L18 27 L18 50 L2 50 Z';
 const SIDE_BACK_SHADE2 = 'M11.6 26 C12.2 32 12.4 38 13.0 50 L18 50 L18 26 Z';
@@ -721,7 +786,7 @@ function parts(): Part[] {
     {
       g: 'h', id: 'face', d: FACE, fill: PAL.skin, sil: true, line: PAL.skinLine,
       layers: [
-        [1, traced()?.shadow ?? (HAIR_STYLE === 'long' ? L_BANG_SHADOW : BANG_SHADOW), PAL.skin1],
+        [1, traced() ? bangShadow(traced()!.bangF) : HAIR_STYLE === 'long' ? bangShadow(L_BANG_F) : BANG_SHADOW, PAL.skin1],
         [2, 'M14 26.6 Q20 29.8 26 26.6 L26 30 L14 30 Z', PAL.skin1],
       ],
     },
@@ -736,11 +801,8 @@ function parts(): Part[] {
       extra: '<path d="M10.2 10.6 q0.8 -2.4 2.4 -3.4 M11.4 11.2 q0.8 -1.8 2.2 -2.4" stroke="#ffffff" stroke-width="0.4" fill="none" stroke-linecap="round"/>',
     },
     ...hairFrontLock(),
-    traced() ? tracedPart('htop', traced()!.front, traced()!.frontLines, [
-      [1, 'M24 6 C30 8 33 13 31.6 22 C32 26 33 29 34 32 L40 32 L40 4 Z', PAL.hair1],
-      [0, shineDashes(20, 6.2, 10.4, 3.2), PAL.hairHi],
-    ]) : HAIR_STYLE === 'long' ? {
-      g: 'h', id: 'htop', d: L_FRONT, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: L_FRONT_EDGE,
+    traced() ? frontTop(traced()!) : HAIR_STYLE === 'long' ? {
+      g: 'h', id: 'htop', d: withBang(LF_FRONT, L_BANG_F, false), fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: withBang(LF_EDGE, L_BANG_F, false),
       layers: [
         // 影: 右側と、横の髪の顔の側
         [1, 'M24 6 C30 8 33 13 31.6 22 L27.6 22 Q29.2 13 24 6 Z', PAL.hair1],
@@ -749,7 +811,7 @@ function parts(): Part[] {
         [0, shineDashes(20, 6.2, 10.4, 3.2), PAL.hairHi],
         [0, 'M9.0 21 Q8.6 25 9.2 29 L9.8 29 Q9.3 25 9.6 21 Z', PAL.hairHi],
       ],
-      extra: `<path d="${L_FRONT_LINES}" fill="${PAL.hairSoft}"/><path d="${L_FRONT_SEAM}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.7"/>`,
+      extra: `${bangLines(L_BANG_F, false)}<path d="${L_FRONT_SEAM}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.7"/>`,
     } : {
       g: 'h', id: 'htop', d: HAIR_TOP, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: HAIR_TOP_LINE,
       layers: [
@@ -1039,14 +1101,14 @@ function sideParts(nude: boolean): Part[] {
       layers: [[3, EAR_IN, PAL.earIn], [3, EAR_TIP, PAL.earTip], [1, 'M14.6 9.6 Q12.8 4.6 7 0.6 L18 0 L18 10 Z', PAL.hair1]],
     },
     traced() ? sideCrown(traced()!) : HAIR_STYLE === 'long' ? {
-      g: 'h', id: 'scrown', d: LS_CROWN, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: LS_CROWN_LINE,
+      g: 'h', id: 'scrown', d: withBang(LS_CROWN_B, L_BANG_S, true), fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: withBang(LS_CROWN_LINE_B, L_BANG_S, true),
       layers: [
         // 影: 耳の前の髪の後ろ半分と、後頭部の下
         [1, 'M16.9 22 Q18.6 26 18.4 32 Q18.2 36 17.6 40 L16 40 Z', PAL.hair1],
         [1, 'M2 22 C6 25 10 25.4 16.9 25.2 L16.9 30 L2 30 Z', PAL.hair1],
         [0, shineDashes(18.6, 6.2, 10.0, 3.0), PAL.hairHi],
       ],
-      extra: `<path d="${LS_CROWN_LINES}" fill="${PAL.hairLine}"/>`,
+      extra: `<path d="${LS_CROWN_LINES_NB}" fill="${PAL.hairLine}"/>${bangLines(L_BANG_S, true)}`,
     } : {
       g: 'h', id: 'scrown', d: S_CROWN, fill: PAL.hair, sil: true, line: PAL.hairLine, lw: 0.6, stroke: S_CROWN_LINE,
       layers: [

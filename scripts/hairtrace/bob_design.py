@@ -3,16 +3,8 @@
 import sys; sys.path.insert(0,'tr')
 from lib import cr, taper, f
 import numpy as np
-def shape(pts, closed=True):
-    """pts: (x, y, 'c'|'s')。c は角（とがり）、s はなめらか"""
-    n=len(pts); idx=[i for i,p in enumerate(pts) if p[2]=='c']
-    if not idx: return cr([(x,y) for x,y,_ in pts],closed=True)
-    s=''
-    for a,b in zip(idx, idx[1:]+[idx[0]+n]):
-        run=[pts[i%n][:2] for i in range(a,b+1)]
-        c=cr(run)
-        s+= c if not s else ' L'+c[1:]
-    return s+' Z'
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from design import shape
 def mirror(pts): return [(40-x,y,t) for x,y,t in pts][::-1]
 def bez(p0,p1,p2,p3,n=20):
     t=np.linspace(0,1,n)[:,None]; P=[np.array(v,float) for v in (p0,p1,p2,p3)]
@@ -36,7 +28,7 @@ RIGHT=[(20,5.0,'s'),(25.6,5.7,'s'),(29.6,8.0,'s'),(31.7,11.6,'s'),(32.1,15.6,'s'
        (26.8,29.9,'c'),                                                          # 内側の束（あごの横、内へ）
        (26.9,28.0,'s'),(27.8,26.2,'s'),(28.5,23.8,'s'),(28.9,21.6,'s')]          # 顔のわきを上へ
 right_tail=RIGHT[1:]  # (20,5) は左右共通
-FRONT_PTS=[RIGHT[0]]+right_tail[:-1]+BANG+[(40-x,y,t) for x,y,t in right_tail[:-1][::-1]]
+FRONT_PTS=[RIGHT[0]]+right_tail[:-1]+[BANG[0],'BANG',BANG[-1]]+[(40-x,y,t) for x,y,t in right_tail[:-1][::-1]]
 FRONT=shape(FRONT_PTS)
 # 前髪が顔に落とす影
 sh=[(x,y+0.8) for x,y,_ in BANG]
@@ -46,8 +38,6 @@ UNDER=shape([(14.2,25.6,'s'),(20,26.4,'s'),(25.8,25.6,'s'),(26.6,29.0,'s'),(24.0
 # 毛流れ: つむじ (20, 6.0) から放射。前髪の抜けへ / 横は耳の上を通って首元で締まり、毛先の抜けへ広がる
 C=(20,6.0)
 fl=[]
-for gx,gy in [(26.9,19.7),(21.9,18.6),(16.7,18.8),(14.0,19.9),(24.7,20.3)]:
-    fl.append(flow(C,(C[0]+(gx-C[0])*0.3,10),(gx,gy-5),(gx,gy),(0.55,1),tap=(1,0)))
 for s_ in (1,-1):
     X=lambda x: 20+s_*(x-20)
     fl.append(flow((X(24),7.2),(X(30),10),(X(30.6),18),(X(29.9),25.6),(0.35,0.95)))
@@ -59,13 +49,10 @@ FRONT_LINES=' '.join(fl)
 SIDE_PTS=[(29.2,15.2,'s'),(28.0,9.8,'s'),(24.6,6.4,'s'),(19.0,5.0,'s'),(13.2,6.0,'s'),(8.6,9.2,'s'),(6.0,13.8,'s'),
           (5.6,18.6,'s'),(6.6,22.6,'s'),(8.6,25.6,'s'),(10.4,27.2,'s'),(10.0,28.6,'s'),(8.0,30.0,'c'),   # 後頭部の丸み → 襟足で締めて外ハネ
           (9.8,30.4,'s'),(11.4,29.7,'c'),(13.2,31.3,'c'),(15.0,29.6,'c'),(17.0,30.8,'c'),(18.2,29.4,'c'),(19.3,30.2,'c'),                                               # 耳の前の髪: 毛先は少し前へ
-          (19.9,28.2,'s'),(20.6,25.4,'s'),(20.9,22.6,'s'),(21.2,20.5,'c'),
-          (22.6,21.3,'c'),(23.6,19.3,'c'),(25.0,20.9,'c'),(26.0,19.0,'c'),(27.4,20.7,'c'),(28.2,19.4,'c'),(29.5,20.4,'c'),(29.8,18.0,'s')]
+          (19.9,28.2,'s'),(20.6,25.4,'s'),(20.9,22.6,'s'),(21.2,20.5,'c'),'BANG',(29.5,20.4,'c'),(29.8,18.0,'s')]
 SIDE=shape(SIDE_PTS)
 C=(18.4,6.2)
 sl=[]
-for gx,gy in [(23.6,19.3),(26.0,19.0),(28.2,19.4)]:
-    sl.append(flow(C,(22,8),(gx-0.6,gy-6),(gx,gy),(0.55,1),tap=(1,0)))
 for vx,vy in [(11.4,29.7),(15.0,29.6),(18.2,29.4)]:
     # 後頭部から放射 → 首元で締まる → 毛先の抜けへ
     sl.append(flow((C[0]-2+(vx-12)*0.5,10),(vx-3.5,16),(vx+0.6,25.6),(vx,vy),(0.45,1),tap=(1,0)))
@@ -91,7 +78,8 @@ open('/home/user/rimpocket/src/view/art/pawn2/hairBob.ts','w').write(f"""// ボ�
 export const BOB = {{
   front: '{FRONT}',
   frontLines: '{FRONT_LINES}',
-  shadow: '{SHADOW}',
+  bangF: [{BANG[0][0]}, {BANG[0][1]}, {BANG[-1][0]}, {BANG[-1][1]}] as [number, number, number, number],
+  bangS: [21.2, 20.5, 29.5, 20.4] as [number, number, number, number],
   under: '{UNDER}',
   side: '{SIDE}',
   sideLines: '{SIDE_LINES}',
