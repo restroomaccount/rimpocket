@@ -94,9 +94,9 @@ export function torso(c: Ctx, id: string, s: Shades, o: TorsoOpt, extraLayers: [
 }
 
 /** すその帯（リブ） */
-const hemBand = (c: Ctx, hem: number, s: Shades, h = 1.0): [number, string, string] =>
+export const hemBand = (c: Ctx, hem: number, s: Shades, h = 1.0): [number, string, string] =>
   [2, c.dir === 'side' ? `M4 ${f2(hem - h)} L36 ${f2(hem - h - 0.4)} L36 ${f2(hem + 2)} L4 ${f2(hem + 2)} Z` : `M4 ${f2(hem - h)} Q20 ${f2(hem - h + 0.6)} 36 ${f2(hem - h)} L36 ${f2(hem + 2)} L4 ${f2(hem + 2)} Z`, s.c1];
-const hemLine = (c: Ctx, hem: number, s: Shades, h = 1.0) =>
+export const hemLine = (c: Ctx, hem: number, s: Shades, h = 1.0) =>
   `<path d="${c.dir === 'side' ? `M4 ${f2(hem - h)} L36 ${f2(hem - h - 0.4)}` : `M4 ${f2(hem - h)} Q20 ${f2(hem - h + 0.6)} 36 ${f2(hem - h)}`}" stroke="${s.line}" stroke-width="0.3" fill="none"/>`;
 
 // ---------------------------------------------------------------------

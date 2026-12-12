@@ -6,7 +6,7 @@
  */
 import type { Part } from './index';
 import { shades, f2, rawPart, scallop, symPts, bow, boots, shoes, kneeSocks, socks, bodyPaint, type Ctx, type Out, type Shades, type WearArt } from './clothesKit';
-import { torso, roundCollar } from './clothesTop';
+import { torso, roundCollar, hemBand, hemLine } from './clothesTop';
 import { skirtPart, wide, wideS, WAIST, SHOE, WHITE_SOCK } from './clothesBottom';
 
 const WHITE = shades(0xf8f6f2);
@@ -36,7 +36,7 @@ function beltPart(c: Ctx, id: string, col: string, line: string, y: number, h: n
     ? wideS(c, `M15.8 ${n(y)} L23.2 ${n(y - 0.3)} L23.4 ${n(y + h - 0.3)} L15.9 ${n(y + h)} Z`, y)
     : wide(c, `M14.6 ${n(y)} Q20 ${n(y + 0.7)} 25.4 ${n(y)} L25.5 ${n(y + h)} Q20 ${n(y + h + 0.7)} 14.5 ${n(y + h)} Z`, y);
   const bk = buckle && c.dir === 'front' ? `<rect x="19.1" y="${n(y + 0.05)}" width="1.8" height="${n(h + 0.6)}" rx="0.2" fill="none" stroke="${buckle}" stroke-width="0.35"/>` : '';
-  return { g: 'b', id, d, fill: col, sil: true, line, lw: 0.35, extra: bk };
+  return { g: 'b', id, d, fill: col, sil: true, line, lw: 0.45, extra: bk };
 }
 
 /** すそのふさふさ（スカートのすその形に沿う帯） */
@@ -45,23 +45,23 @@ function hemTrim(c: Ctx, id: string, s: Shades, hem: number, flare: number, h = 
   if (c.dir === 'side') {
     const top = `M${n(25.8 + flare)} ${n(hem - 0.4 - h)} Q18 ${n(hem + 0.8 - h)} ${n(11.0 - flare)} ${n(hem - h)}`;
     const bot = scallop([[n(10.8 - flare), hem + 0.3], [n(14.4 - flare * 0.5), hem + 0.75], [18.2, hem + 0.85], [n(22.0 + flare * 0.5), hem + 0.5], [n(26.0 + flare), hem]].map(([x, y]) => [x, n(y)] as [number, number]), 0.45);
-    return { g: 'b', id, d: wideS(c, `${top} L${n(10.8 - flare)} ${n(hem + 0.3)} ${bot.replace(/^L[\d. ]+/, '')} Z`), fill: s.c, sil: true, line: s.line, lw: 0.4, layers: [[1, `M4 ${n(hem - 0.2)} L36 ${n(hem - 0.6)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
+    return { g: 'b', id, d: wideS(c, `${top} L${n(10.8 - flare)} ${n(hem + 0.3)} ${bot.replace(/^L[\d. ]+/, '')} Z`), fill: s.c, sil: true, line: s.line, lw: 0.5, layers: [[1, `M4 ${n(hem - 0.2)} L36 ${n(hem - 0.6)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
   }
   const x0 = 11.0 - flare, x1 = 29.0 + flare;
   const pts = symPts([[x0, hem + 0.3], [n(13.6 - flare * 0.6), hem + 0.9], [n(16.4 - flare * 0.25), hem + 1.25]].map(([x, y]) => [n(x), n(y)] as [number, number]), [20, n(hem + 1.4)]);
   const d = `M${n(x0 + 0.1)} ${n(hem - h)} Q20 ${n(hem + 1.3 - h)} ${n(x1 - 0.1)} ${n(hem - h)} L${n(x1)} ${n(hem + 0.3)} ${scallop(pts.slice().reverse(), 0.45).replace(/^L[\d. ]+/, '')} Z`;
-  return { g: 'b', id, d: wide(c, d), fill: s.c, sil: true, line: s.line, lw: 0.4, layers: [[1, `M4 ${n(hem)} Q20 ${n(hem + 1.3)} 36 ${n(hem)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
+  return { g: 'b', id, d: wide(c, d), fill: s.c, sil: true, line: s.line, lw: 0.5, layers: [[1, `M4 ${n(hem)} Q20 ${n(hem + 1.3)} 36 ${n(hem)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
 }
 
 /** すその下にのぞく白いフリル（ペチコート）。スカートより先に置く */
 function petticoat(c: Ctx, id: string, s: Shades, hem: number, flare: number): Part {
   const n = f2;
   if (c.dir === 'side') {
-    const pts: [number, number][] = [[n(26.0 + flare), n(hem + 0.2)], [n(22.4 + flare * 0.5), n(hem + 0.9)], [18.6, n(hem + 1.2)], [n(14.6 - flare * 0.5), n(hem + 1.1)], [n(11.0 - flare), n(hem + 0.6)]];
-    return { g: 'b', id, d: wideS(c, `M${n(11.0 - flare)} ${n(hem - 1.4)} L${n(26.0 + flare)} ${n(hem - 1.6)} ${scallop(pts, 0.5)} Z`), fill: s.c, sil: true, line: s.line, lw: 0.35, layers: [[1, `M4 ${n(hem + 0.2)} L36 ${n(hem - 0.2)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
+    const pts: [number, number][] = [[n(26.0 + flare), n(hem + 0.6)], [n(22.4 + flare * 0.5), n(hem + 1.4)], [18.6, n(hem + 1.7)], [n(14.6 - flare * 0.5), n(hem + 1.6)], [n(11.0 - flare), n(hem + 1.0)]];
+    return { g: 'b', id, d: wideS(c, `M${n(11.0 - flare)} ${n(hem - 1.4)} L${n(26.0 + flare)} ${n(hem - 1.6)} ${scallop(pts, 0.5)} Z`), fill: s.c, sil: true, line: s.line, lw: 0.5, layers: [[1, `M4 ${n(hem + 0.2)} L36 ${n(hem - 0.2)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
   }
-  const pts = symPts([[n(11.0 - flare), n(hem + 0.5)], [n(13.4 - flare * 0.6), n(hem + 1.1)], [n(16.2 - flare * 0.25), n(hem + 1.5)]], [20, n(hem + 1.7)]);
-  return { g: 'b', id, d: wide(c, `M${n(11.0 - flare)} ${n(hem - 1.4)} L${n(29.0 + flare)} ${n(hem - 1.4)} ${scallop(pts.slice().reverse(), 0.5)} Z`), fill: s.c, sil: true, line: s.line, lw: 0.35, layers: [[1, `M4 ${n(hem + 0.6)} Q20 ${n(hem + 1.8)} 36 ${n(hem + 0.6)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
+  const pts = symPts([[n(11.0 - flare), n(hem + 0.9)], [n(13.4 - flare * 0.6), n(hem + 1.6)], [n(16.2 - flare * 0.25), n(hem + 2.0)]], [20, n(hem + 2.2)]);
+  return { g: 'b', id, d: wide(c, `M${n(11.0 - flare)} ${n(hem - 1.4)} L${n(29.0 + flare)} ${n(hem - 1.4)} ${scallop(pts.slice().reverse(), 0.5)} Z`), fill: s.c, sil: true, line: s.line, lw: 0.5, layers: [[1, `M4 ${n(hem + 0.6)} Q20 ${n(hem + 1.8)} 36 ${n(hem + 0.6)} L36 ${n(hem + 3)} L4 ${n(hem + 3)} Z`, s.c1]] };
 }
 
 // ---------------------------------------------------------------------
@@ -90,7 +90,21 @@ function bigtee(c: Ctx, col: number): Out {
   const print = c.dir === 'front'
     ? `<g transform="translate(20 ${f2(39.4 + dy)})"><circle cx="-1.7" cy="-1.6" r="0.75" fill="${bear.c}" stroke="${bear.line}" stroke-width="0.25"/><circle cx="1.7" cy="-1.6" r="0.75" fill="${bear.c}" stroke="${bear.line}" stroke-width="0.25"/><ellipse cx="0" cy="0" rx="2.3" ry="1.9" fill="${bear.c}" stroke="${bear.line}" stroke-width="0.25"/><ellipse cx="0" cy="0.6" rx="0.9" ry="0.65" fill="#f4e4cc"/><circle cx="-0.85" cy="-0.4" r="0.24" fill="${bear.line}"/><circle cx="0.85" cy="-0.4" r="0.24" fill="${bear.line}"/><circle cx="0" cy="0.4" r="0.2" fill="${bear.line}"/></g>`
     : '';
-  out.push(['body', torso(c, 'bigtee', s, { loose: 1.14, hem, flare: -0.6, neck: 'crew', boxy: true }, [], print)]);
+  out.push(['body', torso(c, 'bigtee', s, { loose: 1.14, hem, flare: -0.6, neck: 'crew', boxy: true }, [hemBand(c, hem, s, 1.3)], print + hemLine(c, hem, s, 1.3))]);
+  // 肩から落ちる短い袖口（腕は描かない。肩のふくらみの扱い）
+  const cuff = (y: number, x0: number, x1: number): [number, string, string] => [2, `M${x0} ${f2(y)} L${x1} ${f2(y - 0.2)} L${x1} 38 L${x0} 38 Z`, s.c1];
+  if (c.dir === 'side') {
+    out.push(['body', { g: 'b', id: 'teeSleeve', fill: s.c, sil: true, line: s.line, lw: 0.45,
+      d: 'M17.4 30.0 C19.6 29.0 22.2 30.0 22.4 32.4 L22.8 35.4 Q19.8 36.0 16.8 35.4 L17.0 32.6 C17.0 31.4 17.1 30.6 17.4 30.0 Z',
+      layers: [[1, 'M16 33 Q19.6 34 23 32.8 L23 37 L16 37 Z', s.c1], cuff(34.4, 16, 23.4)],
+      extra: `<path d="M16.9 34.4 Q19.8 34.9 22.7 34.2" stroke="${s.line}" stroke-width="0.3" fill="none"/>` }]);
+  } else {
+    const W = (d: string) => c.xform(d, 20, 32, c.bv(0.97, 1, 1.06), 1);
+    out.push(['body', { g: 'b', id: 'teeSleeve', fill: s.c, sil: true, pair: true, line: s.line, lw: 0.45,
+      d: W('M16.6 29.5 C14.0 29.5 12.0 30.8 11.4 33.2 L10.8 35.8 Q12.6 36.4 14.4 36.0 L14.8 33.8 C15.0 32.2 15.8 31.0 17.0 30.3 Z'),
+      layers: [[1, 'M13.8 31.4 Q13.2 34 13.6 37 L16 37 L16 31.4 Z', s.c1], cuff(35.0, 10, 15)],
+      extra: `<path d="${W('M10.95 35.0 Q12.7 35.6 14.55 35.2')}" stroke="${s.line}" stroke-width="0.3" fill="none"/>` }]);
+  }
   const neck = c.dir === 'front' ? 'M16.4 29.2 Q20 31.4 23.6 29.2 L23.8 30.0 Q20 32.2 16.2 30.0 Z'
     : c.dir === 'back' ? 'M16.4 29.0 Q20 29.6 23.6 29.0 L23.8 29.8 Q20 30.4 16.2 29.8 Z'
     : 'M17.8 28.8 L21.8 28.8 L22.1 29.8 L17.6 30.0 Z';
@@ -131,17 +145,16 @@ function maid(c: Ctx, col: number): Out {
   const out: Out = [['leg', kneeSocks(c, WHITE_SOCK)], ['foot', shoes(c, shades(0x1e1a22))]];
   out.push(['body', torso(c, 'maidTop', s, { loose: 1.04, hem: 40.0, neck: 'high' })]);
   out.push(['body', petticoat(c, 'maidPetti', WHITE, hem, flare)]);
-  out.push(['body', skirtPart(c, 'maidSkirt', s, hem, flare)]);
+  out.push(['body', { ...skirtPart(c, 'maidSkirt', s, hem, flare), extra: '' }]);
   out.push(['body', puffs(c, 'maidPuff', s, WHITE.c)]);
   const dy = c.bustDrop();
   const n = f2;
   if (c.dir === 'front') {
     // エプロンのスカート（フリルのすそ）と胸当て
     const apron = wide(c, `M15.6 ${WAIST - 0.4} L24.4 ${WAIST - 0.4} L25.8 45.2 ${scallop(symPts([[14.2, 45.2], [16.2, 45.8], [18.2, 46.1]], [20, 46.2]).reverse(), 0.45).replace(/^L[\d. ]+/, '')} Z`);
-    out.push(['body', { g: 'b', id: 'apron', d: apron, fill: WHITE.c, sil: true, line: WHITE.line, lw: 0.35, layers: [[1, 'M21.4 38 Q23.6 41.4 24.0 47 L27 47 L27 38 Z', WHITE.c1]] }]);
-    const bib = `M17.0 ${n(34.4 + dy)} Q20 ${n(34.0 + dy)} 23.0 ${n(34.4 + dy)} L23.4 ${WAIST} L16.6 ${WAIST} Z`;
-    const frill = (x: number) => `M${x} ${n(34.0 + dy)} ${Array.from({ length: 5 }, (_, i) => { const y0 = 34.0 + dy + (i * (WAIST - 34.0 - dy)) / 5; const y1 = 34.0 + dy + ((i + 1) * (WAIST - 34.0 - dy)) / 5; return `Q${n(x + (x < 20 ? -0.9 : 0.9))} ${n((y0 + y1) / 2)} ${x} ${n(y1)}`; }).join(' ')}`;
-    out.push(['body', { g: 'b', id: 'apronBib', d: bib, fill: WHITE.c, line: WHITE.line, lw: 0.35, extra: `<path d="${frill(16.8)} ${frill(23.2)}" fill="none" stroke="${WHITE.line}" stroke-width="0.3"/>`, raw: `<path d="${frill(16.8)} ${frill(23.2)}" fill="none" stroke="${WHITE.c}" stroke-width="0.8" stroke-linecap="round"/>` }]);
+    out.push(['body', { g: 'b', id: 'apron', d: apron, fill: WHITE.c, sil: true, line: WHITE.line, lw: 0.5, layers: [[1, 'M21.4 38 Q23.6 41.4 24.0 47 L27 47 L27 38 Z', WHITE.c1]] }]);
+    const bib = `M16.4 ${n(34.4 + dy)} Q20 ${n(33.8 + dy)} 23.6 ${n(34.4 + dy)} L23.2 ${WAIST} L16.8 ${WAIST} Z`;
+    out.push(['body', { g: 'b', id: 'apronBib', d: bib, fill: WHITE.c, sil: true, line: WHITE.line, lw: 0.5 }]);
     out.push(['body', beltPart(c, 'apronBand', WHITE.c, WHITE.line, WAIST - 0.7, 0.9)]);
   } else if (c.dir === 'back') {
     out.push(['body', rawPart('apronStraps', `<path d="M17.0 29.8 L22.6 ${WAIST - 0.4} M23.0 29.8 L17.4 ${WAIST - 0.4}" stroke="${WHITE.line}" stroke-width="1.3"/><path d="M17.0 29.9 L22.6 ${WAIST - 0.5} M23.0 29.9 L17.4 ${WAIST - 0.5}" stroke="${WHITE.c}" stroke-width="0.8"/>`)]);
@@ -149,7 +162,7 @@ function maid(c: Ctx, col: number): Out {
     out.push(['body', rawPart('apronBow', bow(20, WAIST - 0.2, 2.8, WHITE) + `<path d="M19.4 ${WAIST + 0.2} L18.2 ${WAIST + 4.2} L19.2 ${WAIST + 3.8} Z M20.6 ${WAIST + 0.2} L21.8 ${WAIST + 4.2} L20.8 ${WAIST + 3.8} Z" fill="${WHITE.c}" stroke="${WHITE.line}" stroke-width="0.3"/>`)]);
   } else {
     const apron = wideS(c, `M20.6 ${WAIST - 0.6} L23.4 ${WAIST - 0.9} L25.6 45.2 ${scallop([[25.6, 45.2], [24.0, 45.9], [22.2, 46.2], [20.6, 46.2]], 0.45).replace(/^L[\d. ]+/, '')} Z`);
-    out.push(['body', { g: 'b', id: 'apronS', d: apron, fill: WHITE.c, sil: true, line: WHITE.line, lw: 0.35 }]);
+    out.push(['body', { g: 'b', id: 'apronS', d: apron, fill: WHITE.c, sil: true, line: WHITE.line, lw: 0.5 }]);
     out.push(['body', beltPart(c, 'apronBandS', WHITE.c, WHITE.line, WAIST - 0.7, 0.9)]);
     out.push(['body', rawPart('apronBowS', `<g transform="translate(15.6 ${WAIST - 0.2}) scale(0.5 1) translate(-15.6 ${-(WAIST - 0.2)})">${bow(15.6, WAIST - 0.2, 2.4, WHITE)}</g>`)]);
   }
@@ -255,11 +268,8 @@ function wedding(c: Ctx, col: number): Out {
   const edge = c.dir === 'side' ? `M0 ${n(topY + 0.6)} L40 ${n(topY - 0.4)}` : neck.split(' L40 41')[0].replace(/L40 41.*$/, '');
   out.push(['body', bodyPaint(c, 'weddingBodice', s, [[3, neck, s.c], [1, c.dir === 'side' ? 'M8 29 Q18.2 33 17.8 38.4 L8 41 Z' : 'M23 30 Q25.6 35 24.2 41 L34 41 L34 29 Z', s.c1]], edge, [[topY - 1.4, 41]])]);
   // スカート（下からフリルの段を重ねる）
-  out.push(['body', petticoat(c, 'weddingPetti', s, hem - 0.4, flare + 0.4)]);
-  const sk = skirtPart(c, 'weddingSkirt', s, hem - 0.6, flare);
-  out.push(['body', sk]);
-  out.push(['body', hemTrim(c, 'weddingTier1', s, 45.4, flare * 0.55, 1.4)]);
-  out.push(['body', hemTrim(c, 'weddingTier2', s, 41.8, flare * 0.15, 1.0)]);
+  out.push(['body', { ...skirtPart(c, 'weddingSkirt', s, hem - 0.6, flare), extra: '' }]);
+  out.push(['body', hemTrim(c, 'weddingTier', s, 44.8, flare * 0.5, 1.6)]);
   if (c.dir !== 'side') out.push(['body', puffs(c, 'weddingPuff', s, undefined, 2.2)]);
   out.push(['body', beltPart(c, 'weddingSash', s.c1, s.line, WAIST - 0.8, 0.9)]);
   if (c.dir === 'back') out.push(['body', rawPart('weddingBow', bow(20, WAIST - 0.4, 3.4, s) + `<path d="M19.2 ${WAIST} L17.6 ${WAIST + 6} L19.0 ${WAIST + 5.4} Z M20.8 ${WAIST} L22.4 ${WAIST + 6} L21.0 ${WAIST + 5.4} Z" fill="${s.c}" stroke="${s.line}" stroke-width="0.3"/>`)]);
@@ -276,19 +286,19 @@ function santa(c: Ctx, col: number): Out {
   const out: Out = [['foot', boots(c, s)]];
   // ブーツの白いふち
   out.push(['foot', c.dir === 'side'
-    ? { g: 'b', id: 'bootFur', d: 'M16.8 49.9 Q18.8 49.5 20.6 49.9 L20.7 51.2 Q18.7 51.6 16.7 51.2 Z', fill: fur.c, sil: true, line: fur.line, lw: 0.35 }
-    : { g: 'b', id: 'bootFur', d: 'M15.0 49.9 Q17.3 49.5 19.8 49.9 L19.9 51.2 Q17.3 51.6 14.9 51.2 Z', fill: fur.c, sil: true, pair: true, line: fur.line, lw: 0.35 }]);
+    ? { g: 'b', id: 'bootFur', d: 'M16.8 49.9 Q18.8 49.5 20.6 49.9 L20.7 51.2 Q18.7 51.6 16.7 51.2 Z', fill: fur.c, sil: true, line: fur.line, lw: 0.5 }
+    : { g: 'b', id: 'bootFur', d: 'M15.0 49.9 Q17.3 49.5 19.8 49.9 L19.9 51.2 Q17.3 51.6 14.9 51.2 Z', fill: fur.c, sil: true, pair: true, line: fur.line, lw: 0.5 }]);
   const dy = c.bustDrop();
   const balls = c.dir === 'front' ? [33.8 + dy * 0.6, 36.2 + dy * 0.3].map((y) => `<circle cx="20" cy="${f2(y)}" r="0.65" fill="${fur.c}" stroke="${fur.line}" stroke-width="0.25"/>`).join('') : '';
   out.push(['body', torso(c, 'santaTop', s, { loose: 1.06, hem: 40.0, neck: 'high' }, [], balls)]);
-  out.push(['body', skirtPart(c, 'santaSkirt', s, hem, flare)]);
-  out.push(['body', hemTrim(c, 'santaHemFur', fur, hem, flare, 1.6)]);
+  out.push(['body', { ...skirtPart(c, 'santaSkirt', s, hem, flare), extra: '' }]);
+  out.push(['body', hemTrim(c, 'santaHemFur', fur, hem, flare, 2.0)]);
   out.push(['body', beltPart(c, 'santaBelt', '#2a2228', '#140c10', WAIST - 0.8, 1.2, GOLD)]);
   // ふさふさの襟
   const collar = c.dir === 'front' ? `M15.6 29.0 Q20 30.0 24.4 29.0 Q25.6 30.6 24.8 31.6 ${scallop([[24.8, 31.6], [22.4, 32.2], [20, 32.4], [17.6, 32.2], [15.2, 31.6]], 0.4).replace(/^L[\d. ]+/, '')} Q14.4 30.6 15.6 29.0 Z`
     : c.dir === 'back' ? `M15.6 28.8 Q20 28.4 24.4 28.8 Q25.6 30.4 24.8 31.4 ${scallop([[24.8, 31.4], [22.4, 31.8], [20, 32.0], [17.6, 31.8], [15.2, 31.4]], 0.4).replace(/^L[\d. ]+/, '')} Q14.4 30.4 15.6 28.8 Z`
     : `M17.2 28.6 L22.2 28.6 Q23.6 30.2 23.0 31.2 ${scallop([[23.0, 31.2], [20.8, 31.6], [18.6, 31.4], [16.8, 30.8]], 0.4).replace(/^L[\d. ]+/, '')} Q16.6 29.6 17.2 28.6 Z`;
-  out.push(['body', { g: 'b', id: 'santaCollar', d: collar, fill: fur.c, sil: true, line: fur.line, lw: 0.35, layers: [[1, 'M10 31.2 Q20 32.6 30 31.2 L30 33 L10 33 Z', fur.c1]] }]);
+  out.push(['body', { g: 'b', id: 'santaCollar', d: collar, fill: fur.c, sil: true, line: fur.line, lw: 0.5, layers: [[1, 'M10 31.2 Q20 32.6 30 31.2 L30 33 L10 33 Z', fur.c1]] }]);
   return out;
 }
 
