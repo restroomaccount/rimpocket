@@ -14,6 +14,8 @@ const WHITE = shades(0xf6f4ee);
 const INNER = shades(0x2c2a34);
 const BLACK_SHOE = shades(0x2a2430);
 const n = f2;
+/** 閉じた形を左右反転（向きは変えない。M・L・Q・C の絶対座標だけの線） */
+const flipX = (d: string) => { let i = 0; return d.replace(/-?[\d.]+/g, (m) => (i++ % 2 === 0 ? String(n(40 - +m)) : m)); };
 
 // ---------------------------------------------------------------------
 // 体の線を y でたどる道具（C だけの線を細かい点にして、y の位置の x を求める）
@@ -107,7 +109,7 @@ function trunks(c: Ctx, col: number): Out {
     const L = leftX(c, 1.08);
     const x0 = L(wy + 1.2) + 0.5, x1 = L(42.6) - 0.6 + 0.45;
     const one = `M${n(x0)} ${n(wy + 1.0)} L${n(x0 + 0.7)} ${n(wy + 1.0)} L${n(x1 + 0.7)} ${n(hem + 0.4)} L${n(x1 - 0.1)} ${n(hem + 0.4)} Z`;
-    stripe = `${one} ${c.mirrorRev(one).replace(/^M/, 'M')}`;
+    stripe = `${one} ${flipX(one)}`;
   }
   const cord = c.dir === 'front'
     ? `<path d="M19.3 ${n(wy + 0.5)} Q19.0 ${n(wy + 1.8)} 18.6 ${n(wy + 2.6)} M20.7 ${n(wy + 0.5)} Q21.0 ${n(wy + 1.8)} 21.5 ${n(wy + 2.4)} M19.3 ${n(wy + 0.5)} Q20 ${n(wy + 1.0)} 20.7 ${n(wy + 0.5)}" stroke="${WHITE.c}" stroke-width="0.35" fill="none" stroke-linecap="round"/>`
@@ -136,9 +138,10 @@ function tankTop(c: Ctx, col: number): Out {
     const left = range(34.6, hem).map((y) => `L${n(X(y))} ${n(y)}`).join(' ');
     const hx = X(hem) - 0.3;
     const lpath = `M17.8 29.5 L15.6 29.7 Q15.4 33.2 ${n(X(34.6))} 34.6 ${left} L${n(hx)} ${n(hem)}`;
-    const right = c.mirrorRev(lpath).replace(/^M/, 'L');
+    // 右側は点を左右反転して逆順にたどる（mirrorRev は Q と L のまじった線を正しく反転できない）
+    const rightUp = range(34.6, hem).reverse().map((y) => `L${n(40 - X(y))} ${n(y)}`).join(' ');
     const neckY = c.dir === 'front' ? 33.4 : 31.2;
-    d = `${lpath} Q20 ${n(hem + 0.8)} ${n(40 - hx)} ${n(hem)} ${right.replace(/^L[\d. -]+?(?= L)/, '')} Q20 ${neckY} 17.8 29.5 Z`;
+    d = `${lpath} Q20 ${n(hem + 0.8)} ${n(40 - hx)} ${n(hem)} ${rightUp} Q24.6 33.2 24.4 29.7 L22.2 29.5 Q20 ${neckY} 17.8 29.5 Z`;
     shade = c.xform('M21.6 30 Q24.6 35 23.8 39.4 Q24.4 42 24.2 46 L34 46 L34 29 Z', 20, 40, L, 1);
     rib = `M22.2 29.5 Q20 ${neckY} 17.8 29.5 M15.6 29.7 Q15.4 33.2 ${n(X(34.6))} 34.6 M24.4 29.7 Q24.6 33.2 ${n(40 - X(34.6))} 34.6`;
   }
@@ -177,7 +180,7 @@ function longcoat(c: Ctx, col: number): Out {
       + `<path d="${folds}" stroke="${s.c1}" stroke-width="0.4" fill="none" stroke-linecap="round"/>${btn}<rect x="19.6" y="37.7" width="1.8" height="1.9" fill="none" stroke="${s.c2}" stroke-width="0.35"/>`)]);
     // 大きな襟（左右。右が上に重なる）
     const lap = 'M16.8 28.8 Q15.0 29.0 14.0 30.0 L15.6 31.2 L14.8 32.0 Q17.2 34.4 20.0 35.8 L20.4 35.0 Q18.0 32.2 17.4 29.6 Z';
-    for (const [id, dd] of [['lapelL', lap], ['lapelR', c.mirrorRev(lap)]] as const) {
+    for (const [id, dd] of [['lapelL', lap], ['lapelR', flipX(lap)]] as const) {
       out.push(['body', { g: 'b', id, d: dd, fill: s.c, sil: true, line: s.line, lw: 0.4, layers: [[1, id === 'lapelL' ? 'M14 31 L20 36 L14 36 Z' : 'M26 31 L20 36 L26 36 Z', s.c1]] }]);
     }
   } else if (c.dir === 'back') {
