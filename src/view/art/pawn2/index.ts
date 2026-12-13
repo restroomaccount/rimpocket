@@ -101,6 +101,10 @@ export interface Part {
   sil?: boolean;
   /** 部品の形で切り抜いて重ねる塗り（影・ハイライト）。[段, d, 色]。段 1/2 は影、0 はハイライト */
   layers?: [number, string, string][];
+  /** この形の中だけ描く（頭・体の座標。tf の外にかける） */
+  cut?: string;
+  /** cut の境目に、形の中だけ引く線（帽子の穴の縁） */
+  cutEdge?: string;
   /** 内側の線の色（省略で INK） */
   line?: string;
   lw?: number;
@@ -480,13 +484,20 @@ function tuftLayers(x0: number, x1: number, yTip: number): [number, string, stri
     [2, `M${n2(x0 - 4)} ${n2(yTip - 3.4)} Q${n2(mid)} ${n2(yTip - 1.6)} ${n2(x1 + 4)} ${n2(yTip - 3.4)} L${n2(x1 + 4)} ${n2(yTip + 3)} L${n2(x0 - 4)} ${n2(yTip + 3)} Z`, PAL.hair2],
   ];
 }
-/** 結び目のリボン（差し色）。外側の輪郭も付く部品 */
+/** 結び目のリボン（差し色）。丸い輪2つ・結び目・短い垂れ。外側の輪郭も付く部品（区切り5-6で作り直し。結び目の向き rot は少しだけ傾けるのに使い、輪はいつも横に開く） */
 function hairTie(id: string, x: number, y: number, rot = 0, sc = 1): Part {
-  const d = `M${n2(x - 2.4)} ${n2(y - 1.3)} L${n2(x)} ${n2(y)} L${n2(x - 2.4)} ${n2(y + 1.3)} Z M${n2(x + 2.4)} ${n2(y - 1.3)} L${n2(x)} ${n2(y)} L${n2(x + 2.4)} ${n2(y + 1.3)} Z`
-    + ` M${n2(x - 0.8)} ${n2(y)} A0.8 0.8 0 1 0 ${n2(x + 0.8)} ${n2(y)} A0.8 0.8 0 1 0 ${n2(x - 0.8)} ${n2(y)} Z`;
+  const P = (dx: number, dy: number) => `${n2(x + dx)} ${n2(y + dy)}`;
+  const loop = (k: number) => `M${P(0, 0)} C${P(k * 0.9, -2.0)} ${P(k * 3.2, -2.5)} ${P(k * 3.6, -1.1)} C${P(k * 3.9, 0.3)} ${P(k * 2.6, 1.7)} ${P(0, 0)} Z`;
+  const tail = (k: number) => `M${P(k * 0.3, 0.3)} L${P(k * 1.7, 3.0)} L${P(k * 1.0, 2.7)} L${P(k * 0.6, 3.3)} L${P(k * -0.1, 0.6)} Z`;
+  const knot = `M${P(-0.75, 0)} A0.75 0.9 0 1 0 ${P(0.75, 0)} A0.75 0.9 0 1 0 ${P(-0.75, 0)} Z`;
+  const d = `${tail(-1)} ${tail(1)} ${loop(-1)} ${loop(1)} ${knot}`;
   return {
-    g: 'h', id, d, fill: PAL.ribbon, sil: true, line: PAL.ribbon1, lw: 0.3, tf: `translate(${x} ${y}) rotate(${rot}) scale(${n2(1.3 * sc)}) translate(${-x} ${-y})`,
-    layers: [[1, `M${n2(x - 3)} ${n2(y + 0.3)} L${n2(x + 3)} ${n2(y + 0.3)} L${n2(x + 3)} ${n2(y + 2)} L${n2(x - 3)} ${n2(y + 2)} Z`, PAL.ribbon1]],
+    g: 'h', id, d, fill: PAL.ribbon, sil: true, line: PAL.ribbon1, lw: 0.35, tf: `translate(${x} ${y}) rotate(${n2(rot * 0.2)}) scale(${n2(1.5 * sc)}) translate(${-x} ${-y})`,
+    layers: [
+      [1, `M${P(-4, 0.4)} Q${P(0, 1.6)} ${P(4, 0.4)} L${P(4, 4)} L${P(-4, 4)} Z`, PAL.ribbon1],
+      [1, `M${P(-1.4, -1.2)} Q${P(0, 0.2)} ${P(1.4, -1.2)} L${P(1.2, 1.0)} L${P(-1.2, 1.0)} Z`, PAL.ribbon1],
+    ],
+    extra: `<path d="M${P(-1.0, -0.3)} Q${P(-2.2, -0.9)} ${P(-3.0, -0.9)} M${P(1.0, -0.3)} Q${P(2.2, -0.9)} ${P(3.0, -0.9)}" stroke="${PAL.ribbon1}" stroke-width="0.3" fill="none" stroke-linecap="round"/><path d="${knot}" fill="${PAL.ribbon}" stroke="${PAL.ribbon1}" stroke-width="0.3"/>`,
   };
 }
 
@@ -1346,7 +1357,10 @@ function dressUp(ps: Part[], dir: 'front' | 'side' | 'back', wear: string[]): Pa
   const ws = wear.filter((k) => PAWN2_WEAR[k]).sort((a, b) => PAWN2_WEAR[a].layer - PAWN2_WEAR[b].layer);
   if (!ws.length) return ps;
   const ctx = wearCtx(dir);
-  const by: Record<Anchor, Part[]> = { behind: [], leg: [], foot: [], body: [] };
+  const by: Record<Anchor, Part[]> = { behind: [], leg: [], foot: [], body: [], head: [] };
+  const hats = ws.map((k) => PAWN2_WEAR[k].hat).filter((h): h is NonNullable<typeof h> => !!h);
+  // 帽子をかぶるとアホ毛は隠れる（花かんむりなど、残す物もある）
+  if (hats.some((h) => !h.ahoge)) ps = ps.filter((p) => p.id !== 'aho');
   // 服に光沢は付けない（ユーザー決定）: ハイライトの段（0）を外す
   for (const k of ws) for (const [a, p] of PAWN2_WEAR[k].draw(ctx, GEAR_BY_KEY[k]?.color ?? 0x2a2430)) by[a].push({ ...p, layers: p.layers?.filter(([lv]) => lv !== 0) });
   const out: Part[] = [];
@@ -1365,6 +1379,25 @@ function dressUp(ps: Part[], dir: 'front' | 'side' | 'back', wear: string[]): Pa
       if (p.id === 'foot') out.push(...by.foot);
     }
     if (p.id === bodyId) out.push(...by.body);
+  }
+  if (by.head.length) {
+    // 帽子は頭の髪の上（頭の部品の最後のあと）。耳は帽子の穴から出す: 耳を帽子の上に描き直し、付け根を透明にしてなじませる
+    let i = out.length - 1;
+    while (i > 0 && (out[i].g ?? 'b') !== 'h') i--;
+    const eh = hats.find((h) => h.ears);
+    const y = eh?.earY ?? 9.6;
+    const cut = `M-20 -30 L60 -30 L60 ${y} Q20 ${y + 1.2} -20 ${y} Z`;
+    // 垂れ耳は頭の横に垂れるので、切らずに帽子の上へ出すだけ
+    const droop = !!EARS[LOOK.ear]?.droop;
+    const dx = dir === 'side' || droop ? 0 : eh?.earDx ?? 0;
+    const sh = `translate(${-dx} 0)`;
+    const isEar = (p: Part) => /^(ear|tuft)/.test(p.id);
+    const ears = eh ? out.filter(isEar).map((p) => ({
+      ...p, fade: undefined, ...(droop ? {} : { cut, cutEdge: `M-20 ${y} Q20 ${y + 1.2} 60 ${y}` }),
+      tf: !dx ? p.tf : p.tf?.startsWith(MIRROR) ? `${MIRROR} ${sh} ${p.tf.slice(MIRROR.length)}` : withTf(sh, p.tf),
+    })) : [];
+    out.splice(i + 1, 0, ...by.head, ...ears);
+    if (eh) return out.filter((p, k) => !(isEar(p) && k <= i));
   }
   return out;
 }
@@ -1398,7 +1431,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     return inG(g, `<g fill="${fill}" stroke="${fill}" stroke-width="${(w / GK[g]).toFixed(2)}" stroke-linejoin="round">${d}</g>`);
   };
   let b = '<defs>';
-  for (const p of ps) b += `<clipPath id="c-${p.id}"><path d="${p.d}"/></clipPath>`;
+  for (const p of ps) b += `<clipPath id="c-${p.id}"><path d="${p.d}"/></clipPath>${p.cut ? `<clipPath id="k-${p.id}"><path d="${p.cut}"/></clipPath>` : ''}`;
   for (const p of ps) {
     if (!p.fade) continue;
     const [ax, ay, bx, by] = p.fade.map(fx);
@@ -1417,7 +1450,11 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     if (p.stroke !== '') s += `<path d="${p.stroke ?? p.d}" fill="none" stroke="${p.line ?? INK}" stroke-width="${((p.lw ?? 0.55) / GK[g]).toFixed(2)}" stroke-linejoin="round"/>`;
     if (p.raw) s += p.raw;
     if (p.fade) s = `<g mask="url(#fm-${p.id})">${s}</g>`;
-    b += inG(g, tfG(p, p.pair ? both(s) : s));
+    const one = tfG(p, p.pair ? both(s) : s);
+    const edge = p.cutEdge
+      ? `<clipPath id="ke-${p.id}"><path d="${p.d}"${p.tf ? ` transform="${p.tf}"` : ''}/></clipPath><path d="${p.cutEdge}" clip-path="url(#ke-${p.id})" fill="none" stroke="${INK}" stroke-width="${(0.7 / GK[g]).toFixed(2)}"/>`
+      : '';
+    b += inG(g, p.cut ? `<g clip-path="url(#k-${p.id})">${one}</g>${edge}` : one);
   }
   // 顔のパーツ（頭）と胸のリボン（体）
   if (dir === 'front') {

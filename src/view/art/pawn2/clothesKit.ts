@@ -5,7 +5,8 @@ import { mix } from '../svg';
 import type { Part } from './index';
 
 export type Dir = 'front' | 'side' | 'back';
-export type Anchor = 'behind' | 'leg' | 'foot' | 'body';
+/** behind=脚の後ろ / leg=靴下 / foot=靴 / body=胴の上 / head=頭の髪の上（帽子。部品は頭の座標 g:'h'） */
+export type Anchor = 'behind' | 'leg' | 'foot' | 'body' | 'head';
 
 /** 服を描くための素体の形と道具（index.ts が渡す） */
 export interface Ctx {
@@ -48,6 +49,8 @@ export interface WearArt {
   /** 重ね順（下着0 < 靴下1 < 靴2 < 下3 < 上4 < ワンピース5 < 外套6 < 飾り7 < 防具8） */
   layer: number;
   draw(c: Ctx, color: number): Out;
+  /** 頭にかぶる物: ears = 耳を帽子の上に描き直す（穴から出す。earY より上だけ見せる＝帽子の穴の高さ。earDx だけ外へずらす）、ahoge = アホ毛を残す */
+  hat?: { ears: boolean; ahoge: boolean; earY?: number; earDx?: number };
 }
 
 export const f2 = (v: number) => +v.toFixed(2);
