@@ -1,12 +1,11 @@
 /**
  * 装飾・防具（区切り5-7）: マフラー・日傘・胴着・レザーアーマー・鎧。参考 `docs/ref/apparel-acc.jpg`（首の詰まりは直した）。
- * - 日傘は肩にかつぐ（手は描かない。柄の下の端は体に隠れる）。正面・横は体と頭の後ろ、後ろ姿では手前に描く。
+ * - 日傘は肩にかつぐ（手は描かない。柄の下の端は体に隠れる）。どの向きでも頭と耳より手前に描く。
  * - 防具は徴兵中だけ描く。色は材質の色（index.ts が「キー:材質」から決める）。鎧は胸と肩だけ、どの材質も同じ形。
  */
 import type { Part } from './index';
-import { shades, f2, rawPart, type Ctx, type Out, type WearArt } from './clothesKit';
-import { torso } from './clothesTop';
-import { puffs } from './clothesDress';
+import { shades, f2, rawPart, type Shades, type Ctx, type Out, type WearArt } from './clothesKit';
+import { torso, torsoShape } from './clothesTop';
 
 const W = (c: Ctx, d: string, cy = 34) => c.xform(d, c.dir === 'side' ? 19.4 : 20, cy, c.bv(0.95, 1, 1.08), 1);
 
@@ -50,10 +49,10 @@ function parasol(c: Ctx, col: number): Out {
   const lace = '#fbf8f2';
   const wood = shades(0x8a6a4a);
   const front = c.dir === 'front', side = c.dir === 'side';
-  const [cx, cy, rot] = front ? [8.4, 11.6, -26] : side ? [7.6, 12.6, -30] : [31.6, 11.6, 26];
-  const r = 7.4;
+  const [cx, cy, rot] = front ? [9.6, 10.6, -13] : side ? [7.4, 11.4, -27] : [30.4, 10.6, 13];
+  const r = 9.2;
   // 柄: 傘の中心から下へ（傘の傾きに合わせる）。肩の上で体に隠れる
-  const L = front || side ? 21 : 15;
+  const L = side ? 22.4 : 21.4; // 柄の下の端は肩の上
   const n = 6;
   const xs = Array.from({ length: n + 1 }, (_, i) => cx - r + (2 * r * i) / n);
   const dome = `M${f2(cx - r)} ${f2(cy)} C${f2(cx - r)} ${f2(cy - r * 0.62)} ${f2(cx - r * 0.55)} ${f2(cy - r * 0.86)} ${f2(cx)} ${f2(cy - r * 0.88)} C${f2(cx + r * 0.55)} ${f2(cy - r * 0.86)} ${f2(cx + r)} ${f2(cy - r * 0.62)} ${f2(cx + r)} ${f2(cy)}`;
@@ -70,78 +69,140 @@ function parasol(c: Ctx, col: number): Out {
       extra: `<path d="${ribs}" stroke="${s.c1}" stroke-width="0.35" fill="none"/><path d="M${f2(cx - r)} ${f2(cy - 0.4)} L${f2(cx + r)} ${f2(cy - 0.4)}" stroke="${s.line}" stroke-width="0.25" stroke-dasharray="0.4 0.4"/>` },
     rawPart('parasolTip', `<g transform="${tf}"><path d="M${f2(cx)} ${f2(cy - r * 0.88)} L${f2(cx)} ${f2(cy - r * 0.88 - 1.4)}" stroke="${wood.line}" stroke-width="0.9" stroke-linecap="round"/><circle cx="${f2(cx)}" cy="${f2(cy - r * 0.88 - 1.5)}" r="0.55" fill="${wood.c}" stroke="${wood.line}" stroke-width="0.25"/></g>`),
   ];
-  // 正面・横: 体と頭の後ろ。後ろ姿: いちばん手前（頭の髪の上の場所に置く）
-  return parts.map((p) => [front || side ? 'behind' : 'head', p] as [Out[number][0], Part]);
+  // どの向きでも頭と耳より手前
+  return parts.map((p) => ['head', p] as [Out[number][0], Part]);
 }
 
 // ---------------------------------------------------------------------
 // 防具（徴兵中だけ）
 // ---------------------------------------------------------------------
 
-/** 胴着: 打ち合わせの袖なしの上着（えりの合わせ・黒い帯）。材質の色 */
-function coat(c: Ctx, col: number): Out {
-  const s = shades(col);
-  const blk = shades(0x2a2228);
-  const dy = c.bustDrop();
-  const hem = 42.2;
-  const belt = c.dir === 'side' ? 'M4 37.6 L36 37.2 L36 38.9 L4 39.3 Z' : 'M4 37.8 Q20 38.6 36 37.8 L36 39.5 Q20 40.3 4 39.5 Z';
-  const lapel = c.dir === 'front'
-    ? `<path d="M16.2 29.4 L${f2(21.4)} ${f2(37.8)} M23.8 29.4 L${f2(20.6)} ${f2(33.6 + dy * 0.5)}" stroke="${s.line}" stroke-width="0.35" fill="none"/><path d="M16.6 29.4 L21.6 37.6" stroke="${s.c1}" stroke-width="1.1" fill="none" opacity="0.8"/>`
-    : c.dir === 'side' ? `<path d="M20.4 29.4 Q${f2(22.6 + dy * 0.4)} 33 ${f2(22.4 + dy * 0.3)} 37.4" stroke="${s.line}" stroke-width="0.35" fill="none"/>` : '';
-  const out: Out = [['body', torso(c, 'coatGi', s, { loose: 1.1, hem, neck: c.dir === 'front' ? 'v' : 'high' }, [[3, belt, blk.c]],
-    lapel + `<path d="${c.dir === 'side' ? 'M4 37.6 L36 37.2 M4 39.3 L36 38.9' : 'M4 37.8 Q20 38.6 36 37.8 M4 39.5 Q20 40.3 4 39.5'}" stroke="${blk.line}" stroke-width="0.3" fill="none"/>`)]];
-  // 帯の結び目とたれ
-  if (c.dir === 'front') out.push(['body', rawPart('giKnot', `<path d="M21.0 38.6 L20.2 42.4 L21.2 42.6 L21.8 39.0 Z M22.0 38.6 L23.4 42.2 L24.2 41.8 L22.6 38.6 Z" fill="${blk.c}" stroke="${blk.line}" stroke-width="0.3"/><rect x="20.6" y="37.9" width="2.0" height="1.6" rx="0.4" fill="${blk.c}" stroke="${blk.line}" stroke-width="0.3"/>`)]);
+/** 防具の胴: 体の線に沿わず、肩から腰へまっすぐ落ちる殻。胸のふくらみは描かない（厚みのある板に見せる） */
+function shell(c: Ctx, id: string, s: Shades, loose: number, hem: number, extraLayers: [number, string, string][] = [], extra = ''): Part {
+  let { d } = torsoShape(c, { loose, hem, boxy: true, neck: 'crew' });
+  const side = c.dir === 'side';
+  if (side) {
+    // 横: 胸のふくらみに沿わず、いちばん前と後ろの間をまっすぐな板でつなぐ
+    const pts = (d.match(/-?[\d.]+/g) ?? []).map(Number);
+    let fx = 0, bx = 99;
+    for (let i = 0; i + 1 < pts.length; i += 2) if (pts[i + 1] > 30.5 && pts[i + 1] < hem) { fx = Math.max(fx, pts[i]); bx = Math.min(bx, pts[i]); }
+    fx += 0.3; bx -= 0.2;
+    d = `M17.2 29.0 L21.8 29.0 Q${f2(fx)} 29.8 ${f2(fx)} 33.6 L${f2(fx - 0.3)} ${f2(hem)} Q19.4 ${f2(hem + 0.8)} ${f2(bx)} ${f2(hem)} L${f2(bx + 0.2)} 32.4 Q${f2(bx + 0.4)} 29.6 17.2 29.0 Z`;
+  }
+  const layers: [number, string, string][] = side
+    ? [[1, 'M6 29 Q16.6 32 16.4 38 L16.4 50 L6 50 Z', s.c1]]
+    : [[1, c.xform('M22.4 30 Q25.4 35 25.0 50 L34 50 L34 29 Z', 20, 40, loose, 1), s.c1]];
+  // すその厚み（下の縁の帯）
+  layers.push([2, side ? `M4 ${f2(hem - 1.1)} L36 ${f2(hem - 1.4)} L36 ${f2(hem + 2)} L4 ${f2(hem + 2)} Z` : `M4 ${f2(hem - 1.1)} Q20 ${f2(hem - 0.3)} 36 ${f2(hem - 1.1)} L36 ${f2(hem + 2)} L4 ${f2(hem + 2)} Z`, s.c2]);
+  return { g: 'b', id, d, fill: s.c, sil: true, line: s.line, lw: 0.5, layers: [...layers, ...extraLayers], extra };
+}
+
+/** 草摺り（腰から下がる板・革の帯）。正面・後ろは横に並べる、横は1枚 */
+function tassets(c: Ctx, id: string, s: Shades, top: number, h: number, n: number, rim?: string): Part[] {
+  const out: Part[] = [];
+  if (c.dir === 'side') {
+    out.push({ g: 'b', id, d: c.xform(`M14.6 ${top} L25.0 ${top - 0.3} L25.8 ${top + h} Q20 ${top + h + 0.8} 13.8 ${top + h} Z`, 19.4, top, c.bv(0.94, 1, 1.1), 1), fill: s.c, sil: true, line: s.line, lw: 0.45,
+      layers: [[1, `M4 ${top + h - 1} L36 ${top + h - 1} L36 ${top + h + 2} L4 ${top + h + 2} Z`, s.c1]], extra: rim ? `<path d="M15 ${top + 0.7} L25 ${top + 0.4}" stroke="${rim}" stroke-width="0.35"/>` : '' });
+    return out;
+  }
+  const x0 = 12.6, x1 = 27.4, w = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = x0 + w * i, b = a + w;
+    const sag = 0.9 - Math.abs(i - (n - 1) / 2) * 0.35;
+    const da = (a - 20) * 0.06, db = (b - 20) * 0.06; // 外へ少し広がる
+    const d = `M${f2(a + 0.1)} ${f2(top)} L${f2(b - 0.1)} ${f2(top)} L${f2(b + db)} ${f2(top + h + sag)} Q${f2((a + b) / 2)} ${f2(top + h + sag + 0.6)} ${f2(a + da)} ${f2(top + h + sag)} Z`;
+    out.push({ g: 'b', id: `${id}${i}`, d: c.xform(d, 20, top, c.bv(0.94, 1, 1.1), 1), fill: s.c, sil: true, line: s.line, lw: 0.45,
+      layers: [[1, `M${f2((a + b) / 2 + 0.6)} ${top - 1} L${f2(b + 1)} ${top - 1} L${f2(b + 1)} ${top + h + 2} L${f2((a + b) / 2 + 0.6)} ${top + h + 2} Z`, s.c1]],
+      extra: rim ? `<path d="${c.xform(`M${f2(a + 0.5)} ${f2(top + 0.7)} L${f2(b - 0.5)} ${f2(top + 0.7)}`, 20, top, c.bv(0.94, 1, 1.1), 1)}" stroke="${rim}" stroke-width="0.35"/>` : '' });
+  }
   return out;
 }
 
-/** レザーアーマー: 革の胸当て・肩当て・ベルト、縫い目とびょう、後ろはX字のつりひも */
+/** 肩の板: 肩をおおう丸い殻と、その下に重なる1枚。正面・後ろは左右一対 */
+function pauldron(c: Ctx, id: string, s: Shades, trim?: string, rim?: string): Part[] {
+  if (c.dir === 'side') {
+    const cap = 'M16.0 30.6 C16.6 28.4 22.2 28.2 23.4 30.6 C24.2 32.4 23.8 34.4 23.0 35.2 Q19.6 36.2 16.6 35.2 C15.8 34.0 15.6 32.0 16.0 30.6 Z';
+    const lame = 'M16.4 34.4 Q19.6 35.6 23.2 34.4 L23.0 36.8 Q19.6 37.8 16.8 36.8 Z';
+    return [
+      { g: 'b', id: id + 'L', d: lame, fill: s.c, sil: true, line: s.line, lw: 0.45, layers: [[1, 'M15 36 L25 36 L25 38 L15 38 Z', s.c1]] },
+      { g: 'b', id, d: cap, fill: s.c, sil: true, line: s.line, lw: 0.5,
+        layers: [[1, 'M15 33.4 Q19.6 35.2 24.4 33.4 L24.4 37 L15 37 Z', s.c1], ...(trim ? [[3, 'M15 34.2 Q19.6 35.8 24.4 34.2 L24.4 37 L15 37 Z', trim] as [number, string, string]] : [])],
+        extra: rim ? `<path d="M17.2 30.6 Q19.6 29.2 22.2 30.4" stroke="${rim}" stroke-width="0.45" fill="none"/>` : '' },
+    ];
+  }
+  const sc = (d: string) => c.xform(d, 20, 32, c.bv(0.96, 1, 1.06), 1);
+  const cap = sc('M17.6 29.4 C13.2 28.4 9.4 30.2 9.0 33.8 Q11.8 35.4 14.8 34.6 C15.0 32.6 15.8 31.0 17.8 30.6 Z');
+  const lame = sc('M9.2 33.2 Q12.0 34.8 15.0 34.0 L14.8 36.4 Q11.8 37.2 9.6 35.8 Z');
+  return [
+    { g: 'b', id: id + 'L', d: lame, fill: s.c, sil: true, pair: true, line: s.line, lw: 0.45, layers: [[1, 'M8 35.4 L16 35.4 L16 38 L8 38 Z', s.c1]] },
+    { g: 'b', id, d: cap, fill: s.c, sil: true, pair: true, line: s.line, lw: 0.5,
+      layers: [[1, 'M8 33.0 Q11.8 34.6 16 33.2 L16 37 L8 37 Z', s.c1], ...(trim ? [[3, 'M8 33.8 Q11.8 35.4 16 34.0 L16 37 L8 37 Z', trim] as [number, string, string]] : [])],
+      extra: rim ? `<path d="${sc('M10.6 32.6 Q11.6 30.2 15.4 29.8')}" stroke="${rim}" stroke-width="0.45" fill="none"/>` : '' },
+  ];
+}
+
+/** 胴着: 打ち合わせの袖なしの上着（えりの合わせ・黒い帯）。ゆったりまっすぐ落ちる */
+function coat(c: Ctx, col: number): Out {
+  const s = shades(col);
+  const blk = shades(0x2a2228);
+  const hem = 43.2;
+  const belt = c.dir === 'side' ? 'M4 38.0 L36 37.6 L36 39.5 L4 39.9 Z' : 'M4 38.2 Q20 39.0 36 38.2 L36 40.1 Q20 40.9 4 40.1 Z';
+  const lapel = c.dir === 'front'
+    ? `<path d="M16.0 29.4 L21.6 38.2 M24.0 29.4 L20.6 33.8" stroke="${s.line}" stroke-width="0.4" fill="none"/><path d="M16.5 29.5 L21.8 38.0" stroke="${s.c1}" stroke-width="1.2" fill="none" opacity="0.8"/>`
+    : c.dir === 'side' ? `<path d="M20.4 29.4 Q23.6 33 23.2 37.8" stroke="${s.line}" stroke-width="0.4" fill="none"/>` : '';
+  // ゆるみのしわ（帯の上でたるむ）
+  const folds = c.dir === 'back' ? `<path d="M16.4 36.4 Q17.6 37.4 17.4 38.2 M23.6 36.4 Q22.4 37.4 22.6 38.2" stroke="${s.c1}" stroke-width="0.4" fill="none"/>`
+    : c.dir === 'front' ? `<path d="M15.0 36.6 Q16.4 37.6 16.2 38.4 M25.0 36.6 Q23.6 37.6 23.8 38.4" stroke="${s.c1}" stroke-width="0.4" fill="none"/>` : '';
+  const out: Out = [['body', torso(c, 'coatGi', s, { loose: 1.16, hem, flare: 0.6, boxy: true, neck: c.dir === 'front' ? 'v' : 'high' }, [[3, belt, blk.c]],
+    folds + lapel + `<path d="${c.dir === 'side' ? 'M4 38.0 L36 37.6 M4 39.9 L36 39.5' : 'M4 38.2 Q20 39.0 36 38.2 M4 40.1 Q20 40.9 36 40.1'}" stroke="${blk.line}" stroke-width="0.3" fill="none"/>`)]];
+  if (c.dir === 'front') out.push(['body', rawPart('giKnot', `<path d="M21.0 39.2 L20.0 43.4 L21.1 43.6 L21.8 39.6 Z M22.0 39.2 L23.6 43.0 L24.4 42.6 L22.6 39.2 Z" fill="${blk.c}" stroke="${blk.line}" stroke-width="0.3"/><rect x="20.5" y="38.4" width="2.2" height="1.8" rx="0.4" fill="${blk.c}" stroke="${blk.line}" stroke-width="0.3"/>`)]);
+  return out;
+}
+
+/** レザーアーマー: 厚い革の胴・ふちの濃い革・縫い目・肩の革・腰の革の帯、後ろはX字のつりひも */
 function leatherarmor(c: Ctx, col: number): Out {
   const s = shades(col);
   const dk = shades(0x4a2c1c);
   const metal = '#c8c0b0';
-  const dy = c.bustDrop();
   const stitch = (d: string) => `<path d="${d}" stroke="${s.hi}" stroke-width="0.25" stroke-dasharray="0.45 0.35" fill="none"/>`;
   const out: Out = [];
-  const chest = torso(c, 'leatherChest', s, { loose: 1.08, hem: 40.4, neck: 'crew' }, [],
-    c.dir === 'front'
-      ? stitch(`M14.8 ${f2(33.8 + dy)} Q20 ${f2(35.0 + dy)} 25.2 ${f2(33.8 + dy)} M20 ${f2(35.0 + dy)} L20 39.6`) + `<path d="M17.0 30.6 L17.2 ${f2(37.6)} M23.0 30.6 L22.8 37.6" stroke="${dk.c}" stroke-width="0.9"/>${[17.1, 22.9].map((x) => `<circle cx="${x}" cy="${f2(32.4)}" r="0.32" fill="${metal}"/>`).join('')}`
-      : c.dir === 'back' ? `<path d="M16.6 30.4 L23.2 39.4 M23.4 30.4 L16.8 39.4" stroke="${dk.c}" stroke-width="1.0"/><circle cx="20" cy="34.9" r="0.5" fill="${metal}"/>`
-      : stitch(`M19.6 31 Q${f2(23.6 + dy * 0.4)} 34 ${f2(22.8 + dy * 0.3)} 39.6`) + `<path d="M19.6 30.2 L20.2 38" stroke="${dk.c}" stroke-width="0.9"/>`);
-  out.push(['body', chest]);
-  out.push(['body', { ...puffs(c, 'leatherPad', s, dk.c, -0.2), lw: 0.45 }]);
-  const by = 39.0;
+  const hem = 41.4;
+  const ex = c.dir === 'front'
+    ? stitch('M14.2 33.6 Q20 35.2 25.8 33.6 M20 35.2 L20 40.2 M13.6 39.6 Q20 40.8 26.4 39.6') + `<path d="M16.8 30.2 L16.8 38.4 M23.2 30.2 L23.2 38.4" stroke="${dk.c}" stroke-width="1.0"/>${[16.8, 23.2].map((x) => `<circle cx="${x}" cy="32.2" r="0.36" fill="${metal}"/><circle cx="${x}" cy="37.2" r="0.36" fill="${metal}"/>`).join('')}`
+    : c.dir === 'back' ? `<path d="M16.4 30.2 L23.4 39.6 M23.6 30.2 L16.6 39.6" stroke="${dk.c}" stroke-width="1.1"/><circle cx="20" cy="34.9" r="0.55" fill="${metal}"/>` + stitch('M13.6 39.6 Q20 40.8 26.4 39.6')
+    : stitch('M19.4 30.6 Q24.4 34 23.8 40.2') + `<path d="M19.4 30.0 L19.8 38.8" stroke="${dk.c}" stroke-width="1.0"/>`;
+  out.push(['body', shell(c, 'leatherChest', s, 1.16, hem, [], ex)]);
+  for (const p of tassets(c, 'leatherTas', dk, 40.6, 3.4, 3)) out.push(['body', p]);
+  const by = 39.6;
   const belt = c.dir === 'side'
-    ? `M15.6 ${by} L23.4 ${by - 0.3} L23.5 ${by + 1.1} L15.7 ${by + 1.4} Z`
-    : `M14.0 ${by} Q20 ${by + 0.7} 26.0 ${by} L26.1 ${by + 1.3} Q20 ${by + 2.0} 13.9 ${by + 1.3} Z`;
-  out.push(['body', { g: 'b', id: 'leatherBelt', d: W(c, belt, by), fill: dk.c, sil: true, line: dk.line, lw: 0.4,
-    extra: c.dir === 'front' ? `<rect x="19.2" y="${by + 0.05}" width="1.6" height="1.5" rx="0.2" fill="none" stroke="${metal}" stroke-width="0.35"/>` : '' }]);
+    ? `M14.2 ${by} L25.4 ${by - 0.3} L25.5 ${by + 1.5} L14.3 ${by + 1.8} Z`
+    : `M12.6 ${by} Q20 ${by + 0.8} 27.4 ${by} L27.5 ${by + 1.6} Q20 ${by + 2.4} 12.5 ${by + 1.6} Z`;
+  out.push(['body', { g: 'b', id: 'leatherBelt', d: W(c, belt, by), fill: dk.c, sil: true, line: dk.line, lw: 0.45,
+    extra: c.dir === 'front' ? `<rect x="19.0" y="${by + 0.1}" width="2.0" height="1.8" rx="0.25" fill="none" stroke="${metal}" stroke-width="0.4"/>` : '' }]);
+  for (const p of pauldron(c, 'leatherPad', s, dk.c)) out.push(['body', p]);
   return out;
 }
 
-/** 鎧: 胸の板（中央の稜線・縁の線・びょう）と、重ねた2枚の肩の板、首の守り。材質の色だけ変わる */
+/** 鎧: 厚い胸の板（中央の稜線・縁の光・びょう）、首の守り、肩の殻と重ねた板、腰の草摺り。材質の色だけ変わる */
 function plate(c: Ctx, col: number): Out {
   const s = shades(col);
-  const rim = `rgba(255,255,255,0.55)`;
-  const dy = c.bustDrop();
+  const rim = `rgba(255,255,255,0.6)`;
   const out: Out = [];
-  const rivets = (pts: [number, number][]) => pts.map(([x, y]) => `<circle cx="${f2(x)}" cy="${f2(y)}" r="0.38" fill="${s.c1}" stroke="${s.line}" stroke-width="0.12"/>`).join('');
-  const chest = torso(c, 'plateChest', s, { loose: 1.1, hem: 40.2, neck: 'crew' }, [
-    [2, c.dir === 'side' ? 'M4 38.4 L36 38.0 L36 41 L4 41 Z' : 'M4 38.6 Q20 39.4 36 38.6 L36 41 L4 41 Z', s.c1],
-  ], c.dir === 'front'
-    ? `<path d="M20.5 31.4 L20.5 38.6" stroke="${rim}" stroke-width="0.45"/><path d="M20 ${f2(31.2)} L20 ${f2(38.8)}" stroke="${s.line}" stroke-width="0.35"/><path d="M15.2 ${f2(36.4 + dy)} Q20 ${f2(37.4 + dy)} 24.8 ${f2(36.4 + dy)}" stroke="${rim}" stroke-width="0.4" fill="none"/>`
-      + `<path d="M4 38.6 Q20 39.4 36 38.6" stroke="${s.line}" stroke-width="0.3" fill="none"/>` + rivets([[15.0, 38.4], [25.0, 38.4], [20, 39.4]])
-    : c.dir === 'back' ? `<path d="M20 31 L20 38.6" stroke="${s.line}" stroke-width="0.3"/><path d="M4 38.6 Q20 39.4 36 38.6" stroke="${s.line}" stroke-width="0.3" fill="none"/>`
-    : `<path d="M4 38.4 L36 38.0" stroke="${s.line}" stroke-width="0.3"/><path d="M${f2(21.6 + dy * 0.3)} 32 Q${f2(23.4 + dy * 0.5)} 35 ${f2(22.8 + dy * 0.3)} 38" stroke="${rim}" stroke-width="0.4" fill="none"/>`);
-  out.push(['body', chest]);
-  // 首の守り
-  const gorget = c.dir === 'side' ? 'M17.2 28.8 L22.2 28.8 Q23.2 30.2 22.6 31.4 Q19.8 32.0 17.0 31.4 Q16.4 30.0 17.2 28.8 Z' : 'M15.8 29.0 Q20 30.2 24.2 29.0 Q25.0 30.6 24.2 31.8 Q20 33.0 15.8 31.8 Q15.0 30.6 15.8 29.0 Z';
-  out.push(['body', { g: 'b', id: 'plateGorget', d: W(c, gorget, 30), fill: s.c, sil: true, line: s.line, lw: 0.4, layers: [[1, 'M10 30.8 Q20 32.2 30 30.8 L30 34 L10 34 Z', s.c1]],
-    extra: `<path d="${W(c, c.dir === 'side' ? 'M17.4 29.6 L22.4 29.6' : 'M15.8 29.8 Q20 31.0 24.2 29.8', 30)}" stroke="${rim}" stroke-width="0.35" fill="none"/>` }]);
-  // 肩の板（上と下の2枚）
-  const pad = (id: string, k: number, ddy: number) => { const p = puffs(c, id, s, undefined, ddy); return { ...p, d: c.dir === 'side' ? c.xform(p.d, 19.6, 30, k, k) : c.xform(p.d, 14, 30, k, k), lw: 0.45,
-    extra: `<path d="${c.dir === 'side' ? c.xform('M17.6 31.0 Q19.6 30.2 21.4 31.2', 19.6, 30, k, k, 0, ddy) : c.xform('M12.6 32.6 Q13.6 30.6 16.0 30.2', 14, 30, k, k, 0, ddy)}" stroke="${rim}" stroke-width="0.4" fill="none"/>` }; };
-  out.push(['body', pad('platePadL', 1.0, 1.3)], ['body', pad('platePadU', 1.04, -0.2)]);
+  const hem = 41.2;
+  const rivets = (pts: [number, number][]) => pts.map(([x, y]) => `<circle cx="${f2(x)}" cy="${f2(y)}" r="0.4" fill="${s.c1}" stroke="${s.line}" stroke-width="0.12"/>`).join('');
+  const ex = c.dir === 'front'
+    ? `<path d="M20.5 31.6 L20.5 39.6" stroke="${rim}" stroke-width="0.5"/><path d="M20 31.4 L20 40" stroke="${s.line}" stroke-width="0.35"/>`
+      + `<path d="M14.0 34.6 Q16.6 32.6 19.4 33.4 M26.0 34.6 Q23.4 32.6 20.6 33.4" stroke="${rim}" stroke-width="0.45" fill="none"/>`
+      + rivets([[13.8, 39.4], [26.2, 39.4], [20, 40.4]])
+    : c.dir === 'back' ? `<path d="M20 31.4 L20 40" stroke="${s.line}" stroke-width="0.35"/><path d="M14.6 32.4 Q20 31.6 25.4 32.4" stroke="${rim}" stroke-width="0.4" fill="none"/>` + rivets([[13.8, 39.4], [26.2, 39.4]])
+    : `<path d="M22.2 31.4 Q25.2 34.4 24.4 39.4" stroke="${rim}" stroke-width="0.5" fill="none"/>` + rivets([[22.6, 39.6]]);
+  out.push(['body', shell(c, 'plateChest', s, 1.2, hem, [], ex)]);
+  for (const p of tassets(c, 'plateTas', s, 40.8, 3.0, 3, rim)) out.push(['body', p]);
+  // 首の守り（首から離して、すき間を見せる）
+  const gorget = c.dir === 'side' ? 'M16.4 29.6 L22.8 29.4 Q24.0 30.6 23.4 31.8 Q19.8 32.6 16.2 31.8 Q15.6 30.6 16.4 29.6 Z' : 'M14.8 29.8 Q20 31.2 25.2 29.8 Q26.2 31.2 25.2 32.4 Q20 33.8 14.8 32.4 Q13.8 31.2 14.8 29.8 Z';
+  out.push(['body', { g: 'b', id: 'plateGorget', d: W(c, gorget, 30), fill: s.c, sil: true, line: s.line, lw: 0.45, layers: [[1, 'M10 31.6 Q20 33.0 30 31.6 L30 35 L10 35 Z', s.c1]],
+    extra: `<path d="${W(c, c.dir === 'side' ? 'M16.8 30.4 L22.8 30.2' : 'M14.8 30.6 Q20 32.0 25.2 30.6', 30)}" stroke="${rim}" stroke-width="0.4" fill="none"/>` }]);
+  for (const p of pauldron(c, 'platePad', s, undefined, rim)) out.push(['body', p]);
   return out;
 }
 

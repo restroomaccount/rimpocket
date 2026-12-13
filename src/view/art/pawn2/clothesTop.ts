@@ -30,7 +30,7 @@ interface TorsoOpt {
   boxy?: boolean;
 }
 /** 胴の布の形（線）。正面・後ろ・横 */
-function torsoShape(c: Ctx, o: TorsoOpt): { d: string; hemY: number } {
+export function torsoShape(c: Ctx, o: TorsoOpt): { d: string; hemY: number } {
   const n = f2;
   const { loose, hem } = o;
   const flare = o.flare ?? 0;
