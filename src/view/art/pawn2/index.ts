@@ -25,6 +25,7 @@ import { BRAIDS } from './hairBraids';
 import { BUN } from './hairBun';
 import { SHORT } from './hairShort';
 import { SPIKY } from './hairSpiky';
+import { MBANGS, MALE_BANG_OF } from './hairBangsMale';
 import { MESSY } from './hairMessy';
 import { WOLF } from './hairWolf';
 import { MASH } from './hairMash';
@@ -467,6 +468,8 @@ const traced = (): Traced | undefined => TRACED[HAIR_STYLE];
 /** 前髪の種類。姫カットはいつもぱっつん */
 function bangDef(): BangDef {
   if (HAIR_STYLE === 'hime') return BANGS.straight;
+  // 男性の髪型は前髪を決めて描く（短い束・目にかかる束・厚い前髪・まん中分け）
+  if (MALE_BANG_OF[HAIR_STYLE]) return MBANGS[MALE_BANG_OF[HAIR_STYLE]];
   return BANGS[LOOK.bangs] ?? BANGS.airy;
 }
 /** 前髪の縁の点（道の順）。正面は右 → 左、横向きは耳の側 → 顔の前が基準の向き */
