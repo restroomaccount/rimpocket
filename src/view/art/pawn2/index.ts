@@ -33,7 +33,7 @@ import { CURLY } from './hairCurly';
 import { TIED } from './hairTied';
 import { BANGS, BANG_FRONT, BANG_SIDE, type BangDef } from './hairBangs';
 import { EARS, TAILS, earSideTf, earSideFarTf, type EarDef } from './earsTails';
-import { SPECIES_BY_KEY } from '../../../data/species';
+import { SPECIES_BY_KEY, type SpeciesArt } from '../../../data/species';
 import { GEAR_BY_KEY } from '../../../data/gear';
 import { STUFF_BY_KEY } from '../../../data/stuff';
 import { PAWN2_WEAR, type Ctx, type Anchor } from './clothes';
@@ -151,18 +151,21 @@ let MALE = false;
 /** 男女で形を選ぶ */
 const mf = (fem: string, male: string) => (MALE ? male : fem);
 /** 背丈で縦の倍率を変え、頭は首の付け根の上に置く。体つきは形の描き分けに加えて横幅を少しだけ変える */
+/** 種族ごとの絵の違い（体格・顔の小物・毛） */
+let SPA: SpeciesArt = {};
 function setGeo(l: PawnLook) {
   BUILD = l.build;
   MALE = !l.fem;
-  // 男性は少しだけ背が高い
-  const ky = KB * (1 + 0.045 * l.height + (MALE ? 0.025 : 0));
-  const kx = KB * (1 + 0.02 * l.build);
+  // 男性は少しだけ背が高い。種族の体格（背・横幅・頭の大きさ）
+  const ky = KB * (1 + 0.045 * l.height + (MALE ? 0.025 : 0)) * (SPA.height ?? 1);
+  const kx = KB * (1 + 0.02 * l.build) * (SPA.width ?? 1);
+  const kh = KH * (SPA.head ?? 1);
   const chin = 53.5 - (53.8 - NECK_BASE) * ky;
   GT = {
-    h: `translate(20 ${chin.toFixed(2)}) scale(${KH}) translate(-20 -28.6)`,
+    h: `translate(20 ${chin.toFixed(2)}) scale(${kh}) translate(-20 -28.6)`,
     b: `translate(20 53.5) scale(${kx.toFixed(4)} ${ky.toFixed(4)}) translate(-20 -53.8)`,
   };
-  GK = { h: KH, b: Math.sqrt(kx * ky) };
+  GK = { h: kh, b: Math.sqrt(kx * ky) };
 }
 
 // ---------------------------------------------------------------------
@@ -1093,7 +1096,7 @@ const eyeSpec = (): EyeSpec => {
   return MALE ? maleEye(sp) : sp;
 };
 /** まゆの線（男性は太く濃く、少し低く） */
-const browSt = () => (MALE ? `stroke="${PAL.hairLine}" stroke-width="0.62" fill="none" stroke-linecap="round" opacity="0.95"` : `stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.7"`);
+const browSt = () => (MALE ? `stroke="${PAL.hairLine}" stroke-width="${n2(0.62 * (SPA.brow ?? 1))}" fill="none" stroke-linecap="round" opacity="0.95"` : `stroke="${PAL.hairLine}" stroke-width="${n2(0.4 * (SPA.brow ?? 1))}" fill="none" stroke-linecap="round" opacity="${SPA.brow ? 0.85 : 0.7}"`);
 const browDy = () => (MALE ? 0.35 : 0);
 const n2 = (v: number) => v.toFixed(2);
 
@@ -1179,7 +1182,13 @@ function eye(id: string): string {
 /** 顔の中の配置（目の中心の x・目の大きさ・口を下げる量） */
 const FACE_LAYOUT = { eyeX: 15.6, eyeK: 0.76, mouthDy: 0.5 };
 /** 口（正面）。微笑み・無表情・猫口・ぽかん */
+/** 口の端の小さな牙（種族。口を開けていないとき） */
+const fang = (x: number, y: number) => (SPA.fang && !SLEEP && LOOK.mouth !== 'o'
+  ? `<path d="M${n2(x - 0.32)} ${n2(y)} L${n2(x + 0.32)} ${n2(y)} L${n2(x)} ${n2(y + 0.75)} Z" fill="#ffffff" stroke="${PAL.skinLine}" stroke-width="0.18" stroke-linejoin="round"/>` : '');
 function mouth(): string {
+  return mouth0() + fang(20.75, 26.85);
+}
+function mouth0(): string {
   const st = `stroke="${PAL.skinLine}" stroke-width="0.45" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
   switch (SLEEP ? 'flat' : LOOK.mouth) {
     case 'flat': return `<path d="M19.3 26.8 L20.7 26.8" ${st}/>`;
@@ -1440,7 +1449,43 @@ function sideFace(): string {
   })();
   return `<g transform="translate(${cx - 0.2} ${cy - 0.6}) scale(${FACE_LAYOUT.eyeK}) translate(${-cx} ${-cy})">${e}</g>`
     + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
-    + `<g transform="translate(-0.25 0.5)">${m}</g>`;
+    + `<g transform="translate(-0.25 0.5)">${m}${fang(27.5, 26.45)}</g>`;
+}
+
+/** 毛のふさふさの縁（楕円の弧に沿って、外へとがった房と内へのくぼみを交互に）。上の辺は y0 でまっすぐ */
+function furArc(cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, n: number, depth: number, y0?: number, flat = 0): string {
+  const pts: string[] = [];
+  for (let i = 0; i <= n * 2; i++) {
+    const a = a0 + ((a1 - a0) * i) / (n * 2);
+    const r = i % 2 ? 1 - depth : 1;
+    // flat: まん中（真下・真上）ほど縦を縮める（あごの下に毛を出しすぎない）
+    const ky = 1 - flat * (1 - Math.abs(Math.cos(a)));
+    pts.push(`${fx(cx + Math.cos(a) * rx * r)} ${fx(cy + Math.sin(a) * ry * r * ky)}`);
+  }
+  const [sx] = pts[0].split(' ').map(Number);
+  const [ex] = pts[pts.length - 1].split(' ').map(Number);
+  // 房の間は内へ丸くくぼむ Q でつなぐ
+  let d = y0 === undefined ? `M${pts[0]}` : `M${fx(sx)} ${fx(y0)} L${pts[0]}`;
+  for (let i = 1; i < pts.length; i += 2) d += ` Q${pts[i]} ${pts[i + 1]}`;
+  return y0 === undefined ? `${d} Z` : `${d} L${fx(ex)} ${fx(y0)} Z`;
+}
+/** 首まわりのたてがみ（体の座標。毛色、影は下と右） */
+function manePart(dir: 'front' | 'side' | 'back'): Part {
+  const D = Math.PI / 180;
+  // 毛色を明るくしたクリーム色（髪と見分けられるように。ひげに見えないよう、あごの下は浅く）
+  const hc = LOOK.hairColor;
+  const c = mix(hc, 0xfffaf4, 0.74), c1 = mix(hc, 0xf4e4d4, 0.5), c2 = mix(hc, 0x6a4030, 0.25), line = mix(hc, INK_N, 0.7);
+  const d = dir === 'side'
+    ? furArc(19.8, 29.8, 4.6, 3.6, 0, 360 * D, 9, 0.24)
+    : furArc(20, 29.8, 7.6, 3.6, 0, 360 * D, 13, 0.24, undefined, 0.25);
+  const lines = dir === 'side'
+    ? 'M18.0 31.2 Q18.4 32.0 18.2 32.6 M20.4 31.8 Q20.8 32.6 20.6 33.2 M22.6 31.0 Q23.0 31.8 23.0 32.4'
+    : 'M14.4 30.8 Q14.4 31.6 13.8 32.2 M16.8 31.6 Q17.0 32.4 16.6 33.0 M19.0 32.0 Q19.2 32.8 19.0 33.2 M21.0 32.0 Q20.8 32.8 21.0 33.2 M23.2 31.6 Q23.0 32.4 23.4 33.0 M25.6 30.8 Q25.6 31.6 26.2 32.2';
+  return {
+    g: 'b', id: 'mane', d, fill: c, sil: true, line, lw: 0.45,
+    layers: [[1, 'M8 31.6 Q20 34.4 32 31.6 L32 36 L8 36 Z', c1], [1, 'M22.4 27 Q26.6 29.4 26.4 36 L32 36 L32 27 Z', c1], [2, 'M8 32.8 Q20 35.6 32 32.8 L32 36 L8 36 Z', c2]],
+    extra: `<path d="${lines}" stroke="${c2}" stroke-width="0.3" fill="none" stroke-linecap="round"/>`,
+  };
 }
 
 export interface Pawn2Art {
@@ -1522,6 +1567,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   LOOK = a.look;
   const sp = SPECIES_BY_KEY[a.species];
   TAIL_KIND = sp?.tail ?? 'fox';
+  SPA = sp?.art ?? {};
   if (sp) {
     PAL.earIn = hex(sp.earInner);
     PAL.earIn1 = mix(sp.earInner, 0xa84038, 0.3);
@@ -1537,6 +1583,13 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   // 素体の上に服を重ねる（基準絵の服の部品は使わない）
   const naked = dir === 'back' ? backParts(true) : dir === 'side' ? sideParts(true) : nudeParts(parts());
   const ps = o.nude ? naked : dressUp(naked, dir, a.wear ?? []);
+  // 首まわりのたてがみ（種族）: 服の上、頭の下
+  if (SPA.mane) {
+    // 胴（とその上の服）のあとの、はじめの頭の部品の前（後ろ髪など胴より前に描く頭の部品は飛ばす）
+    const bi = ps.findIndex((p) => p.id === 'body' || p.id === 'sbody' || p.id === 'bust');
+    const i = ps.findIndex((p, k) => k > bi && (p.g ?? 'b') === 'h');
+    ps.splice(i < 0 ? ps.length : i, 0, manePart(dir));
+  }
   const inG = (g: 'h' | 'b', s: string) => `<g transform="${GT[g]}${g === 'h' && dir === 'side' ? ` translate(${SIDE_HEAD_DX} 0)` : ''}">${s}</g>`;
   const tfG = (p: Part, s: string) => (p.tf ? `<g transform="${p.tf}">${s}</g>` : s);
   // 影絵（外側の輪郭）。線の幅は倍率で割って、キャンバスでの太さをそろえる

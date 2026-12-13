@@ -5,6 +5,22 @@
  */
 export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog';
 
+/** 種族ごとの絵の違い（見た目の作り直し 手順5）。体格・顔の小物・毛の描き込み */
+export interface SpeciesArt {
+  /** 体の背の高さ（1 = 基準。頭の大きさは変えないので、高いほど頭身が上がる） */
+  height?: number;
+  /** 体の横幅（1 = 基準） */
+  width?: number;
+  /** 頭の大きさ（1 = 基準） */
+  head?: number;
+  /** まゆの太さ（1 = 基準） */
+  brow?: number;
+  /** 口の端の小さな牙 */
+  fang?: boolean;
+  /** 首まわりのたてがみ（毛色のふさふさの襟） */
+  mane?: boolean;
+}
+
 export interface SpeciesDef {
   key: string;
   name: string;
@@ -22,6 +38,7 @@ export interface SpeciesDef {
   tailTip?: number;
   /** 何も着ていないときの快適温度 [下限, 上限]（℃） */
   comfort: [number, number];
+  art?: SpeciesArt;
 }
 
 export const SPECIES: SpeciesDef[] = [
@@ -52,6 +69,8 @@ export const SPECIES: SpeciesDef[] = [
     hairColors: [0x6a4a30, 0x2e2a2c, 0xe8d0a8, 0xf2ede4, 0xc8743a, 0x8a8a90, 0xa0703e],
     earInner: 0xf0c8b0,
     earTips: [[0x3a2a22, 0.15]],
+    // 一番大柄で頭身が高い。太いまゆ・首まわりのたてがみ・牙
+    art: { height: 1.14, width: 1.08, head: 0.95, brow: 1.6, fang: true, mane: true },
   },
 ];
 
