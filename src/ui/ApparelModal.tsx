@@ -7,7 +7,6 @@ import { RESEARCH_BY_KEY } from '../data/research';
 import { comfortRange, emptyGear, putOn } from '../sim/apparel';
 import type { Colonist } from '../sim/types';
 import { colonistWear } from '../view/art/dress';
-import { OUTFITS } from '../view/art/textures';
 import type { PawnOpt } from '../view/art/pawn';
 import { PawnImg } from './PawnImg';
 
@@ -33,7 +32,6 @@ export function ApparelModal({ game }: { game: Game }) {
   const close = () => game.openModal(null);
   const model = w.colonists.find((c) => c.id === modelId) ?? w.colonists[0];
   if (!model) return null;
-  const outfit = OUTFITS[(Math.imul(model.id, 2654435761) >>> 0) % OUTFITS.length];
   const fem = model.gender === 'female' || (model.gender === 'none' && model.look.fem);
 
   /** 見本: 下着＋足りない枠はふつうの服で埋めて、その服を着せた姿 */
@@ -80,7 +78,7 @@ export function ApparelModal({ game }: { game: Game }) {
           const a = APPAREL.find((x) => x.key === d.key);
           const ok = canWear(d, model.gender);
           const c = ok ? dressed(d.key) : null;
-          const art = c && { look: c.look, species: c.species, outfit, wear: colonistWear(c) };
+          const art = c && { look: c.look, species: c.species, wear: colonistWear(c) };
           const info = [
             a && `${TIER_NAME[a.tier]}（${RESEARCH_BY_KEY[TIER_RESEARCH[a.tier]]?.name}）`,
             d.cold ? `耐寒${signed(d.cold)}` : '',

@@ -2,7 +2,6 @@ import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { SPECIES } from '../data/species';
 import { rollLook } from '../sim/looks';
-import { OUTFITS } from '../view/art/textures';
 import { PawnImg, colonistArt, lookLabel } from './PawnImg';
 import { PAWN_SCALE_KEY, type PawnOpt } from '../view/art/pawn';
 
@@ -54,7 +53,7 @@ export function LooksModal({ game }: { game: Game }) {
                 const look = rollLook(w.seed + salt * 7919, i, sp.key, i % 2 ? 'male' : 'female');
                 return (
                   <div class="look-cell" title={lookLabel(look)}>
-                    <PawnImg art={{ look, species: sp.key, outfit: OUTFITS[(i + salt) % OUTFITS.length] }} scale={1.6} />
+                    <PawnImg art={{ look, species: sp.key }} scale={1.6} />
                   </div>
                 );
               })}

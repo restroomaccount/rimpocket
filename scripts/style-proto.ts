@@ -14,7 +14,7 @@ import { protoPawnSvg } from '../src/view/art/proto/foxProto';
 import { baseFox5Svg } from '../src/view/art/proto/foxBase5';
 
 const look = { ...rollLook(11, 5, 'kitsune', 'female'), hair: 'long', hairColor: 0xee8a2c };
-const cur = pawnSvg({ look, species: 'kitsune', outfit: '#2a2430' });
+const cur = pawnSvg({ look, species: 'kitsune' });
 const items: [string, string][] = [
   ['今の絵', cur],
   ['基準絵5 横', baseFox5Svg({ dir: 'side' })],

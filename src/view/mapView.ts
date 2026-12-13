@@ -8,7 +8,7 @@ import { SPELL_BY_KEY, orderEffect, spellRadius, spellRange } from '../data/spel
 import type { Visitor } from '../sim/visitors';
 import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics, Matrix, Rectangle, Sprite, Text, Texture, extensions } from 'pixi.js';
 import { CHUNK, ChunkLayer } from './chunkLayer';
-import { CHAR_RES, charT, lazyTexVersion, loadArt, OUTFITS, T } from './art/textures';
+import { CHAR_RES, charT, lazyTexVersion, loadArt, T } from './art/textures';
 import { BED_COVER } from './art/svg';
 import { apparelSig, colonistWear } from './art/dress';
 import { PAWN_FOOT, PAWN_H, PAWN_HEAD_TOP, PAWN_MID, PAWN_SCALE_KEY, PAWN_UNIT_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
@@ -36,7 +36,6 @@ import { aiming, hpOf, maxHpOf, statsOf } from '../sim/combat';
 import { DIRS, THING_BY_KEY, bedHead, footprint, hasStuff, stuffOf } from '../data/things';
 import { gearSvg, stuffArtKey } from './art/icons';
 import { GEAR_BY_KEY } from '../data/gear';
-import { FACTION_BY_KEY } from '../data/factions';
 import type { Zone, ZoneKind } from '../sim/zones';
 import { WeatherFx } from './weatherFx';
 
@@ -100,8 +99,6 @@ function sprite(tex: Texture, size = TILE): Sprite {
   return s;
 }
 
-/** 住人の服の色（IDから決まる） */
-const outfitOf = (id: number) => (Math.imul(id, 2654435761) >>> 0) % OUTFITS.length;
 
 /** 人型キャラの表示幅（体の座標の 32 がこの幅になる）。デバッグの見た目カタログで切り替えられる */
 const PAWN_SIZE = TILE * (Number(globalThis.localStorage?.getItem(PAWN_SCALE_KEY)) || 1.3);
@@ -154,7 +151,7 @@ function newPawnPic(art: PawnArt, extra: PawnOpt = {}): PawnPic {
 }
 
 function artKey(a: PawnArt, o: PawnOpt): string {
-  return `${a.species}|${a.outfit}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}${a.wear ? `|${a.wear.join(',')}` : ''}`;
+  return `${a.species}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}${a.wear ? `|${a.wear.join(',')}` : ''}`;
 }
 
 function setPawnPose(p: PawnPic, pose: PawnPose, inBed = false): void {
@@ -1352,8 +1349,7 @@ export class MapView {
   }
 
   private colonistArt(c: Colonist): PawnArt {
-    const outfit = OUTFITS[outfitOf(c.id)];
-    return { look: c.look, species: c.species, outfit, wear: colonistWear(c) };
+    return { look: c.look, species: c.species, wear: colonistWear(c) };
   }
 
   /** 敵・行商人の見た目（IDから毎回同じ） */
@@ -1389,7 +1385,7 @@ export class MapView {
     const key = `m:${e.def}`;
     if (ENEMY_BY_KEY[e.def].humanoid) {
       const sp = e.species ?? 'inu';
-      pawn = newPawnPic({ look: this.strangerLook(e.id, sp), species: sp, outfit: '#3a3440', wear: FOE_WEAR[e.def] ?? FOE_WEAR.bandit });
+      pawn = newPawnPic({ look: this.strangerLook(e.id, sp), species: sp, wear: FOE_WEAR[e.def] ?? FOE_WEAR.bandit });
       pic = pawn.pic;
     } else {
       pic = this.charPic(key);
@@ -1409,8 +1405,7 @@ export class MapView {
   private makeVisitorSprite(v: Visitor): EnemySprite {
     const root = new Container();
     const body = new Container();
-    const f = FACTION_BY_KEY[v.faction];
-    const pawn = newPawnPic({ look: this.strangerLook(v.id, v.species), species: v.species, outfit: f ? `#${f.color.toString(16).padStart(6, '0')}` : OUTFITS[0] }, { pack: '#9a6a3a' });
+    const pawn = newPawnPic({ look: this.strangerLook(v.id, v.species), species: v.species }, { pack: '#9a6a3a' });
     body.addChild(pawn.pic);
     const tag = this.label(`🛒${v.name}`, 0xbfe6ff);
     const emote = this.emoteText(0x2a5a8a);
@@ -1440,7 +1435,7 @@ export class MapView {
       let pawn: PawnPic | undefined;
       if (ud?.look && a.def === 'undead') {
         // 人のアンデッド: 元の見た目を青白く（ぼろの服）
-        pawn = newPawnPic({ look: ud.look, species: ud.species ?? 'inu', outfit: '#5a5a4e' });
+        pawn = newPawnPic({ look: ud.look, species: ud.species ?? 'inu' });
         setPawnPose(pawn, '0');
         pawn.pic.tint = ud.stage === 'rotten' ? 0x9ab888 : 0xb8d0b0;
         body.addChild(pawn.pic);
