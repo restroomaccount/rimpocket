@@ -2,7 +2,7 @@
 shape: 点の並び (x, y, 'c'|'s') → 閉じた形（c は角、s はなめらか）。flow: つむじなどから毛先へ流れる細い線"""
 import sys; sys.path.insert(0,'tr')
 from lib import cr, taper, f
-import numpy as np
+import numpy as np, math
 def shape(pts):
     """pts: (x, y, 'c'|'s')。c は角（とがり）、s はなめらか。
     'BANG' をはさむと、前後の角（どちらも c）の間を前髪の目印 BANG にする（描くときに前髪4種のどれかをはめ込む）"""
@@ -90,3 +90,16 @@ def bang_ends(pts):
     """'BANG' の前後の角（道の順）: [前の x, y, 後の x, y]"""
     k=pts.index('BANG'); a=pts[k-1]; b=pts[(k+1)%len(pts)]
     return [a[0],a[1],b[0],b[1]]
+
+def tufts(pts, c=(20, 15), k=0.45):
+    """とがった束の列: 角（c）の間に、外へ少しふくらんだ中間点（s）を足す。'BANG' や s の点はそのまま"""
+    out = []
+    for a, b in zip(pts, pts[1:]):
+        out.append(a)
+        if a == 'BANG' or b == 'BANG' or a[2] != 'c' or b[2] != 'c': continue
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        dx, dy = mx - c[0], my - c[1]; L = math.hypot(dx, dy) or 1
+        out.append((mx + dx / L * k, my + dy / L * k, 's'))
+    out.append(pts[-1])
+    return out
+

@@ -54,6 +54,8 @@ export const HAIR_STYLES: PartDef[] = [
   { key: 'messy', name: '無造作', w: [0, 4] },
   { key: 'tied', name: '後ろで束ねる', w: [0, 2] },
   { key: 'wolf', name: 'ウルフ', w: [0, 2] },
+  { key: 'mash', name: 'マッシュ', w: [0, 2] },
+  { key: 'curly', name: 'くせ毛', w: [0, 2] },
 ];
 
 export const BANGS: PartDef[] = [

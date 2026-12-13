@@ -1,19 +1,7 @@
 """ツンツン（手で設計、参考 M10）: 短く、外形の全部が とがった束。頭の上にボリューム、横とえり足は短い。
 作り方は docs/hair-howto.md の「B. 手で設計する」。束と束の間（切れ込み）を少しふくらませて、多角形に見えないようにする（tufts）"""
 import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from design import shape, flow, M, f
-
-def tufts(pts, c=(20, 15), k=0.45):
-    """とがった束の列: 角（c）の間に、外へ少しふくらんだ中間点（s）を足す。'BANG' や s の点はそのまま"""
-    out = []
-    for a, b in zip(pts, pts[1:]):
-        out.append(a)
-        if a == 'BANG' or b == 'BANG' or a[2] != 'c' or b[2] != 'c': continue
-        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-        dx, dy = mx - c[0], my - c[1]; L = math.hypot(dx, dy) or 1
-        out.append((mx + dx / L * k, my + dy / L * k, 's'))
-    out.append(pts[-1])
-    return out
+from design import shape, flow, M, f, tufts
 
 # ---------------- 正面 ----------------
 # 前髪の両端（前髪4種をはめ込む。ショートと同じ）
