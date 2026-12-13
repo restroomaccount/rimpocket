@@ -484,20 +484,17 @@ function tuftLayers(x0: number, x1: number, yTip: number): [number, string, stri
     [2, `M${n2(x0 - 4)} ${n2(yTip - 3.4)} Q${n2(mid)} ${n2(yTip - 1.6)} ${n2(x1 + 4)} ${n2(yTip - 3.4)} L${n2(x1 + 4)} ${n2(yTip + 3)} L${n2(x0 - 4)} ${n2(yTip + 3)} Z`, PAL.hair2],
   ];
 }
-/** 結び目のリボン（差し色）。丸い輪2つ・結び目・短い垂れ。外側の輪郭も付く部品（区切り5-6で作り直し。結び目の向き rot は少しだけ傾けるのに使い、輪はいつも横に開く） */
+/** 結び目のリボン（差し色）。外側の輪郭も付く部品。形と大きさは前のまま、羽のひだと結び目の影を足した（区切り5-6） */
 function hairTie(id: string, x: number, y: number, rot = 0, sc = 1): Part {
   const P = (dx: number, dy: number) => `${n2(x + dx)} ${n2(y + dy)}`;
-  const loop = (k: number) => `M${P(0, 0)} C${P(k * 0.9, -2.0)} ${P(k * 3.2, -2.5)} ${P(k * 3.6, -1.1)} C${P(k * 3.9, 0.3)} ${P(k * 2.6, 1.7)} ${P(0, 0)} Z`;
-  const tail = (k: number) => `M${P(k * 0.3, 0.3)} L${P(k * 1.7, 3.0)} L${P(k * 1.0, 2.7)} L${P(k * 0.6, 3.3)} L${P(k * -0.1, 0.6)} Z`;
-  const knot = `M${P(-0.75, 0)} A0.75 0.9 0 1 0 ${P(0.75, 0)} A0.75 0.9 0 1 0 ${P(-0.75, 0)} Z`;
-  const d = `${tail(-1)} ${tail(1)} ${loop(-1)} ${loop(1)} ${knot}`;
+  const wing = (k: number) => `M${P(k * 2.4, -1.3)} Q${P(k * 1.0, -0.5)} ${P(0, 0)} Q${P(k * 1.0, 0.5)} ${P(k * 2.4, 1.3)} Q${P(k * 2.7, 0)} ${P(k * 2.4, -1.3)} Z`;
+  const knot = `M${P(-0.8, 0)} A0.8 0.8 0 1 0 ${P(0.8, 0)} A0.8 0.8 0 1 0 ${P(-0.8, 0)} Z`;
   return {
-    g: 'h', id, d, fill: PAL.ribbon, sil: true, line: PAL.ribbon1, lw: 0.35, tf: `translate(${x} ${y}) rotate(${n2(rot * 0.2)}) scale(${n2(1.5 * sc)}) translate(${-x} ${-y})`,
-    layers: [
-      [1, `M${P(-4, 0.4)} Q${P(0, 1.6)} ${P(4, 0.4)} L${P(4, 4)} L${P(-4, 4)} Z`, PAL.ribbon1],
-      [1, `M${P(-1.4, -1.2)} Q${P(0, 0.2)} ${P(1.4, -1.2)} L${P(1.2, 1.0)} L${P(-1.2, 1.0)} Z`, PAL.ribbon1],
-    ],
-    extra: `<path d="M${P(-1.0, -0.3)} Q${P(-2.2, -0.9)} ${P(-3.0, -0.9)} M${P(1.0, -0.3)} Q${P(2.2, -0.9)} ${P(3.0, -0.9)}" stroke="${PAL.ribbon1}" stroke-width="0.3" fill="none" stroke-linecap="round"/><path d="${knot}" fill="${PAL.ribbon}" stroke="${PAL.ribbon1}" stroke-width="0.3"/>`,
+    g: 'h', id, d: `${wing(-1)} ${wing(1)} ${knot}`, fill: PAL.ribbon, sil: true, line: PAL.ribbon1, lw: 0.3, tf: `translate(${x} ${y}) rotate(${rot}) scale(${n2(1.3 * sc)}) translate(${-x} ${-y})`,
+    layers: [[1, `M${P(-3, 0.3)} L${P(3, 0.3)} L${P(3, 2)} L${P(-3, 2)} Z`, PAL.ribbon1]],
+    // 羽のひだ（結び目から外へ）と、結び目の下半分の影
+    extra: `<path d="M${P(-0.9, -0.15)} L${P(-2.1, -0.6)} M${P(-0.9, 0.15)} L${P(-2.1, 0.6)} M${P(0.9, -0.15)} L${P(2.1, -0.6)} M${P(0.9, 0.15)} L${P(2.1, 0.6)}" stroke="${PAL.ribbon1}" stroke-width="0.18" stroke-linecap="round"/>`
+      + `<path d="${knot}" fill="${PAL.ribbon}" stroke="${PAL.ribbon1}" stroke-width="0.22"/><path d="M${P(-0.7, 0.2)} A0.75 0.6 0 0 0 ${P(0.7, 0.2)} Z" fill="${PAL.ribbon1}"/>`,
   };
 }
 
