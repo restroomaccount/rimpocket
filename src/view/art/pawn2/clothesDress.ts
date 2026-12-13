@@ -14,7 +14,7 @@ const GOLD = '#e0b850';
 const GOLD1 = '#a07c2c';
 
 /** 肩のふくらみ（袖の代わり。腕には見えない短いふくらみ）。trim はすその縁取りの色 */
-function puffs(c: Ctx, id: string, s: Shades, trim?: string, dy = 0): Part {
+export function puffs(c: Ctx, id: string, s: Shades, trim?: string, dy = 0): Part {
   if (c.dir === 'side') {
     return {
       g: 'b', id, fill: s.c, sil: true, line: s.line, lw: 0.4,

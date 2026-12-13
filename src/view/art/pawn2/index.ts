@@ -28,6 +28,7 @@ import { BANGS, BANG_FRONT, BANG_SIDE, type BangDef } from './hairBangs';
 import { EARS, TAILS, earSideTf, earSideFarTf, type EarDef } from './earsTails';
 import { SPECIES_BY_KEY } from '../../../data/species';
 import { GEAR_BY_KEY } from '../../../data/gear';
+import { STUFF_BY_KEY } from '../../../data/stuff';
 import { PAWN2_WEAR, type Ctx, type Anchor } from './clothes';
 
 
@@ -1351,15 +1352,21 @@ function wearCtx(dir: 'front' | 'side' | 'back'): Ctx {
 
 /** 素体の部品のあいだに服の部品を差し込む */
 function dressUp(ps: Part[], dir: 'front' | 'side' | 'back', wear: string[]): Part[] {
-  const ws = wear.filter((k) => PAWN2_WEAR[k]).sort((a, b) => PAWN2_WEAR[a].layer - PAWN2_WEAR[b].layer);
+  // 材質つきの装備は「キー:材質」（例 plate:iron）。色は材質の色
+  const base = (k: string) => k.split(':')[0];
+  const colorOf = (k: string) => {
+    const st = STUFF_BY_KEY[k.split(':')[1] ?? GEAR_BY_KEY[base(k)]?.stuff ?? ''];
+    return GEAR_BY_KEY[base(k)]?.slot === 'armor' && st ? parseInt(st.color[0].slice(1), 16) : GEAR_BY_KEY[base(k)]?.color ?? 0x2a2430;
+  };
+  const ws = wear.filter((k) => PAWN2_WEAR[base(k)]).sort((a, b) => PAWN2_WEAR[base(a)].layer - PAWN2_WEAR[base(b)].layer);
   if (!ws.length) return ps;
   const ctx = wearCtx(dir);
   const by: Record<Anchor, Part[]> = { behind: [], leg: [], foot: [], body: [], head: [] };
-  const hats = ws.map((k) => PAWN2_WEAR[k].hat).filter((h): h is NonNullable<typeof h> => !!h);
+  const hats = ws.map((k) => PAWN2_WEAR[base(k)].hat).filter((h): h is NonNullable<typeof h> => !!h);
   // 帽子をかぶるとアホ毛は隠れる（花かんむりなど、残す物もある）
   if (hats.some((h) => !h.ahoge)) ps = ps.filter((p) => p.id !== 'aho');
   // 服に光沢は付けない（ユーザー決定）: ハイライトの段（0）を外す
-  for (const k of ws) for (const [a, p] of PAWN2_WEAR[k].draw(ctx, GEAR_BY_KEY[k]?.color ?? 0x2a2430)) by[a].push({ ...p, layers: p.layers?.filter(([lv]) => lv !== 0) });
+  for (const k of ws) for (const [a, p] of PAWN2_WEAR[base(k)].draw(ctx, colorOf(k))) by[a].push({ ...p, layers: p.layers?.filter(([lv]) => lv !== 0) });
   const out: Part[] = [];
   const far = (p: Part, sfx: string, tf: string | undefined, dim: number): Part => ({ ...p, id: p.id + sfx, tf, dim, sil: false });
   const bodyId = dir === 'side' ? 'sbody' : ps.some((p) => p.id === 'bust') ? 'bust' : 'body';
