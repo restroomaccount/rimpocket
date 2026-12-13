@@ -16,9 +16,17 @@ const url = (s: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURICompon
 const cell = (label: string, look: PawnLook, dir: Dir, nude: boolean, w: string[] = []) => ({ label, src: url(pawn2Svg({ look, species: 'kitsune', wear: w }, { dir, nude })) });
 
 const rows: { title: string; big?: boolean; cells: { label: string; src: string }[] }[] = [];
-const onlyFace = process.argv[4] === 'face';
+const onlyFace = process.argv[4] === 'face' || process.argv[4]?.startsWith('hair');
+// 髪型（hair=キー,…）: 3方向 × 耳の形4種と、毛色3色
+if (process.argv[4]?.startsWith('hair=')) {
+  for (const h of process.argv[4].slice(5).split(',')) {
+    rows.push({ title: `髪型 ${h}（正面・横・後ろ）`, big: true, cells: DIRS.map((d) => cell(d, { ...male, hair: h }, d, false, wear)) });
+    const ears: [string, string, number][] = [['kitsune', 'fox', 0xee8a2c], ['neko', 'cat', 0x2a2430], ['usagi', 'rabbitLop', 0xf4ecdc], ['inu', 'dogPrick', 0x8a5a34]];
+    rows.push({ title: `髪型 ${h}（耳と毛色）`, big: true, cells: ears.flatMap(([sp, ear, hc]) => DIRS.map((d) => ({ label: `${ear} ${d}`, src: url(pawn2Svg({ look: { ...male, hair: h, ear, hairColor: hc }, species: sp, wear }, { dir: d })) }))) });
+  }
+}
 // 顔: 目の形ごとに女性と男性（服を着せて、正面と横）
-for (const d of ['front', 'side'] as Dir[]) {
+for (const d of (process.argv[4] === 'face' ? ['front', 'side'] : []) as Dir[]) {
   rows.push({ title: `顔（目の形ごと 女/男・${d}）`, big: true, cells: EYE_STYLES.flatMap((e) => [cell(`女 ${e.name}`, { ...fem, eyes: e.key }, d, false, wear), cell(`男 ${e.name}`, { ...male, eyes: e.key }, d, false, wear)]) });
 }
 for (const nude of onlyFace ? [] : [true, false]) {
