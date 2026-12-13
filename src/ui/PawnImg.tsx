@@ -1,6 +1,6 @@
 import { pawnSvg, PAWN_H, PAWN_W, type PawnArt, type PawnOpt } from '../view/art/pawn';
 import { OUTFITS } from '../view/art/textures';
-import { colonistApparel } from '../view/art/dress';
+import { colonistWear } from '../view/art/dress';
 import { BANGS_BY_KEY, BUILD_NAME, EAR_SHAPES, EYES_BY_KEY, HAIR_BY_KEY, HEIGHT_NAME, MOUTH_BY_KEY, type PawnLook } from '../data/looks';
 import type { Colonist } from '../sim/types';
 
@@ -32,7 +32,7 @@ export function PawnImg({ art, opt, scale = 2, crop }: { art: PawnArt; opt?: Paw
 /** 住人の服の色（マップと同じ: IDから決まる） */
 export function colonistArt(c: Colonist): PawnArt {
   const outfit = OUTFITS[(Math.imul(c.id, 2654435761) >>> 0) % OUTFITS.length];
-  return { look: c.look, species: c.species, outfit, apparel: colonistApparel(c, outfit) };
+  return { look: c.look, species: c.species, outfit, wear: colonistWear(c) };
 }
 
 /** 見た目の説明（例: ポニーテール・ぱっつん・たれ目・大きな猫耳・ほっそり） */

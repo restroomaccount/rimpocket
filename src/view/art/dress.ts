@@ -110,6 +110,17 @@ export function colonistApparel(c: Colonist, outfit: string): Apparel[] {
   return out;
 }
 
+/** 住人の着ている服のキー（新しい絵 pawn2 用。drafted なら防具も「キー:材質」で） */
+export function colonistWear(c: Colonist): string[] {
+  const out: string[] = [];
+  for (const s of CLOTHES_SLOTS) {
+    const g = c.gear[s];
+    if (g) out.push(g.def);
+  }
+  if (c.drafted && c.gear.armor) out.push(c.gear.armor.stuff ? `${c.gear.armor.def}:${c.gear.armor.stuff}` : c.gear.armor.def);
+  return out;
+}
+
 /** 見た目が変わったかを調べるキー */
 export function apparelSig(c: Colonist): string {
   let s = c.drafted && c.gear.armor ? `${c.gear.armor.def}@${c.gear.armor.stuff ?? ''}` : '';

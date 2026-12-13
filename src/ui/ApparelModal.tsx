@@ -6,7 +6,7 @@ import { ingredientName } from '../data/recipes';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { comfortRange, emptyGear, putOn } from '../sim/apparel';
 import type { Colonist } from '../sim/types';
-import { colonistApparel } from '../view/art/dress';
+import { colonistWear } from '../view/art/dress';
 import { OUTFITS } from '../view/art/textures';
 import type { PawnOpt } from '../view/art/pawn';
 import { PawnImg } from './PawnImg';
@@ -80,7 +80,7 @@ export function ApparelModal({ game }: { game: Game }) {
           const a = APPAREL.find((x) => x.key === d.key);
           const ok = canWear(d, model.gender);
           const c = ok ? dressed(d.key) : null;
-          const art = c && { look: c.look, species: c.species, outfit, apparel: colonistApparel(c, outfit) };
+          const art = c && { look: c.look, species: c.species, outfit, wear: colonistWear(c) };
           const info = [
             a && `${TIER_NAME[a.tier]}（${RESEARCH_BY_KEY[TIER_RESEARCH[a.tier]]?.name}）`,
             d.cold ? `耐寒${signed(d.cold)}` : '',

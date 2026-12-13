@@ -10,7 +10,7 @@ import { Application, BitmapFont, BitmapText, Container, CullerPlugin, Graphics,
 import { CHUNK, ChunkLayer } from './chunkLayer';
 import { CHAR_RES, charT, lazyTexVersion, loadArt, OUTFITS, T } from './art/textures';
 import { BED_COVER } from './art/svg';
-import { apparelSig, colonistApparel } from './art/dress';
+import { apparelSig, colonistWear } from './art/dress';
 import { PAWN_FOOT, PAWN_H, PAWN_HEAD_TOP, PAWN_MID, PAWN_SCALE_KEY, PAWN_UNIT_W, pawnSvg, type PawnArt, type PawnOpt } from './art/pawn';
 import { genderFromSeed, rollLook } from '../sim/looks';
 import type { PawnLook } from '../data/looks';
@@ -119,11 +119,11 @@ const IN_BED_AY = (PAWN_HEAD_TOP + (TILE * 0.32) / (PAWN_UNIT * IN_BED_SCALE)) /
 /** 縮こまったときの縦の縮み */
 const COWER_SCALE = 0.8;
 const PAWN_TOP = FOOT_DY - (PAWN_FOOT - PAWN_HEAD_TOP) * PAWN_UNIT;
-/** 人型の敵の頭巾・覆面・服の色 */
-const FOE_STYLE: Record<string, [hood: string, mask: string, outfit: string]> = {
-  bandit: ['#5a3a30', '#2a2228', '#7a4a3a'],
-  rogueMage: ['#6a3ab0', '', '#4a2a80'],
-  raider: ['#2a2a34', '#c0543c', '#3a3440'],
+/** 人型の敵の服（新しい絵の服のキー） */
+const FOE_WEAR: Record<string, string[]> = {
+  bandit: ['hoodie', 'pants'],
+  rogueMage: ['witchdress', 'witchhat'],
+  raider: ['leatherarmor', 'tunic', 'woolpants'],
 };
 
 /** 人型キャラの絵（見た目ごとにテクスチャを作る） */
@@ -154,7 +154,7 @@ function newPawnPic(art: PawnArt, extra: PawnOpt = {}): PawnPic {
 }
 
 function artKey(a: PawnArt, o: PawnOpt): string {
-  return `${a.species}|${a.outfit}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}${a.apparel ? `|${a.apparel.map((p) => `${p.key}:${p.color}:${p.accent}`).join(',')}` : ''}`;
+  return `${a.species}|${a.outfit}|${o.hood ?? ''}|${o.mask ?? ''}|${o.pack ?? ''}|${JSON.stringify(a.look)}${a.wear ? `|${a.wear.join(',')}` : ''}`;
 }
 
 function setPawnPose(p: PawnPic, pose: PawnPose, inBed = false): void {
@@ -1353,7 +1353,7 @@ export class MapView {
 
   private colonistArt(c: Colonist): PawnArt {
     const outfit = OUTFITS[outfitOf(c.id)];
-    return { look: c.look, species: c.species, outfit, apparel: colonistApparel(c, outfit) };
+    return { look: c.look, species: c.species, outfit, wear: colonistWear(c) };
   }
 
   /** 敵・行商人の見た目（IDから毎回同じ） */
@@ -1389,8 +1389,7 @@ export class MapView {
     const key = `m:${e.def}`;
     if (ENEMY_BY_KEY[e.def].humanoid) {
       const sp = e.species ?? 'inu';
-      const [hood, mask, outfit] = FOE_STYLE[e.def] ?? FOE_STYLE.bandit;
-      pawn = newPawnPic({ look: this.strangerLook(e.id, sp), species: sp, outfit }, { hood, mask: mask || undefined });
+      pawn = newPawnPic({ look: this.strangerLook(e.id, sp), species: sp, outfit: '#3a3440', wear: FOE_WEAR[e.def] ?? FOE_WEAR.bandit });
       pic = pawn.pic;
     } else {
       pic = this.charPic(key);

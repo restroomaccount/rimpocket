@@ -11,6 +11,7 @@ import { EAR_SHAPES } from '../../data/looks';
 import { SPECIES_BY_KEY, type TailKind } from '../../data/species';
 import { BODY_CX, LINE, LINE_W, baseBody, bodyClips, bodyGeo, dressedBody, headwear, outfitApparel, type Apparel, type BodyGeo } from './body';
 import { hex, mix, svg } from './svg';
+import { pawn2Svg } from './pawn2';
 
 export const PAWN_W = 40;
 export const PAWN_H = 56;
@@ -18,10 +19,10 @@ export const PAWN_H = 56;
 const OFF_Y = 8;
 /** 足の裏の y（キャンバス） */
 export const PAWN_FOOT = 45.5 + OFF_Y;
-/** 頭のてっぺん（髪）の y（キャンバス） */
-export const PAWN_HEAD_TOP = 10.8 + OFF_Y;
+/** 頭のてっぺん（髪）の y（キャンバス。新しい絵 pawn2 の値） */
+export const PAWN_HEAD_TOP = 16.0;
 /** 体の真ん中の y（キャンバス。横になったときに回す中心） */
-export const PAWN_MID = 34 + OFF_Y;
+export const PAWN_MID = 40.4;
 /** マップでの大きさ: 体の座標の 32 がマス何個ぶんか（localStorage のキー） */
 export const PAWN_SCALE_KEY = 'rimpocket.pawnScale';
 /** 体の座標の 32 を基準の幅とする */
@@ -32,8 +33,10 @@ export interface PawnArt {
   species: string;
   /** 服の主の色（暗め） */
   outfit: string;
-  /** 着ている衣服（省略時は look.outfit のふだん着） */
+  /** 着ている衣服（前の絵の部品。前の絵 oldPawnSvg だけが使う） */
   apparel?: Apparel[];
+  /** 着ている服のキー（`src/data/apparel.ts`。防具は「キー:材質」）。省略時は look.outfit のふだん着 */
+  wear?: string[];
 }
 
 export interface PawnOpt {
@@ -412,7 +415,8 @@ function crownHairBangsOnly(l: PawnLook, p: Pal): string {
 // ---------------------------------------------------------------------
 // 組み立て
 // ---------------------------------------------------------------------
-export function pawnSvg(a: PawnArt, o: PawnOpt = {}): string {
+/** 前の絵（比べる用に残す） */
+export function oldPawnSvg(a: PawnArt, o: PawnOpt = {}): string {
   if (o.bath) return bathSvg(a);
   if (o.dir === 'back') return backSvg(a, o);
   if (o.dir === 'side') return sideSvg(a, o);
@@ -569,4 +573,30 @@ function bathSvg(a: PawnArt): string {
   b += '<path d="M11 31.0 q2.5 -1.1 5 0 M23 31.0 q2.5 -1.1 5 0" stroke="#c8f0f8" stroke-width="0.8" fill="none" opacity="0.9"/>';
   // 立ち姿より下へ（頭がマスの真ん中あたりに来るように）
   return svg(PAWN_W, PAWN_H, `<g transform="translate(0 ${OFF_Y + 14})">${b}</g>`);
+}
+
+// ---------------------------------------------------------------------
+// 新しい絵（pawn2）への切り替え
+// ---------------------------------------------------------------------
+
+/** ふだん着（look.outfit）→ 新しい絵の服のキー。男性用の服の絵はまだないので仮のもの */
+const OUTFIT_WEAR: Record<string, string[]> = {
+  gothic: ['gothicdress'],
+  lolita: ['blouse', 'jumperskirt'],
+  witch: ['witchdress'],
+  vest: ['dressshirt', 'shorts'],
+  coat: ['duffle', 'pants'],
+};
+export const outfitWear = (style: string): string[] => OUTFIT_WEAR[style] ?? OUTFIT_WEAR.gothic;
+
+/** 人型キャラの絵（新しい絵 pawn2）。温泉は肩から上だけ湯から出す */
+export function pawnSvg(a: PawnArt, o: PawnOpt = {}): string {
+  const wear = a.wear ?? outfitWear(a.look.outfit);
+  if (o.bath) {
+    const inner = pawn2Svg({ look: a.look, species: a.species }, { nude: true, sleep: true }).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+    const water = '<path d="M6 33.8 q3.5 -1.6 7 0 t7 0 t7 0 t7 0 q2.4 2.8 -2.2 4.8 h-23.6 q-4.6 -2 -2.2 -4.8 Z" fill="#7ccbdb" opacity="0.95"/>'
+      + '<path d="M10 34.4 q2.8 -1.2 5.6 0 M24 34.4 q2.8 -1.2 5.6 0" stroke="#c8f0f8" stroke-width="0.9" fill="none" opacity="0.9"/>';
+    return svg(PAWN_W, PAWN_H, `<g transform="translate(0 16)"><clipPath id="bathClip"><rect x="-10" y="-20" width="60" height="54.6"/></clipPath><g clip-path="url(#bathClip)">${inner}</g>${water}</g>`);
+  }
+  return pawn2Svg({ look: a.look, species: a.species, wear }, { dir: o.dir, sleep: o.sleep, nude: o.nude });
 }
