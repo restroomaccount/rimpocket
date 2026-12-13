@@ -1039,6 +1039,8 @@ interface EyeSpec {
   flick?: [number, number]; hi?: 'dot' | 'big' | 'star' | 'small'; brow?: [number, number, number];
   /** 閉じた目: up = 笑ったような ∩（細目）、down = 寝顔の ∪ */
   closed?: 'up' | 'down';
+  /** 切れ長: 目尻を外へのばす量（男性） */
+  long?: number;
 }
 /**
  * 目全体の「キリッと」の調整（参考の絵: 上まぶたが平らで太く、縦に少し細い切れ長）。
@@ -1063,7 +1065,11 @@ let SLEEP = false;
 function maleEye(sp: EyeSpec): EyeSpec {
   if (sp.closed) return sp;
   const [fx, fy] = sp.flick ?? [-1.0, -0.5];
-  return { ...sp, lash: (sp.lash ?? 1) * 0.75, flick: [fx * 0.55, fy * 0.5], irisK: (sp.irisK ?? 1) * 0.92, open: (sp.open ?? 0) + 0.3, hi: sp.hi === 'big' ? 'dot' : sp.hi };
+  // 切れ長: 目尻を外へのばし、縦を細く（上まぶたを下げ、下の縁を上げる）、目尻を少し上げ、はねは横へ長く
+  return {
+    ...sp, long: 0.9, lash: (sp.lash ?? 1) * 0.8, flick: [fx * 0.9 - 0.3, fy * 0.4 - 0.15], irisK: (sp.irisK ?? 1) * 0.9,
+    open: (sp.open ?? 0) + 0.65, bot: (sp.bot ?? 0) - 0.45, tilt: (sp.tilt ?? 0) - 0.35, hi: sp.hi === 'big' ? 'dot' : sp.hi,
+  };
 }
 const eyeSpec = (): EyeSpec => {
   const sp = SLEEP ? { ...(EYE_SPECS[LOOK.eyes] ?? {}), closed: 'down' as const } : EYE_SPECS[LOOK.eyes] ?? EYE_SPECS.round;
@@ -1121,10 +1127,11 @@ function eye(id: string): string {
   }
   const tilt = sp.tilt ?? 0, open = sp.open ?? 0, flat = sp.flat ?? 0, bot = sp.bot ?? 0, lash = sp.lash ?? 1;
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-  const O = [13.0, lerp(KIRI.o + open * 0.35 + tilt, 22.4, flat)];
-  const T = [16.0, lerp(KIRI.t + open, 22.3, flat)];
+  const lg = sp.long ?? 0;
+  const O = [13.0 - lg, lerp(KIRI.o + open * 0.35 + tilt, 22.4, flat)];
+  const T = [16.0 - lg * 0.3, lerp(KIRI.t + open, 22.3, flat)];
   const I = [18.9, lerp(KIRI.i + open * 0.35, 22.2, flat)];
-  const B1 = [19.2, 24.6 - KIRI.b + bot], Bm = [16.2, 25.4 - KIRI.b + bot], B2 = [13.2, 25.0 - KIRI.b + bot + tilt * 0.5];
+  const B1 = [19.2, 24.6 - KIRI.b + bot], Bm = [16.2 - lg * 0.4, 25.4 - KIRI.b + bot], B2 = [13.2 - lg * 0.8, 25.0 - KIRI.b + bot + tilt * 0.5];
   const white = `M${n2(O[0])} ${n2(O[1])} Q${n2(T[0])} ${n2(T[1])} ${n2(I[0])} ${n2(I[1])} Q${n2(B1[0])} ${n2(B1[1])} ${n2(Bm[0])} ${n2(Bm[1])} Q${n2(B2[0])} ${n2(B2[1])} ${n2(O[0])} ${n2(O[1])} Z`;
   const k = sp.irisK ?? 1;
   const [fx, fy] = sp.flick ?? [-1.0, -0.5];
@@ -1145,7 +1152,7 @@ function eye(id: string): string {
     flat > 0 ? `<path d="M13.6 ${n2(21.2)} Q16 ${n2(20.6)} 18.4 ${n2(21.0)}" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.6"/>` : '',
     // 下まつ毛（目尻側だけの短い濃い線）と、下の縁のうすい線
     `<path d="M${n2(B2[0] + 1.2)} ${n2(B2[1])} Q${n2(Bm[0])} ${n2(Bm[1] + 0.3)} ${n2(B1[0] - 1.0)} ${n2(B1[1])}" stroke="${PAL.skinLine}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.6"/>`,
-    `<path d="M${n2(O[0] + 0.1)} ${n2(O[1] + 1.4 + (B2[1] - O[1]) * 0.25)} Q${n2(B2[0] + 0.1)} ${n2(B2[1] - 0.1)} ${n2(B2[0] + 1.5)} ${n2(B2[1] + 0.15)}" stroke="${INK}" stroke-width="${MALE ? 0.26 : 0.38}" fill="none" stroke-linecap="round"/>`,
+    MALE ? '' : `<path d="M${n2(O[0] + 0.1)} ${n2(O[1] + 1.4 + (B2[1] - O[1]) * 0.25)} Q${n2(B2[0] + 0.1)} ${n2(B2[1] - 0.1)} ${n2(B2[0] + 1.5)} ${n2(B2[1] + 0.15)}" stroke="${INK}" stroke-width="0.38" fill="none" stroke-linecap="round"/>`,
     // 二重まぶたの細い線（上まつ毛の上に並ぶ）
     flat > 0 ? '' : `<path d="M${n2(O[0] + 0.5)} ${n2(O[1] - 0.6)} Q${n2(T[0] - 0.3)} ${n2(T[1] - lw - 0.9)} ${n2(I[0] - 0.6)} ${n2(I[1] - 1.0)}" stroke="${INK}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.85"/>`,
     brow,
@@ -1167,7 +1174,8 @@ function mouth(): string {
 
 function faceParts(): string {
   // 目は参考の絵のように 間を広く（目と目の間がほぼ目1つ分）・少し小さく。口は少し下
-  const big = (s: string) => `<g transform="translate(${FACE_LAYOUT.eyeX} 22.2) scale(${FACE_LAYOUT.eyeK}) translate(-16 -22.8)">${s}</g>`;
+  // 男性は切れ長で目尻が外へのびるので、目を少し内へ寄せる（横の髪にかからないように）
+  const big = (s: string) => `<g transform="translate(${FACE_LAYOUT.eyeX + (MALE ? 0.35 : 0)} 22.2) scale(${FACE_LAYOUT.eyeK}) translate(-16 -22.8)">${s}</g>`;
   const right = `<g transform="${MIR}">${big(eye('eyeCR'))}</g>`;
   return big(eye('eyeC')) + right
     // ほお
@@ -1386,7 +1394,7 @@ function sideFace(): string {
   } else {
     const tilt = sp.tilt ?? 0, open = sp.open ?? 0, flat = sp.flat ?? 0, bot = sp.bot ?? 0, lash = sp.lash ?? 1;
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-    const O = [20.9, lerp(21.0 + open * 0.35 + tilt, 21.9, flat)];
+    const O = [20.9 - (sp.long ?? 0) * 0.7, lerp(21.0 + open * 0.35 + tilt, 21.9, flat)];
     const T = [23.8, lerp(20.6 + open, 21.8, flat)];
     const I = [26.6, lerp(21.1 + open * 0.35, 21.7, flat)];
     const sc = `M${n2(O[0])} ${n2(O[1])} Q${n2(T[0])} ${n2(T[1])} ${n2(I[0])} ${n2(I[1])} Q26.8 ${n2(23.5 + bot)} 24.6 ${n2(24.1 + bot)} Q21.4 ${n2(23.8 + bot + tilt * 0.5)} ${n2(O[0])} ${n2(O[1])} Z`;
