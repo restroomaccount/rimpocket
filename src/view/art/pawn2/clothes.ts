@@ -17,6 +17,7 @@ import { TOP_WEAR } from './clothesTop';
 import { DRESS_WEAR } from './clothesDress';
 import { HEAD_WEAR } from './clothesHead';
 import { ACC_WEAR } from './clothesAcc';
+import { MALE_WEAR } from './clothesMale';
 export type { Ctx, Anchor, Dir, WearArt } from './clothesKit';
 
 // =====================================================================
@@ -215,6 +216,7 @@ export const PAWN2_WEAR: Record<string, WearArt> = {
   ...DRESS_WEAR,
   ...HEAD_WEAR,
   ...ACC_WEAR,
+  ...MALE_WEAR,
   gothicdress: { layer: 5, draw: gothicDress },
   // 共通の部品の見本（アイテムではない。キーは _ で始める。色は見本用）
   _socks: { layer: 1, draw: (c) => [['leg', socks(c, shades(0xf4f0ea))]] },

@@ -24,7 +24,7 @@ export const WAIST = 38.8;
  * 体の線（くびれ → お尻 → ひざ）を loose 倍に広げ、ひざから下は脚に沿わせず まっすぐ落とす。
  * hem: すその高さ（undefined で長いズボン＝ひざの下 49.2 まで。その下は trouserLeg）。flare: すそを外へ開く量
  */
-function pantsUpper(c: Ctx, id: string, s: Shades, loose: number, hem?: number, flare = 0.6, legK = 1): Part {
+export function pantsUpper(c: Ctx, id: string, s: Shades, loose: number, hem?: number, flare = 0.6, legK = 1): Part {
   const n = (v: number) => f2(v);
   if (c.dir === 'side') {
     const back = c.xform(segsFrom(c.sBack(), 3), 19.4, 43, loose, 1);
@@ -102,7 +102,7 @@ function pantsUpper(c: Ctx, id: string, s: Shades, loose: number, hem?: number, 
 }
 
 /** ズボンのすね（ひざから下。脚に沿わせず まっすぐ落とす筒。すそは足首の下まで） */
-function trouserLeg(c: Ctx, id: string, s: Shades, k = 1): Part {
+export function trouserLeg(c: Ctx, id: string, s: Shades, k = 1): Part {
   const side = c.dir === 'side';
   const d = side
     ? c.xform('M14.8 47.0 Q15.0 50 15.5 51.9 L21.3 51.9 Q21.4 50 22.4 47.0 Z', 18.6, 50, c.bv(0.95, 1, 1.08) * k, 1)

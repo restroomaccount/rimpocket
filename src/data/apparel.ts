@@ -23,9 +23,9 @@ type A = Omit<ApparelDef, 'value'> & { value?: number };
 
 const LIST: A[] = [
   // 下着
-  { key: 'underM', name: 'トランクス', slot: 'under', sex: 'male', tier: 'simple', color: 0x8aa8d0, cold: 1, cost: { cotton: 10 } },
+  { key: 'underM', name: 'トランクス', slot: 'under', sex: 'male', tier: 'simple', color: 0x6a7488, cold: 1, cost: { cotton: 10 } },
   { key: 'underF', name: '綿の下着', slot: 'under', sex: 'female', tier: 'simple', color: 0xf8d4e0, cold: 1, cost: { cotton: 10 } },
-  { key: 'trunks', name: '海パン', slot: 'under', sex: 'male', tier: 'complex', color: 0x3a7ad0, heat: 3, cost: { cotton: 10 } },
+  { key: 'trunks', name: '海パン', slot: 'under', sex: 'male', tier: 'complex', color: 0x2a3c74, heat: 3, cost: { cotton: 10 } },
   { key: 'bikini', name: 'ビキニ', slot: 'under', sex: 'female', tier: 'complex', color: 0xf07a9a, heat: 3, cost: { cotton: 10 } },
   { key: 'lingerie', name: 'ランジェリー', slot: 'under', sex: 'female', tier: 'special', color: 0x231e28, cold: 1, heat: 1, cost: { cotton: 15 }, fancy: true },
   // 頭
@@ -39,18 +39,18 @@ const LIST: A[] = [
   { key: 'dressshirt', name: 'ワイシャツ', slot: 'top', tier: 'simple', color: 0xf8f8f4, cold: 3, heat: 2, cost: { cotton: 30 } },
   { key: 'tunic', name: 'チュニック', slot: 'top', tier: 'simple', color: 0x8a9a5a, cold: 4, heat: 1, cost: { cotton: 35 } },
   { key: 'blouse', name: 'ブラウス', slot: 'top', sex: 'female', tier: 'simple', color: 0xfff4f8, cold: 2, heat: 2, cost: { cotton: 25 } },
-  { key: 'vestshirt', name: 'ベスト付きシャツ', slot: 'top', sex: 'male', tier: 'simple', color: 0x4a3a5a, cold: 4, heat: 1, cost: { cotton: 40 } },
+  { key: 'vestshirt', name: 'タンクトップ', slot: 'top', sex: 'male', tier: 'simple', color: 0xf2f0ea, cold: 4, heat: 1, cost: { cotton: 40 } },
   { key: 'hoodie', name: 'パーカー', slot: 'top', tier: 'simple', color: 0x9aa4b8, cold: 7, heat: -1, cost: { cotton: 40 } },
   { key: 'sweater', name: 'セーター', slot: 'top', tier: 'complex', color: 0xe8d8b8, cold: 10, heat: -3, cost: { wool: 45 } },
   { key: 'duffle', name: 'ダッフルコート', slot: 'top', tier: 'complex', color: 0xb08a5a, cold: 18, heat: -6, cost: { wool: 70, cotton: 20 } },
-  { key: 'longcoat', name: 'ロングコート', slot: 'top', sex: 'male', tier: 'complex', color: 0x3a3048, cold: 15, heat: -5, cost: { wool: 60, cotton: 20 } },
+  { key: 'longcoat', name: 'ロングコート', slot: 'top', sex: 'male', tier: 'complex', color: 0x9a7a52, cold: 15, heat: -5, cost: { wool: 60, cotton: 20 } },
   // 下
   { key: 'pants', name: 'ズボン', slot: 'bottom', tier: 'simple', color: 0x4a5a7a, cold: 4, cost: { cotton: 30 } },
   { key: 'shorts', name: '半ズボン', slot: 'bottom', tier: 'simple', color: 0x6a5a48, heat: 4, cost: { cotton: 20 } },
   { key: 'skirt', name: 'スカート', slot: 'bottom', sex: 'female', tier: 'simple', color: 0x5a6a9a, cold: 2, heat: 2, cost: { cotton: 25 } },
   { key: 'shortsknee', name: '短パンニーソ', slot: 'bottom', tier: 'simple', color: 0x3a4a6a, cold: 2, heat: 2, cost: { cotton: 30 } },
   { key: 'woolpants', name: '厚手のズボン', slot: 'bottom', tier: 'complex', color: 0x6a5a4a, cold: 8, heat: -2, cost: { wool: 40 } },
-  { key: 'hakama', name: '袴', slot: 'bottom', sex: 'male', tier: 'complex', color: 0x4a4a5a, cold: 4, heat: 2, cost: { cotton: 45 } },
+  { key: 'hakama', name: '袴', slot: 'bottom', sex: 'male', tier: 'complex', color: 0x2e3a5c, cold: 4, heat: 2, cost: { cotton: 45 } },
   { key: 'jumperskirt', name: 'ジャンパースカート', slot: 'bottom', sex: 'female', tier: 'complex', color: 0x4a2a4a, cold: 3, heat: 1, cost: { cotton: 45 } },
   // 上下（ワンピースなど）
   { key: 'onepiece', name: 'ワンピース', slot: 'top', covers: ['bottom'], sex: 'female', tier: 'simple', color: 0xa8d0f0, cold: 4, heat: 5, cost: { cotton: 50 } },

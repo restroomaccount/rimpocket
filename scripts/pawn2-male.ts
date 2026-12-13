@@ -16,7 +16,16 @@ const url = (s: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURICompon
 const cell = (label: string, look: PawnLook, dir: Dir, nude: boolean, w: string[] = []) => ({ label, src: url(pawn2Svg({ look, species: 'kitsune', wear: w }, { dir, nude })) });
 
 const rows: { title: string; big?: boolean; cells: { label: string; src: string }[] }[] = [];
-const onlyFace = process.argv[4] === 'face' || process.argv[4]?.startsWith('hair');
+const onlyFace = process.argv[4] === 'face' || process.argv[4]?.startsWith('hair') || process.argv[4]?.startsWith('outfits');
+// 服の組み合わせ（outfits=a+b,c+d）: 男性の 3方向（大）と 体つき3種 × 3方向（小）
+if (process.argv[4]?.startsWith('outfits=')) {
+  const m: PawnLook = { ...male, hair: 'messy' };
+  for (const o of process.argv[4].slice(8).split(',')) {
+    const w = o.split('+');
+    rows.push({ title: `服 ${o}（正面・横・後ろ）`, big: true, cells: DIRS.map((d) => cell(d, m, d, false, w)) });
+    rows.push({ title: `服 ${o}（体つき）`, cells: [-1, 0, 1].flatMap((b) => DIRS.map((d) => cell(`体${b} ${d}`, { ...m, build: b }, d, false, w))) });
+  }
+}
 // 髪型（hair=キー,…）: 3方向 × 耳の形4種と、毛色3色
 if (process.argv[4]?.startsWith('hair=')) {
   for (const h of process.argv[4].slice(5).split(',')) {
