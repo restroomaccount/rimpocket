@@ -48,6 +48,8 @@ export const SPECIES: SpeciesDef[] = [
     hairColors: [0x2e2a30, 0xf4efe8, 0x8a8a94, 0xe08a3a, 0x7a5236, 0xe8cfa0, 0x4a4a58],
     earInner: 0xf4a8b8,
     earTips: [[0x2e2a30, 0.12]],
+    // やや小柄
+    art: { height: 0.96, width: 0.97 },
   },
   {
     key: 'kitsune', name: 'フォクシー', moveSpeed: 1.0, tail: 'fox', comfort: [5, 28],
@@ -62,6 +64,8 @@ export const SPECIES: SpeciesDef[] = [
     ears: [['rabbit', 5], ['rabbitLop', 2], ['rabbitHalf', 2]],
     hairColors: [0xf6f2ec, 0xe8d8c0, 0xa07a5a, 0x9a9aa6, 0x3a3236, 0xf2c8d4],
     earInner: 0xf4b8c8,
+    // 一番小柄で頭が大きい
+    art: { height: 0.93, width: 0.96, head: 1.02 },
   },
   {
     key: 'inu', name: 'ガルフ', moveSpeed: 1.0, tail: 'dog', comfort: [10, 31],
