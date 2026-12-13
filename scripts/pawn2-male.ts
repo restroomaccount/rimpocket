@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { pawn2Svg } from '../src/view/art/pawn2';
 import { rollLook } from '../src/sim/looks';
-import { SKIN_TONES, type PawnLook } from '../src/data/looks';
+import { SKIN_TONES, EYE_STYLES, type PawnLook } from '../src/data/looks';
 
 type Dir = 'front' | 'side' | 'back';
 const DIRS: Dir[] = ['front', 'side', 'back'];
@@ -16,7 +16,12 @@ const url = (s: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURICompon
 const cell = (label: string, look: PawnLook, dir: Dir, nude: boolean, w: string[] = []) => ({ label, src: url(pawn2Svg({ look, species: 'kitsune', wear: w }, { dir, nude })) });
 
 const rows: { title: string; big?: boolean; cells: { label: string; src: string }[] }[] = [];
-for (const nude of [true, false]) {
+const onlyFace = process.argv[4] === 'face';
+// 顔: 目の形ごとに女性と男性（服を着せて、正面と横）
+for (const d of ['front', 'side'] as Dir[]) {
+  rows.push({ title: `顔（目の形ごと 女/男・${d}）`, big: true, cells: EYE_STYLES.flatMap((e) => [cell(`女 ${e.name}`, { ...fem, eyes: e.key }, d, false, wear), cell(`男 ${e.name}`, { ...male, eyes: e.key }, d, false, wear)]) });
+}
+for (const nude of onlyFace ? [] : [true, false]) {
   for (const d of DIRS) {
     const cs = [];
     for (const b of [-1, 0, 1]) cs.push(cell(`女 体${b}`, { ...fem, build: b }, d, nude, wear), cell(`男 体${b}`, { ...male, build: b }, d, nude, wear));

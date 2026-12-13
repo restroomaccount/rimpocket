@@ -240,6 +240,8 @@ const BANG_SHADOW = `M9 14 L31 14 L31 ${(BANG_Y(29.6) + 1.2).toFixed(2)}${bangEd
 
 /** 顔（上は前髪に隠れる） */
 const FACE = 'M11.6 13 L28.4 13 L28.4 18.2 C28.6 24 26.8 28.6 20 28.6 C13.2 28.6 11.4 24 11.6 18.2 Z';
+/** 男性の顔: ほおから下を少しすっきり、あごを少しだけはっきり（丸みは残す） */
+const FACE_M = 'M11.6 13 L28.4 13 L28.4 18.2 C28.4 23.6 26.2 28.6 20 28.6 C13.8 28.6 11.6 23.6 11.6 18.2 Z';
 
 
 
@@ -988,7 +990,7 @@ function parts(): Part[] {
       layers: [[1, 'M20 32.6 L22 29.4 L23.6 29.4 L20.6 34.4 Z', PAL.white1]],
     },
     {
-      g: 'h', id: 'face', d: FACE, fill: PAL.skin, sil: true, line: PAL.skinLine,
+      g: 'h', id: 'face', d: mf(FACE, FACE_M), fill: PAL.skin, sil: true, line: PAL.skinLine,
       layers: [
         [1, traced() ? bangShadow(traced()!.bangF) : HAIR_STYLE === 'long' ? bangShadow(L_BANG_F) : BANG_SHADOW, PAL.skin1],
         [2, 'M14 26.6 Q20 29.8 26 26.6 L26 30 L14 30 Z', PAL.skin1],
@@ -1054,7 +1056,22 @@ const EYE_SPECS: Record<string, EyeSpec> = {
 };
 let LOOK: PawnLook;
 let SLEEP = false;
-const eyeSpec = (): EyeSpec => (SLEEP ? { ...(EYE_SPECS[LOOK.eyes] ?? {}), closed: 'down' } : EYE_SPECS[LOOK.eyes] ?? EYE_SPECS.round);
+/**
+ * 男性の目（区切り6-2）: 形の種類はそのままで、まつ毛を細く・目尻のはねを小さく、虹彩を少し小さく、目を少し細く。
+ * まゆは太く濃く、少し低くまっすぐに
+ */
+function maleEye(sp: EyeSpec): EyeSpec {
+  if (sp.closed) return sp;
+  const [fx, fy] = sp.flick ?? [-1.0, -0.5];
+  return { ...sp, lash: (sp.lash ?? 1) * 0.75, flick: [fx * 0.55, fy * 0.5], irisK: (sp.irisK ?? 1) * 0.92, open: (sp.open ?? 0) + 0.3, hi: sp.hi === 'big' ? 'dot' : sp.hi };
+}
+const eyeSpec = (): EyeSpec => {
+  const sp = SLEEP ? { ...(EYE_SPECS[LOOK.eyes] ?? {}), closed: 'down' as const } : EYE_SPECS[LOOK.eyes] ?? EYE_SPECS.round;
+  return MALE ? maleEye(sp) : sp;
+};
+/** まゆの線（男性は太く濃く、少し低く） */
+const browSt = () => (MALE ? `stroke="${PAL.hairLine}" stroke-width="0.62" fill="none" stroke-linecap="round" opacity="0.95"` : `stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.7"`);
+const browDy = () => (MALE ? 0.35 : 0);
 const n2 = (v: number) => v.toFixed(2);
 
 /** 光の点（虹彩の上に置く。star は4つ角の星） */
@@ -1094,7 +1111,8 @@ function eye(id: string): string {
   const sp = eyeSpec();
   const cx = 16.0, cy = 22.8;
   const [bo, ba, bi] = sp.brow ?? [0, 0, 0];
-  const brow = `<path d="M13.6 ${n2(19.0 + bo)} Q15.6 ${n2(18.2 + ba)} 17.8 ${n2(18.8 + bi)}" stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.7"/>`;
+  const bd = browDy(); const bf = MALE ? 0.5 : 1;
+  const brow = `<path d="M13.4 ${n2(19.0 + bo + bd)} Q15.6 ${n2(18.2 + ba * bf + bd + (MALE ? 0.3 : 0))} 17.9 ${n2(18.8 + bi + bd)}" ${browSt()}/>`;
   if (sp.closed) {
     const d = sp.closed === 'up' ? 'M13.0 23.2 Q16 21.0 18.9 22.8' : 'M13.0 22.4 Q16 24.6 18.9 22.6';
     const flick = sp.closed === 'up' ? 'M13.0 23.2 L11.9 22.9 L12.9 23.9 Z' : 'M13.0 22.4 L11.8 22.0 L12.7 23.1 Z';
@@ -1127,7 +1145,7 @@ function eye(id: string): string {
     flat > 0 ? `<path d="M13.6 ${n2(21.2)} Q16 ${n2(20.6)} 18.4 ${n2(21.0)}" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.6"/>` : '',
     // 下まつ毛（目尻側だけの短い濃い線）と、下の縁のうすい線
     `<path d="M${n2(B2[0] + 1.2)} ${n2(B2[1])} Q${n2(Bm[0])} ${n2(Bm[1] + 0.3)} ${n2(B1[0] - 1.0)} ${n2(B1[1])}" stroke="${PAL.skinLine}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.6"/>`,
-    `<path d="M${n2(O[0] + 0.1)} ${n2(O[1] + 1.4 + (B2[1] - O[1]) * 0.25)} Q${n2(B2[0] + 0.1)} ${n2(B2[1] - 0.1)} ${n2(B2[0] + 1.5)} ${n2(B2[1] + 0.15)}" stroke="${INK}" stroke-width="0.38" fill="none" stroke-linecap="round"/>`,
+    `<path d="M${n2(O[0] + 0.1)} ${n2(O[1] + 1.4 + (B2[1] - O[1]) * 0.25)} Q${n2(B2[0] + 0.1)} ${n2(B2[1] - 0.1)} ${n2(B2[0] + 1.5)} ${n2(B2[1] + 0.15)}" stroke="${INK}" stroke-width="${MALE ? 0.26 : 0.38}" fill="none" stroke-linecap="round"/>`,
     // 二重まぶたの細い線（上まつ毛の上に並ぶ）
     flat > 0 ? '' : `<path d="M${n2(O[0] + 0.5)} ${n2(O[1] - 0.6)} Q${n2(T[0] - 0.3)} ${n2(T[1] - lw - 0.9)} ${n2(I[0] - 0.6)} ${n2(I[1] - 1.0)}" stroke="${INK}" stroke-width="0.25" fill="none" stroke-linecap="round" opacity="0.85"/>`,
     brow,
@@ -1154,7 +1172,7 @@ function faceParts(): string {
   return big(eye('eyeC')) + right
     // ほお
     // ほお（参考の絵に合わせて うすく・斜線なし）
-    + `<ellipse cx="13.6" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.22"/><ellipse cx="26.4" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="0.22"/>`
+    + `<ellipse cx="13.6" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/><ellipse cx="26.4" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
     + `<g transform="translate(0 ${FACE_LAYOUT.mouthDy})">${mouth()}</g>`;
 }
 
@@ -1358,7 +1376,8 @@ function sideFace(): string {
   const sp = eyeSpec();
   const cx = 24.4, cy = 22.4;
   const [bo, ba, bi] = sp.brow ?? [0, 0, 0];
-  const brow = `<path d="M21.8 ${n2(18.8 + bo)} Q24.0 ${n2(18.0 + ba)} 26.2 ${n2(18.6 + bi)}" stroke="${PAL.hairLine}" stroke-width="0.4" fill="none" stroke-linecap="round" opacity="0.7"/>`;
+  const bd = browDy(); const bf = MALE ? 0.5 : 1;
+  const brow = `<path d="M21.8 ${n2(18.8 + bo + bd)} Q24.0 ${n2(18.0 + ba * bf + bd + (MALE ? 0.3 : 0))} 26.2 ${n2(18.6 + bi + bd)}" ${browSt()}/>`;
   let e: string;
   if (sp.closed) {
     const d = sp.closed === 'up' ? 'M20.9 22.4 Q23.8 20.6 26.6 22.0' : 'M20.9 21.8 Q23.8 23.8 26.6 21.8';
@@ -1395,7 +1414,7 @@ function sideFace(): string {
     }
   })();
   return `<g transform="translate(${cx - 0.2} ${cy - 0.6}) scale(${FACE_LAYOUT.eyeK}) translate(${-cx} ${-cy})">${e}</g>`
-    + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="0.22"/>`
+    + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
     + `<g transform="translate(-0.25 0.5)">${m}</g>`;
 }
 
