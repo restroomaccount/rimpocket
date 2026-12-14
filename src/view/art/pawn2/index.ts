@@ -966,8 +966,9 @@ function tailPart(): Part {
   if (t.tipShade && TAIL_KIND === 'fox') layers.push([3, t.tipShade, PAL.tipW1]);
   // 兎のぽんぽんは毛色をうすくした色
   if (TAIL_KIND === 'rabbit') {
-    const c = LOOK.hairColor;
-    return { g: 'b', id: 'tail', d: t.d, fill: mix(c, 0xffffff, 0.55), sil: true, line: PAL.hairLine, layers: [[1, t.shade, mix(c, 0xffffff, 0.25)], [0, t.hi!, '#ffffff']] };
+    // 毛皮の種族は胸の毛と同じく白っぽいぽんぽん
+    const c = LOOK.hairColor, w = SPA.fur ? 0.8 : 0.55;
+    return { g: 'b', id: 'tail', d: t.d, fill: mix(c, 0xffffff, w), sil: true, line: PAL.hairLine, layers: [[1, t.shade, mix(c, 0xffffff, w - 0.3)], [0, t.hi!, '#ffffff']] };
   }
   return {
     id: 'tail', d: t.d, fill: PAL.hair, sil: true, line: PAL.hairLine, g: 'b', layers,
@@ -1186,18 +1187,20 @@ const FACE_LAYOUT = { eyeX: 15.6, eyeK: 0.76, mouthDy: 0.5 };
 const fang = (x: number, y: number) => (SPA.fang && !SLEEP && LOOK.mouth !== 'o'
   ? `<path d="M${n2(x - 0.32)} ${n2(y)} L${n2(x + 0.32)} ${n2(y)} L${n2(x)} ${n2(y + 0.75)} Z" fill="#ffffff" stroke="${PAL.skinLine}" stroke-width="0.18" stroke-linejoin="round"/>` : '');
 function mouth(): string {
-  if (SPA.nose === 'cat') return catNose(20, 25.7) + catMouth() + fang(20.75, 26.85);
+  if (SPA.nose) return catNose(20, 25.7, false, SPA.nose === 'rabbit' ? 0.8 : 1) + catMouth() + fang(20.75, 26.85);
   return mouth0() + fang(20.75, 26.85);
 }
 /** 猫の鼻（桃色の小さな逆三角） */
-const catNose = (x: number, y: number, side = false) => side
+const catNose = (x: number, y: number, side = false, k = 1) => side
   ? `<path d="M${n2(x - 0.3)} ${n2(y - 0.35)} Q${n2(x + 0.5)} ${n2(y - 0.4)} ${n2(x + 0.45)} ${n2(y)} Q${n2(x + 0.1)} ${n2(y + 0.4)} ${n2(x - 0.3)} ${n2(y + 0.1)} Z" fill="#f08a98" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`
-  : `<path d="M${n2(x - 0.55)} ${n2(y - 0.3)} Q${n2(x)} ${n2(y - 0.5)} ${n2(x + 0.55)} ${n2(y - 0.3)} Q${n2(x + 0.3)} ${n2(y + 0.25)} ${n2(x)} ${n2(y + 0.35)} Q${n2(x - 0.3)} ${n2(y + 0.25)} ${n2(x - 0.55)} ${n2(y - 0.3)} Z" fill="#f08a98" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`;
+  : `<path d="M${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x)} ${n2(y - 0.5 * k)} ${n2(x + 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x + 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x)} ${n2(y + 0.35 * k)} Q${n2(x - 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Z" fill="#f08a98" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`;
 /** 猫の口: 鼻から下へ短い線と ω（ぽかん・眠りはそのまま） */
 function catMouth(): string {
   const m = SLEEP ? 'flat' : LOOK.mouth;
   if (m === 'o' || m === 'flat') return mouth0();
   const st = `stroke="${PAL.skinLine}" stroke-width="0.4" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+  // 兎は 人 の形（鼻から下りて左右へ）
+  if (SPA.nose === 'rabbit') return `<path d="M20 25.95 L20 26.45 M19.2 26.95 Q19.75 26.85 20 26.45 Q20.25 26.85 20.8 26.95" ${st}/>`;
   return `<path d="M20 26.05 L20 26.5 M18.95 26.35 Q19.45 27.1 20 26.5 Q20.55 27.1 21.05 26.35" ${st}/>`;
 }
 function mouth0(): string {
@@ -1461,7 +1464,7 @@ function sideFace(): string {
   })();
   return `<g transform="translate(${cx - 0.2} ${cy - 0.6}) scale(${FACE_LAYOUT.eyeK}) translate(${-cx} ${-cy})">${e}</g>`
     + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
-    + (SPA.nose === 'cat' ? catNose(28.4, 25.5, true) : '')
+    + (SPA.nose ? catNose(28.4, 25.5, true) : '')
     + `<g transform="translate(-0.25 0.5)">${m}${fang(27.5, 26.45)}</g>`;
 }
 

@@ -23,8 +23,8 @@ export interface SpeciesArt {
   fur?: boolean;
   /** 縞（毛皮の上に濃い毛色の縞。尻尾も） */
   tabby?: boolean;
-  /** 動物の鼻（猫: 桃色の小さな鼻と ω の口） */
-  nose?: 'cat';
+  /** 動物の鼻（猫: 桃色の小さな鼻と ω の口 / 兎: 小さな鼻と 人 の口） */
+  nose?: 'cat' | 'rabbit';
 }
 
 export interface SpeciesDef {
@@ -71,7 +71,7 @@ export const SPECIES: SpeciesDef[] = [
     hairColors: [0xf6f2ec, 0xe8d8c0, 0xa07a5a, 0x9a9aa6, 0x3a3236, 0xf2c8d4],
     earInner: 0xf4b8c8,
     // 一番小柄で頭が大きい
-    art: { height: 0.93, width: 0.96, head: 1.02 },
+    art: { height: 0.93, width: 0.96, head: 1.02, fur: true, nose: 'rabbit' },
   },
   {
     key: 'inu', name: 'ガルフ', moveSpeed: 1.0, tail: 'dog', comfort: [10, 31],
