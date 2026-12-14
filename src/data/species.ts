@@ -23,8 +23,8 @@ export interface SpeciesArt {
   fur?: boolean;
   /** 縞（毛皮の上に濃い毛色の縞。尻尾も） */
   tabby?: boolean;
-  /** 動物の鼻（猫: 桃色の小さな鼻と ω の口 / 兎: 小さな鼻と 人 の口 / 狐: 黒い鼻と ω の口） */
-  nose?: 'cat' | 'rabbit' | 'fox';
+  /** 動物の鼻（猫: 桃色の小さな鼻と ω の口 / 兎: 小さな鼻と 人 の口 / 狐・犬: 黒い鼻と ω の口） */
+  nose?: 'cat' | 'rabbit' | 'fox' | 'dog';
   /** 毛皮の色を薄くする量（0 = 毛色そのまま寄り。基準 0.14） */
   furLight?: number;
   /** 手足の先が濃い（狐の黒い足先） */
@@ -86,7 +86,7 @@ export const SPECIES: SpeciesDef[] = [
     earInner: 0xf0c8b0,
     earTips: [[0x3a2a22, 0.15]],
     // 一番大柄で頭身が高い。太いまゆ・首まわりのたてがみ・牙
-    art: { height: 1.14, width: 1.08, head: 0.95, brow: 1.6, fang: true, mane: true },
+    art: { height: 1.14, width: 1.08, head: 0.95, brow: 1.6, fang: true, mane: true, fur: true, nose: 'dog' },
   },
 ];
 

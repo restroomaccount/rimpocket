@@ -1190,9 +1190,9 @@ function mouth(): string {
   if (SPA.nose) return catNose(20, 25.7, false, SPA.nose === 'rabbit' ? 0.8 : 1) + catMouth() + fang(20.75, 26.85);
   return mouth0() + fang(20.75, 26.85);
 }
-/** 動物の鼻（猫・兎は桃色、狐は黒）。side=横向き */
+/** 動物の鼻（猫・兎は桃色、狐・犬は黒）。side=横向き */
 const catNose = (x: number, y: number, side = false, k = 1) => {
-  const fill = SPA.nose === 'fox' ? '#2e2226' : '#f08a98';
+  const fill = SPA.nose === 'fox' || SPA.nose === 'dog' ? '#2e2226' : '#f08a98';
   const d = side
     ? `M${n2(x - 0.3)} ${n2(y - 0.35)} Q${n2(x + 0.5)} ${n2(y - 0.4)} ${n2(x + 0.45)} ${n2(y)} Q${n2(x + 0.1)} ${n2(y + 0.4)} ${n2(x - 0.3)} ${n2(y + 0.1)} Z`
     : `M${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x)} ${n2(y - 0.5 * k)} ${n2(x + 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x + 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x)} ${n2(y + 0.35 * k)} Q${n2(x - 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Z`;
