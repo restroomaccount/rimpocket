@@ -1190,10 +1190,14 @@ function mouth(): string {
   if (SPA.nose) return catNose(20, 25.7, false, SPA.nose === 'rabbit' ? 0.8 : 1) + catMouth() + fang(20.75, 26.85);
   return mouth0() + fang(20.75, 26.85);
 }
-/** 猫の鼻（桃色の小さな逆三角） */
-const catNose = (x: number, y: number, side = false, k = 1) => side
-  ? `<path d="M${n2(x - 0.3)} ${n2(y - 0.35)} Q${n2(x + 0.5)} ${n2(y - 0.4)} ${n2(x + 0.45)} ${n2(y)} Q${n2(x + 0.1)} ${n2(y + 0.4)} ${n2(x - 0.3)} ${n2(y + 0.1)} Z" fill="#f08a98" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`
-  : `<path d="M${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x)} ${n2(y - 0.5 * k)} ${n2(x + 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x + 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x)} ${n2(y + 0.35 * k)} Q${n2(x - 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Z" fill="#f08a98" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`;
+/** 動物の鼻（猫・兎は桃色、狐は黒）。side=横向き */
+const catNose = (x: number, y: number, side = false, k = 1) => {
+  const fill = SPA.nose === 'fox' ? '#2e2226' : '#f08a98';
+  const d = side
+    ? `M${n2(x - 0.3)} ${n2(y - 0.35)} Q${n2(x + 0.5)} ${n2(y - 0.4)} ${n2(x + 0.45)} ${n2(y)} Q${n2(x + 0.1)} ${n2(y + 0.4)} ${n2(x - 0.3)} ${n2(y + 0.1)} Z`
+    : `M${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x)} ${n2(y - 0.5 * k)} ${n2(x + 0.55 * k)} ${n2(y - 0.3 * k)} Q${n2(x + 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x)} ${n2(y + 0.35 * k)} Q${n2(x - 0.3 * k)} ${n2(y + 0.25 * k)} ${n2(x - 0.55 * k)} ${n2(y - 0.3 * k)} Z`;
+  return `<path d="${d}" fill="${fill}" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`;
+};
 /** 猫の口: 鼻から下へ短い線と ω（ぽかん・眠りはそのまま） */
 function catMouth(): string {
   const m = SLEEP ? 'flat' : LOOK.mouth;
@@ -1585,14 +1589,14 @@ function stripe(x: number, y: number, len: number, th: number, dir = 1, tilt = 0
 }
 const mirX = (d: string) => d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, a, b) => `${f2(40 - +a)} ${b}`);
 /** 毛皮の色（肌の色を入れ替える前の、毛色から） */
-let FUR = { stripe: '', belly: '', belly1: '' };
+let FUR = { stripe: '', belly: '', belly1: '', sock: '' };
 function furPalette() {
   // 暗い毛色は顔が読めなくなるので、灰色へ少し持ち上げる（黒猫は濃い灰色）
   const h = LOOK.hairColor;
   const lum = (0.3 * (h >> 16) + 0.59 * ((h >> 8) & 255) + 0.11 * (h & 255)) / 255;
   const lift = 0.5 * Math.max(0, 0.45 - lum) / 0.45;
   const c = lift ? parseInt(mix(h, 0x9a9098, lift).slice(1), 16) : h;
-  FUR = { stripe: mix(c, 0x4a2010, 0.55), belly: '#fbf5ec', belly1: '#e8dccc' };
+  FUR = { stripe: mix(c, 0x4a2010, 0.55), belly: '#fbf5ec', belly1: '#e8dccc', sock: mix(h, 0x1a0c10, 0.78) };
   PAL.skin = mix(c, 0xfff2e0, 0.14);
   PAL.skin1 = mix(c, 0x6a2a20, 0.2);
   PAL.skin2 = mix(c, 0x5a2018, 0.4);
@@ -1633,6 +1637,11 @@ function furify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
       if (tab) ls.push([3, [31.4, 34.2, 37.0, 39.8, 42.6, 45.4].map((y, i) => stripe(11.4, y, 5.4, 0.55, 1, 0.7 + (i % 2) * 0.3)).join(' '), st]);
       ls.push([3, S_CHEST_FUR, FUR.belly]);
       q = add(p, ls);
+    } else if (SPA.socks && (p.id === 'leg' || p.id === 'legF' || p.id === 'legN')) {
+      // ひざ下から濃い毛（上の縁はふさふさ）。縞はなし
+      q = add(p, [[3, 'M10 50.2 L14.4 50.2 L15.2 49.0 L15.8 50.0 L16.7 48.7 L17.4 49.8 L18.3 48.7 L18.9 49.8 L19.8 48.8 L20.4 49.9 L21.3 48.9 L22.0 50.0 L22.8 49.0 L23.4 50.1 L26 50.1 L26 56 L10 56 Z', FUR.sock]]);
+    } else if (SPA.socks && /^foot/.test(p.id)) {
+      q = { ...p, fill: FUR.sock, layers: [] };
     } else if (tab && p.id === 'leg') {
       q = add(p, [[3, [43.8, 46.8, 49.8].map((y) => stripe(12.4, y, 3.8, 0.5, 1, 0.5)).join(' '), st]]);
     } else if (tab && (p.id === 'legF' || p.id === 'legN')) {
