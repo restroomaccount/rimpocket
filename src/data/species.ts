@@ -25,6 +25,8 @@ export interface SpeciesArt {
   tabby?: boolean;
   /** 動物の鼻（猫: 桃色の小さな鼻と ω の口 / 兎: 小さな鼻と 人 の口 / 狐: 黒い鼻と ω の口） */
   nose?: 'cat' | 'rabbit' | 'fox';
+  /** 毛皮の色を薄くする量（0 = 毛色そのまま寄り。基準 0.14） */
+  furLight?: number;
   /** 手足の先が濃い（狐の黒い足先） */
   socks?: boolean;
 }
@@ -67,7 +69,7 @@ export const SPECIES: SpeciesDef[] = [
     earTips: [[0x3a2a26, 0.55]],
     tailTip: 0xffffff,
     // 毛皮・胸の白い毛・黒い鼻・足先が黒い
-    art: { fur: true, nose: 'fox', socks: true },
+    art: { fur: true, nose: 'fox', socks: true, furLight: 0.3 },
   },
   {
     key: 'usagi', name: 'ウサリア', moveSpeed: 1.1, tail: 'rabbit', comfort: [8, 26],

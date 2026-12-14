@@ -1596,10 +1596,13 @@ function furPalette() {
   const lum = (0.3 * (h >> 16) + 0.59 * ((h >> 8) & 255) + 0.11 * (h & 255)) / 255;
   const lift = 0.5 * Math.max(0, 0.45 - lum) / 0.45;
   const c = lift ? parseInt(mix(h, 0x9a9098, lift).slice(1), 16) : h;
-  FUR = { stripe: mix(c, 0x4a2010, 0.55), belly: '#fbf5ec', belly1: '#e8dccc', sock: mix(h, 0x1a0c10, 0.78) };
-  PAL.skin = mix(c, 0xfff2e0, 0.14);
-  PAL.skin1 = mix(c, 0x6a2a20, 0.2);
-  PAL.skin2 = mix(c, 0x5a2018, 0.4);
+  FUR = { stripe: mix(c, 0x4a2010, 0.55), belly: '#fbf5ec', belly1: '#e8dccc', sock: mix(h, 0x1a0c10, SPA.furLight ? 0.66 : 0.78) };
+  const lt = SPA.furLight ?? 0.14;
+  PAL.skin = mix(c, 0xfff2e0, lt);
+  // 薄くした種族は影も薄い色から（ほかの種族は毛色から）
+  const b = SPA.furLight ? parseInt(PAL.skin.slice(1), 16) : c;
+  PAL.skin1 = mix(b, 0x6a2a20, 0.2);
+  PAL.skin2 = mix(b, 0x5a2018, 0.4);
   PAL.skinLine = PAL.hairLine;
   PAL.skinHi = mix(c, 0xffffff, 0.45);
   PAL.mouth = '#c8506a';
