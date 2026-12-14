@@ -3,7 +3,7 @@
  * 見た目: 耳・しっぽの形と毛色の候補。耳の外側としっぽは髪と同じ毛色（耳と髪がなじむように）。
  * 一人ひとりの見た目（髪型・顔・耳の形や大きさ・体つき）は `src/data/looks.ts` と `src/sim/looks.ts`。
  */
-export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog';
+export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog' | 'none';
 
 /** 種族ごとの絵の違い（見た目の作り直し 手順5）。体格・顔の小物・毛の描き込み */
 export interface SpeciesArt {
@@ -90,6 +90,20 @@ export const SPECIES: SpeciesDef[] = [
   },
 ];
 
-export const SPECIES_BY_KEY = Object.fromEntries(SPECIES.map((s) => [s.key, s])) as Record<string, SpeciesDef>;
+/**
+ * 絵だけ先に作っている新しい種族（races-plan）。ゲームには出ない（SPECIES に入れない）。
+ * 見本は `npx vite-node scripts/pawn2-species.ts <出力.html> human`
+ */
+export const DRAFT_SPECIES: SpeciesDef[] = [
+  {
+    // 耳（獣の耳）と尻尾がない。頭の横に人の耳
+    key: 'human', name: 'ヒューマン', moveSpeed: 1.0, tail: 'none', comfort: [12, 30],
+    ears: [['human', 1]],
+    hairColors: [0x2a2228, 0x4a3226, 0x6e4a32, 0x9a6a3e, 0xe0c080, 0xa8442a, 0x3a3440],
+    earInner: 0xf0b8a8,
+  },
+];
+
+export const SPECIES_BY_KEY = Object.fromEntries([...SPECIES, ...DRAFT_SPECIES].map((s) => [s.key, s])) as Record<string, SpeciesDef>;
 
 export const GIVEN_NAMES = ['ミケ', 'コン', 'ユキ', 'ポチ', 'リン', 'ハル', 'モモ', 'ソラ', 'ナギ', 'クル', 'フウ', 'ルナ'];
