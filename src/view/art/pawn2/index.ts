@@ -1186,7 +1186,19 @@ const FACE_LAYOUT = { eyeX: 15.6, eyeK: 0.76, mouthDy: 0.5 };
 const fang = (x: number, y: number) => (SPA.fang && !SLEEP && LOOK.mouth !== 'o'
   ? `<path d="M${n2(x - 0.32)} ${n2(y)} L${n2(x + 0.32)} ${n2(y)} L${n2(x)} ${n2(y + 0.75)} Z" fill="#ffffff" stroke="${PAL.skinLine}" stroke-width="0.18" stroke-linejoin="round"/>` : '');
 function mouth(): string {
+  if (SPA.nose === 'cat') return catNose(20, 25.7) + catMouth() + fang(20.75, 26.85);
   return mouth0() + fang(20.75, 26.85);
+}
+/** 猫の鼻（桃色の小さな逆三角） */
+const catNose = (x: number, y: number, side = false) => side
+  ? `<path d="M${n2(x - 0.3)} ${n2(y - 0.35)} Q${n2(x + 0.5)} ${n2(y - 0.4)} ${n2(x + 0.45)} ${n2(y)} Q${n2(x + 0.1)} ${n2(y + 0.4)} ${n2(x - 0.3)} ${n2(y + 0.1)} Z" fill="#f08a98" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`
+  : `<path d="M${n2(x - 0.55)} ${n2(y - 0.3)} Q${n2(x)} ${n2(y - 0.5)} ${n2(x + 0.55)} ${n2(y - 0.3)} Q${n2(x + 0.3)} ${n2(y + 0.25)} ${n2(x)} ${n2(y + 0.35)} Q${n2(x - 0.3)} ${n2(y + 0.25)} ${n2(x - 0.55)} ${n2(y - 0.3)} Z" fill="#f08a98" stroke="${PAL.skinLine}" stroke-width="0.2" stroke-linejoin="round"/>`;
+/** 猫の口: 鼻から下へ短い線と ω（ぽかん・眠りはそのまま） */
+function catMouth(): string {
+  const m = SLEEP ? 'flat' : LOOK.mouth;
+  if (m === 'o' || m === 'flat') return mouth0();
+  const st = `stroke="${PAL.skinLine}" stroke-width="0.4" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+  return `<path d="M20 26.05 L20 26.5 M18.95 26.35 Q19.45 27.1 20 26.5 Q20.55 27.1 21.05 26.35" ${st}/>`;
 }
 function mouth0(): string {
   const st = `stroke="${PAL.skinLine}" stroke-width="0.45" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
@@ -1449,6 +1461,7 @@ function sideFace(): string {
   })();
   return `<g transform="translate(${cx - 0.2} ${cy - 0.6}) scale(${FACE_LAYOUT.eyeK}) translate(${-cx} ${-cy})">${e}</g>`
     + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
+    + (SPA.nose === 'cat' ? catNose(28.4, 25.5, true) : '')
     + `<g transform="translate(-0.25 0.5)">${m}${fang(27.5, 26.45)}</g>`;
 }
 
@@ -1561,6 +1574,90 @@ function dressUp(ps: Part[], dir: 'front' | 'side' | 'back', wear: string[]): Pa
   return out;
 }
 
+// ---- 毛皮の種族（肌を毛に。縞・白い胸毛・ほおの房毛） ----
+/** 縞の1本: 縁の外 (x,y) から内へ len、先がとがる。dir=+1 で右へ */
+function stripe(x: number, y: number, len: number, th: number, dir = 1, tilt = 0.5): string {
+  const tx = x + dir * len, ty = y + tilt;
+  return `M${f2(x)} ${f2(y - th)} Q${f2(x + dir * len * 0.55)} ${f2(y - th * 0.7 + tilt * 0.4)} ${f2(tx)} ${f2(ty)} Q${f2(x + dir * len * 0.55)} ${f2(y + th * 0.9 + tilt * 0.4)} ${f2(x)} ${f2(y + th)} Z`;
+}
+const mirX = (d: string) => d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, a, b) => `${f2(40 - +a)} ${b}`);
+/** 毛皮の色（肌の色を入れ替える前の、毛色から） */
+let FUR = { stripe: '', belly: '', belly1: '' };
+function furPalette() {
+  // 暗い毛色は顔が読めなくなるので、灰色へ少し持ち上げる（黒猫は濃い灰色）
+  const h = LOOK.hairColor;
+  const lum = (0.3 * (h >> 16) + 0.59 * ((h >> 8) & 255) + 0.11 * (h & 255)) / 255;
+  const lift = 0.5 * Math.max(0, 0.45 - lum) / 0.45;
+  const c = lift ? parseInt(mix(h, 0x9a9098, lift).slice(1), 16) : h;
+  FUR = { stripe: mix(c, 0x4a2010, 0.55), belly: '#fbf5ec', belly1: '#e8dccc' };
+  PAL.skin = mix(c, 0xfff2e0, 0.14);
+  PAL.skin1 = mix(c, 0x6a2a20, 0.2);
+  PAL.skin2 = mix(c, 0x5a2018, 0.4);
+  PAL.skinLine = PAL.hairLine;
+  PAL.skinHi = mix(c, 0xffffff, 0.45);
+  PAL.mouth = '#c8506a';
+}
+/** 胸の白い毛（正面。ふさふさの縁）とおなか */
+const CHEST_FUR = 'M17.0 30.0 Q20 31.4 23.0 30.0 L22.6 31.6 L23.8 32.4 L22.8 33.4 L23.6 34.4 L22.4 35.2 Q22.8 38.6 22.0 42.0 Q21.2 44.6 20 45.4 Q18.8 44.6 18.0 42.0 Q17.2 38.6 17.6 35.2 L16.4 34.4 L17.2 33.4 L16.2 32.4 L17.4 31.6 Z';
+const CHEST_FUR_SHADE = 'M17.6 35.2 Q20 36.4 22.4 35.2 Q20 37.2 17.6 35.2 Z';
+/** 横向きの胸の白い毛（体の前側） */
+const S_CHEST_FUR = 'M20.2 30.0 L25 30 L25 47 Q22.6 47.2 21.4 45.2 Q20.4 42 21.2 38.6 L20.2 37.6 L21.2 36.6 L20.4 35.4 L21.4 34.4 L20.6 33.2 L21.4 32.2 Z';
+/** ほおの房毛（正面・左。頭の座標） */
+const CHEEK_FUR = 'M13.0 21.6 L10.4 23.0 L12.2 23.6 L10.0 25.2 L12.4 25.4 L11.0 27.0 L13.4 26.6 L13.4 28.0 L15.6 26.8 Z';
+const S_CHEEK_FUR = 'M21.6 23.4 L19.8 24.4 L21.2 25.0 L19.4 26.4 L21.4 26.6 L20.4 28.0 L22.8 27.4 Z';
+
+function furify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
+  const st = FUR.stripe;
+  const tab = !!SPA.tabby;
+  const add = (p: Part, ls: [number, string, string][]) => ({ ...p, layers: [...(p.layers ?? []), ...ls] });
+  // 左の縁から右へ（正面・後ろの体と腕）。両側
+  const sides = (ys: number[], len: number, th: number) => ys.map((y, i) => stripe(11.6, y, len, th, 1, 0.6 + (i % 2) * 0.3)).join(' ');
+  const out: Part[] = [];
+  for (const p of ps) {
+    let q = p;
+    if (p.id === 'body' && dir !== 'side') {
+      const ls: [number, string, string][] = [];
+      if (tab) {
+        const d = dir === 'back' ? sides([31.6, 34.4, 37.2, 40.0, 42.8, 45.6], 6.6, 0.55) : sides([33.0, 36.0, 39.0, 42.4], 4.8, 0.5);
+        ls.push([3, d + ' ' + mirX(d), st]);
+      }
+      if (dir === 'front') ls.push([3, CHEST_FUR, FUR.belly], [1, CHEST_FUR_SHADE, FUR.belly1]);
+      q = add(p, ls);
+    } else if (p.id === 'bust') {
+      q = add(p, [[3, CHEST_FUR, FUR.belly]]);
+    } else if (p.id === 'sbody') {
+      const ls: [number, string, string][] = [];
+      if (tab) ls.push([3, [31.4, 34.2, 37.0, 39.8, 42.6, 45.4].map((y, i) => stripe(11.4, y, 5.4, 0.55, 1, 0.7 + (i % 2) * 0.3)).join(' '), st]);
+      ls.push([3, S_CHEST_FUR, FUR.belly]);
+      q = add(p, ls);
+    } else if (tab && p.id === 'leg') {
+      q = add(p, [[3, [43.8, 46.8, 49.8].map((y) => stripe(12.4, y, 3.8, 0.5, 1, 0.5)).join(' '), st]]);
+    } else if (tab && (p.id === 'legF' || p.id === 'legN')) {
+      q = add(p, [[3, [43.6, 46.6, 49.6].map((y) => stripe(13.4, y, 4.2, 0.5, 1, 0.5)).join(' '), st]]);
+    } else if ((p.id === 'neck' && dir === 'front') || p.id === 'sneck') {
+      q = { ...p, fill: FUR.belly1 };
+    } else if (p.id === 'face') {
+      // 口のまわりの白い毛・ほおの縞
+      const ls: [number, string, string][] = [[3, 'M15.2 26.6 Q17.4 24.6 20 25.6 Q22.6 24.6 24.8 26.6 Q22.6 29.6 20 29.6 Q17.4 29.6 15.2 26.6 Z', FUR.belly]];
+      if (tab) {
+        const d = `${stripe(10.8, 22.6, 2.6, 0.32, 1, 0.3)} ${stripe(10.8, 24.0, 2.2, 0.3, 1, 0.3)}`;
+        ls.push([3, d + ' ' + mirX(d), st]);
+      }
+      out.push({ g: 'h', id: 'cheek', d: CHEEK_FUR, fill: PAL.skin, sil: true, pair: true, line: PAL.skinLine, lw: 0.3, stroke: '' });
+      q = add(p, ls);
+    } else if (p.id === 'sface') {
+      out.push({ g: 'h', id: 'scheek', d: S_CHEEK_FUR, fill: PAL.skin, sil: true, line: PAL.skinLine, lw: 0.3, stroke: '' });
+      const ls: [number, string, string][] = [[3, 'M24.2 25.6 Q26.4 24.8 29.6 25.4 L29.6 29.6 L24.6 29.6 Q23.2 27.6 24.2 25.6 Z', FUR.belly]];
+      if (tab) ls.push([3, `${stripe(13.4, 22.2, 3.2, 0.34, 1, 0.3)} ${stripe(13.4, 23.8, 2.8, 0.32, 1, 0.3)}`, st]);
+      q = add(p, ls);
+    } else if (tab && /^tail/.test(p.id) && TAILS[TAIL_KIND]?.bands) {
+      q = add(p, [[3, TAILS[TAIL_KIND].bands!, st]]);
+    }
+    out.push(q);
+  }
+  return out;
+}
+
 /** 新しい人型の絵。区切り1では素体（nude を省略しても素体）。服は区切り5で足す */
 export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   PAL = palette(a.look);
@@ -1574,6 +1671,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     PAL.earHi = mix(sp.earInner, 0xffffff, 0.55);
     if (sp.tailTip !== undefined) { PAL.tipW = hex(sp.tailTip); PAL.tipW1 = mix(sp.tailTip, 0x6a5048, 0.22); }
   }
+  if (SPA.fur) furPalette();
   HAIR_STYLE = HAIR_DONE.has(a.look.hair) ? a.look.hair : 'long';
   SLEEP = !!o.sleep;
   setGeo(a.look);
@@ -1582,7 +1680,8 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   const dir = o.dir ?? 'front';
   // 素体の上に服を重ねる（基準絵の服の部品は使わない）
   const naked = dir === 'back' ? backParts(true) : dir === 'side' ? sideParts(true) : nudeParts(parts());
-  const ps = o.nude ? naked : dressUp(naked, dir, a.wear ?? []);
+  let ps = o.nude ? naked : dressUp(naked, dir, a.wear ?? []);
+  if (SPA.fur) ps = furify(ps, dir);
   // 首まわりのたてがみ（種族）: 服の上、頭の下
   if (SPA.mane) {
     // 胴（とその上の服）のあとの、はじめの頭の部品の前（後ろ髪など胴より前に描く頭の部品は飛ばす）

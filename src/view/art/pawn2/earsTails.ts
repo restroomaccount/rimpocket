@@ -288,6 +288,22 @@ export function centerLine(pts: P[], from = 0, to = 1, n = 24): string {
   return `M${c.map(([x, y]) => `${f2(x)} ${f2(y)}`).join(' L')}`;
 }
 
+/** 筒の芯に直交する帯（尻尾の縞）。ts=芯の上の位置、th=帯の太さ */
+export function bandsAlong(pts: P[], ts: number[], th: number, n = 48): string {
+  const c = spline(pts, n);
+  return ts.map((t) => {
+    const i = Math.round(t * n);
+    const a = c[Math.max(0, i - 1)], b = c[Math.min(n, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    const [x, y] = c[i], w = 3, h = th / 2;
+    // 芯の左右へ w ずつ。少し尾の先へ反らせる
+    const q = (s: number, k: number): string => `${f2(x + dx * (s + k) + dy * w * k)} ${f2(y + dy * (s + k) - dx * w * k)}`;
+    return `M${q(-h, -1)} L${q(-h, 1)} L${q(h, 1)} L${q(h, -1)} Z`;
+  }).join(' ');
+}
+
 /** 先が細くなる（t=1 で 0。最後の 15% で丸く閉じる） */
 const taper = (w0: number, w1: number) => (t: number) => {
   const w = w0 + (w1 - w0) * t;
@@ -310,6 +326,8 @@ export interface TailDef {
   tipShade?: string;
   /** 毛の流れの線 */
   lines?: string;
+  /** 縞（毛皮の種族で重ねる。尻尾の形で切り抜く） */
+  bands?: string;
   /** 横向きでの置き方（体の座標） */
   sideTf: string;
   /** 後ろ姿での置き方 */
@@ -351,6 +369,7 @@ export const TAILS: Record<string, TailDef> = {
     shade: tube(CAT_C, () => 0, (t) => CAT_W(t) * 1.05),
     hi: centerLine(CAT_C.map(([x, y]) => [x - 0.5, y - 0.3] as P), 0.35, 0.6),
     tip: 'M30 14 L40 14 L40 23.2 Q35.4 22.0 31 24.6 Z',
+    bands: bandsAlong(CAT_C, [0.2, 0.34, 0.48, 0.62, 0.76, 0.9], 0.75),
     sideTf: 'matrix(-1 0 0 1 38.0 -1.0)',
     backTf: 'translate(-2.6 0)',
   },

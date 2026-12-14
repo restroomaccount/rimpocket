@@ -19,6 +19,12 @@ export interface SpeciesArt {
   fang?: boolean;
   /** 首まわりのたてがみ（毛色のふさふさの襟） */
   mane?: boolean;
+  /** 毛皮（肌を毛色の毛に。胸とおなかは白い毛） */
+  fur?: boolean;
+  /** 縞（毛皮の上に濃い毛色の縞。尻尾も） */
+  tabby?: boolean;
+  /** 動物の鼻（猫: 桃色の小さな鼻と ω の口） */
+  nose?: 'cat';
 }
 
 export interface SpeciesDef {
@@ -49,7 +55,7 @@ export const SPECIES: SpeciesDef[] = [
     earInner: 0xf4a8b8,
     earTips: [[0x2e2a30, 0.12]],
     // やや小柄
-    art: { height: 0.96, width: 0.97 },
+    art: { height: 0.96, width: 0.97, fur: true, tabby: true, nose: 'cat' },
   },
   {
     key: 'kitsune', name: 'フォクシー', moveSpeed: 1.0, tail: 'fox', comfort: [5, 28],
