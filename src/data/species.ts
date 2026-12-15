@@ -35,6 +35,14 @@ export interface SpeciesArt {
   skinTint?: number;
   /** 頭の上の触覚（ネレイド。ウミウシの触角） */
   antennae?: boolean;
+  /** 縦長の細い瞳孔（猫の目） */
+  slit?: boolean;
+  /** ほおのひげ（猫） */
+  whiskers?: boolean;
+  /** 足の大きさ（兎の大きな足。1 = 基準） */
+  feet?: number;
+  /** 胸元のふわふわ（服の上、首の下の白い毛。狐） */
+  ruff?: boolean;
   /** 鱗（ドラリア。肌を毛色から作った鱗の色に。鱗の模様・明るい腹の板） */
   scales?: boolean;
   /** 背中の翼の形と重み（マギウス。形は `WINGS` in src/view/art/pawn2/wings.ts） */
@@ -75,7 +83,7 @@ export const SPECIES: SpeciesDef[] = [
     earInner: 0xf4a8b8,
     earTips: [[0x2e2a30, 0.12]],
     // やや小柄
-    art: { height: 0.96, width: 0.97, fur: true, tabby: true, nose: 'cat' },
+    art: { height: 0.96, width: 0.97, fur: true, tabby: true, nose: 'cat', slit: true, whiskers: true },
   },
   {
     key: 'kitsune', name: 'フォクシー', moveSpeed: 1.0, tail: 'fox', comfort: [5, 28],
@@ -85,7 +93,7 @@ export const SPECIES: SpeciesDef[] = [
     earTips: [[0x3a2a26, 0.55]],
     tailTip: 0xffffff,
     // 毛皮・胸の白い毛・黒い鼻・足先が黒い
-    art: { fur: true, nose: 'fox', socks: true, furLight: 0.3 },
+    art: { fur: true, nose: 'fox', socks: true, furLight: 0.3, ruff: true },
   },
   {
     key: 'usagi', name: 'ウサリア', moveSpeed: 1.1, tail: 'rabbit', comfort: [8, 26],
@@ -93,7 +101,7 @@ export const SPECIES: SpeciesDef[] = [
     hairColors: [0xf6f2ec, 0xe8d8c0, 0xa07a5a, 0x9a9aa6, 0x3a3236, 0xf2c8d4],
     earInner: 0xf4b8c8,
     // 一番小柄で頭が大きい
-    art: { height: 0.93, width: 0.96, head: 1.02, fur: true, nose: 'rabbit' },
+    art: { height: 0.93, width: 0.96, head: 1.02, fur: true, nose: 'rabbit', feet: 1.4, irisK: 1.08 },
   },
   {
     key: 'inu', name: 'ガルフ', moveSpeed: 1.0, tail: 'dog', comfort: [10, 31],

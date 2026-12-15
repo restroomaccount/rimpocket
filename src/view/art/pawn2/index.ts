@@ -1175,7 +1175,10 @@ function iris(x: number, y: number, rx: number, ry: number, pr: number): string 
     + `<ellipse cx="${n2(x)}" cy="${n2(yc + ry * 0.45)}" rx="${n2(rx * 0.8)}" ry="${n2(ry * 0.42)}" fill="${PAL.irisHi}" opacity="0.9"/>`
     + `<path d="M${n2(x - rx - 0.1)} ${n2(yc - ry * 0.05)} Q${n2(x)} ${n2(yc - ry * 0.45 + ry * 0.75)} ${n2(x + rx + 0.1)} ${n2(yc - ry * 0.05)} L${n2(x + rx + 0.1)} ${n2(y - 4)} L${n2(x - rx - 0.1)} ${n2(y - 4)} Z" fill="${PAL.iris1}"/>`
     + `<path d="M${n2(x - rx - 0.1)} ${n2(yc - ry * 0.45)} Q${n2(x)} ${n2(yc + ry * 0.05)} ${n2(x + rx + 0.1)} ${n2(yc - ry * 0.45)} L${n2(x + rx + 0.1)} ${n2(y - 4)} L${n2(x - rx - 0.1)} ${n2(y - 4)} Z" fill="${PAL.iris2}"/>`
-    + `<ellipse cx="${n2(x)}" cy="${n2(yc - 0.1)}" rx="${n2(pr)}" ry="${n2(ry * 0.62)}" fill="${PAL.iris2}"/>`
+    + (SPA.slit
+      // 猫: 縦長の細い瞳孔（上下がとがったレンズの形）
+      ? `<path d="M${n2(x)} ${n2(yc - ry * 0.86)} Q${n2(x + pr * 0.9)} ${n2(yc)} ${n2(x)} ${n2(yc + ry * 0.7)} Q${n2(x - pr * 0.9)} ${n2(yc)} ${n2(x)} ${n2(yc - ry * 0.86)} Z" fill="${PAL.iris2}"/>`
+      : `<ellipse cx="${n2(x)}" cy="${n2(yc - 0.1)}" rx="${n2(pr)}" ry="${n2(ry * 0.62)}" fill="${PAL.iris2}"/>`)
     + `<ellipse cx="${n2(x)}" cy="${n2(yc)}" rx="${n2(rx)}" ry="${n2(ry)}" fill="none" stroke="${PAL.iris2}" stroke-width="0.45"/>`;
 }
 
@@ -1266,6 +1269,12 @@ function mouth0(): string {
   }
 }
 
+/** 猫のひげ（正面。ほおから外へ3本ずつ。顔の輪郭の外まで少し出る） */
+const WHISKER = 'M14.6 25.6 Q12.4 25.0 9.6 24.8 M14.6 26.3 Q12.2 26.2 9.4 26.6 M14.8 27.0 Q12.8 27.4 10.4 28.4';
+const whiskers = () => `<path d="${WHISKER} ${mirX(WHISKER)}" stroke="${PAL.hairLine}" stroke-width="0.22" fill="none" stroke-linecap="round" opacity="0.75"/>`;
+/** 横向きのひげ（鼻の横から後ろへ） */
+const S_WHISKER = 'M27.6 25.9 Q29.4 25.2 31.4 25.0 M27.8 26.4 Q29.6 26.3 31.6 26.6 M27.6 26.9 Q29.2 27.4 30.8 28.2';
+
 function faceParts(): string {
   // 目は参考の絵のように 間を広く（目と目の間がほぼ目1つ分）・少し小さく。口は少し下
   // 男性は切れ長で目尻が外へのびるので、目を少し内へ寄せる（横の髪にかからないように）
@@ -1275,7 +1284,8 @@ function faceParts(): string {
     // ほお
     // ほお（参考の絵に合わせて うすく・斜線なし）
     + `<ellipse cx="13.6" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/><ellipse cx="26.4" cy="25.8" rx="1.5" ry="0.7" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
-    + `<g transform="translate(0 ${FACE_LAYOUT.mouthDy})">${mouth()}</g>`;
+    + `<g transform="translate(0 ${FACE_LAYOUT.mouthDy})">${mouth()}</g>`
+    + (SPA.whiskers ? whiskers() : '');
 }
 
 
@@ -1518,7 +1528,8 @@ function sideFace(): string {
   return `<g transform="translate(${cx - 0.2} ${cy - 0.6}) scale(${FACE_LAYOUT.eyeK}) translate(${-cx} ${-cy})">${e}</g>`
     + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
     + (SPA.nose ? catNose(28.4, 25.5, true) : '')
-    + `<g transform="translate(-0.25 0.5)">${m}${fang(27.5, 26.45)}</g>`;
+    + `<g transform="translate(-0.25 0.5)">${m}${fang(27.5, 26.45)}</g>`
+    + (SPA.whiskers ? `<path d="${S_WHISKER}" stroke="${PAL.hairLine}" stroke-width="0.22" fill="none" stroke-linecap="round" opacity="0.75"/>` : '');
 }
 
 /** 毛のふさふさの縁（楕円の弧に沿って、外へとがった房と内へのくぼみを交互に）。上の辺は y0 でまっすぐ */
@@ -1554,6 +1565,21 @@ function manePart(dir: 'front' | 'side' | 'back'): Part {
     g: 'b', id: 'mane', d, fill: c, sil: true, line, lw: 0.45,
     layers: [[1, 'M8 31.6 Q20 34.4 32 31.6 L32 36 L8 36 Z', c1], [1, 'M22.4 27 Q26.6 29.4 26.4 36 L32 36 L32 27 Z', c1], [2, 'M8 32.8 Q20 35.6 32 32.8 L32 36 L8 36 Z', c2]],
     extra: `<path d="${lines}" stroke="${c2}" stroke-width="0.3" fill="none" stroke-linecap="round"/>`,
+  };
+}
+
+/** 胸元のふわふわ（狐。白い毛の小さな房が首の下に。体の座標） */
+function ruffPart(dir: 'front' | 'side' | 'back'): Part {
+  const D = Math.PI / 180;
+  const hc = LOOK.hairColor, c = mix(hc, 0xfffaf0, 0.72), c1 = mix(hc, 0xf4e4d4, 0.5);
+  const d = dir === 'side'
+    ? furArc(22.6, 30.4, 3.2, 3.6, -70 * D, 190 * D, 5, 0.4)
+    : furArc(20, 30.2, 5.0, 4.2, -10 * D, 190 * D, 6, 0.4);
+  return {
+    // 白い服の上でも見えるように、毛色をうすくしたクリーム色
+    g: 'b', id: 'ruff', d, fill: c, sil: true, line: mix(hc, INK_N, 0.6), lw: 0.45,
+    layers: [[1, 'M10 31.8 Q20 34.0 30 31.8 L30 36 L10 36 Z', c1]],
+    extra: `<path d="${dir === 'side' ? 'M21.4 31.4 Q21.6 32.0 21.4 32.4 M23.0 31.2 Q23.2 31.8 23.0 32.2' : 'M18.4 31.6 Q18.6 32.2 18.4 32.6 M20 32.0 Q20.2 32.6 20 33.0 M21.6 31.6 Q21.4 32.2 21.6 32.6'}" stroke="${c1}" stroke-width="0.3" fill="none" stroke-linecap="round"/>`,
   };
 }
 
@@ -1866,6 +1892,18 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
       const i = ps.findIndex((p) => p.id === (dir === 'side' ? 'sbody' : 'body'));
       ps.splice(Math.max(0, dir === 'side' ? i : 0), 0, ...w);
     }
+  }
+  // 大きな足（兎）: 足と靴を、かかとの下を中心に大きく（前と横へのびる）
+  if (SPA.feet) {
+    const k = SPA.feet;
+    const big = dir === 'side' ? `translate(19 54) scale(${k} ${1 + (k - 1) * 0.5}) translate(-19 -54)` : `translate(20 54.2) scale(${k} ${1 + (k - 1) * 0.6}) translate(-20 -54.2)`;
+    ps = ps.map((p) => (/^(foot|shoe)/.test(p.id) ? { ...p, tf: p.tf ? `${big} ${p.tf}` : big } : p));
+  }
+  // 胸元のふわふわ（狐）: たてがみと同じ場所（服の上、頭の下）。正面と横だけ
+  if (SPA.ruff && dir !== 'back') {
+    const bi = ps.findIndex((p) => p.id === 'body' || p.id === 'sbody' || p.id === 'bust');
+    const i = ps.findIndex((p, k) => k > bi && (p.g ?? 'b') === 'h');
+    ps.splice(i < 0 ? ps.length : i, 0, ruffPart(dir));
   }
   // 首まわりのたてがみ（種族）: 服の上、頭の下
   if (SPA.mane) {
