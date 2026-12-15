@@ -165,7 +165,7 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     hairColors: [0xb02a34, 0x2a8a5a, 0xd8a838, 0x2e2a36, 0x2a5ab0, 0xc8ccd6],
     earInner: 0xe8d8b8,
     eyeColors: [0xe0a020, 0xd86a1a, 0xc83030, 0x3ab070],
-    art: { height: 1.18, width: 1.12, head: 0.94, brow: 1.2, fang: true, scales: true, wings: [['dragon', 1]] },
+    art: { height: 1.3, width: 1.18, head: 0.92, brow: 1.2, fang: true, scales: true, wings: [['dragon', 1]] },
   },
 ];
 
