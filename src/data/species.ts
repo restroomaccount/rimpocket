@@ -41,8 +41,6 @@ export interface SpeciesArt {
   whiskers?: boolean;
   /** 足の大きさ（兎の大きな足。1 = 基準） */
   feet?: number;
-  /** 胸元のふわふわ（服の上、首の下の白い毛。狐） */
-  ruff?: boolean;
   /** 鱗（ドラリア。肌を毛色から作った鱗の色に。鱗の模様・明るい腹の板） */
   scales?: boolean;
   /** 背中の翼の形と重み（マギウス。形は `WINGS` in src/view/art/pawn2/wings.ts） */
@@ -93,7 +91,7 @@ export const SPECIES: SpeciesDef[] = [
     earTips: [[0x3a2a26, 0.55]],
     tailTip: 0xffffff,
     // 毛皮・胸の白い毛・黒い鼻・足先が黒い
-    art: { fur: true, nose: 'fox', socks: true, furLight: 0.3, ruff: true },
+    art: { fur: true, nose: 'fox', socks: true, furLight: 0.3 },
   },
   {
     key: 'usagi', name: 'ウサリア', moveSpeed: 1.1, tail: 'rabbit', comfort: [8, 26],

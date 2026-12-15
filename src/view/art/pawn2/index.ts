@@ -1568,21 +1568,6 @@ function manePart(dir: 'front' | 'side' | 'back'): Part {
   };
 }
 
-/** 胸元のふわふわ（狐。白い毛の小さな房が首の下に。体の座標） */
-function ruffPart(dir: 'front' | 'side' | 'back'): Part {
-  const D = Math.PI / 180;
-  const hc = LOOK.hairColor, c = mix(hc, 0xfffaf0, 0.72), c1 = mix(hc, 0xf4e4d4, 0.5);
-  const d = dir === 'side'
-    ? furArc(22.6, 30.4, 3.2, 3.6, -70 * D, 190 * D, 5, 0.4)
-    : furArc(20, 30.2, 5.0, 4.2, -10 * D, 190 * D, 6, 0.4);
-  return {
-    // 白い服の上でも見えるように、毛色をうすくしたクリーム色
-    g: 'b', id: 'ruff', d, fill: c, sil: true, line: mix(hc, INK_N, 0.6), lw: 0.45,
-    layers: [[1, 'M10 31.8 Q20 34.0 30 31.8 L30 36 L10 36 Z', c1]],
-    extra: `<path d="${dir === 'side' ? 'M21.4 31.4 Q21.6 32.0 21.4 32.4 M23.0 31.2 Q23.2 31.8 23.0 32.2' : 'M18.4 31.6 Q18.6 32.2 18.4 32.6 M20 32.0 Q20.2 32.6 20 33.0 M21.6 31.6 Q21.4 32.2 21.6 32.6'}" stroke="${c1}" stroke-width="0.3" fill="none" stroke-linecap="round"/>`,
-  };
-}
-
 export interface Pawn2Art {
   look: PawnLook;
   species: string;
@@ -1898,12 +1883,6 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     const k = SPA.feet;
     const big = dir === 'side' ? `translate(19 54) scale(${k} ${1 + (k - 1) * 0.5}) translate(-19 -54)` : `translate(20 54.2) scale(${k} ${1 + (k - 1) * 0.6}) translate(-20 -54.2)`;
     ps = ps.map((p) => (/^(foot|shoe)/.test(p.id) ? { ...p, tf: p.tf ? `${big} ${p.tf}` : big } : p));
-  }
-  // 胸元のふわふわ（狐）: たてがみと同じ場所（服の上、頭の下）。正面と横だけ
-  if (SPA.ruff && dir !== 'back') {
-    const bi = ps.findIndex((p) => p.id === 'body' || p.id === 'sbody' || p.id === 'bust');
-    const i = ps.findIndex((p, k) => k > bi && (p.g ?? 'b') === 'h');
-    ps.splice(i < 0 ? ps.length : i, 0, ruffPart(dir));
   }
   // 首まわりのたてがみ（種族）: 服の上、頭の下
   if (SPA.mane) {
