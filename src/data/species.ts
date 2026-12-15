@@ -59,6 +59,16 @@ export interface SpeciesBody {
   melee?: number;
   /** スキルごとの経験値 */
   xp?: Partial<Record<string, number>>;
+  /** 全スキルの経験値（スキルごとの xp と掛け合わせる） */
+  xpAll?: number;
+  /** 作業速度（全能力が高い種族） */
+  work?: number;
+  /** 夜目（夜に明かりがなくても作業が遅くならない） */
+  nightVision?: boolean;
+  /** 射撃の命中 */
+  rangedAcc?: number;
+  /** やけどのダメージ（火に強い） */
+  burnTaken?: number;
   /** 狭い部屋を気にしない（窮屈・閉じ込められたの思いが出ない） */
   noCramped?: boolean;
   /** 体質の説明（住人の画面に出す） */
@@ -95,7 +105,8 @@ export interface SpeciesDef {
 
 export const SPECIES: SpeciesDef[] = [
   {
-    key: 'neko', name: 'ミャオ', moveSpeed: 1.05, tail: 'cat', comfort: [14, 33],
+    key: 'neko', name: 'ミャオ', moveSpeed: 1.05, tail: 'cat', comfort: [10, 30],
+    body: { nightVision: true, damageTaken: 1.18, text: '夜目（暗くても作業が遅くならない）・移動+5%／体の耐久−15%' },
     ears: [['cat', 5], ['catBig', 3], ['catFold', 1]],
     hairColors: [0x2e2a30, 0xf4efe8, 0x8a8a94, 0xe08a3a, 0x7a5236, 0xe8cfa0, 0x4a4a58],
     earInner: 0xf4a8b8,
@@ -105,6 +116,7 @@ export const SPECIES: SpeciesDef[] = [
   },
   {
     key: 'kitsune', name: 'フォクシー', moveSpeed: 1.0, tail: 'fox', comfort: [5, 28],
+    body: { xp: { social: 1.15 }, carry: 0.9, text: '寒さに強い（快適 5〜28℃）・社交の経験値+15%／運べる量−10%' },
     ears: [['fox', 5], ['foxWide', 3]],
     hairColors: [0xe0822b, 0xf0b24a, 0xc85a28, 0xf2ead8, 0xc8c8d4, 0x5a3a2a],
     earInner: 0xfff4e0,
@@ -114,7 +126,8 @@ export const SPECIES: SpeciesDef[] = [
     art: { fur: true, nose: 'fox', socks: true, furLight: 0.3 },
   },
   {
-    key: 'usagi', name: 'ウサリア', moveSpeed: 1.1, tail: 'rabbit', comfort: [8, 26],
+    key: 'usagi', name: 'ウサリア', moveSpeed: 1.0, tail: 'rabbit', comfort: [10, 30],
+    body: { xp: { intellect: 1.2 }, rangedAcc: 1.1, melee: 0.85, carry: 0.85, text: '知識の経験値+20%・射撃の命中+10%／格闘のダメージ−15%・運べる量−15%' },
     ears: [['rabbit', 5], ['rabbitLop', 2], ['rabbitHalf', 2]],
     hairColors: [0xf6f2ec, 0xe8d8c0, 0xa07a5a, 0x9a9aa6, 0x3a3236, 0xf2c8d4],
     earInner: 0xf4b8c8,
@@ -122,7 +135,8 @@ export const SPECIES: SpeciesDef[] = [
     art: { height: 0.93, width: 0.96, head: 1.02, fur: true, nose: 'rabbit', feet: 1.4, irisK: 1.08 },
   },
   {
-    key: 'inu', name: 'ガルフ', moveSpeed: 1.0, tail: 'dog', comfort: [10, 31],
+    key: 'inu', name: 'ガルフ', moveSpeed: 1.0, tail: 'dog', comfort: [10, 26],
+    body: { damageTaken: 0.91, text: '体の耐久+10%／暑さに弱い（快適 10〜26℃）' },
     ears: [['dogDrop', 4], ['dogPrick', 3], ['dogSemi', 2]],
     hairColors: [0x6a4a30, 0x2e2a2c, 0xe8d0a8, 0xf2ede4, 0xc8743a, 0x8a8a90, 0xa0703e],
     earInner: 0xf0c8b0,
@@ -134,13 +148,14 @@ export const SPECIES: SpeciesDef[] = [
 
 /**
  * 新しい種族（races-plan）。ゲームの抽選（開始の住人・旅人・行商人・敵）にはまだ出ない（SPECIES に入れない。ユーザー決定: 出し方はあとで決める）。
- * デバッグタブの「新しい種族」で住人として加えられる。体質（body）はラットルだけ入れた。
+ * デバッグタブの「新しい種族」で住人として加えられる。
  * 見本は `npx vite-node scripts/pawn2-species.ts <出力.html> human`
  */
 export const DRAFT_SPECIES: SpeciesDef[] = [
   {
     // 獣の耳と尻尾がない（人の耳も描かない）
-    key: 'human', name: 'ヒューマン', moveSpeed: 1.0, tail: 'none', comfort: [12, 30],
+    key: 'human', name: 'ヒューマン', moveSpeed: 1.0, tail: 'none', comfort: [10, 30],
+    body: { xpAll: 1.05, text: '全スキルの経験値+5%' },
     ears: [['none', 1]],
     hairColors: [0x2a2228, 0x4a3226, 0x6e4a32, 0x9a6a3e, 0xe0c080, 0xa8442a, 0x3a3440],
     earInner: 0xf0b8a8,
@@ -160,7 +175,8 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
   },
   {
     // 長身で細身。長くとがった耳、淡く白っぽい髪と肌。尻尾なし。女性のみ
-    key: 'elf', name: 'エルフ', moveSpeed: 1.0, tail: 'none', comfort: [10, 28], femaleOnly: true,
+    key: 'elf', name: 'エルフ', moveSpeed: 1.0, tail: 'none', comfort: [10, 30], femaleOnly: true,
+    body: { damageTaken: 0.8, work: 1.1, xp: { plants: 1.2, art: 1.2 }, text: '体の耐久+25%・作業速度+10%・植物と芸術の経験値+20%' },
     ears: [['elf', 1]],
     hairColors: [0xf6f2e4, 0xe4e8f0, 0xf2e4b0, 0xdcecdc, 0xece2f2, 0xf4ece0],
     earInner: 0xf0c8c0,
@@ -170,7 +186,8 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
   },
   {
     // 長身でスタイルが良い。曲がった黒い角・先が矢じりの細い悪魔の尻尾・小さなこうもりの翼。女性のみ
-    key: 'majin', name: 'マギウス', moveSpeed: 1.0, tail: 'devil', comfort: [14, 34], femaleOnly: true,
+    key: 'majin', name: 'マギウス', moveSpeed: 1.0, tail: 'devil', comfort: [10, 30], femaleOnly: true,
+    body: { work: 1.05, melee: 1.05, rangedAcc: 1.05, damageTaken: 0.95, text: '全能力が少し高い（作業速度・格闘のダメージ・射撃の命中+5%、体の耐久+5%）' },
     ears: [['hornDemon', 3], ['hornRam', 2], ['hornLong', 2], ['hornSmall', 1]],
     hairColors: [0x2a2230, 0x4a2a5a, 0x8a1a2e, 0xd8d4e0, 0x5a1a2a, 0x2a2a4a],
     earInner: 0xf0b8a8,
@@ -179,7 +196,8 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
   },
   {
     // 海の底に住む。深海のウミウシのイメージ。耳はヒレ、頭の上に触覚、青みがかった肌。尻尾なし（ユーザー決定）
-    key: 'moyo', name: 'ネレイド', moveSpeed: 1.0, tail: 'none', comfort: [8, 26],
+    key: 'moyo', name: 'ネレイド', moveSpeed: 0.95, tail: 'none', comfort: [10, 30],
+    body: { text: '陸では移動−5%' },
     ears: [['fin', 1]],
     hairColors: [0x2a4a8a, 0x2a8a8a, 0x6ac8d8, 0x6a4aa8, 0x3a9a7a, 0xd8e8f0],
     // 触覚の先の色
@@ -190,7 +208,8 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
   },
   {
     // 竜の血をひく。一番大柄。毛のかわりに鱗（ユーザー決定）、後ろへ流れる角、太い鱗の尻尾、大きな竜の翼
-    key: 'ryujin', name: 'ドラリア', moveSpeed: 0.95, tail: 'dragon', comfort: [12, 36],
+    key: 'ryujin', name: 'ドラリア', moveSpeed: 1.0, tail: 'dragon', comfort: [16, 36],
+    body: { damageTaken: 0.67, melee: 1.3, carry: 1.5, burnTaken: 0.5, hunger: 2, text: '体の耐久+50%・格闘のダメージ+30%・運べる量+50%・火に強い（やけど半分）／食事量×2・寒さに弱い（快適 16〜36℃）' },
     ears: [['hornDragon', 1]],
     // 深紅・翠・金・黒曜・蒼・銀
     hairColors: [0xb02a34, 0x2a8a5a, 0xd8a838, 0x2e2a36, 0x2a5ab0, 0xc8ccd6],

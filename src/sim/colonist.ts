@@ -145,9 +145,9 @@ export function moodTarget(c: Colonist, w?: World): number {
 export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const mood = 0.8 + c.needs.mood * 0.4;
   const food = c.needs.food < 0.05 ? 0.7 : 1;
-  const dark = c.env?.dark ? 0.85 : 1; // 夜に明かりがないと少し遅い
+  const dark = c.env?.dark && !speciesBody(c).nightVision ? 0.85 : 1; // 夜に明かりがないと少し遅い（夜目の種族は落ちない）
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
-  const trait = traitWorkMult(c) * (skill === 'magic' ? traitMagicMult(c) : 1);
+  const trait = traitWorkMult(c) * (speciesBody(c).work ?? 1) * (skill === 'magic' ? traitMagicMult(c) : 1);
   return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
@@ -156,7 +156,7 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
   // 1日の上限を超えた分は2割だけ（RimWorld と同じ）
   const day = Math.floor(w.tick / TICKS_PER_DAY);
   if (s.day !== day) (s.day = day), (s.today = 0);
-  let got = amount * passionMult(c, skill) * traitLearnMult(c) * (speciesBody(c).xp?.[skill] ?? 1);
+  let got = amount * passionMult(c, skill) * traitLearnMult(c) * (speciesBody(c).xp?.[skill] ?? 1) * (speciesBody(c).xpAll ?? 1);
   if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
   if (c.magic) addJobXp(c, w, got * SKILL_TO_JOB_XP); // ジョブにも1割（スキルが最大でも入る）
   if (s.level >= MAX_SKILL) return;

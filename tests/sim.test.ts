@@ -979,6 +979,8 @@ describe('部位ごとの体力', () => {
   it('攻撃は部位に怪我を残し、切り傷は出血する。手当てで止まる', () => {
     const w = World.create(111);
     const c = w.colonists[0];
+    // 種族の体質（ミャオの耐久−15%）でダメージが変わらないように
+    c.species = 'kitsune';
     w.hurtColonist(c, 10, 'cut', 'torso');
     w.hurtColonist(c, 8, 'bruise', 'lleg');
     expect(c.health.injuries.length).toBe(2);
@@ -4341,6 +4343,7 @@ describe('魔法とジョブ', () => {
   it('身体強化: オンで最大マナ−30・被ダメ−20%・近接+20%・運搬+10kg・移動速度アップ', () => {
     const w = noTraits(World.create(27));
     const c = w.colonists[0];
+    c.species = 'kitsune'; // 種族の体質で被ダメが変わらないように
     takeJob(c, w, 'apprentice');
     addJobXp(c, w, 6000);
     c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
@@ -4893,6 +4896,7 @@ describe('魔法とジョブ（その4: 自然術士）', () => {
 
   it('ドライアディケーション: オンで最大マナが減り、受けるダメージをまわりの植物が肩代わりする。尽きた植物は枯れる', () => {
     const { w, c } = archdruid(307);
+    c.species = 'kitsune'; // 種族の体質で被ダメが変わらないように
     openGround(w, c);
     const base = maxMana(c.magic);
     expect(castSpell(c, w, 'dryad')).toBe(true);
@@ -4972,6 +4976,7 @@ describe('魔法とジョブ（その5: 付与術士）', () => {
 
   it('ガード: 受けるダメージが減り、身体強化と重ねて効く。インビンシブル中はダメージを受けない', () => {
     const { w, c } = archenchanter(404);
+    c.species = 'kitsune'; // 種族の体質で被ダメが変わらないように
     castSpell(c, w, 'guard', { x: c.x, y: c.y });
     w.hurtColonist(c, 10, 'bruise', 'torso');
     expect(injSum(c.health)).toBeCloseTo(10 * (1 - guardEffect(0).cut));
@@ -5430,6 +5435,7 @@ describe('魔法とジョブ（その7: 闇魔導士）', () => {
     const { w, c } = archnecro(612);
     openGround(w, c);
     const o = w.colonists[1];
+    c.species = o.species = 'kitsune'; // 種族の体質で被ダメが変わらないように
     w.hurtColonist(o, 10, 'cut', 'torso');
     expect(castSpell(c, w, 'deathless')).toBe(true);
     w.hurtColonist(c, 10, 'cut', 'torso');
@@ -8528,6 +8534,7 @@ describe('種族の体質（ラットル）', () => {
     const w = World.create(7);
     const base = w.colonists[0];
     const ref = newColonist(w, 'くらべ', 'neko', base.x, base.y);
+    ref.species = 'none'; // 体質のない基準
     const rat = newColonist(w, 'チュウ', 'nezumi', base.x, base.y);
     for (const c of [ref, rat]) {
       c.traits = [];
@@ -8564,5 +8571,29 @@ describe('種族の体質（ラットル）', () => {
     w.colonists = [ref, rat];
     for (let i = 0; i < 600; i++) w.step();
     expect((1 - rat.needs.food) / (1 - ref.needs.food)).toBeCloseTo(0.7, 1);
+  });
+});
+
+describe('種族の体質（ほかの種族）', () => {
+  it('ドラリア: 体の耐久+50%・やけどは半分。ウサリア: 射撃の命中+10%', () => {
+    const w = World.create(8);
+    const b = w.colonists[0];
+    const ref = newColonist(w, 'くらべ', 'neko', b.x, b.y);
+    ref.species = 'none';
+    const dr = newColonist(w, 'リュウ', 'ryujin', b.x, b.y);
+    w.colonists.push(ref, dr);
+    w.hurtColonist(ref, 6, 'cut', 'torso');
+    w.hurtColonist(dr, 6, 'cut', 'torso');
+    const sum = (c: Colonist) => c.health.injuries.reduce((a, i) => a + i.dmg, 0);
+    expect(sum(dr)).toBeCloseTo(sum(ref) * 0.67, 3);
+    const d0 = sum(dr);
+    w.hurtColonist(dr, 6, 'burn', 'torso');
+    expect(sum(dr) - d0).toBeCloseTo(6 * 0.67 * 0.5, 3);
+    // ウサリアの射撃
+    const us = newColonist(w, 'ウサ', 'usagi', b.x, b.y);
+    const u0 = newColonist(w, 'ウサ0', 'usagi', b.x, b.y);
+    u0.species = 'none';
+    for (const c of [us, u0]) { c.traits = []; c.skills.shooting = { level: 5, xp: 0 }; c.gear.weapon = { def: 'shortbow', q: 2 }; }
+    expect(statsOf(us).accuracy).toBeCloseTo(statsOf(u0).accuracy * 1.1, 3);
   });
 });

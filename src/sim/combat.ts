@@ -107,7 +107,7 @@ export function statsOf(u: Unit): CombatStats {
       damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * (role === 'melee' ? speciesBody(u).melee ?? 1 : 1) * powerMult(u) * curseDmg(u),
       range: wd.range!,
       cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1) * COMBAT_CD_MULT),
-      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h) * curseAcc(u) * COMBAT_ACC_MULT,
+      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc * (role === 'ranged' ? speciesBody(u).rangedAcc ?? 1 : 1)) * eyeMult(h) * curseAcc(u) * COMBAT_ACC_MULT,
       armor: Math.min(ARMOR_CAP, (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor),
       evasion: xd?.evasion ?? 0,
       moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
