@@ -113,7 +113,7 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     hairColors: [0x8a8a94, 0x6a5a50, 0xa89a8a, 0x3a3436, 0xd8d0c8, 0x5a4a44],
     earInner: 0xf4b4bc,
     eyeColors: [0x2a1e24, 0x3a2a2a, 0x4a2a3a, 0x2a2a3a],
-    art: { height: 0.88, width: 0.94, head: 1.03, irisK: 1.18 },
+    art: { height: 0.8, width: 0.9, head: 1.0, irisK: 1.18 },
   },
 ];
 
