@@ -97,6 +97,7 @@ export const EAR_SHAPES: Record<string, { name: string; /** 横に垂れる耳�
   hornRam: { name: '巻き角', droop: true },
   hornLong: { name: '長い角', droop: true },
   hornSmall: { name: '小さな角', droop: true },
+  fin: { name: 'ヒレ', droop: true },
 };
 
 export const MOUTHS: PartDef[] = [

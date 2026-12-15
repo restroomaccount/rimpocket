@@ -874,6 +874,16 @@ function earPart(id: string, e: EarDef, o: { back?: boolean; far?: boolean; tf?:
       ? `<path d="${e.flap}" fill="${PAL.hair1}" stroke="${PAL.hairLine}" stroke-width="0.5" stroke-linejoin="round"/>`
       : `<path d="${e.flap}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.5" stroke-linecap="round"/>`;
   }
+  if (e.fin) {
+    // ヒレ: 毛色を明るくした色に、すじ。付け根の辺には線を引かない
+    const c = LOOK.hairColor;
+    return {
+      g: 'h', id, d: e.d, fill: mix(c, 0xffffff, o.back || o.far ? 0.25 : 0.45), sil: true, pair: o.pair, line: PAL.hairLine,
+      stroke: e.d.replace(/\s*Z\s*$/, ''), tf: withTf(o.tf ?? '', earOwnTf(e)),
+      layers: e.shade ? [[1, e.shade, mix(c, 0xffffff, 0.2)]] : undefined,
+      extra: e.marks ? `<path d="${e.marks}" stroke="${PAL.hair}" stroke-width="0.32" fill="none" stroke-linecap="round" opacity="0.9"/>` : undefined,
+    };
+  }
   if (e.horn) {
     // 角: 黒に近い紫。節の線と、上の光
     const ls: [number, string, string][] = [];
@@ -926,7 +936,7 @@ function earsFront(over: boolean): Part[] {
 function earsBack(over: boolean): Part[] {
   const e = EARS[LOOK.ear] ?? EARS.fox;
   // 肌の耳（エルフ）は後ろ姿では頭の髪の奥（髪の上だと角に見える）
-  if ((!!e.droop && !e.skin) !== over) return [];
+  if ((!!e.droop && !e.skin && !e.fin) !== over) return [];
   if (LOOK.ear === 'rabbitHalf') {
     return [
       earPart('earL', EARS.rabbitBent, { back: true, tf: earScale() }),
@@ -1730,6 +1740,23 @@ function wingParts(dir: 'front' | 'side' | 'back'): Part[] {
   return dir === 'side' ? one : [...one, ...one.map((p) => ({ ...p, id: `${p.id}r`, tf: `${MIRROR} ${p.tf}` }))];
 }
 
+/** 2色の中間（数で返す） */
+const mix2 = (a: number, b: number) => parseInt(mix(a, b, 0.5).slice(1), 16);
+/** ネレイドの触覚（ウミウシの触角）: 頭の上の2本。節のすじと、色の違う先 */
+const ANTENNA = 'M16.4 8.8 Q15.8 5.8 15.0 3.6 Q14.4 1.8 15.6 1.2 Q17.0 1.0 16.8 2.8 Q16.6 5.6 17.8 8.6 Z';
+function antennaParts(dir: 'front' | 'side' | 'back'): Part[] {
+  const c = LOOK.hairColor;
+  const tip = PAL.earIn;
+  const mk = (id: string, tf: string | undefined, far = false): Part => ({
+    g: 'h', id, d: ANTENNA, fill: mix(c, 0xffffff, far ? 0.2 : 0.4), sil: true, tf, line: PAL.hairLine, lw: 0.4,
+    layers: [[3, 'M12 -1 L20 -1 L20 3.0 Q16 2.4 12 3.2 Z', tip], [1, 'M16.6 1 Q17.4 5 18.4 9 L20 9 L20 1 Z', mix(c, 0xffffff, 0.15)]],
+    extra: `<path d="M15.1 4.4 Q15.9 4.8 16.8 4.4 M15.4 5.8 Q16.2 6.2 17.1 5.8 M15.8 7.2 Q16.5 7.6 17.4 7.2" stroke="${PAL.hair}" stroke-width="0.3" fill="none" stroke-linecap="round"/>`,
+  });
+  if (dir === 'side') return [mk('antF', 'translate(5.4 0.2) rotate(10 16.6 8.6)', true), mk('antN', 'translate(2.4 0.4) rotate(-6 16.6 8.6)')];
+  const out = 'rotate(-10 16.6 8.6)';
+  return [mk('antL', out), mk('antR', `${MIRROR} ${out}`)];
+}
+
 /** 新しい人型の絵。区切り1では素体（nude を省略しても素体）。服は区切り5で足す */
 export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   PAL = palette(a.look);
@@ -1743,6 +1770,11 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     PAL.earIn1 = mix(sp.earInner, 0xa84038, 0.3);
     PAL.earHi = mix(sp.earInner, 0xffffff, 0.55);
     if (sp.tailTip !== undefined) { PAL.tipW = hex(sp.tailTip); PAL.tipW1 = mix(sp.tailTip, 0x6a5048, 0.22); }
+  }
+  if (SPA.skinTint !== undefined) {
+    // 肌の影を種族の色みで（ネレイドの青い肌に赤い影が出ないように）
+    const sk = a.look.skin, t = SPA.skinTint;
+    PAL.skin1 = mix(sk, t, 0.22); PAL.skin2 = mix(sk, t, 0.4); PAL.skinLine = mix(sk, mix2(t, 0x101828), 0.6);
   }
   if (SPA.fur) furPalette();
   HAIR_STYLE = HAIR_DONE.has(a.look.hair) ? a.look.hair : 'long';
@@ -1758,6 +1790,8 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   // 獣の耳のない種族（ヒューマン）: 耳を描かない（人の耳も描かない。ユーザー決定）。尻尾のない種族は尻尾を外す
   if (LOOK.ear === 'none') ps = ps.filter((p) => !/^(ear|tuft)/.test(p.id));
   if (TAIL_KIND === 'none') ps = ps.filter((p) => !/^tail/.test(p.id));
+  // 触覚（ネレイド）: 頭の上、髪の上
+  if (SPA.antennae) ps.push(...antennaParts(dir));
   // こうもりの翼: 正面・横は体の奥、後ろ姿は背中の上（後ろ髪の下）
   if (SPA.wings) {
     const w = wingParts(dir);

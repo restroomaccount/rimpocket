@@ -31,6 +31,10 @@ export interface SpeciesArt {
   socks?: boolean;
   /** 黒目の大きさ（1 = 基準） */
   irisK?: number;
+  /** 肌の影の色みの元（省略で赤み。ネレイドは青） */
+  skinTint?: number;
+  /** 頭の上の触覚（ネレイド。ウミウシの触角） */
+  antennae?: boolean;
   /** 背中の翼の形と重み（マギウス。形は `WINGS` in src/view/art/pawn2/wings.ts） */
   wings?: [string, number][];
 }
@@ -139,6 +143,17 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     earInner: 0xf0b8a8,
     eyeColors: [0xc8384a, 0xd8b030, 0x8a4ac8, 0xe06a2a],
     art: { height: 1.1, width: 1.0, head: 0.96, wings: [['bat', 3], ['feather', 2], ['hook', 2], ['fairy', 1], ['flame', 1], ['filigree', 1]] },
+  },
+  {
+    // 海の底に住む。深海のウミウシのイメージ。耳はヒレ、頭の上に触覚、青みがかった肌。尻尾なし（ユーザー決定）
+    key: 'moyo', name: 'ネレイド', moveSpeed: 1.0, tail: 'none', comfort: [8, 26],
+    ears: [['fin', 1]],
+    hairColors: [0x2a4a8a, 0x2a8a8a, 0x6ac8d8, 0x6a4aa8, 0x3a9a7a, 0xd8e8f0],
+    // 触覚の先の色
+    earInner: 0xf0a050,
+    skinTones: [0xd8e6f4, 0xcadcf0, 0xbed4ec, 0xd4dcf4],
+    eyeColors: [0x2aa8c8, 0x2a8a8a, 0xd8b030, 0x6a6ae0],
+    art: { antennae: true, skinTint: 0x3a5aa0 },
   },
 ];
 
