@@ -51,7 +51,7 @@ export function rollLook(worldSeed: number, id: number, species: string, gender:
     earSize: [0.85, 1, 1, 1.15][Math.floor(r() * 4)],
     ...(tip ? { earTip: tip[0] } : {}),
     eyes: pickPart(r, EYE_STYLES, fem),
-    eyeColor: pick(EYE_COLORS),
+    eyeColor: pick(sp.eyeColors ?? EYE_COLORS),
     height: weighted(r, [[-1, 1], [0, 2], [1, 1]]),
     build: weighted(r, [[-1, 1], [0, 2], [1, 1]]),
     accent: pick(ACCENTS),

@@ -964,6 +964,12 @@ function tailPart(): Part {
   if (t.hi) layers.push([0, t.hi, PAL.hairHi]);
   if (t.tip && TAIL_KIND === 'fox') layers.push([3, t.tip, PAL.tipW]);
   if (t.tipShade && TAIL_KIND === 'fox') layers.push([3, t.tipShade, PAL.tipW1]);
+  // 鼠の尻尾は毛のない桃色の皮膚（肌の色から）
+  if (TAIL_KIND === 'mouse') {
+    const c = LOOK.skin;
+    return { g: 'b', id: 'tail', d: t.d, fill: mix(c, 0xe08a98, 0.35), sil: true, line: mix(c, 0x6a1830, 0.55), lw: 0.4,
+      layers: [[1, t.shade, mix(c, 0xc0606e, 0.45)], [3, t.bands!, mix(c, 0xa04858, 0.5)]] };
+  }
   // 兎のぽんぽんは毛色をうすくした色
   if (TAIL_KIND === 'rabbit') {
     // 毛皮の種族は胸の毛と同じく白っぽいぽんぽん
@@ -1115,7 +1121,9 @@ function eyeHi(sp: EyeSpec, x: number, y: number, k = 1): string {
 }
 
 /** 虹彩の大きさ（参考の絵: 虹彩は目の幅の半分くらいで、左右に白目が見える） */
-const IRIS_K = 0.8;
+const IRIS_K0 = 0.8;
+/** 黒目の大きさ（種族で変える） */
+let IRIS_K = IRIS_K0;
 /**
  * 虹彩（縦長の瞳孔）。白目で切り取る。参考の絵のように明暗の差を強く:
  * 上は黒に近い濃い色を広く、真ん中は鮮やかな色、下にかけて明るく、縁は濃い
@@ -1186,7 +1194,14 @@ const FACE_LAYOUT = { eyeX: 15.6, eyeK: 0.76, mouthDy: 0.5 };
 /** 口の端の小さな牙（種族。口を開けていないとき） */
 const fang = (x: number, y: number) => (SPA.fang && !SLEEP && LOOK.mouth !== 'o'
   ? `<path d="M${n2(x - 0.32)} ${n2(y)} L${n2(x + 0.32)} ${n2(y)} L${n2(x)} ${n2(y + 0.75)} Z" fill="#ffffff" stroke="${PAL.skinLine}" stroke-width="0.18" stroke-linejoin="round"/>` : '');
+/** 鼠の前歯（口の下の白い2枚） */
+const teeth = (x: number, y: number, side = false) => (SPA.teeth && !SLEEP
+  ? (side
+    ? `<path d="M${n2(x)} ${n2(y)} L${n2(x + 0.55)} ${n2(y)} L${n2(x + 0.5)} ${n2(y + 0.75)} L${n2(x + 0.05)} ${n2(y + 0.7)} Z" fill="#ffffff" stroke="${PAL.skinLine}" stroke-width="0.18" stroke-linejoin="round"/>`
+    : `<path d="M${n2(x - 0.5)} ${n2(y)} L${n2(x + 0.5)} ${n2(y)} L${n2(x + 0.45)} ${n2(y + 0.85)} L${n2(x - 0.45)} ${n2(y + 0.85)} Z M${n2(x)} ${n2(y)} L${n2(x)} ${n2(y + 0.85)}" fill="#ffffff" stroke="${PAL.skinLine}" stroke-width="0.18" stroke-linejoin="round"/>`)
+  : '');
 function mouth(): string {
+  if (SPA.teeth) return mouth0() + teeth(20, LOOK.mouth === 'o' ? 27.5 : 26.85);
   if (SPA.nose) return catNose(20, 25.7, false, SPA.nose === 'rabbit' ? 0.8 : 1) + catMouth() + fang(20.75, 26.85);
   return mouth0() + fang(20.75, 26.85);
 }
@@ -1469,7 +1484,7 @@ function sideFace(): string {
   return `<g transform="translate(${cx - 0.2} ${cy - 0.6}) scale(${FACE_LAYOUT.eyeK}) translate(${-cx} ${-cy})">${e}</g>`
     + `<ellipse cx="24.0" cy="25.6" rx="1.4" ry="0.65" fill="${PAL.blush}" opacity="${MALE ? 0.1 : 0.22}"/>`
     + (SPA.nose ? catNose(28.4, 25.5, true) : '')
-    + `<g transform="translate(-0.25 0.5)">${m}${fang(27.5, 26.45)}</g>`;
+    + `<g transform="translate(-0.25 0.5)">${m}${fang(27.5, 26.45)}${teeth(27.1, 26.5, true)}</g>`;
 }
 
 /** 毛のふさふさの縁（楕円の弧に沿って、外へとがった房と内へのくぼみを交互に）。上の辺は y0 でまっすぐ */
@@ -1680,6 +1695,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   const sp = SPECIES_BY_KEY[a.species];
   TAIL_KIND = sp?.tail ?? 'fox';
   SPA = sp?.art ?? {};
+  IRIS_K = IRIS_K0 * (SPA.irisK ?? 1);
   if (sp) {
     PAL.earIn = hex(sp.earInner);
     PAL.earIn1 = mix(sp.earInner, 0xa84038, 0.3);

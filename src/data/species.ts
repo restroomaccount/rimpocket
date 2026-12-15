@@ -3,7 +3,7 @@
  * 見た目: 耳・しっぽの形と毛色の候補。耳の外側としっぽは髪と同じ毛色（耳と髪がなじむように）。
  * 一人ひとりの見た目（髪型・顔・耳の形や大きさ・体つき）は `src/data/looks.ts` と `src/sim/looks.ts`。
  */
-export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog' | 'none';
+export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog' | 'mouse' | 'none';
 
 /** 種族ごとの絵の違い（見た目の作り直し 手順5）。体格・顔の小物・毛の描き込み */
 export interface SpeciesArt {
@@ -29,6 +29,10 @@ export interface SpeciesArt {
   furLight?: number;
   /** 手足の先が濃い（狐の黒い足先） */
   socks?: boolean;
+  /** 口の下に前歯（鼠） */
+  teeth?: boolean;
+  /** 黒目の大きさ（1 = 基準） */
+  irisK?: number;
 }
 
 export interface SpeciesDef {
@@ -49,6 +53,8 @@ export interface SpeciesDef {
   /** 何も着ていないときの快適温度 [下限, 上限]（℃） */
   comfort: [number, number];
   art?: SpeciesArt;
+  /** 目の色の候補（省略で EYE_COLORS） */
+  eyeColors?: number[];
 }
 
 export const SPECIES: SpeciesDef[] = [
@@ -101,6 +107,15 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     ears: [['none', 1]],
     hairColors: [0x2a2228, 0x4a3226, 0x6e4a32, 0x9a6a3e, 0xe0c080, 0xa8442a, 0x3a3440],
     earInner: 0xf0b8a8,
+  },
+  {
+    // 一番小さい。頭の横の大きな丸い耳・紐のような尻尾・大きな黒目・前歯。肌はふつう（毛皮なし。ユーザー決定）
+    key: 'nezumi', name: 'ラットル', moveSpeed: 1.1, tail: 'mouse', comfort: [10, 30],
+    ears: [['mouse', 1]],
+    hairColors: [0x8a8a94, 0x6a5a50, 0xa89a8a, 0x3a3436, 0xd8d0c8, 0x5a4a44],
+    earInner: 0xf4b4bc,
+    eyeColors: [0x2a1e24, 0x3a2a2a, 0x4a2a3a, 0x2a2a3a],
+    art: { height: 0.88, width: 0.94, head: 1.03, teeth: true, irisK: 1.18 },
   },
 ];
 

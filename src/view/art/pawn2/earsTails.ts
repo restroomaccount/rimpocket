@@ -63,7 +63,28 @@ export const earSideFarTf = (e: EarDef) => e.sideFarTf ?? UP_SIDE_FAR;
 const fluff = (x: number, y: number, k = 1) =>
   `M${x} ${y} q${0.8 * k} ${-2.4 * k} ${2.4 * k} ${-3.4 * k} M${x + 1.2 * k} ${y + 0.6 * k} q${0.8 * k} ${-1.8 * k} ${2.2 * k} ${-2.4 * k}`;
 
+/** 丸い耳: 中心 (cx,cy)・半径 r の円の、a0°→a1°（時計回り）の弧と、付け根の弦（角度は x 右・y 下） */
+function roundEar(cx: number, cy: number, r: number, a0: number, a1: number): string {
+  // （f2 はこのファイルの下で定義されるので、耳の表を作るときには使えない）
+  const r2 = (v: number) => (+v.toFixed(2)).toString();
+  const p = (a: number) => `${r2(cx + r * Math.cos((a * Math.PI) / 180))} ${r2(cy + r * Math.sin((a * Math.PI) / 180))}`;
+  const span = ((a1 - a0) % 360 + 360) % 360;
+  return `M${p(a0)} A${r2(r)} ${r2(r)} 0 ${span > 180 ? 1 : 0} 1 ${p(a1)} Z`;
+}
+
 export const EARS: Record<string, EarDef> = {
+  // ---- 鼠: 頭の横の大きな丸い耳（ラットル）。皮膚が薄くて内側は桃色 ----
+  mouse: {
+    d: roundEar(8.2, 9.4, 4.9, 80, 350),
+    inner: roundEar(8.0, 9.4, 3.3, 70, 345),
+    innerShade: 'M3 12 Q8 13.4 12.6 11.4 L13 15 L3 15 Z',
+    shade: 'M11.8 6.2 Q13.4 8.8 12.6 12.0 L15 14 L15 4 Z',
+    marks: 'M5.4 8.6 Q5.6 6.8 7.2 6.0',
+    up: 0.6,
+    sideTf: 'translate(0.6 1.2) rotate(6 12 12)',
+    sideFarTf: 'translate(-1.0 0.4) rotate(-8 12 12)',
+  },
+
   // ---- 狐: 大きな三角、先がとがる（基準絵の耳） ----
   fox: {
     // 底辺がやや狭く、縦にすっと伸びた二等辺三角形。先はわずかに丸い
@@ -335,6 +356,9 @@ export interface TailDef {
 }
 
 const CAT_W = taper(1.25, 1.05);
+// 鼠: 紐のような細長い尻尾。腰から外へ出て下へたるみ、先が上へはねる
+const MOUSE_C: P[] = [[22.0, 41.8], [26.8, 43.6], [31.0, 44.0], [34.2, 41.6], [35.0, 37.6], [34.0, 33.8], [35.6, 30.8]];
+const MOUSE_W = taper(0.62, 0.26);
 
 /** 兎の丸い尻尾: ふちが小さな房でふくらむ丸 */
 function puff(cx: number, cy: number, r: number, n = 9): string {
@@ -370,6 +394,14 @@ export const TAILS: Record<string, TailDef> = {
     hi: centerLine(CAT_C.map(([x, y]) => [x - 0.5, y - 0.3] as P), 0.35, 0.6),
     tip: 'M30 14 L40 14 L40 23.2 Q35.4 22.0 31 24.6 Z',
     bands: bandsAlong(CAT_C, [0.2, 0.34, 0.48, 0.62, 0.76, 0.9], 0.75),
+    sideTf: 'matrix(-1 0 0 1 38.0 -1.0)',
+    backTf: 'translate(-2.6 0)',
+  },
+  mouse: {
+    d: tube(MOUSE_C, MOUSE_W, MOUSE_W),
+    shade: tube(MOUSE_C, () => 0, (t) => MOUSE_W(t) * 1.05),
+    // 細いすじ（輪の節）
+    bands: bandsAlong(MOUSE_C, [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84], 0.12),
     sideTf: 'matrix(-1 0 0 1 38.0 -1.0)',
     backTf: 'translate(-2.6 0)',
   },
