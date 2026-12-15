@@ -29,8 +29,6 @@ export interface SpeciesArt {
   furLight?: number;
   /** 手足の先が濃い（狐の黒い足先） */
   socks?: boolean;
-  /** 口の下に前歯（鼠） */
-  teeth?: boolean;
   /** 黒目の大きさ（1 = 基準） */
   irisK?: number;
 }
@@ -109,13 +107,13 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     earInner: 0xf0b8a8,
   },
   {
-    // 一番小さい。頭の横の大きな丸い耳・紐のような尻尾・大きな黒目・前歯。肌はふつう（毛皮なし。ユーザー決定）
+    // 一番小さい。頭の横の大きな丸い耳・紐のような尻尾・大きな黒目。肌はふつう（毛皮なし）・前歯は描かない（ユーザー決定）
     key: 'nezumi', name: 'ラットル', moveSpeed: 1.1, tail: 'mouse', comfort: [10, 30],
     ears: [['mouse', 1]],
     hairColors: [0x8a8a94, 0x6a5a50, 0xa89a8a, 0x3a3436, 0xd8d0c8, 0x5a4a44],
     earInner: 0xf4b4bc,
     eyeColors: [0x2a1e24, 0x3a2a2a, 0x4a2a3a, 0x2a2a3a],
-    art: { height: 0.88, width: 0.94, head: 1.03, teeth: true, irisK: 1.18 },
+    art: { height: 0.88, width: 0.94, head: 1.03, irisK: 1.18 },
   },
 ];
 
