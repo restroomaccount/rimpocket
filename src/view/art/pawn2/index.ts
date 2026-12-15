@@ -915,7 +915,8 @@ function earsFront(over: boolean): Part[] {
 /** 後ろ姿の耳（外側だけ。少し濃い） */
 function earsBack(over: boolean): Part[] {
   const e = EARS[LOOK.ear] ?? EARS.fox;
-  if (!!e.droop !== over) return [];
+  // 肌の耳（エルフ）は後ろ姿では頭の髪の奥（髪の上だと角に見える）
+  if ((!!e.droop && !e.skin) !== over) return [];
   if (LOOK.ear === 'rabbitHalf') {
     return [
       earPart('earL', EARS.rabbitBent, { back: true, tf: earScale() }),
