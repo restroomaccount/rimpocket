@@ -3,7 +3,7 @@
  * 見た目: 耳・しっぽの形と毛色の候補。耳の外側としっぽは髪と同じ毛色（耳と髪がなじむように）。
  * 一人ひとりの見た目（髪型・顔・耳の形や大きさ・体つき）は `src/data/looks.ts` と `src/sim/looks.ts`。
  */
-export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog' | 'mouse' | 'none';
+export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog' | 'mouse' | 'devil' | 'none';
 
 /** 種族ごとの絵の違い（見た目の作り直し 手順5）。体格・顔の小物・毛の描き込み */
 export interface SpeciesArt {
@@ -31,6 +31,8 @@ export interface SpeciesArt {
   socks?: boolean;
   /** 黒目の大きさ（1 = 基準） */
   irisK?: number;
+  /** 背中の翼（マギウス: 小さなこうもりの翼） */
+  wings?: 'bat';
 }
 
 export interface SpeciesDef {
@@ -128,6 +130,15 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     skinTones: [0xfff6f0, 0xfdf0ea, 0xfaeee6],
     eyeColors: [0x3a8a5a, 0x4a9a8a, 0x3a6ac8, 0x6a8ac8, 0x8a6ac8],
     art: { height: 1.08, width: 0.93, head: 0.97 },
+  },
+  {
+    // 長身でスタイルが良い。曲がった黒い角・先が矢じりの細い悪魔の尻尾・小さなこうもりの翼。女性のみ
+    key: 'majin', name: 'マギウス', moveSpeed: 1.0, tail: 'devil', comfort: [14, 34], femaleOnly: true,
+    ears: [['hornDemon', 1]],
+    hairColors: [0x2a2230, 0x4a2a5a, 0x8a1a2e, 0xd8d4e0, 0x5a1a2a, 0x2a2a4a],
+    earInner: 0xf0b8a8,
+    eyeColors: [0xc8384a, 0xd8b030, 0x8a4ac8, 0xe06a2a],
+    art: { height: 1.1, width: 1.0, head: 0.96, wings: 'bat' },
   },
 ];
 

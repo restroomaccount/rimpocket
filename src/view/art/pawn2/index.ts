@@ -873,6 +873,15 @@ function earPart(id: string, e: EarDef, o: { back?: boolean; far?: boolean; tf?:
       ? `<path d="${e.flap}" fill="${PAL.hair1}" stroke="${PAL.hairLine}" stroke-width="0.5" stroke-linejoin="round"/>`
       : `<path d="${e.flap}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.5" stroke-linecap="round"/>`;
   }
+  if (e.horn) {
+    // 角: 黒に近い紫。節の線と、上の光
+    const ls: [number, string, string][] = [];
+    if (e.shade) ls.push([1, e.shade, HORN.dark]);
+    return {
+      g: 'h', id, d: e.d, fill: o.far ? HORN.dark : HORN.base, sil: true, pair: o.pair, line: HORN.line, tf: withTf(o.tf ?? '', earOwnTf(e)), layers: ls,
+      extra: e.marks ? `<path d="${e.marks}" stroke="${HORN.line}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.8"/>` : undefined,
+    };
+  }
   if (e.skin) {
     // 肌の耳: 影と内側のくぼみを肌の影の色で。付け根の辺には線を引かない
     const ls: [number, string, string][] = [];
@@ -975,6 +984,10 @@ function tailPart(): Part {
   if (t.hi) layers.push([0, t.hi, PAL.hairHi]);
   if (t.tip && TAIL_KIND === 'fox') layers.push([3, t.tip, PAL.tipW]);
   if (t.tipShade && TAIL_KIND === 'fox') layers.push([3, t.tipShade, PAL.tipW1]);
+  // 悪魔の尻尾は角と同じ黒に近い紫
+  if (TAIL_KIND === 'devil') {
+    return { g: 'b', id: 'tail', d: t.d, fill: HORN.base, sil: true, line: HORN.line, lw: 0.4, layers: [[1, t.shade, HORN.dark]] };
+  }
   // 鼠の尻尾は毛のない桃色の皮膚（肌の色から）
   if (TAIL_KIND === 'mouse') {
     const c = LOOK.skin;
@@ -1692,6 +1705,21 @@ function furify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
   return out;
 }
 
+/** マギウスの角・翼・尻尾の色（黒に近い紫） */
+const HORN = { base: '#3e2e44', dark: '#241a2a', line: '#140c18', hi: '#6a5470' };
+const WING = { bone: '#2e2234', skin: '#5a3a64', skin1: '#40284a' };
+/** こうもりの翼（左。体の座標）。骨の上の辺と、ふちが3つの弧で切れこむ膜 */
+const BAT_WING = 'M16.4 31.6 Q11.8 27.4 5.4 25.6 Q6.4 28.6 6.0 31.0 Q8.0 29.6 9.6 31.2 Q9.6 33.4 8.8 35.0 Q11.2 34.0 12.6 35.6 Q13.4 37.4 13.2 38.6 Q15.0 36.4 16.8 36.0 Z';
+const BAT_BONES = 'M16.0 31.8 Q11.6 28.2 5.8 26.0 M12.4 29.4 Q10.6 31.0 9.6 31.2 M14.4 30.8 Q13.4 33.6 12.6 35.6';
+function wingParts(dir: 'front' | 'side' | 'back'): Part {
+  const tf = dir === 'side' ? 'translate(-2.4 0)' : undefined;
+  return {
+    g: 'b', id: 'wing', d: BAT_WING, fill: dir === 'front' ? WING.skin1 : WING.skin, sil: true, pair: dir !== 'side', tf, line: WING.bone, lw: 0.4,
+    layers: [[1, 'M4 30 Q10 33 17 33 L17 40 L4 40 Z', WING.skin1]],
+    extra: `<path d="${BAT_BONES}" stroke="${WING.bone}" stroke-width="0.55" fill="none" stroke-linecap="round"/>`,
+  };
+}
+
 /** 新しい人型の絵。区切り1では素体（nude を省略しても素体）。服は区切り5で足す */
 export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   PAL = palette(a.look);
@@ -1720,6 +1748,17 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   // 獣の耳のない種族（ヒューマン）: 耳を描かない（人の耳も描かない。ユーザー決定）。尻尾のない種族は尻尾を外す
   if (LOOK.ear === 'none') ps = ps.filter((p) => !/^(ear|tuft)/.test(p.id));
   if (TAIL_KIND === 'none') ps = ps.filter((p) => !/^tail/.test(p.id));
+  // こうもりの翼: 正面・横は体の奥、後ろ姿は背中の上（後ろ髪の下）
+  if (SPA.wings) {
+    const w = wingParts(dir);
+    if (dir === 'back') {
+      const i = ps.findIndex((p) => p.id === 'body');
+      ps.splice(i < 0 ? 0 : i + 1, 0, w);
+    } else {
+      const i = ps.findIndex((p) => p.id === (dir === 'side' ? 'sbody' : 'body'));
+      ps.splice(Math.max(0, dir === 'side' ? i : 0), 0, w);
+    }
+  }
   // 首まわりのたてがみ（種族）: 服の上、頭の下
   if (SPA.mane) {
     // 胴（とその上の服）のあとの、はじめの頭の部品の前（後ろ髪など胴より前に描く頭の部品は飛ばす）

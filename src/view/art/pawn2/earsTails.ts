@@ -48,6 +48,8 @@ export interface EarDef {
   droop?: boolean;
   /** 肌の耳（エルフ）。肌の色で塗り、付け根の辺に線を引かない。inner は肌の影 */
   skin?: boolean;
+  /** 角（マギウス）。黒い角の色で塗る。marks は節の線 */
+  horn?: boolean;
   /** 横向きでは左右反転する（折れた先が前＝顔の側へ向くように） */
   sideFlip?: boolean;
   /** 横向きでの置き方（頭の座標。手前の耳）。省略で立ち耳の標準 */
@@ -96,6 +98,16 @@ export const EARS: Record<string, EarDef> = {
     droop: true,
     skin: true,
     sideTf: 'translate(4.0 1.2)',
+  },
+
+  // ---- マギウスの角: 頭の上から上へのび、外へ曲がって先が上を向く黒い角。髪の上に描く ----
+  hornDemon: {
+    d: 'M13.2 10.8 C11.0 8.4 10.0 5.4 10.6 2.6 C10.9 1.4 10.4 0.4 9.4 -0.2 C11.8 0.0 13.2 1.8 13.2 4.0 C13.2 6.4 14.4 8.2 16.4 9.6 Z',
+    shade: 'M13.2 4.0 C13.2 6.4 14.4 8.2 16.4 9.6 L18 9 L15 2 Z',
+    marks: 'M11.2 7.6 Q12.4 7.0 13.6 7.4 M10.7 5.2 Q11.8 4.6 13.0 5.0 M10.8 3.0 Q11.6 2.6 12.6 2.8',
+    droop: true,
+    horn: true,
+    sideTf: 'translate(4.0 0.4)',
   },
 
   // ---- 狐: 大きな三角、先がとがる（基準絵の耳） ----
@@ -372,6 +384,19 @@ const CAT_W = taper(1.25, 1.05);
 // 鼠: 紐のような細長い尻尾。腰から外へ出て下へたるみ、先が上へはねる
 const MOUSE_C: P[] = [[22.0, 41.8], [26.8, 43.6], [31.0, 44.0], [34.2, 41.6], [35.0, 37.6], [34.0, 33.8], [35.6, 30.8]];
 const MOUSE_W = taper(0.62, 0.26);
+// 悪魔: 細い尻尾。腰から外へ出て上へのび、先が矢じり（スペード）
+const DEVIL_C: P[] = [[22.0, 41.8], [27.0, 43.4], [31.4, 42.0], [33.2, 37.6], [32.4, 33.4], [33.4, 29.6]];
+const DEVIL_W = (t: number) => 0.5 - 0.18 * t;
+/** 尻尾の先の矢じり（芯の最後の向きに合わせる） */
+function spadeTip(pts: P[]): string {
+  const c = spline(pts, 48);
+  const [x, y] = c[48], [px, py] = c[44];
+  let dx = x - px, dy = y - py;
+  const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+  const nx = -dy, ny = dx;
+  const p = (a: number, b: number) => `${f2(x + dx * a + nx * b)} ${f2(y + dy * a + ny * b)}`;
+  return `M${p(-0.6, 0)} L${p(0.2, 1.5)} Q${p(1.2, 1.0)} ${p(2.6, 0)} Q${p(1.2, -1.0)} ${p(0.2, -1.5)} Z`;
+}
 
 /** 兎の丸い尻尾: ふちが小さな房でふくらむ丸 */
 function puff(cx: number, cy: number, r: number, n = 9): string {
@@ -415,6 +440,12 @@ export const TAILS: Record<string, TailDef> = {
     shade: tube(MOUSE_C, () => 0, (t) => MOUSE_W(t) * 1.05),
     // 細いすじ（輪の節）
     bands: bandsAlong(MOUSE_C, [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84], 0.12),
+    sideTf: 'matrix(-1 0 0 1 38.0 -1.0)',
+    backTf: 'translate(-2.6 0)',
+  },
+  devil: {
+    d: `${tube(DEVIL_C, DEVIL_W, DEVIL_W)} ${spadeTip(DEVIL_C)}`,
+    shade: tube(DEVIL_C, () => 0, (t) => DEVIL_W(t) * 1.05),
     sideTf: 'matrix(-1 0 0 1 38.0 -1.0)',
     backTf: 'translate(-2.6 0)',
   },
