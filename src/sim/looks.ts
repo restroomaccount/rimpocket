@@ -58,6 +58,8 @@ export function rollLook(worldSeed: number, id: number, species: string, gender:
     // ここから下は v25 で追加（前の項目の決まり方を変えないよう、後ろに足す）
     mouth: pickPart(r, MOUTHS, fem),
     outfit: pickPart(r, OUTFIT_STYLES, fem),
+    // 翼のある種族だけ（ほかの種族は乱数を使わないので見た目が変わらない）
+    ...(sp.art?.wings ? { wing: weighted(r, sp.art.wings) } : {}),
   };
 }
 

@@ -30,6 +30,8 @@ export interface PawnLook {
   mouth: string;
   /** ふだん着のデザイン（装備の衣服を描くまでの仮の服） */
   outfit: string;
+  /** 背中の翼の形（翼のある種族だけ。`WINGS` in src/view/art/pawn2/wings.ts） */
+  wing?: string;
 }
 
 export interface PartDef {
@@ -92,6 +94,9 @@ export const EAR_SHAPES: Record<string, { name: string; /** 横に垂れる耳�
   mouse: { name: '丸耳' },
   elf: { name: 'とがり耳' },
   hornDemon: { name: '曲がった角', droop: true },
+  hornRam: { name: '巻き角', droop: true },
+  hornLong: { name: '長い角', droop: true },
+  hornSmall: { name: '小さな角', droop: true },
 };
 
 export const MOUTHS: PartDef[] = [

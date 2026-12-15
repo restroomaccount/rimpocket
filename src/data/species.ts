@@ -31,8 +31,8 @@ export interface SpeciesArt {
   socks?: boolean;
   /** 黒目の大きさ（1 = 基準） */
   irisK?: number;
-  /** 背中の翼（マギウス: 小さなこうもりの翼） */
-  wings?: 'bat';
+  /** 背中の翼の形と重み（マギウス。形は `WINGS` in src/view/art/pawn2/wings.ts） */
+  wings?: [string, number][];
 }
 
 export interface SpeciesDef {
@@ -134,11 +134,11 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
   {
     // 長身でスタイルが良い。曲がった黒い角・先が矢じりの細い悪魔の尻尾・小さなこうもりの翼。女性のみ
     key: 'majin', name: 'マギウス', moveSpeed: 1.0, tail: 'devil', comfort: [14, 34], femaleOnly: true,
-    ears: [['hornDemon', 1]],
+    ears: [['hornDemon', 3], ['hornRam', 2], ['hornLong', 2], ['hornSmall', 1]],
     hairColors: [0x2a2230, 0x4a2a5a, 0x8a1a2e, 0xd8d4e0, 0x5a1a2a, 0x2a2a4a],
     earInner: 0xf0b8a8,
     eyeColors: [0xc8384a, 0xd8b030, 0x8a4ac8, 0xe06a2a],
-    art: { height: 1.1, width: 1.0, head: 0.96, wings: 'bat' },
+    art: { height: 1.1, width: 1.0, head: 0.96, wings: [['bat', 3], ['feather', 2], ['hook', 2], ['fairy', 1], ['flame', 1], ['filigree', 1]] },
   },
 ];
 

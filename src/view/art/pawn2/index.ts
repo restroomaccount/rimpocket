@@ -32,6 +32,7 @@ import { MASH } from './hairMash';
 import { CURLY } from './hairCurly';
 import { TIED } from './hairTied';
 import { BANGS, BANG_FRONT, BANG_SIDE, type BangDef } from './hairBangs';
+import { WINGS } from './wings';
 import { EARS, TAILS, earSideTf, earSideFarTf, type EarDef } from './earsTails';
 import { SPECIES_BY_KEY, type SpeciesArt } from '../../../data/species';
 import { GEAR_BY_KEY } from '../../../data/gear';
@@ -1705,19 +1706,28 @@ function furify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
   return out;
 }
 
-/** マギウスの角・翼・尻尾の色（黒に近い紫） */
+/** マギウスの角・尻尾の色（黒に近い紫） */
 const HORN = { base: '#3e2e44', dark: '#241a2a', line: '#140c18', hi: '#6a5470' };
-const WING = { bone: '#2e2234', skin: '#5a3a64', skin1: '#40284a' };
-/** こうもりの翼（左。体の座標）。骨の上の辺と、ふちが3つの弧で切れこむ膜 */
-const BAT_WING = 'M16.4 31.6 Q11.8 27.4 5.4 25.6 Q6.4 28.6 6.0 31.0 Q8.0 29.6 9.6 31.2 Q9.6 33.4 8.8 35.0 Q11.2 34.0 12.6 35.6 Q13.4 37.4 13.2 38.6 Q15.0 36.4 16.8 36.0 Z';
-const BAT_BONES = 'M16.0 31.8 Q11.6 28.2 5.8 26.0 M12.4 29.4 Q10.6 31.0 9.6 31.2 M14.4 30.8 Q13.4 33.6 12.6 35.6';
-function wingParts(dir: 'front' | 'side' | 'back'): Part {
-  const tf = dir === 'side' ? 'translate(-2.4 0)' : undefined;
-  return {
-    g: 'b', id: 'wing', d: BAT_WING, fill: dir === 'front' ? WING.skin1 : WING.skin, sil: true, pair: dir !== 'side', tf, line: WING.bone, lw: 0.4,
-    layers: [[1, 'M4 30 Q10 33 17 33 L17 40 L4 40 Z', WING.skin1]],
-    extra: `<path d="${BAT_BONES}" stroke="${WING.bone}" stroke-width="0.55" fill="none" stroke-linecap="round"/>`,
-  };
+/** 翼の大きさの倍率と、下へのずらし */
+const WING_K = 1.3, WING_DY = 0.6;
+/** 背中の翼の部品（形と色は wings.ts。見た目の wing で選ぶ） */
+function wingParts(dir: 'front' | 'side' | 'back'): Part[] {
+  const def = WINGS[LOOK.wing ?? ''] ?? WINGS.bat;
+  // 付け根 (16.6, 33) を中心に大きくして、頭と髪の外へ広げる
+  const big = `translate(16.6 ${33 + WING_DY}) scale(${WING_K}) translate(-16.6 -33)`;
+  const tf = dir === 'side' ? `translate(-2.4 0) ${big}` : big;
+  const one = def.pieces.map((w, i): Part => {
+    let extra = w.lines ? `<path d="${w.lines}" stroke="${w.lineColor ?? w.edge}" stroke-width="${w.lw ?? 0.4}" fill="none" stroke-linecap="round"/>` : '';
+    for (const [x, y] of w.stars ?? []) extra += `<circle cx="${x}" cy="${y}" r="0.28" fill="#ffffff" opacity="0.85"/>`;
+    return {
+      g: 'b', id: `wing${i}`, d: w.d, fill: w.fill, sil: true, tf, line: w.edge, lw: 0.4,
+      layers: w.shade ? [[1, w.shade[0], w.shade[1]]] as [number, string, string][] : undefined,
+      dim: dir === 'front' ? 0.12 : undefined,
+      extra: extra || undefined,
+    };
+  });
+  // 左右: 右の翼は左の翼を左右反転（大きくする変換の外に反転をかける）
+  return dir === 'side' ? one : [...one, ...one.map((p) => ({ ...p, id: `${p.id}r`, tf: `${MIRROR} ${p.tf}` }))];
 }
 
 /** 新しい人型の絵。区切り1では素体（nude を省略しても素体）。服は区切り5で足す */
@@ -1753,10 +1763,10 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     const w = wingParts(dir);
     if (dir === 'back') {
       const i = ps.findIndex((p) => p.id === 'body');
-      ps.splice(i < 0 ? 0 : i + 1, 0, w);
+      ps.splice(i < 0 ? 0 : i + 1, 0, ...w);
     } else {
       const i = ps.findIndex((p) => p.id === (dir === 'side' ? 'sbody' : 'body'));
-      ps.splice(Math.max(0, dir === 'side' ? i : 0), 0, w);
+      ps.splice(Math.max(0, dir === 'side' ? i : 0), 0, ...w);
     }
   }
   // 首まわりのたてがみ（種族）: 服の上、頭の下
