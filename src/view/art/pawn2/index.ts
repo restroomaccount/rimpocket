@@ -885,12 +885,13 @@ function earPart(id: string, e: EarDef, o: { back?: boolean; far?: boolean; tf?:
     };
   }
   if (e.horn) {
-    // 角: 黒に近い紫。節の線と、上の光
+    // 角: 黒に近い紫（ドラリアは象牙色）。節の線と、上の光
+    const H = e.bone ? BONE : HORN;
     const ls: [number, string, string][] = [];
-    if (e.shade) ls.push([1, e.shade, HORN.dark]);
+    if (e.shade) ls.push([1, e.shade, H.dark]);
     return {
-      g: 'h', id, d: e.d, fill: o.far ? HORN.dark : HORN.base, sil: true, pair: o.pair, line: HORN.line, tf: withTf(o.tf ?? '', earOwnTf(e)), layers: ls,
-      extra: e.marks ? `<path d="${e.marks}" stroke="${HORN.line}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.8"/>` : undefined,
+      g: 'h', id, d: e.d, fill: o.far ? H.dark : H.base, sil: true, pair: o.pair, line: H.line, tf: withTf(o.tf ?? '', earOwnTf(e)), layers: ls,
+      extra: e.marks ? `<path d="${e.marks}" stroke="${H.line}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.8"/>` : undefined,
     };
   }
   if (e.skin) {
@@ -998,6 +999,11 @@ function tailPart(): Part {
   // 悪魔の尻尾は角と同じ黒に近い紫
   if (TAIL_KIND === 'devil') {
     return { g: 'b', id: 'tail', d: t.d, fill: HORN.base, sil: true, line: HORN.line, lw: 0.4, layers: [[1, t.shade, HORN.dark]] };
+  }
+  // 竜の尻尾は鱗の色。腹側は明るい腹の板（節のすじ）、背は鱗の模様
+  if (TAIL_KIND === 'dragon') {
+    return { g: 'b', id: 'tail', d: t.d, fill: PAL.skin, sil: true, line: PAL.skinLine, lw: 0.45,
+      extra: scaleRect('b') + `<path d="${t.shade}" fill="${FUR.belly1}"/>` };
   }
   // 鼠の尻尾は毛のない桃色の皮膚（肌の色から）
   if (TAIL_KIND === 'mouse') {
@@ -1718,20 +1724,78 @@ function furify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
 
 /** マギウスの角・尻尾の色（黒に近い紫） */
 const HORN = { base: '#3e2e44', dark: '#241a2a', line: '#140c18', hi: '#6a5470' };
+/** ドラリアの角の色（象牙） */
+const BONE = { base: '#efe6cf', dark: '#c4ae86', line: '#4a3a2a', hi: '#ffffff' };
+
+/** 鱗の色（ドラリア）。毛色から鱗・影・腹の板の色を作る */
+function scalePalette() {
+  const h = LOOK.hairColor;
+  const lum = (0.3 * (h >> 16) + 0.59 * ((h >> 8) & 255) + 0.11 * (h & 255)) / 255;
+  const lift = 0.5 * Math.max(0, 0.45 - lum) / 0.45;
+  const c = lift ? parseInt(mix(h, 0x9a9098, lift).slice(1), 16) : h;
+  PAL.skin = mix(c, 0xfff2e0, 0.18);
+  PAL.skin1 = mix(c, 0x2a1020, 0.22);
+  PAL.skin2 = mix(c, 0x2a1020, 0.4);
+  PAL.skinLine = PAL.hairLine;
+  PAL.skinHi = mix(c, 0xffffff, 0.45);
+  PAL.mouth = '#c8506a';
+  FUR = { stripe: mix(c, 0x1a0c14, 0.42), belly: mix(c, 0xfff0d4, 0.66), belly1: mix(c, 0xfff0d4, 0.46), sock: '' };
+}
+/** 鱗の模様（重なる U の字の列）。体と頭で大きさを変える。stroke は鱗の線の色 */
+function scaleDefs(): string {
+  const pat = (id: string, w: number, h: number, sw: number) => {
+    const d = `M0 0 Q${w / 2} ${h * 1.3} ${w} 0 M${-w / 2} ${h} Q0 ${h * 2.3} ${w / 2} ${h} M${w / 2} ${h} Q${w} ${h * 2.3} ${w * 1.5} ${h}`;
+    return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w}" height="${2 * h}"><path d="${d}" stroke="${FUR.stripe}" stroke-width="${sw}" fill="none" opacity="0.5"/></pattern>`;
+  };
+  return pat('scl-b', 2.0, 0.85, 0.17) + pat('scl-h', 1.5, 0.64, 0.14);
+}
+const scaleRect = (g: 'b' | 'h', x = -20, y = -20, w = 90, h = 100) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#scl-${g})"/>`;
+/** 正面の腹の板（明るい鱗の板が横の節で区切られる） */
+const BELLY_PLATE = 'M17.2 30.2 Q20 31.2 22.8 30.2 Q23.2 37.6 22.2 42.0 Q21.4 44.8 20 45.6 Q18.6 44.8 17.8 42.0 Q16.8 37.6 17.2 30.2 Z';
+/** 腹の板の節（板の幅に合わせた横のすじ）。hw=その高さでの板の半分の幅 */
+const seams = (ys: number[], hw: (y: number) => number, cx = 20) => ys.map((y) => { const w = hw(y); return `M${n2(cx - w)} ${y} Q${cx} ${n2(y + 0.5)} ${n2(cx + w)} ${y} L${n2(cx + w)} ${n2(y + 0.24)} Q${cx} ${n2(y + 0.74)} ${n2(cx - w)} ${n2(y + 0.24)} Z`; }).join(' ');
+const BELLY_SEAMS = seams([32.4, 34.4, 36.4, 38.4, 40.4, 42.4], (y) => (y < 39 ? 2.7 : 2.7 - (y - 39) * 0.32));
+const S_BELLY_PLATE = 'M20.6 30.0 L25 30 L25 47 Q22.6 47.2 21.6 45.2 Q20.6 42 21.2 38.6 Q20.4 34 20.6 30.0 Z';
+const S_BELLY_SEAMS = [32.4, 34.4, 36.4, 38.4, 40.4, 42.4, 44.4].map((y) => `M20 ${y} L26 ${y} L26 ${y + 0.24} L20 ${y + 0.24} Z`).join(' ');
+/** 鱗の上に重ねる板（模様の上に描くので extra に入れる） */
+const plate = (d: string, sd: string) => `<path d="${d}" fill="${FUR.belly}"/><path d="${sd}" fill="${FUR.belly1}"/>`;
+/** 鱗の体: 肌の部品に鱗の模様、胸とおなかに腹の板、あごの下を明るく */
+function scalify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
+  const add = (p: Part, ls: [number, string, string][], ex = '') => ({ ...p, layers: [...(p.layers ?? []), ...ls], extra: (p.extra ?? '') + ex || undefined });
+  return ps.map((p) => {
+    const g = p.g ?? 'b';
+    if (p.id === 'face') {
+      // 顔は額の上とほおのふちだけ鱗。あごの下は明るく
+      return add(p, [[3, 'M14.4 25.4 Q17 27.2 20 26.8 Q23 27.2 25.6 25.4 Q24.6 30.2 20 30.4 Q15.4 30.2 14.4 25.4 Z', FUR.belly]],
+        scaleRect('h', 0, 18.6, 13.6, 7) + scaleRect('h', 26.4, 18.6, 14, 7) + scaleRect('h', 0, 0, 40, 12.6));
+    }
+    if (p.id === 'sface') return add(p, [[3, 'M23.6 25.6 Q26.4 25.0 29.6 25.6 L29.6 30 L24.2 30 Q23.0 27.8 23.6 25.6 Z', FUR.belly]], scaleRect('h', 0, 0, 22.4, 26) + scaleRect('h', 0, 0, 40, 12.4));
+    if (p.id === 'body' && dir === 'front') return add(p, [], scaleRect('b') + plate(BELLY_PLATE, BELLY_SEAMS));
+    if (p.id === 'sbody') return add(p, [], scaleRect('b') + plate(S_BELLY_PLATE, S_BELLY_SEAMS));
+    if (p.id === 'bust') return add(p, [[3, BELLY_PLATE, FUR.belly]]);
+    if ((p.id === 'neck' && dir === 'front') || p.id === 'sneck') return { ...p, fill: FUR.belly1 };
+    if (p.fill === PAL.skin && !/^(ear|tuft|cheek)/.test(p.id)) return add(p, [], scaleRect(g));
+    return p;
+  });
+}
 /** 翼の大きさの倍率と、下へのずらし */
 const WING_K = 1.3, WING_DY = 0.6;
 /** 背中の翼の部品（形と色は wings.ts。見た目の wing で選ぶ） */
 function wingParts(dir: 'front' | 'side' | 'back'): Part[] {
   const def = WINGS[LOOK.wing ?? ''] ?? WINGS.bat;
   // 付け根 (16.6, 33) を中心に大きくして、頭と髪の外へ広げる
-  const big = `translate(16.6 ${33 + WING_DY}) scale(${WING_K}) translate(-16.6 -33)`;
+  const big = `translate(16.6 ${33 + WING_DY}) scale(${WING_K * (def.k ?? 1)}) translate(-16.6 -33)`;
+  // 鱗の色から作る色（竜の翼）
+  const sc = parseInt(PAL.skin.slice(1), 16);
+  const tok: Record<string, string> = { $w: mix(sc, 0x3a1828, 0.28), $w1: mix(sc, 0x1a0c14, 0.5), $b: mix(sc, 0x1a0c14, 0.55), $e: PAL.hairLine };
+  const C = (c: string | undefined) => (c && tok[c]) || c;
   const tf = dir === 'side' ? `translate(-2.4 0) ${big}` : big;
   const one = def.pieces.map((w, i): Part => {
-    let extra = w.lines ? `<path d="${w.lines}" stroke="${w.lineColor ?? w.edge}" stroke-width="${w.lw ?? 0.4}" fill="none" stroke-linecap="round"/>` : '';
+    let extra = w.lines ? `<path d="${w.lines}" stroke="${C(w.lineColor ?? w.edge)}" stroke-width="${w.lw ?? 0.4}" fill="none" stroke-linecap="round"/>` : '';
     for (const [x, y] of w.stars ?? []) extra += `<circle cx="${x}" cy="${y}" r="0.28" fill="#ffffff" opacity="0.85"/>`;
     return {
-      g: 'b', id: `wing${i}`, d: w.d, fill: w.fill, sil: true, tf, line: w.edge, lw: 0.4,
-      layers: w.shade ? [[1, w.shade[0], w.shade[1]]] as [number, string, string][] : undefined,
+      g: 'b', id: `wing${i}`, d: w.d, fill: C(w.fill)!, sil: true, tf, line: C(w.edge), lw: 0.4,
+      layers: w.shade ? [[1, w.shade[0], C(w.shade[1])!]] as [number, string, string][] : undefined,
       dim: dir === 'front' ? 0.12 : undefined,
       extra: extra || undefined,
     };
@@ -1777,6 +1841,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     PAL.skin1 = mix(sk, t, 0.22); PAL.skin2 = mix(sk, t, 0.4); PAL.skinLine = mix(sk, mix2(t, 0x101828), 0.6);
   }
   if (SPA.fur) furPalette();
+  if (SPA.scales) scalePalette();
   HAIR_STYLE = HAIR_DONE.has(a.look.hair) ? a.look.hair : 'long';
   SLEEP = !!o.sleep;
   setGeo(a.look);
@@ -1787,6 +1852,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   const naked = dir === 'back' ? backParts(true) : dir === 'side' ? sideParts(true) : nudeParts(parts());
   let ps = o.nude ? naked : dressUp(naked, dir, a.wear ?? []);
   if (SPA.fur) ps = furify(ps, dir);
+  if (SPA.scales) ps = scalify(ps, dir);
   // 獣の耳のない種族（ヒューマン）: 耳を描かない（人の耳も描かない。ユーザー決定）。尻尾のない種族は尻尾を外す
   if (LOOK.ear === 'none') ps = ps.filter((p) => !/^(ear|tuft)/.test(p.id));
   if (TAIL_KIND === 'none') ps = ps.filter((p) => !/^tail/.test(p.id));
@@ -1817,7 +1883,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
     const d = ps.filter((p) => p.sil && (p.g ?? 'b') === g).map((p) => tfG(p, p.pair ? both(`<path d="${p.d}"/>`) : `<path d="${p.d}"/>`)).join('');
     return inG(g, `<g fill="${fill}" stroke="${fill}" stroke-width="${(w / GK[g]).toFixed(2)}" stroke-linejoin="round">${d}</g>`);
   };
-  let b = '<defs>';
+  let b = '<defs>' + (SPA.scales ? scaleDefs() : '');
   for (const p of ps) b += `<clipPath id="c-${p.id}"><path d="${p.d}"/></clipPath>${p.cut ? `<clipPath id="k-${p.id}"><path d="${p.cut}"/></clipPath>` : ''}`;
   for (const p of ps) {
     if (!p.fade) continue;

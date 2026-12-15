@@ -14,7 +14,7 @@ export interface WingPiece {
   lines?: string;
   lineColor?: string;
   lw?: number;
-  /** 外側の線の色 */
+  /** 外側の線の色。色は '$w'（膜）'$w1'（膜の影）'$b'（骨）'$e'（縁）で、鱗の色から作る */
   edge: string;
   /** 星空の点を散らす（光る小さな点） */
   stars?: [number, number][];
@@ -22,6 +22,8 @@ export interface WingPiece {
 
 export interface WingDef {
   name: string;
+  /** 大きさの倍率（ほかの翼に対して） */
+  k?: number;
   pieces: WingPiece[];
 }
 
@@ -112,5 +114,16 @@ export const WINGS: Record<string, WingDef> = {
         edge: '#082a2a',
       },
     ],
+  },
+  // 竜: 腕の骨から指の骨が広がる大きな膜。ふちは指の間で弧に切れこむ。手首に爪。色は鱗の色から
+  dragon: {
+    name: '竜の翼',
+    k: 0.95,
+    pieces: [{
+      d: 'M16.6 31.2 Q12.6 25.4 7.8 21.6 L6.6 19.8 L7.0 21.8 Q4.6 23.6 2.2 25.8 Q4.6 26.4 5.2 28.4 Q3.4 29.6 2.6 31.6 Q5.0 31.8 6.4 33.2 Q5.6 34.6 5.4 36.2 Q8.2 35.4 9.8 36.4 Q10.0 37.4 10.4 38.4 Q12.4 36.2 16.8 35.8 Z',
+      fill: '$w', shade: ['M2 30 Q9 35.2 17 34.6 L17 40 L2 40 Z', '$w1'],
+      lines: 'M16.2 31.6 Q12.4 26.0 7.6 22.0 L2.8 25.8 M7.6 22.0 Q4.6 27.0 3.0 31.4 M7.6 22.0 Q6.2 29.0 5.8 35.8 M7.6 22.0 Q9.0 30.0 10.4 37.8', lineColor: '$b', lw: 0.5,
+      edge: '$e',
+    }],
   },
 };

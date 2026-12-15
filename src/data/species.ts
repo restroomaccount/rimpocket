@@ -3,7 +3,7 @@
  * 見た目: 耳・しっぽの形と毛色の候補。耳の外側としっぽは髪と同じ毛色（耳と髪がなじむように）。
  * 一人ひとりの見た目（髪型・顔・耳の形や大きさ・体つき）は `src/data/looks.ts` と `src/sim/looks.ts`。
  */
-export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog' | 'mouse' | 'devil' | 'none';
+export type TailKind = 'cat' | 'fox' | 'rabbit' | 'dog' | 'mouse' | 'devil' | 'dragon' | 'none';
 
 /** 種族ごとの絵の違い（見た目の作り直し 手順5）。体格・顔の小物・毛の描き込み */
 export interface SpeciesArt {
@@ -35,6 +35,8 @@ export interface SpeciesArt {
   skinTint?: number;
   /** 頭の上の触覚（ネレイド。ウミウシの触角） */
   antennae?: boolean;
+  /** 鱗（ドラリア。肌を毛色から作った鱗の色に。鱗の模様・明るい腹の板） */
+  scales?: boolean;
   /** 背中の翼の形と重み（マギウス。形は `WINGS` in src/view/art/pawn2/wings.ts） */
   wings?: [string, number][];
 }
@@ -154,6 +156,16 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     skinTones: [0xc9daed, 0xbbcfe7, 0xb0c5e2, 0xc2ccec],
     eyeColors: [0x2aa8c8, 0x2a8a8a, 0xd8b030, 0x6a6ae0],
     art: { antennae: true, skinTint: 0x3a5aa0 },
+  },
+  {
+    // 竜の血をひく。一番大柄。毛のかわりに鱗（ユーザー決定）、後ろへ流れる角、太い鱗の尻尾、大きな竜の翼
+    key: 'ryujin', name: 'ドラリア', moveSpeed: 0.95, tail: 'dragon', comfort: [12, 36],
+    ears: [['hornDragon', 1]],
+    // 深紅・翠・金・黒曜・蒼・銀
+    hairColors: [0xb02a34, 0x2a8a5a, 0xd8a838, 0x2e2a36, 0x2a5ab0, 0xc8ccd6],
+    earInner: 0xe8d8b8,
+    eyeColors: [0xe0a020, 0xd86a1a, 0xc83030, 0x3ab070],
+    art: { height: 1.18, width: 1.12, head: 0.94, brow: 1.2, fang: true, scales: true, wings: [['dragon', 1]] },
   },
 ];
 

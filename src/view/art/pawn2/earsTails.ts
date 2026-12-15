@@ -50,6 +50,8 @@ export interface EarDef {
   skin?: boolean;
   /** 角（マギウス）。黒い角の色で塗る。marks は節の線 */
   horn?: boolean;
+  /** 角を象牙の色で（ドラリア。horn と一緒に） */
+  bone?: boolean;
   /** ヒレの耳（ネレイド）。毛色を明るくした色で、marks はヒレのすじ。後ろ姿は髪の奥 */
   fin?: boolean;
   /** 横向きでは左右反転する（折れた先が前＝顔の側へ向くように） */
@@ -137,6 +139,17 @@ export const EARS: Record<string, EarDef> = {
     droop: true,
     horn: true,
     sideTf: 'translate(4.0 0.6)',
+  },
+
+  // ---- ドラリアの角: 頭の横から外へ、後ろへ流れるように反る太い角（象牙色・節の輪）。髪の上に描く ----
+  hornDragon: {
+    d: 'M13.4 10.8 C11.6 8.2 8.8 6.8 5.6 5.8 C3.8 5.2 2.4 4.0 1.6 2.4 C3.6 3.4 5.6 3.6 8.0 3.8 C11.6 4.2 15.0 6.2 16.8 9.4 Z',
+    shade: 'M16.8 9.4 C14.6 7.4 11.2 6.4 7.6 6.0 L4 6.2 L4 12 L18 12 Z',
+    marks: 'M12.6 6.0 Q12.0 7.4 12.6 8.8 M10.4 5.0 Q9.6 6.2 10.0 7.6 M8.0 4.4 Q7.2 5.4 7.4 6.6 M5.6 3.8 Q5.0 4.6 5.0 5.6',
+    droop: true,
+    horn: true,
+    bone: true,
+    sideTf: 'translate(5.0 0.6)',
   },
 
   // ---- ネレイドのヒレの耳: 顔の横から扇形に広がり、ふちが波打つ。すじ入り。髪の上に描く ----
@@ -429,6 +442,22 @@ const MOUSE_W = taper(0.62, 0.26);
 // 悪魔: 細い尻尾。腰から外へ出て上へのび、先が矢じり（スペード）
 const DEVIL_C: P[] = [[22.0, 41.8], [27.0, 43.4], [31.4, 42.0], [33.2, 37.6], [32.4, 33.4], [33.4, 29.6]];
 const DEVIL_W = (t: number) => 0.5 - 0.18 * t;
+// 竜: 太い鱗の尻尾。腰から外へ出て、床の近くを通り、先が上へ。背にとげ
+const DRAGON_C: P[] = [[22.0, 41.0], [28.0, 44.6], [33.8, 44.0], [37.4, 40.4], [38.4, 36.0], [40.4, 32.8]];
+const DRAGON_W = (t: number) => 2.1 * (1 - t) + 0.18 * t;
+/** 背のとげ（芯の左＝外側の縁に小さな三角） */
+function spikesAlong(pts: P[], w: (t: number) => number, ts: number[], h: number, n = 48): string {
+  const c = spline(pts, n);
+  return ts.map((t) => {
+    const i = Math.round(t * n);
+    const a = c[Math.max(0, i - 1)], b = c[Math.min(n, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const [x, y] = c[i], ww = w(t) * 0.92, hh = h * (1 - 0.5 * t), s = 0.7 * (1 - 0.4 * t);
+    const q = (along: number, out: number) => `${f2(x + dx * along + dy * out)} ${f2(y + dy * along - dx * out)}`;
+    return `M${q(-s, ww - 0.2)} L${q(s * 0.9, ww + hh)} L${q(s, ww - 0.2)} Z`;
+  }).join(' ');
+}
 /** 尻尾の先の矢じり（芯の最後の向きに合わせる） */
 function spadeTip(pts: P[]): string {
   const c = spline(pts, 48);
@@ -482,6 +511,14 @@ export const TAILS: Record<string, TailDef> = {
     shade: tube(MOUSE_C, () => 0, (t) => MOUSE_W(t) * 1.05),
     // 細いすじ（輪の節）
     bands: bandsAlong(MOUSE_C, [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84], 0.12),
+    sideTf: 'matrix(-1 0 0 1 38.0 -1.0)',
+    backTf: 'translate(-2.6 0)',
+  },
+  dragon: {
+    d: `${tube(DRAGON_C, DRAGON_W, DRAGON_W)} ${spikesAlong(DRAGON_C, DRAGON_W, [0.22, 0.36, 0.5, 0.63, 0.76], 1.2)}`,
+    // 腹側（芯の右）は明るい腹の板
+    shade: tube(DRAGON_C, () => 0, (t) => DRAGON_W(t) * 1.05),
+    bands: bandsAlong(DRAGON_C, [0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84], 0.12),
     sideTf: 'matrix(-1 0 0 1 38.0 -1.0)',
     backTf: 'translate(-2.6 0)',
   },
