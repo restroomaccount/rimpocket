@@ -873,6 +873,16 @@ function earPart(id: string, e: EarDef, o: { back?: boolean; far?: boolean; tf?:
       ? `<path d="${e.flap}" fill="${PAL.hair1}" stroke="${PAL.hairLine}" stroke-width="0.5" stroke-linejoin="round"/>`
       : `<path d="${e.flap}" fill="none" stroke="${PAL.hairSoft}" stroke-width="0.5" stroke-linecap="round"/>`;
   }
+  if (e.skin) {
+    // 肌の耳: 影と内側のくぼみを肌の影の色で。付け根の辺には線を引かない
+    const ls: [number, string, string][] = [];
+    if (e.shade) ls.push([1, e.shade, PAL.skin1]);
+    if (front && e.inner) ls.push([3, e.inner, mix(LOOK.skin, 0xd06048, 0.14)]);
+    return {
+      g: 'h', id, d: e.d, fill: o.back || o.far ? PAL.skin1 : PAL.skin, sil: true, pair: o.pair, line: PAL.skinLine,
+      stroke: e.d.replace(/\s*Z\s*$/, ''), tf: withTf(o.tf ?? '', earOwnTf(e)), layers: ls,
+    };
+  }
   return {
     g: 'h', id, d: e.d, fill: o.back || o.far ? PAL.hair1 : PAL.hair, sil: true, pair: o.pair, line: PAL.hairLine, tf: withTf(o.tf ?? '', earOwnTf(e)),
     layers, extra: ex || undefined,

@@ -53,6 +53,10 @@ export interface SpeciesDef {
   art?: SpeciesArt;
   /** 目の色の候補（省略で EYE_COLORS） */
   eyeColors?: number[];
+  /** 肌の色の候補（省略で SKIN_TONES） */
+  skinTones?: number[];
+  /** 女性だけの種族 */
+  femaleOnly?: boolean;
 }
 
 export const SPECIES: SpeciesDef[] = [
@@ -114,6 +118,16 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     earInner: 0xf4b4bc,
     eyeColors: [0x2a1e24, 0x3a2a2a, 0x4a2a3a, 0x2a2a3a],
     art: { height: 0.8, width: 0.9, head: 1.0, irisK: 1.18 },
+  },
+  {
+    // 長身で細身。長くとがった耳、淡く白っぽい髪と肌。尻尾なし。女性のみ
+    key: 'elf', name: 'エルフ', moveSpeed: 1.0, tail: 'none', comfort: [10, 28], femaleOnly: true,
+    ears: [['elf', 1]],
+    hairColors: [0xf6f2e4, 0xe4e8f0, 0xf2e4b0, 0xdcecdc, 0xece2f2, 0xf4ece0],
+    earInner: 0xf0c8c0,
+    skinTones: [0xfff6f0, 0xfdf0ea, 0xfaeee6],
+    eyeColors: [0x3a8a5a, 0x4a9a8a, 0x3a6ac8, 0x6a8ac8, 0x8a6ac8],
+    art: { height: 1.08, width: 0.93, head: 0.97 },
   },
 ];
 

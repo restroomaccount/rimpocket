@@ -37,12 +37,12 @@ const pickPart = (r: () => number, parts: PartDef[], fem: boolean) =>
 export function rollLook(worldSeed: number, id: number, species: string, gender: Gender, salt = 0): PawnLook {
   const r = prng(seedOf(worldSeed, id, salt));
   const sp = SPECIES_BY_KEY[species] ?? SPECIES[0];
-  const fem = gender === 'female' || (gender === 'none' && r() < 0.5);
+  const fem = !!sp.femaleOnly || gender === 'female' || (gender === 'none' && r() < 0.5);
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
   const tip = sp.earTips?.find(([, p]) => r() < p);
   return {
     fem,
-    skin: pick(SKIN_TONES),
+    skin: pick(sp.skinTones ?? SKIN_TONES),
     hair: pickPart(r, HAIR_STYLES, fem),
     bangs: pickPart(r, BANGS, fem),
     ahoge: r() < 0.22,

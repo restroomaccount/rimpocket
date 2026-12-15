@@ -90,6 +90,7 @@ export const EAR_SHAPES: Record<string, { name: string; /** 横に垂れる耳�
   dogSemi: { name: '半垂れ耳' },
   none: { name: 'なし' },
   mouse: { name: '丸耳' },
+  elf: { name: 'とがり耳' },
 };
 
 export const MOUTHS: PartDef[] = [

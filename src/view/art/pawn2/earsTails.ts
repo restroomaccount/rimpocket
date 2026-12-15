@@ -46,6 +46,8 @@ export interface EarDef {
   up?: number;
   /** 横に垂れる（頭の髪の上に描く） */
   droop?: boolean;
+  /** 肌の耳（エルフ）。肌の色で塗り、付け根の辺に線を引かない。inner は肌の影 */
+  skin?: boolean;
   /** 横向きでは左右反転する（折れた先が前＝顔の側へ向くように） */
   sideFlip?: boolean;
   /** 横向きでの置き方（頭の座標。手前の耳）。省略で立ち耳の標準 */
@@ -83,6 +85,16 @@ export const EARS: Record<string, EarDef> = {
     up: 0.6,
     sideTf: 'translate(0.6 1.2) rotate(6 12 12)',
     sideFarTf: 'translate(-1.0 0.4) rotate(-8 12 12)',
+  },
+
+  // ---- エルフ: 顔の横から外へ長くとがる肌の耳。髪の上に描く（droop の描き方） ----
+  elf: {
+    d: 'M12.4 19.4 Q8.6 18.2 3.2 13.2 Q3.6 15.0 5.2 17.0 Q7.0 20.2 9.6 22.6 Q11.0 23.9 12.6 24.0 Z',
+    inner: 'M11.9 20.5 Q8.8 19.4 5.6 16.4 Q7.4 19.8 10.0 21.9 Q11.0 22.6 12.0 22.6 Z',
+    shade: 'M2 17.6 Q6.6 21.6 13 23.0 L13 26 L2 26 Z',
+    droop: true,
+    skin: true,
+    sideTf: 'translate(4.0 1.2)',
   },
 
   // ---- 狐: 大きな三角、先がとがる（基準絵の耳） ----
