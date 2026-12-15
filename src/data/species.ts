@@ -151,7 +151,7 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     hairColors: [0x2a4a8a, 0x2a8a8a, 0x6ac8d8, 0x6a4aa8, 0x3a9a7a, 0xd8e8f0],
     // 触覚の先の色
     earInner: 0xf0a050,
-    skinTones: [0xd8e6f4, 0xcadcf0, 0xbed4ec, 0xd4dcf4],
+    skinTones: [0xc2daf4, 0xb2cef0, 0xa6c4ec, 0xbac8f4],
     eyeColors: [0x2aa8c8, 0x2a8a8a, 0xd8b030, 0x6a6ae0],
     art: { antennae: true, skinTint: 0x3a5aa0 },
   },

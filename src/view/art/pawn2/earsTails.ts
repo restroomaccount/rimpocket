@@ -146,6 +146,9 @@ export const EARS: Record<string, EarDef> = {
     marks: 'M12.0 19.8 L7.0 15.8 M12.0 20.6 L5.8 18.2 M12.0 21.4 L5.2 20.8 M12.0 22.2 L5.4 23.2 M12.2 23.0 L7.2 25.0',
     droop: true,
     fin: true,
+    // ごく小さく（ユーザー指定）。付け根を中心に縮める
+    k: 0.55,
+    base: [12.5, 21.4],
     sideTf: 'translate(4.0 1.0)',
   },
 
