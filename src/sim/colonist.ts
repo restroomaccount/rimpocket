@@ -27,7 +27,7 @@ import { BASE_MOOD, ROOM_THOUGHT_MOOD, THOUGHT_BY_KEY, beautyThought, painThough
 import { passionMult } from './bio';
 import { applyTraitThoughts, hasTrait, traitHungerMult, traitBuildMult, traitLearnMult, traitMagicMult, traitPoisonMult, traitRestMult, traitWorkMult } from './traits';
 import { MAX_SKILL, SKILLS, skillSpeed, WORK_TYPES, WORK_UNIT, WORK_XP, xpToNext, DAILY_XP_SOFTCAP, OVER_CAP_MULT, type ScheduleKind, type SkillKey } from '../data/work';
-import { SPECIES_BY_KEY } from '../data/species';
+import { SPECIES_BY_KEY, speciesBody } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, lyingBedId, needsBedRest, assignBed, canClaimBed, findBed, findClaimBed, findFoodKit, findUnload, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
@@ -117,7 +117,8 @@ export function activeThoughts(c: Colonist, w?: World): ActiveThought[] {
   const bt = beautyThought(c.needs.beauty ?? 0.5);
   if (bt) list.push({ key: 'beauty', ...bt });
   const st = spaceThought(c.needs.space ?? 0.5, !!c.env?.indoor);
-  if (st) list.push({ key: 'space', ...st });
+  // 狭い部屋を気にしない種族（ラットル）は窮屈の思いが出ない
+  if (st && !(st.mood < 0 && speciesBody(c).noCramped)) list.push({ key: 'space', ...st });
   if (c.env) {
     const t = c.env.temp;
     if (c.env.dark && !c.asleep) add('dark');
@@ -155,7 +156,7 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
   // 1日の上限を超えた分は2割だけ（RimWorld と同じ）
   const day = Math.floor(w.tick / TICKS_PER_DAY);
   if (s.day !== day) (s.day = day), (s.today = 0);
-  let got = amount * passionMult(c, skill) * traitLearnMult(c);
+  let got = amount * passionMult(c, skill) * traitLearnMult(c) * (speciesBody(c).xp?.[skill] ?? 1);
   if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
   if (c.magic) addJobXp(c, w, got * SKILL_TO_JOB_XP); // ジョブにも1割（スキルが最大でも入る）
   if (s.level >= MAX_SKILL) return;
@@ -725,7 +726,7 @@ function updateNeeds(c: Colonist, w: World): void {
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
   if (w.tick % SENSE_INTERVAL === c.id % SENSE_INTERVAL && !c.asleep) senseSurroundings(c, w);
   const keep = restless(c); // レストレス: 睡眠・娯楽・食事が減らない
-  if (!keep) n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1) * traitHungerMult(c));
+  if (!keep) n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1) * traitHungerMult(c) * (speciesBody(c).hunger ?? 1));
   if (!c.asleep && !keep) n.rest = Math.max(0, n.rest - REST_DRAIN);
   if (!c.asleep && !keep && c.job?.kind !== 'relax') n.joy = Math.max(0, n.joy - JOY_DRAIN);
   const target = moodTarget(c, w);
@@ -1845,7 +1846,7 @@ export function colonistBuild(c: Colonist): number {
   return traitBuildMult(c);
 }
 export function carryKg(c: Colonist): number {
-  return Math.round((CARRY_KG * colonistBuild(c) + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * armMult(c.health) * 10) / 10;
+  return Math.round((CARRY_KG * colonistBuild(c) * (speciesBody(c).carry ?? 1) + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * armMult(c.health) * 10) / 10;
 }
 /** その品物を一度に運べる個数 */
 function canCarry(c: Colonist, def: string): number {

@@ -2,7 +2,7 @@ import { STAND_INTERVAL, unstackPawns } from './stand';
 import { boostOf, cancelCast, normalizeMagic } from './magic';
 import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness, darknessAt } from '../core/time';
-import { GIVEN_NAMES, SPECIES } from '../data/species';
+import { GIVEN_NAMES, SPECIES, speciesBody } from '../data/species';
 import { fixLook, rollLook } from './looks';
 import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
 import { DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, buildCat, footprint, fuelSpec, hasStuff, isEtDevice, isGridPart, maxHp, stuffOf, thingCost, thingName, thingPassCost, type ThingDef } from '../data/things';
@@ -1101,7 +1101,7 @@ export class World implements PathGrid {
   hurtColonist(c: Colonist, dmg: number, kind: WoundKind, part?: PartKey): HitResult {
     dmg = dryadAbsorb(this, c, shieldAbsorb(c, dmg * guardMult(c))); // ガード・インビンシブル → ドライアディケーション（植物が肩代わり）
     if (dmg < 0.05) return { part: part ?? 'torso' };
-    dmg *= traitDamageTakenMult(c); // 頑丈
+    dmg *= traitDamageTakenMult(c) * (speciesBody(c).damageTaken ?? 1); // 頑丈・種族の体質
     dmg *= 1 - (boostOf(c)?.guard ?? 0); // 身体強化
     const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
     if (r.fatal) {

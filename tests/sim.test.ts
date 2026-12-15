@@ -8521,3 +8521,48 @@ describe('マップの広さ', () => {
     expect(p![p!.length - 1]).toBe(to);
   });
 });
+
+import { newColonist } from '../src/sim/world';
+describe('種族の体質（ラットル）', () => {
+  const pair = () => {
+    const w = World.create(7);
+    const base = w.colonists[0];
+    const ref = newColonist(w, 'くらべ', 'neko', base.x, base.y);
+    const rat = newColonist(w, 'チュウ', 'nezumi', base.x, base.y);
+    for (const c of [ref, rat]) {
+      c.traits = [];
+      c.skills.crafting = { level: 0, xp: 0 };
+      w.colonists.push(c);
+    }
+    return { w, ref, rat };
+  };
+  it('運べる量は −25%、製作の経験値は +15%', () => {
+    const { w, ref, rat } = pair();
+    expect(carryKg(rat)).toBeCloseTo(carryKg(ref) * 0.75, 0);
+    gainXp(ref, w, 'crafting', 100);
+    gainXp(rat, w, 'crafting', 100);
+    expect(rat.skills.crafting.xp).toBeCloseTo(ref.skills.crafting.xp * 1.15, 3);
+  });
+  it('格闘のダメージは −25%（素手）', () => {
+    const { ref, rat } = pair();
+    ref.skills.melee = { level: 5, xp: 0 };
+    rat.skills.melee = { level: 5, xp: 0 };
+    ref.gear.weapon = null;
+    rat.gear.weapon = null;
+    expect(statsOf(rat).damage).toBeCloseTo(statsOf(ref).damage * 0.75, 3);
+  });
+  it('受けるダメージは 1.25倍（耐久−20%）', () => {
+    const { w, ref, rat } = pair();
+    w.hurtColonist(ref, 4, 'cut', 'torso');
+    w.hurtColonist(rat, 4, 'cut', 'torso');
+    const sum = (c: Colonist) => c.health.injuries.reduce((a, i) => a + i.dmg, 0);
+    expect(sum(rat)).toBeCloseTo(sum(ref) * 1.25, 3);
+  });
+  it('小食: 空腹の進みが −30%', () => {
+    const { w, ref, rat } = pair();
+    for (const c of [ref, rat]) c.needs.food = 1;
+    w.colonists = [ref, rat];
+    for (let i = 0; i < 600; i++) w.step();
+    expect((1 - rat.needs.food) / (1 - ref.needs.food)).toBeCloseTo(0.7, 1);
+  });
+});

@@ -20,6 +20,8 @@ import { SKIES } from '../data/weather';
 import { setSky, strikeLightning } from '../sim/weather';
 import { ignite } from '../sim/fire';
 import { spawnSummons } from '../sim/summon';
+import { newColonist } from '../sim/world';
+import { DRAFT_SPECIES, GIVEN_NAMES } from '../data/species';
 
 const EVENT_LABEL: Record<string, string> = {
   wanderer: '旅人', trader: '行商人', cargo: '荷車', meteor: '魔石の流星', meteorite: '隕石', blight: '枯れ病', weather: '寒波/熱波',
@@ -71,6 +73,18 @@ export function DebugTab({ game }: { game: Game }) {
   return (
     <div>
       <p class="build">版：{__BUILD__}</p>
+      <h3>新しい種族（試し。ゲームの抽選には出ない）</h3>
+      <div class="tools">
+        {DRAFT_SPECIES.map((sp) => (
+          <button class="tool" onClick={act(() => {
+            const [ax, ay] = anchor();
+            const [x, y] = w.findWalkableNear(ax, ay);
+            const used = new Set(w.colonists.map((c) => c.name));
+            const name = GIVEN_NAMES.find((n) => !used.has(n)) ?? `${sp.name}${w.nextId}`;
+            w.colonists.push(newColonist(w, name, sp.key, x, y));
+          }, `${sp.name}の住人を加えました`)}>{sp.name}の住人{sp.body ? '' : '（見た目だけ）'}</button>
+        ))}
+      </div>
       <h3>見た目・特性・衣服</h3>
       <div class="tools">
         <button class="tool" onClick={() => game.openModal('looks')}>見た目カタログ・キャラの大きさ</button>

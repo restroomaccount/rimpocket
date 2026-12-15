@@ -1,3 +1,4 @@
+import { speciesBody } from '../data/species';
 import { FISTS, GEAR_BY_KEY, gearOf, type GearDef, type Role } from '../data/gear';
 import { quality } from '../data/quality';
 import { ENEMY_BY_KEY } from '../data/enemies';
@@ -103,7 +104,7 @@ export function statsOf(u: Unit): CombatStats {
     return {
       role,
       weaponName: wd.name,
-      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
+      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * (role === 'melee' ? speciesBody(u).melee ?? 1 : 1) * powerMult(u) * curseDmg(u),
       range: wd.range!,
       cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1) * COMBAT_CD_MULT),
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc) * eyeMult(h) * curseAcc(u) * COMBAT_ACC_MULT,

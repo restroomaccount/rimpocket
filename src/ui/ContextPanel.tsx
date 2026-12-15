@@ -586,6 +586,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           <p class="small muted">{lookLabel(c.look)}</p>
         </div>
       </div>
+      {SPECIES_BY_KEY[c.species]?.body && <p class="small muted">体質: {SPECIES_BY_KEY[c.species]!.body!.text}</p>}
       <TraitTags c={c} />
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}

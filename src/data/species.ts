@@ -47,10 +47,30 @@ export interface SpeciesArt {
   wings?: [string, number][];
 }
 
+/** 種族の体質（生まれつき。目覚める前から効く。docs/races-plan.md「体質」）。省略は 1 / なし */
+export interface SpeciesBody {
+  /** 空腹の進み（小食 0.7） */
+  hunger?: number;
+  /** 受けるダメージ（体の耐久−20% → 1.25） */
+  damageTaken?: number;
+  /** 運べる量 */
+  carry?: number;
+  /** 格闘のダメージ */
+  melee?: number;
+  /** スキルごとの経験値 */
+  xp?: Partial<Record<string, number>>;
+  /** 狭い部屋を気にしない（窮屈・閉じ込められたの思いが出ない） */
+  noCramped?: boolean;
+  /** 体質の説明（住人の画面に出す） */
+  text: string;
+}
+
 export interface SpeciesDef {
   key: string;
   name: string;
   moveSpeed: number; // 1 = 基準
+  /** 体質（まだ一部の種族だけ） */
+  body?: SpeciesBody;
   /** 出る耳の形と重み（形は `EAR_SHAPES`） */
   ears: [string, number][];
   tail: TailKind;
@@ -113,7 +133,8 @@ export const SPECIES: SpeciesDef[] = [
 ];
 
 /**
- * 絵だけ先に作っている新しい種族（races-plan）。ゲームには出ない（SPECIES に入れない）。
+ * 新しい種族（races-plan）。ゲームの抽選（開始の住人・旅人・行商人・敵）にはまだ出ない（SPECIES に入れない。ユーザー決定: 出し方はあとで決める）。
+ * デバッグタブの「新しい種族」で住人として加えられる。体質（body）はラットルだけ入れた。
  * 見本は `npx vite-node scripts/pawn2-species.ts <出力.html> human`
  */
 export const DRAFT_SPECIES: SpeciesDef[] = [
@@ -126,7 +147,11 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
   },
   {
     // 一番小さい。頭の横の大きな丸い耳・紐のような尻尾・大きな黒目。肌はふつう（毛皮なし）・前歯は描かない（ユーザー決定）
-    key: 'nezumi', name: 'ラットル', moveSpeed: 1.1, tail: 'mouse', comfort: [10, 30],
+    key: 'nezumi', name: 'ラットル', moveSpeed: 1.15, tail: 'mouse', comfort: [10, 30],
+    body: {
+      hunger: 0.7, damageTaken: 1.25, carry: 0.75, melee: 0.75, xp: { crafting: 1.15 }, noCramped: true,
+      text: '移動+15%・小食（空腹の進み−30%）・製作の経験値+15%・狭い部屋を気にしない／体の耐久−20%・運べる量−25%・格闘のダメージ−25%',
+    },
     ears: [['mouse', 1]],
     hairColors: [0x8a8a94, 0x6a5a50, 0xa89a8a, 0x3a3436, 0xd8d0c8, 0x5a4a44],
     earInner: 0xf4b4bc,
@@ -174,6 +199,9 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
     art: { height: 1.3, width: 1.18, head: 0.92, brow: 1.2, fang: true, scales: true, wings: [['dragon', 1]] },
   },
 ];
+
+/** 住人の種族の体質（なければ空） */
+export const speciesBody = (c: { species: string }): Partial<SpeciesBody> => SPECIES_BY_KEY[c.species]?.body ?? {};
 
 export const SPECIES_BY_KEY = Object.fromEntries([...SPECIES, ...DRAFT_SPECIES].map((s) => [s.key, s])) as Record<string, SpeciesDef>;
 
