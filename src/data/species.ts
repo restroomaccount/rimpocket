@@ -96,9 +96,9 @@ export const SPECIES: SpeciesDef[] = [
  */
 export const DRAFT_SPECIES: SpeciesDef[] = [
   {
-    // 耳（獣の耳）と尻尾がない。頭の横に人の耳
+    // 獣の耳と尻尾がない（人の耳も描かない）
     key: 'human', name: 'ヒューマン', moveSpeed: 1.0, tail: 'none', comfort: [12, 30],
-    ears: [['human', 1]],
+    ears: [['none', 1]],
     hairColors: [0x2a2228, 0x4a3226, 0x6e4a32, 0x9a6a3e, 0xe0c080, 0xa8442a, 0x3a3440],
     earInner: 0xf0b8a8,
   },

@@ -1673,25 +1673,6 @@ function furify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
   return out;
 }
 
-/** 人の耳（正面: 顔の左右から少し出る / 横: 頭の横。どちらも頭の髪の下） */
-function humanEars(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
-  const line = `<path d="M11.7 20.5 Q10.7 20.5 10.8 21.7 Q10.9 22.7 11.9 23.1" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.8"/>`;
-  const front: Part = { g: 'h', id: 'hear', d: 'M12.6 19.4 Q10.0 18.7 9.8 21.1 Q9.8 23.5 12.6 24.4 Z', fill: PAL.skin, sil: true, pair: true, line: PAL.skinLine, lw: 0.35, layers: [[1, 'M9 22.4 Q11 23.4 13 22.6 L13 25 L9 25 Z', PAL.skin1]], extra: line };
-  const side: Part = { g: 'h', id: 'hearS', d: 'M17.6 20.6 Q19.0 19.8 19.6 21.4 Q20.0 23.2 18.8 24.8 Q17.8 25.2 17.4 24.2 Z', fill: PAL.skin, line: PAL.skinLine, lw: 0.35,
-    extra: `<path d="M18.8 21.2 Q19.3 22.4 18.6 23.8" stroke="${PAL.skinLine}" stroke-width="0.3" fill="none" stroke-linecap="round" opacity="0.8"/>` };
-  const out = [...ps];
-  // 短い髪（男性・ショート）は耳が髪から出る: 頭の髪の上に描く。長い髪は髪の下（隠れる）
-  const over = MALE || HAIR_STYLE === 'short';
-  if (dir === 'front') {
-    const i = over ? out.length : out.findIndex((p) => p.id === 'face');
-    if (i >= 0) out.splice(i, 0, front);
-  } else if (dir === 'side') {
-    const i = over ? out.length - 1 : out.findIndex((p) => p.id === 'sface');
-    if (i >= 0) out.splice(i + 1, 0, { ...side, sil: over });
-  }
-  return out;
-}
-
 /** 新しい人型の絵。区切り1では素体（nude を省略しても素体）。服は区切り5で足す */
 export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   PAL = palette(a.look);
@@ -1716,8 +1697,8 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   const naked = dir === 'back' ? backParts(true) : dir === 'side' ? sideParts(true) : nudeParts(parts());
   let ps = o.nude ? naked : dressUp(naked, dir, a.wear ?? []);
   if (SPA.fur) ps = furify(ps, dir);
-  // 獣の耳のない種族（ヒューマン）: 獣の耳を外して頭の横に人の耳。尻尾のない種族は尻尾を外す
-  if (LOOK.ear === 'human') ps = humanEars(ps.filter((p) => !/^(ear|tuft)/.test(p.id)), dir);
+  // 獣の耳のない種族（ヒューマン）: 耳を描かない（人の耳も描かない。ユーザー決定）。尻尾のない種族は尻尾を外す
+  if (LOOK.ear === 'none') ps = ps.filter((p) => !/^(ear|tuft)/.test(p.id));
   if (TAIL_KIND === 'none') ps = ps.filter((p) => !/^tail/.test(p.id));
   // 首まわりのたてがみ（種族）: 服の上、頭の下
   if (SPA.mane) {
