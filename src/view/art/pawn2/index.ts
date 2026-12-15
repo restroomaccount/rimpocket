@@ -1002,7 +1002,7 @@ function tailPart(): Part {
   }
   // 竜の尻尾は鱗の色。腹側は明るい腹の板（節のすじ）、背は鱗の模様
   if (TAIL_KIND === 'dragon') {
-    return { g: 'b', id: 'tail', d: t.d, fill: PAL.skin, sil: true, line: PAL.skinLine, lw: 0.45,
+    return { g: 'b', id: 'tail', d: t.d, fill: SCALE, sil: true, line: PAL.hairLine, lw: 0.45,
       extra: scaleRect('b') + `<path d="${t.shade}" fill="${FUR.belly1}"/>` };
   }
   // 鼠の尻尾は毛のない桃色の皮膚（肌の色から）
@@ -1727,18 +1727,14 @@ const HORN = { base: '#3e2e44', dark: '#241a2a', line: '#140c18', hi: '#6a5470' 
 /** ドラリアの角の色（象牙） */
 const BONE = { base: '#efe6cf', dark: '#c4ae86', line: '#4a3a2a', hi: '#ffffff' };
 
-/** 鱗の色（ドラリア）。毛色から鱗・影・腹の板の色を作る */
+/** 鱗の色（ドラリア）。毛色から鱗・影の色を作る。肌はふつうの肌のまま（ユーザー決定） */
+let SCALE = '';
 function scalePalette() {
   const h = LOOK.hairColor;
   const lum = (0.3 * (h >> 16) + 0.59 * ((h >> 8) & 255) + 0.11 * (h & 255)) / 255;
   const lift = 0.5 * Math.max(0, 0.45 - lum) / 0.45;
   const c = lift ? parseInt(mix(h, 0x9a9098, lift).slice(1), 16) : h;
-  PAL.skin = mix(c, 0xfff2e0, 0.18);
-  PAL.skin1 = mix(c, 0x2a1020, 0.22);
-  PAL.skin2 = mix(c, 0x2a1020, 0.4);
-  PAL.skinLine = PAL.hairLine;
-  PAL.skinHi = mix(c, 0xffffff, 0.45);
-  PAL.mouth = '#c8506a';
+  SCALE = mix(c, 0xfff2e0, 0.18);
   FUR = { stripe: mix(c, 0x1a0c14, 0.42), belly: mix(c, 0xfff0d4, 0.66), belly1: mix(c, 0xfff0d4, 0.46), sock: '' };
 }
 /** 鱗の模様（重なる U の字の列）。体と頭で大きさを変える。stroke は鱗の線の色 */
@@ -1747,34 +1743,36 @@ function scaleDefs(): string {
     const d = `M0 0 Q${w / 2} ${h * 1.3} ${w} 0 M${-w / 2} ${h} Q0 ${h * 2.3} ${w / 2} ${h} M${w / 2} ${h} Q${w} ${h * 2.3} ${w * 1.5} ${h}`;
     return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${w}" height="${2 * h}"><path d="${d}" stroke="${FUR.stripe}" stroke-width="${sw}" fill="none" opacity="0.5"/></pattern>`;
   };
-  return pat('scl-b', 2.0, 0.85, 0.17) + pat('scl-h', 1.5, 0.64, 0.14);
+  return pat('scl-b', 2.0, 0.85, 0.17) + pat('scl-h', 1.2, 0.5, 0.12);
 }
 const scaleRect = (g: 'b' | 'h', x = -20, y = -20, w = 90, h = 100) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#scl-${g})"/>`;
-/** 正面の腹の板（明るい鱗の板が横の節で区切られる） */
-const BELLY_PLATE = 'M17.2 30.2 Q20 31.2 22.8 30.2 Q23.2 37.6 22.2 42.0 Q21.4 44.8 20 45.6 Q18.6 44.8 17.8 42.0 Q16.8 37.6 17.2 30.2 Z';
-/** 腹の板の節（板の幅に合わせた横のすじ）。hw=その高さでの板の半分の幅 */
-const seams = (ys: number[], hw: (y: number) => number, cx = 20) => ys.map((y) => { const w = hw(y); return `M${n2(cx - w)} ${y} Q${cx} ${n2(y + 0.5)} ${n2(cx + w)} ${y} L${n2(cx + w)} ${n2(y + 0.24)} Q${cx} ${n2(y + 0.74)} ${n2(cx - w)} ${n2(y + 0.24)} Z`; }).join(' ');
-const BELLY_SEAMS = seams([32.4, 34.4, 36.4, 38.4, 40.4, 42.4], (y) => (y < 39 ? 2.7 : 2.7 - (y - 39) * 0.32));
-const S_BELLY_PLATE = 'M20.6 30.0 L25 30 L25 47 Q22.6 47.2 21.6 45.2 Q20.6 42 21.2 38.6 Q20.4 34 20.6 30.0 Z';
-const S_BELLY_SEAMS = [32.4, 34.4, 36.4, 38.4, 40.4, 42.4, 44.4].map((y) => `M20 ${y} L26 ${y} L26 ${y + 0.24} L20 ${y + 0.24} Z`).join(' ');
-/** 鱗の上に重ねる板（模様の上に描くので extra に入れる） */
-const plate = (d: string, sd: string) => `<path d="${d}" fill="${FUR.belly}"/><path d="${sd}" fill="${FUR.belly1}"/>`;
-/** 鱗の体: 肌の部品に鱗の模様、胸とおなかに腹の板、あごの下を明るく */
+/** 鱗の生えた範囲: 鱗の色に模様を重ね、ぎざぎざの縁に細い線（部品の形で切り抜く） */
+const scalePatch = (d: string, g: 'b' | 'h', edge?: string) =>
+  `<path d="${d}" fill="${SCALE}"/><path d="${d}" fill="url(#scl-${g})"/>`
+  + (edge ? `<path d="${edge}" fill="none" stroke="${FUR.stripe}" stroke-width="${g === 'h' ? 0.16 : 0.2}" stroke-linecap="round" opacity="0.8"/>` : '');
+/** 脇腹（正面・後ろ。左。外へはみ出た分は体の形で切れる）。縁は鱗の弧で内へぎざぎざ */
+const FLANK_EDGE = 'M13.6 32.2 Q15.0 32.6 14.6 33.8 Q15.9 34.2 15.5 35.5 Q16.7 36.0 16.1 37.2 Q17.0 37.9 16.2 39.0 Q16.8 39.9 15.8 40.6 Q16.0 41.4 14.8 41.8';
+const FLANK = `M8 31.8 L13.6 32.2 ${FLANK_EDGE.slice(FLANK_EDGE.indexOf('Q'))} L8 42.4 Z`;
+/** 横向きの脇腹（胴の中ほどの縦長の島） */
+const S_FLANK_EDGE = 'M16.4 33.6 Q17.6 33.2 18.0 34.4 Q19.0 35.2 18.4 36.4 Q19.2 37.4 18.4 38.6 Q19.0 39.8 17.8 40.6 Q16.8 41.6 16.0 40.6 Q15.0 39.6 15.6 38.4 Q14.8 37.2 15.6 36.0 Q15.0 34.6 16.4 33.6 Z';
+/** ほお（正面・左。頭の座標）。顔の縁から内へ小さな鱗 */
+const CHEEK_EDGE = 'M12.6 21.2 Q14.0 21.4 13.8 22.5 Q15.0 22.9 14.4 24.0 Q15.2 24.7 14.0 25.4 Q14.0 26.2 12.8 26.4';
+const CHEEK_SC = `M10 21.2 L12.4 21.4 ${CHEEK_EDGE.slice(CHEEK_EDGE.indexOf('Q'))} L10 26.6 Z`;
+/** 横向きのほお（耳の前・顔の後ろ寄り） */
+const S_CHEEK_EDGE = 'M21.4 21.8 Q22.6 21.6 22.8 22.6 Q23.8 23.2 23.2 24.2 Q23.8 25.0 22.6 25.4 Q22.0 26.2 21.0 25.6 Q20.2 24.6 20.8 23.6 Q20.2 22.4 21.4 21.8 Z';
+/** すね・足先（ひざ下から）。上の縁は鱗の弧 */
+const SHIN_EDGE = 'M10 48.4 Q11 47.6 12 48.4 Q13 47.6 14 48.4 Q15 47.6 16 48.4 Q17 47.6 18 48.4 Q19 47.6 20 48.4 Q21 47.6 22 48.4 Q23 47.6 24 48.4 Q25 47.6 26 48.4';
+const SHIN = `${SHIN_EDGE} L26 60 L10 60 Z`;
+/** 鱗の生え方: 脇腹・ほお・すねと足先にだけ（顔と胴の真ん中はふつうの肌。ユーザー決定） */
 function scalify(ps: Part[], dir: 'front' | 'side' | 'back'): Part[] {
-  const add = (p: Part, ls: [number, string, string][], ex = '') => ({ ...p, layers: [...(p.layers ?? []), ...ls], extra: (p.extra ?? '') + ex || undefined });
+  const ex = (p: Part, s: string): Part => ({ ...p, extra: (p.extra ?? '') + s });
   return ps.map((p) => {
-    const g = p.g ?? 'b';
-    if (p.id === 'face') {
-      // 顔は額の上とほおのふちだけ鱗。あごの下は明るく
-      return add(p, [[3, 'M14.4 25.4 Q17 27.2 20 26.8 Q23 27.2 25.6 25.4 Q24.6 30.2 20 30.4 Q15.4 30.2 14.4 25.4 Z', FUR.belly]],
-        scaleRect('h', 0, 18.6, 13.6, 7) + scaleRect('h', 26.4, 18.6, 14, 7) + scaleRect('h', 0, 0, 40, 12.6));
-    }
-    if (p.id === 'sface') return add(p, [[3, 'M23.6 25.6 Q26.4 25.0 29.6 25.6 L29.6 30 L24.2 30 Q23.0 27.8 23.6 25.6 Z', FUR.belly]], scaleRect('h', 0, 0, 22.4, 26) + scaleRect('h', 0, 0, 40, 12.4));
-    if (p.id === 'body' && dir === 'front') return add(p, [], scaleRect('b') + plate(BELLY_PLATE, BELLY_SEAMS));
-    if (p.id === 'sbody') return add(p, [], scaleRect('b') + plate(S_BELLY_PLATE, S_BELLY_SEAMS));
-    if (p.id === 'bust') return add(p, [[3, BELLY_PLATE, FUR.belly]]);
-    if ((p.id === 'neck' && dir === 'front') || p.id === 'sneck') return { ...p, fill: FUR.belly1 };
-    if (p.fill === PAL.skin && !/^(ear|tuft|cheek)/.test(p.id)) return add(p, [], scaleRect(g));
+    if (p.id === 'face') return ex(p, scalePatch(`${CHEEK_SC} ${mirX(CHEEK_SC)}`, 'h', `${CHEEK_EDGE} ${mirX(CHEEK_EDGE)}`));
+    if (p.id === 'sface') return ex(p, scalePatch(S_CHEEK_EDGE, 'h', S_CHEEK_EDGE));
+    if (p.id === 'body' && dir !== 'side') return ex(p, scalePatch(`${FLANK} ${mirX(FLANK)}`, 'b', `${FLANK_EDGE} ${mirX(FLANK_EDGE)}`));
+    if (p.id === 'sbody') return ex(p, scalePatch(S_FLANK_EDGE, 'b', S_FLANK_EDGE));
+    if (/^leg/.test(p.id) && p.fill === PAL.skin) return ex(p, scalePatch(SHIN, 'b', SHIN_EDGE));
+    if (/^foot/.test(p.id) && (p.fill === PAL.skin || p.fill === PAL.skin1)) return ex(p, scalePatch('M0 40 L40 40 L40 60 L0 60 Z', 'b'));
     return p;
   });
 }
@@ -1786,7 +1784,7 @@ function wingParts(dir: 'front' | 'side' | 'back'): Part[] {
   // 付け根 (16.6, 33) を中心に大きくして、頭と髪の外へ広げる
   const big = `translate(16.6 ${33 + WING_DY}) scale(${WING_K * (def.k ?? 1)}) translate(-16.6 -33)`;
   // 鱗の色から作る色（竜の翼）
-  const sc = parseInt(PAL.skin.slice(1), 16);
+  const sc = parseInt((SCALE || PAL.skin).slice(1), 16);
   const tok: Record<string, string> = { $w: mix(sc, 0x3a1828, 0.28), $w1: mix(sc, 0x1a0c14, 0.5), $b: mix(sc, 0x1a0c14, 0.55), $e: PAL.hairLine };
   const C = (c: string | undefined) => (c && tok[c]) || c;
   const tf = dir === 'side' ? `translate(-2.4 0) ${big}` : big;
