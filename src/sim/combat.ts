@@ -1,5 +1,5 @@
 import { speciesBody } from '../data/species';
-import { aimMult, nightShotMult, usagiAcc, usagiCd, usagiRange, usagiSureHit } from './usagi';
+import { aimMult, nightShot, usagiAcc, usagiCd, usagiRange, usagiSureHit } from './usagi';
 import { FISTS, GEAR_BY_KEY, gearOf, type GearDef, type Role } from '../data/gear';
 import { quality } from '../data/quality';
 import { ENEMY_BY_KEY } from '../data/enemies';
@@ -188,6 +188,18 @@ export function inReach(w: World, a: { x: number; y: number }, b: { x: number; y
 export function rangedSky(w: World, role: string): number {
   return role === 'melee' ? 1 : skyAccuracy(w);
 }
+/**
+ * 暗さによる遠距離の命中の倍率（ユーザー決定: 攻撃する側ではなく、狙われる側のまわりの明るさで決まる）。
+ * 明るさ DARK_ACC_FULL 以上で1、真っ暗で DARK_ACC_MIN。近接は下がらない。夜目の種族（ミャオ）と月の叡智 Lv30 は下がらない
+ */
+export const DARK_ACC_MIN = 0.6;
+export const DARK_ACC_FULL = 0.5;
+export function darkAcc(w: World, a: Unit | null, t: { x: number; y: number }, role: string): number {
+  if (role === 'melee') return 1;
+  if (a && ((isColonist(a) && speciesBody(a).nightVision) || nightShot(a))) return 1;
+  const l = w.lightAt(w.idx(t.x, t.y));
+  return l >= DARK_ACC_FULL ? 1 : DARK_ACC_MIN + (1 - DARK_ACC_MIN) * (l / DARK_ACC_FULL);
+}
 export function skyAccuracy(w: World): number {
   return SKY_BY_KEY[w.sky.kind].accuracy;
 }
@@ -204,9 +216,8 @@ export function attack(w: World, a: Unit, t: Unit): void {
   }
   const nimble = sa.role === 'melee' && isColonist(t) && hasTrait(t, 'nimble') ? 0.15 : 0; // 身軽
   const shade = sa.role === 'melee' ? 1 : shadeAcc(w, a, t); // シェイドスワンプ（潜影兵）
-  // 月の叡智: 暗い所での射撃・望月（ほぼ必中）
-  const night = sa.role === 'ranged' ? nightShotMult(w, a) : 1;
-  const hitP = sa.accuracy * rangedSky(w, sa.role) * shade * night * (1 - st.evasion) * (1 - nimble);
+  // 暗さ（狙われる側のまわりの明るさ）・望月（ほぼ必中）
+  const hitP = sa.accuracy * rangedSky(w, sa.role) * darkAcc(w, a, t, sa.role) * shade * (1 - st.evasion) * (1 - nimble);
   if (w.rng.next() > (sa.role === 'ranged' ? Math.max(hitP, usagiSureHit(a, w.tick)) : hitP)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
@@ -233,7 +244,7 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
   w.effects.push({ x1: u.x, y1: u.y, x2: a.x, y2: a.y, kind: s.role, until: w.tick + 14 });
   if (isColonist(u)) gainXp(u, w, ROLE_SKILL[s.role], xp);
   const small = ANIMAL_BY_KEY[a.def].size < 0.25 ? 0.8 : 1;
-  if (w.rng.next() > s.accuracy * rangedSky(w, s.role) * small) {
+  if (w.rng.next() > s.accuracy * rangedSky(w, s.role) * darkAcc(w, u, a, s.role) * small) {
     a.emote = { text: 'ミス', until: w.tick + 40 };
     if (!a.tame && (a.angryUntil ?? 0) <= w.tick) a.fleeUntil = w.tick + 300;
     return;
@@ -246,7 +257,7 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
 export const GUARD_SHOT = { damage: 18, accuracy: 0.8 };
 export function guardShot(w: World, th: Thing, t: Enemy): void {
   w.effects.push({ x1: th.x, y1: th.y - 0.3, x2: t.x, y2: t.y, kind: 'guard', until: w.tick + 16 });
-  if (w.rng.next() > GUARD_SHOT.accuracy * skyAccuracy(w)) {
+  if (w.rng.next() > GUARD_SHOT.accuracy * skyAccuracy(w) * darkAcc(w, null, t, 'magic')) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }

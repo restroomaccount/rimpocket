@@ -9149,7 +9149,8 @@ describe('種族職: 狐火（フォクシー）', () => {
 
 import { moonFullness, moonLabel, moonPhase, MOON_DAYS } from '../src/core/time';
 import { mochizukiEffect, moonArrowEffect, moonEyeEffect, thinkEffect } from '../src/data/spells';
-import { hopAway, usagiSureHit } from '../src/sim/usagi';
+import { hopAway, hopToward, usagiSureHit } from '../src/sim/usagi';
+import { darkAcc, DARK_ACC_MIN } from '../src/sim/combat';
 
 describe('種族職: 月の叡智（ウサリア）', () => {
   /** ウサリアの月の叡智 Lv lv（弓を持たせる） */
@@ -9208,6 +9209,46 @@ describe('種族職: 月の叡智（ウサリア）', () => {
     c.magic!.spells.hop.ready = 0;
     expect(tryCombatSpell(c, w, f)).toBe(true);
     expect(c.magic!.cast?.key).toBe('hop');
+  });
+
+  it('跳躍の自動: 近接武器なら届かない敵のとなりへ跳びこむ', () => {
+    const { w, c } = moon(1209, 25);
+    openGround(w, c, 8);
+    c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
+    const f = placeFoe(w, c.x + 4, c.y);
+    const to = hopToward(w, c, f, 5)!;
+    expect(Math.max(Math.abs(to.x - f.x), Math.abs(to.y - f.y))).toBe(1);
+    c.magic!.spells.hop.auto = true;
+    expect(tryCombatSpell(c, w, f)).toBe(true);
+    expect(c.magic!.cast?.key).toBe('hop');
+    // となりにいれば跳ばない
+    delete c.magic!.cast;
+    c.magic!.spells.hop.ready = 0;
+    c.x = c.fromX = f.x - 1;
+    expect(tryCombatSpell(c, w, f)).toBe(false);
+  });
+
+  it('暗さ: 狙われる側のまわりが暗いと遠距離の命中が下がる（近接・夜目・月の叡智Lv30は下がらない）', () => {
+    const { w, c } = moon(1210, 1);
+    openGround(w, c, 6);
+    const f = placeFoe(w, c.x + 4, c.y);
+    w.tick = Math.round(TICKS_PER_DAY * 0.5); // 昼
+    expect(darkAcc(w, c, f, 'ranged')).toBe(1);
+    w.tick = Math.round(TICKS_PER_DAY * 0.99); // 夜
+    expect(w.lightAt(w.idx(f.x, f.y))).toBeLessThan(0.1);
+    expect(darkAcc(w, c, f, 'ranged')).toBeLessThan(0.7);
+    expect(darkAcc(w, c, f, 'ranged')).toBeGreaterThanOrEqual(DARK_ACC_MIN);
+    expect(darkAcc(w, c, f, 'melee')).toBe(1);
+    // 狙われる側が明るければ下がらない（攻撃する側の明るさは関係ない）
+    w.foxLamps.push({ x: f.x, y: f.y, until: w.tick + 99999, owner: 0, r: 4 });
+    expect(darkAcc(w, c, f, 'ranged')).toBe(1);
+    w.foxLamps = [];
+    // 月の叡智 Lv30・夜目
+    c.magic!.levels.r_usagi.level = 30;
+    expect(darkAcc(w, c, f, 'ranged')).toBe(1);
+    c.magic = undefined;
+    c.species = 'neko';
+    expect(darkAcc(w, c, f, 'ranged')).toBe(1);
   });
 
   it('思考加速: 作業と遠距離攻撃の間隔が速くなる', () => {

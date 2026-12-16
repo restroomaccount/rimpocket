@@ -106,7 +106,7 @@ export interface SpeciesDef {
 export const SPECIES: SpeciesDef[] = [
   {
     key: 'neko', name: 'ミャオ', moveSpeed: 1.05, tail: 'cat', comfort: [10, 30],
-    body: { nightVision: true, damageTaken: 1.18, text: '夜目（暗くても作業が遅くならない）・移動+5%／体の耐久−15%' },
+    body: { nightVision: true, damageTaken: 1.18, text: '夜目（暗くても作業が遅くならず、遠距離の命中も下がらない）・移動+5%／体の耐久−15%' },
     ears: [['cat', 5], ['catBig', 3], ['catFold', 1]],
     hairColors: [0x2e2a30, 0xf4efe8, 0x8a8a94, 0xe08a3a, 0x7a5236, 0xe8cfa0, 0x4a4a58],
     earInner: 0xf4a8b8,

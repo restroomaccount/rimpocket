@@ -1,21 +1,21 @@
 /**
  * 種族職「月の叡智」（ウサリア）: 自分を高めて遠くから射抜く。常に効く力は hasPerk で読む。
  * - 月光の眼: 切り替え式。遠距離武器（弓・銃。role 'ranged'）の命中と射程が上がり、最大マナが減る（ユーザー決定）
- * - 跳躍: 見えている近くの場所へ跳ぶ（ユーザー決定: ブリンクと同じく見える場所だけ。違いは自動で間合いを取ること）
+ * - 跳躍: 見えている近くの場所へ跳ぶ（ユーザー決定: ブリンクと同じく見える場所だけ。違いは自動で間合いを取ること。
+ *   遠距離武器なら敵から離れ、近接武器〔素手も〕なら敵のとなりへ跳びこむ）
  * - 思考加速: 状態効果 'think'（作業と遠距離攻撃の間隔）
  * - 月影の矢: 直線上の敵すべてを貫く、防具を無視する一撃
  * - 望月: 状態効果 'mochizuki'。使ったときの月の満ち欠けで長さが変わる（新月×1〜満月×2。ユーザー決定）
- * - 夜の射撃（常に効く力）: 暗い所で射撃の命中+15%（ユーザー決定: 夜は射撃だけ）
+ * - 夜の射撃（常に効く力）: 暗さで遠距離の命中が下がらない（ユーザー決定: 夜は射撃だけ。暗さの命中低下は combat.ts の darkAcc）
  */
 import { TICKS_PER_SEC, hopEffect, mochizukiEffect, moonArrowEffect, moonEyeEffect, thinkEffect } from '../data/spells';
 import { PERK } from '../data/jobs';
-import { GEAR_BY_KEY } from '../data/gear';
 import { moonFullness } from '../core/time';
 import { addBuff, buffOf, type Buffed } from './buffs';
-import { dist, hasLOS, type Unit } from './combat';
+import { dist, hasLOS, statsOf, type Unit } from './combat';
 import { beginCast, cannotCast, hasPerk, profOf, type Mage, type MagicState } from './magic';
 import { foesOf, lineTiles, spellHit, type SpellTarget } from './spellcast';
-import { DARK_LIGHT, type World } from './world';
+import type { World } from './world';
 
 export const USAGI_SPELLS = ['moonEye', 'hop', 'thinkAccel', 'moonArrow', 'mochizuki'];
 type U = Buffed & { magic?: MagicState };
@@ -47,10 +47,9 @@ export function usagiSureHit(u: U, tick: number): number {
 export function aimMult(u: U): number {
   return hasPerk(u.magic, 'aimFast') ? PERK.aimFast : 1;
 }
-/** 暗い所での射撃の命中の倍率 */
-export function nightShotMult(w: World, u: U & { x: number; y: number }): number {
-  if (!hasPerk(u.magic, 'nightShot')) return 1;
-  return w.lightAt(w.idx(u.x, u.y)) < DARK_LIGHT ? PERK.nightShot : 1;
+/** 暗さで遠距離の命中が下がらないか（月の叡智 Lv30） */
+export function nightShot(u: U): boolean {
+  return hasPerk(u.magic, 'nightShot');
 }
 /** 作業速度の倍率（知識・医術の常に効く力と思考加速） */
 export function usagiWork(u: U, skill: string | null): number {
@@ -120,6 +119,22 @@ export function hopAway(w: World, u: Unit, range: number): { x: number; y: numbe
   return best;
 }
 
+/** 跳躍の自動（近接武器）: 敵のとなりの、見えていて自分にいちばん近い場所（なければ null） */
+export function hopToward(w: World, u: Unit, foe: Unit, range: number): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null, bd = Infinity;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = foe.x + dx, y = foe.y + dy;
+      if ((!dx && !dy) || !w.inBounds(x, y) || !w.walkable(w.idx(x, y))) continue;
+      if (foesOf(w, u).some((f) => f.x === x && f.y === y)) continue;
+      const d = Math.hypot(x - u.x, y - u.y);
+      if (d > range || d >= bd || !hasLOS(w, u, { x, y })) continue;
+      (bd = d), (best = { x, y });
+    }
+  }
+  return best;
+}
+
 /** 跳躍で間合いを取る近さ・思考加速/望月を使う近さ */
 const HOP_NEAR = 2;
 const BUFF_NEAR = 12;
@@ -129,7 +144,7 @@ export function usagiAutoRange(u: Unit): number {
   const m = u.magic;
   if (!m) return 0;
   let r = 0;
-  if (m.spells.hop?.auto) r = HOP_NEAR;
+  if (m.spells.hop?.auto) r = statsOf(u).role === 'melee' ? hopEffect(profOf(m, 'hop')).range : HOP_NEAR;
   if (m.spells.thinkAccel?.auto || m.spells.mochizuki?.auto) r = Math.max(r, BUFF_NEAR);
   if (m.spells.moonArrow?.auto) r = Math.max(r, moonArrowEffect(profOf(m, 'moonArrow')).length);
   return r;
@@ -141,19 +156,15 @@ export function tryUsagiInCombat(u: Unit, w: World, foe: Unit): boolean {
   if (!USAGI_SPELLS.some((k) => m.spells[k])) return false;
   const d = dist(u, foe);
   const ready = (k: string) => !!m.spells[k]?.auto && !cannotCast(u, w, k);
-  const ranged = rangedOf(u);
-  // 跳躍: 遠距離武器で、敵がすぐそば
-  if (ranged && d <= HOP_NEAR && ready('hop')) {
-    const to = hopAway(w, u, hopEffect(profOf(m, 'hop')).range);
+  // 跳躍: 遠距離武器なら敵がすぐそばに来たら離れる、近接武器（素手も）なら届かない敵のとなりへ跳びこむ（ユーザー決定）
+  if (ready('hop')) {
+    const range = hopEffect(profOf(m, 'hop')).range;
+    const melee = statsOf(u).role === 'melee';
+    const to = melee ? (d > 1.5 && d <= range + 1.5 ? hopToward(w, u, foe, range) : null) : d <= HOP_NEAR ? hopAway(w, u, range) : null;
     if (to && beginCast(u, w, 'hop', to)) return true;
   }
   if (d <= BUFF_NEAR && ready('mochizuki') && !buffOf(u, 'mochizuki', w.tick) && foesOf(w, u).filter((f) => dist(u, f) <= BUFF_NEAR).length >= 2 && beginCast(u, w, 'mochizuki')) return true;
   if (d <= BUFF_NEAR && ready('thinkAccel') && !buffOf(u, 'think', w.tick) && beginCast(u, w, 'thinkAccel')) return true;
   if (ready('moonArrow') && d <= moonArrowEffect(profOf(m, 'moonArrow')).length && hasLOS(w, u, foe) && beginCast(u, w, 'moonArrow', { x: foe.x, y: foe.y })) return true;
   return false;
-}
-/** 遠距離武器（弓・銃）を持っているか（住人は装備、敵は武器） */
-function rangedOf(u: Unit): boolean {
-  const def = 'gear' in u ? u.gear.weapon?.def : u.weapon;
-  return !!def && GEAR_BY_KEY[def]?.role === 'ranged';
 }

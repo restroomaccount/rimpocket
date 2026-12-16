@@ -46,7 +46,7 @@ export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
   tradePrice: 0.06, traderCome: 1.5, shortSleep: 1.3, inspire: 2, nineLives: 60,
   foxMana: 1.15, tails: 1, foxBurn: 1.5,
-  rangeUp: 1, aimFast: 0.7, studyMed: 1.15, nightShot: 1.15,
+  rangeUp: 1, aimFast: 0.7, studyMed: 1.15, nightShot: 1,
 } as const;
 /** 尻尾（狐火）: 本数の上限・増えるレベルの間隔・2本目から1本ごとの最大マナと回復（1分あたり） */
 export const TAIL_MAX = 9;
@@ -105,7 +105,7 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 1, key: 'rangeUp', text: '遠距離武器の射程+1' },
       { lv: 10, key: 'aimFast', text: '狙う時間−30%' },
       { lv: 20, key: 'studyMed', text: '知識と医術の作業速度+15%' },
-      { lv: 30, key: 'nightShot', text: '暗い所での射撃の命中+15%' },
+      { lv: 30, key: 'nightShot', text: '暗くても遠距離の命中が下がらない' },
     ],
   },
   { key: 'r_inu', race: 'inu', name: '群狼', mark: '狼', color: 0x8a6a4a, mana: 20, regen: 0.04, spells: {}, desc: 'ガルフの種族職。群れで駆け、近くで噛みつく' },
