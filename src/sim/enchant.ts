@@ -6,6 +6,7 @@
  * - 状態効果の切れたものは tickHealing が毎秒掃除するので、ここでは tick を見ずに読む
  * - 自動使用（ユーザー決定: 使えるときはいつでも味方に）: かかっていない味方がいれば使う。インビンシブルは近くに敵がいる味方だけ
  */
+import { wolfCd, wolfMove } from './inu';
 import { TICKS_PER_HOUR } from '../core/time';
 import {
   AURA_SPELLS, TICKS_PER_SEC, auraEffect, guardEffect, invincibleEffect, powerEffect, quickEffect, restlessEffect, spellRange,
@@ -49,11 +50,11 @@ export function guardMult(u: Buffed): number {
 /** 移動の倍率・攻撃の間隔の倍率（クイック） */
 export function quickMove(u: Buffed): number {
   const p = enchantP(u, 'quick');
-  return (p === undefined ? 1 : 1 + quickEffect(p).move) * fortuneMove(u) * orderMove(u) * possessMove(u) * rallyUp(u); // 不屈の奮起・ 占い（吉）・ワークオーダー・ライトポゼッション
+  return (p === undefined ? 1 : 1 + quickEffect(p).move) * fortuneMove(u) * orderMove(u) * possessMove(u) * rallyUp(u) * wolfMove(u as never); // 群狼（移動+・疾走・遠吠え・狼化）・不屈の奮起・ 占い（吉）・ワークオーダー・ライトポゼッション
 }
 export function quickCooldown(u: Buffed): number {
   const p = enchantP(u, 'quick');
-  return (p === undefined ? 1 : 1 - quickEffect(p).atk) * orderCooldown(u) * possessCd(u); // アタックオーダー・ライトポゼッション
+  return (p === undefined ? 1 : 1 - quickEffect(p).atk) * orderCooldown(u) * possessCd(u) * wolfCd(u); // 遠吠え・狼化・アタックオーダー・ライトポゼッション
 }
 /** 欲求が減らない（レストレス） */
 export function restless(u: Buffed): boolean {

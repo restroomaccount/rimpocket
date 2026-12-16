@@ -40,14 +40,26 @@ export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'qualit
   // 狐火: foxMana 最大マナ×・tails 尻尾（Lv10ごとに1本、九尾まで。1本ごとに最大マナと回復が上がる。量は TAIL_*）・foxBurn 狐火の燃える時間×
   | 'foxMana' | 'tails' | 'foxBurn'
   // 月の叡智: rangeUp 遠距離武器の射程+・aimFast 狙う時間×・studyMed 知識と医術の作業速度×・nightShot 暗い所での射撃の命中×
-  | 'rangeUp' | 'aimFast' | 'studyMed' | 'nightShot';
+  | 'rangeUp' | 'aimFast' | 'studyMed' | 'nightShot'
+  // 群狼: wolfMove 移動+（レベルで段階的に。量は wolfMoveAt）・wolfMelee 格闘のダメージ×・pack 群れ（近くの仲間1人ごとに与ダメ+。PACK_*）・nightFang 夜（暗い所）は格闘のダメージ×と移動×
+  | 'wolfMove' | 'wolfMelee' | 'pack' | 'nightFang';
 /** 常に効く力の量 */
 export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
   tradePrice: 0.06, traderCome: 1.5, shortSleep: 1.3, inspire: 2, nineLives: 60,
   foxMana: 1.15, tails: 1, foxBurn: 1.5,
   rangeUp: 1, aimFast: 0.7, studyMed: 1.15, nightShot: 1,
+  wolfMove: 1, wolfMelee: 1.15, pack: 0.05, nightFang: 1.15,
 } as const;
+/** 群狼の移動の上がり（Lv1で+5%、Lv10ごとに+2.5%、Lv60で+20%まで） */
+export function wolfMoveAt(level: number): number {
+  return Math.min(0.2, 0.05 + 0.025 * Math.floor(level / 10));
+}
+/** 群れ: 数える距離（マス）・1人あたりの与ダメの上がり（PERK.pack）・上限の人数 */
+export const PACK_RANGE = 5;
+export const PACK_MAX = 5;
+/** 夜の牙: 夜（暗い所）の移動の上がり */
+export const NIGHT_FANG_MOVE = 1.1;
 /** 尻尾（狐火）: 本数の上限・増えるレベルの間隔・2本目から1本ごとの最大マナと回復（1分あたり） */
 export const TAIL_MAX = 9;
 export const TAIL_EVERY = 10;
@@ -108,7 +120,17 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 30, key: 'nightShot', text: '暗くても遠距離の命中が下がらない' },
     ],
   },
-  { key: 'r_inu', race: 'inu', name: '群狼', mark: '狼', color: 0x8a6a4a, mana: 20, regen: 0.04, spells: {}, desc: 'ガルフの種族職。群れで駆け、近くで噛みつく' },
+  {
+    key: 'r_inu', race: 'inu', name: '群狼', mark: '狼', color: 0x8a6a4a, mana: 20, regen: 0.04,
+    spells: { 10: 'sprint', 20: 'pounce', 30: 'howl', 45: 'packhunt', 60: 'wolfform' },
+    desc: 'ガルフの種族職。群れで駆け、近くで噛みつく',
+    perks: [
+      { lv: 1, key: 'wolfMove', text: '移動+5%（Lv10ごとに+2.5%、+20%まで）' },
+      { lv: 10, key: 'wolfMelee', text: '格闘のダメージ+15%' },
+      { lv: 20, key: 'pack', text: '群れ: 5マス以内の仲間（住人・家畜）1人ごとに与ダメ+5%（5人まで）' },
+      { lv: 35, key: 'nightFang', text: '夜（暗い所）は格闘のダメージ+15%・移動+10%' },
+    ],
+  },
   { key: 'r_nezumi', race: 'nezumi', name: '齧歯奉公', mark: '齧', color: 0x9a8a9a, mana: 20, regen: 0.04, spells: {}, desc: 'ラットルの種族職。運び、作り、蓄える。生産の力' },
   { key: 'r_moyo', race: 'moyo', name: '暗海の闘士', mark: '海', color: 0x2a6a9a, mana: 35, regen: 0.06, spells: {}, desc: 'ネレイドの種族職。水辺で強くなり、癒し、波で押し流す' },
   { key: 'r_majin', race: 'majin', name: '天魔の器', mark: '天', color: 0x9a2a6a, mana: 50, regen: 0.08, spells: {}, desc: 'マギウスの種族職。大きなマナで魔物を従え、攻撃の魔法を放つ' },

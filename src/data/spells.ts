@@ -551,6 +551,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。広い範囲を青い業火で焼き尽くし、長く燃やす。燃え移らない。自動では、範囲に敵が3人以上いるとき',
   },
+  // ---- 種族職: 群狼（ガルフ）。仲間 = 住人と家畜 ----
+  {
+    key: 'sprint', name: '疾走', icon: '💨', cost: 8, kind: 'cast', target: 'self', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: 'しばらくのあいだ、移動がとても速くなる。自動では、戦闘中に近接武器（素手も）で敵が離れているとき',
+  },
+  {
+    key: 'pounce', name: '飛びかかり', icon: '🐺', cost: 12, kind: 'cast', target: 'pawn', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '敵のとなりへ跳びかかって噛みつき（格闘の一撃より強い）、少しのあいだひるませる',
+  },
+  {
+    key: 'howl', name: '遠吠え', icon: '🗯', cost: 20, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'まわりの仲間（住人・家畜。自分も）の移動と攻撃を、短いあいだ大きく速くする。自動では、戦闘中に敵が近いとき',
+  },
+  {
+    key: 'packhunt', name: '群れ狩り', icon: '🐾', cost: 30, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、まわりの仲間（住人・家畜。自分も）が、ほかの仲間と囲んでいる敵に与えるダメージが大きく上がる（囲む仲間が多いほど）。自動では、戦闘中に仲間が近くにいるとき',
+  },
+  {
+    key: 'wolfform', name: '狼化', icon: '🐺', cost: 60, kind: 'cast', target: 'self', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '切り札。しばらく獣の力を宿し、格闘のダメージ・攻撃の速さ・移動が大きく上がる。自動では、戦闘中に敵が近いとき',
+  },
   // ---- 種族職: 月の叡智（ウサリア） ----
   {
     key: 'moonEye', name: '月光の眼', icon: '👁', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
@@ -1040,6 +1066,26 @@ export function bewitchEffect(p: number) {
 export function kyubiEffect(p: number) {
   return { radius: 4 + Math.floor(p / 5), dmg: 30 + 3 * p, burnSec: 8 + 0.6 * p, burnDps: 4 + 0.4 * p, range: 14 + 0.6 * p, cdSec: 600 - 30 * p };
 }
+/** 疾走: 続く秒数・移動の上がり・待ち（秒） */
+export function sprintEffect(p: number) {
+  return { secs: 20 + 2 * p, move: 0.6 + 0.04 * p, cdSec: 60 - 3 * p };
+}
+/** 飛びかかり: 射程・格闘の一撃に対する倍率・ひるむ秒数・待ち（秒） */
+export function pounceEffect(p: number) {
+  return { range: 4 + 0.2 * p, mult: 1.2 + 0.05 * p, stunSec: 2 + 0.2 * p, cdSec: 20 - p };
+}
+/** 遠吠え: 範囲（半径マス）・続く秒数・移動の上がり・攻撃の間隔の倍率・待ち（秒） */
+export function howlEffect(p: number) {
+  return { radius: 6 + 0.3 * p, secs: 30 + 3 * p, move: 0.25 + 0.015 * p, cd: 0.8 - 0.015 * p, cdSec: 180 - 9 * p };
+}
+/** 群れ狩り: 範囲（半径マス）・続く秒数・囲む仲間1人あたりの与ダメの上がり（3人まで）・待ち（秒） */
+export function packhuntEffect(p: number) {
+  return { radius: 8, secs: 45 + 4 * p, per: 0.15 + 0.01 * p, maxAllies: 3, cdSec: 240 - 12 * p };
+}
+/** 狼化: 続く秒数・格闘のダメージの上がり・移動の上がり・攻撃の間隔の倍率・待ち（時間） */
+export function wolfformEffect(p: number) {
+  return { secs: 60 + 6 * p, melee: 0.6 + 0.04 * p, move: 0.4 + 0.02 * p, cd: 0.75, cdHours: 12 - 0.6 * p };
+}
 /** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
 export function moonEyeEffect(p: number) {
   return { acc: 1.15 + 0.015 * p, range: 1 + Math.floor(p / 4), manaPenalty: 15 - 0.7 * p };
@@ -1131,6 +1177,7 @@ export function spellRange(key: string, p: number): number {
     case 'iceflare': return iceflareEffect(p).range;
     case 'foxlamp': return foxlampEffect(p).range;
     case 'hop': return hopEffect(p).range;
+    case 'pounce': return pounceEffect(p).range;
     case 'moonArrow': return moonArrowEffect(p).length;
     case 'foxfire': return foxfireEffect(p).range;
     case 'foxrain': return foxrainEffect(p).range;
@@ -1255,6 +1302,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'iceflare': return iceflareEffect(p).cdSec * S;
     case 'foxlamp': return foxlampEffect(p).cdSec * S;
     case 'hop': return hopEffect(p).cdSec * S;
+    case 'sprint': return sprintEffect(p).cdSec * S;
+    case 'pounce': return pounceEffect(p).cdSec * S;
+    case 'howl': return howlEffect(p).cdSec * S;
+    case 'packhunt': return packhuntEffect(p).cdSec * S;
+    case 'wolfform': return wolfformEffect(p).cdHours * H;
     case 'thinkAccel': return thinkEffect(p).cdSec * S;
     case 'moonArrow': return moonArrowEffect(p).cdSec * S;
     case 'mochizuki': return mochizukiEffect(p).cdHours * H;
@@ -1639,6 +1691,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'moonEye': {
       const e = moonEyeEffect(p);
       return `オンのあいだ遠距離武器の命中+${Math.round((e.acc - 1) * 100)}%・射程+${e.range}、最大マナ−${r1(e.manaPenalty)}`;
+    }
+    case 'sprint': {
+      const e = sprintEffect(p);
+      return `${r1(e.secs)}秒のあいだ移動+${Math.round(e.move * 100)}%（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'pounce': {
+      const e = pounceEffect(p);
+      return `${r1(e.range)}マス以内の敵のとなりへ跳びかかり、格闘の一撃×${r1(e.mult)}・${r1(e.stunSec)}秒ひるませる（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'howl': {
+      const e = howlEffect(p);
+      return `半径${r1(e.radius)}の仲間に${r1(e.secs)}秒、移動+${Math.round(e.move * 100)}%・攻撃の間隔×${r1(e.cd)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'packhunt': {
+      const e = packhuntEffect(p);
+      return `半径${e.radius}の仲間に${r1(e.secs)}秒、敵を囲むほかの仲間1人ごとに与ダメ+${Math.round(e.per * 100)}%（${e.maxAllies}人まで）（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'wolfform': {
+      const e = wolfformEffect(p);
+      return `${r1(e.secs)}秒のあいだ格闘のダメージ+${Math.round(e.melee * 100)}%・移動+${Math.round(e.move * 100)}%・攻撃の間隔×${e.cd}（間隔${r1(e.cdHours)}時間・${cast}）`;
     }
     case 'hop': {
       const e = hopEffect(p);

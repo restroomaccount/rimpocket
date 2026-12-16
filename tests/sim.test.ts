@@ -9296,3 +9296,106 @@ describe('種族職: 月の叡智（ウサリア）', () => {
     expect(lenAt(newm)).toBeCloseTo(base, -2);
   });
 });
+
+import { howlEffect, packhuntEffect, pounceEffect, sprintEffect, wolfformEffect } from '../src/data/spells';
+import { wolfMoveAt, PACK_RANGE } from '../src/data/jobs';
+import { wolfStrike } from '../src/sim/inu';
+import { quickCooldown, quickMove } from '../src/sim/enchant';
+
+describe('種族職: 群狼（ガルフ）', () => {
+  /** ガルフの群狼 Lv lv（ほかの住人は遠くへ） */
+  const wolf = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'inu';
+    c.magic = { mana: 0, jobs: [], levels: { r_inu: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_inu');
+    c.magic.mana = 999;
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    for (const o of w.colonists.slice(1)) (o.x = o.fromX = c.x + 30), (o.y = o.fromY = c.y);
+    w.animals = [];
+    w.tick = Math.round(TICKS_PER_DAY * 0.5); // 昼
+    return { w, c };
+  };
+
+  it('覚える魔法と、移動+（レベルで段階的に）・格闘+15%', () => {
+    const { c } = wolf(1301, 60);
+    for (const k of ['sprint', 'pounce', 'howl', 'packhunt', 'wolfform']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(wolfMoveAt(1)).toBeCloseTo(0.05);
+    expect(wolfMoveAt(30)).toBeCloseTo(0.125);
+    expect(wolfMoveAt(99)).toBeCloseTo(0.2);
+    const m = quickMove(c);
+    c.magic!.levels.r_inu.level = 1;
+    expect(m / quickMove(c)).toBeCloseTo(1.2 / 1.05);
+    c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
+    const dmg = statsOfUnit(c).damage;
+    c.magic!.levels.r_inu.level = 10;
+    expect(statsOfUnit(c).damage / dmg).toBeCloseTo(1.15);
+  });
+
+  it('群れ: 5マス以内の仲間（住人・家畜）の数で与ダメが上がる。夜の牙: 暗い所の格闘+15%', () => {
+    const { w, c } = wolf(1302, 35);
+    openGround(w, c, 8);
+    const f = placeFoe(w, c.x + 1, c.y);
+    expect(wolfStrike(w, c, f, true)).toBeCloseTo(1);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x - 2; o.y = o.fromY = c.y;
+    const a = spawnStray(w, 'moongoat')!;
+    a.tame = true;
+    a.x = a.fromX = c.x; a.y = a.fromY = c.y + 2;
+    expect(wolfStrike(w, c, f, true)).toBeCloseTo(1.1);
+    a.x = a.fromX = c.x + PACK_RANGE + 2;
+    expect(wolfStrike(w, c, f, true)).toBeCloseTo(1.05);
+    w.tick = Math.round(TICKS_PER_DAY * 0.99); // 夜
+    expect(wolfStrike(w, c, f, true)).toBeCloseTo(1.05 * 1.15);
+    expect(wolfStrike(w, c, f, false)).toBeCloseTo(1.05);
+  });
+
+  it('疾走・遠吠え（範囲の仲間に）・狼化', () => {
+    const { w, c } = wolf(1303, 60);
+    openGround(w, c, 8);
+    const m0 = quickMove(c);
+    expect(castSpell(c, w, 'sprint')).toBe(true);
+    expect(quickMove(c) / m0).toBeCloseTo(1 + sprintEffect(0).move);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2; o.y = o.fromY = c.y;
+    const far = w.colonists[2];
+    const oc = quickCooldown(o);
+    expect(castSpell(c, w, 'howl')).toBe(true);
+    expect(quickCooldown(o) / oc).toBeCloseTo(howlEffect(0).cd);
+    expect(far.buffs?.some((b) => b.key === 'howl') ?? false).toBe(false);
+    c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
+    const dmg = statsOfUnit(c).damage;
+    expect(castSpell(c, w, 'wolfform')).toBe(true);
+    expect(statsOfUnit(c).damage / dmg).toBeCloseTo(1 + wolfformEffect(0).melee);
+  });
+
+  it('飛びかかり: 敵のとなりへ跳んで噛みつき、ひるませる。自動では近接武器で届かない敵に', () => {
+    const { w, c } = wolf(1304, 20);
+    openGround(w, c, 8);
+    const f = placeFoe(w, c.x + 4, c.y);
+    expect(castSpell(c, w, 'pounce', { id: f.id, x: f.x, y: f.y })).toBe(true);
+    expect(Math.max(Math.abs(c.x - f.x), Math.abs(c.y - f.y))).toBe(1);
+    expect(injSum(f.health)).toBeGreaterThan(0);
+    expect(f.buffs?.some((b) => b.key === 'stun')).toBe(true);
+    const g = wolf(1305, 20);
+    openGround(g.w, g.c, 8);
+    const f2 = placeFoe(g.w, g.c.x + 3, g.c.y);
+    g.c.magic!.spells.pounce.auto = true;
+    expect(tryCombatSpell(g.c, g.w, f2)).toBe(true);
+    expect(g.c.magic!.cast?.key).toBe('pounce');
+    expect(pounceEffect(0).range).toBe(4);
+  });
+
+  it('群れ狩り: 囲んでいるほかの仲間の数で与ダメが上がる', () => {
+    const { w, c } = wolf(1306, 45);
+    openGround(w, c, 8);
+    const f = placeFoe(w, c.x + 1, c.y);
+    const o = w.colonists[1];
+    o.x = o.fromX = f.x + 1; o.y = o.fromY = f.y;
+    expect(castSpell(c, w, 'packhunt')).toBe(true); // o は範囲の外（遠く）なので、まず c だけ
+    // 群れ（Lv20）も効いているので、その分を割る
+    const pack = 1 + 0.05; // o が5マス以内
+    expect(wolfStrike(w, c, f, true) / pack).toBeCloseTo(1 + packhuntEffect(0).per);
+  });
+});

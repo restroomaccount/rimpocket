@@ -1802,6 +1802,20 @@ export class MapView {
           const cx = x1 + Math.cos(a) * rr, cy = y1 + Math.sin(a) * rr - (1 - left) * TILE * 0.4;
           fx.circle(cx, cy, TILE * 0.16 * (0.5 + left)).fill({ color: 0x7ac8ff, alpha: 0.8 * left + 0.1 }).circle(cx, cy, TILE * 0.07 * (0.5 + left)).fill({ color: 0xeaf8ff, alpha: 0.9 * left });
         }
+      } else if (f.kind === 'pounce') {
+        // 飛びかかり: 低い弧と、相手のそばの爪あと
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 20));
+        const mx = (x1 + x2) / 2, my = Math.min(y1, y2) - Math.hypot(x2 - x1, y2 - y1) * 0.25;
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: TILE * 0.3, color: 0xc89a6a, alpha: 0.4 * left });
+        for (let k = -1; k <= 1; k++) fx.moveTo(x2 + k * TILE * 0.18 - TILE * 0.15, y2 - TILE * 0.35).lineTo(x2 + k * TILE * 0.18 + TILE * 0.15, y2 + TILE * 0.05).stroke({ width: 2.5, color: 0xffffff, alpha: left });
+      } else if (f.kind === 'howl') {
+        // 遠吠え・狼化: 広がる橙色の音の輪
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 60));
+        const R = ((f.r ?? 1) + 0.5) * TILE;
+        for (let k = 0; k < 3; k++) {
+          const ph = Math.min(1, (1 - left) * 1.6 - k * 0.25);
+          if (ph > 0) fx.circle(x1, y1, R * ph).stroke({ width: 3, color: 0xffb060, alpha: 0.8 * (1 - ph) });
+        }
       } else if (f.kind === 'hop') {
         // 跳躍: 跳んだ弧の銀色の軌跡
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
@@ -2466,6 +2480,27 @@ export class MapView {
           og.poly([fx0 - TILE * 0.09, fy0, fx0, fy0 - h, fx0 + TILE * 0.09, fy0]).fill({ color: 0x3a8aff, alpha: 0.85 });
           og.poly([fx0 - TILE * 0.04, fy0, fx0, fy0 - h * 0.55, fx0 + TILE * 0.04, fy0]).fill({ color: 0xd8f0ff, alpha: 0.9 });
         }
+      }
+      // 狼化: 体のまわりの逆立つ毛の影と赤い目の光
+      if (u.buffs.some((b) => b.key === 'wolfform' && b.until > world.tick)) {
+        const cy = py - TILE * 0.25;
+        const pts: number[] = [];
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * Math.PI * 2, rr = TILE * (k % 2 ? 0.55 : 0.75 + 0.06 * Math.sin(t * 10 + k + u.id));
+          pts.push(px + Math.cos(a) * rr * 0.85, cy + Math.sin(a) * rr);
+        }
+        og.poly(pts).fill({ color: 0x3a2a20, alpha: 0.25 }).stroke({ width: lw * 1.5, color: 0x6a4a30, alpha: 0.7 });
+        og.circle(px - TILE * 0.1, py - TILE * 0.55, TILE * 0.06).circle(px + TILE * 0.1, py - TILE * 0.55, TILE * 0.06).fill({ color: 0xff3030, alpha: 0.6 + 0.3 * Math.sin(t * 6) });
+      }
+      // 疾走: 後ろに流れる線・遠吠え: 足もとの橙の輪・群れ狩り: 頭の上の足あと
+      if (u.buffs.some((b) => b.key === 'sprint' && b.until > world.tick)) {
+        for (let k = 0; k < 3; k++) og.moveTo(px - TILE * (0.45 + 0.1 * k), py - TILE * (0.4 - 0.25 * k)).lineTo(px - TILE * (0.8 + 0.1 * k), py - TILE * (0.4 - 0.25 * k)).stroke({ width: lw * 1.2, color: 0xffffff, alpha: 0.6 });
+      }
+      if (u.buffs.some((b) => b.key === 'howl' && b.until > world.tick)) og.ellipse(px, py + TILE * 0.3, TILE * 0.45, TILE * 0.16).stroke({ width: lw * 1.8, color: 0xffb060, alpha: 0.5 + 0.35 * Math.sin(t * 8 + u.id) });
+      if (u.buffs.some((b) => b.key === 'packhunt' && b.until > world.tick)) {
+        const hx = px + TILE * 0.42, hy = py - TILE * 0.85;
+        og.circle(hx, hy + TILE * 0.05, TILE * 0.08).fill({ color: 0xc87a4a });
+        for (let k = 0; k < 3; k++) og.circle(hx + (k - 1) * TILE * 0.08, hy - TILE * 0.08, TILE * 0.035).fill({ color: 0xc87a4a });
       }
       // 望月: 背中の満月の輪・思考加速: 頭のまわりの小さな光の点
       if (u.buffs.some((b) => b.key === 'mochizuki' && b.until > world.tick)) og.circle(px, py - TILE * 0.35, TILE * 0.7).fill({ color: 0xfff4c0, alpha: 0.12 }).stroke({ width: lw * 2, color: 0xfff0a0, alpha: 0.55 + 0.25 * Math.sin(t * 3 + u.id) });

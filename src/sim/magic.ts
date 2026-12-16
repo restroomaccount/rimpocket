@@ -4,6 +4,7 @@
  * - ジョブ経験値: スキル経験値（gainXp で実際に入った量）と、魔法を使ったとき（固定＋消費マナ×係数）
  * - 習得した魔法は MagicState.spells に残り、ジョブを外しても忘れない
  */
+import { castInuSelf } from './inu';
 import { castUsagiSelf } from './usagi';
 import { moonEyeEffect } from '../data/spells';
 import { castOnibi } from './kitsune';
@@ -442,6 +443,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castRedSelf(u, w, key);
   } else if (key === 'indomitable') {
     castIndomitable(u, w, p);
+  } else if (key === 'sprint' || key === 'howl' || key === 'packhunt' || key === 'wolfform') {
+    castInuSelf(u, w, key, p);
   } else if (key === 'thinkAccel' || key === 'mochizuki') {
     castUsagiSelf(u, w, key, p);
   } else if (key === 'onibi') {

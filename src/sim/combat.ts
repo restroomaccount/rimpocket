@@ -1,4 +1,5 @@
 import { speciesBody } from '../data/species';
+import { wolfMelee, wolfStrike } from './inu';
 import { aimMult, nightShot, usagiAcc, usagiCd, usagiRange, usagiSureHit } from './usagi';
 import { FISTS, GEAR_BY_KEY, gearOf, type GearDef, type Role } from '../data/gear';
 import { quality } from '../data/quality';
@@ -105,7 +106,7 @@ export function statsOf(u: Unit): CombatStats {
     return {
       role,
       weaponName: wd.name,
-      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * (role === 'melee' ? speciesBody(u).melee ?? 1 : 1) * powerMult(u) * curseDmg(u),
+      damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * (role === 'melee' ? (speciesBody(u).melee ?? 1) * wolfMelee(u) : 1) * powerMult(u) * curseDmg(u),
       range: wd.range! + (role === 'ranged' ? usagiRange(u) : 0), // 月の叡智・月光の眼
       cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1) * (role === 'ranged' ? usagiCd(u) : 1) * COMBAT_CD_MULT),
       accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc * (role === 'ranged' ? (speciesBody(u).rangedAcc ?? 1) * usagiAcc(u) : 1)) * eyeMult(h) * curseAcc(u) * COMBAT_ACC_MULT,
@@ -126,7 +127,7 @@ export function statsOf(u: Unit): CombatStats {
     weaponName: wd?.name ?? 'きば・体当たり',
     ...atk,
     range: atk.range + (erole === 'ranged' ? usagiRange(u) : 0),
-    damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
+    damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1) * (erole === 'melee' ? wolfMelee(u) : 1) * powerMult(u) * curseDmg(u),
     accuracy: atk.accuracy * (erole === 'ranged' ? usagiAcc(u) : 1) * curseAcc(u) * COMBAT_ACC_MULT,
     cooldown: Math.round(atk.cooldown * quickCooldown(u) * (erole === 'melee' ? enhanceCd(u) : 1) * (erole === 'ranged' ? usagiCd(u) : 1) * COMBAT_CD_MULT),
     armor: u.armor ? gearOf({ def: u.armor, stuff: u.armorStuff }).armor ?? 0 : 0,
@@ -225,7 +226,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
   if (sa.role !== 'magic' && parried(w, t, sa.role === 'ranged')) return; // パリィ（聖騎士）
   const armor = sa.role === 'magic' ? st.armor * 0.5 : st.armor;
   const sens = sa.role === 'magic' && isColonist(t) ? traitMagicMult(t) : 1; // 魔力感受性
-  const dmg = Math.max(1, Math.round(sa.damage * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4)));
+  const dmg = Math.max(1, Math.round(sa.damage * wolfStrike(w, a, t, sa.role === 'melee') * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4))); // 群れ・夜の牙・群れ狩り
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (isColonist(t)) {
     const r = w.hurtColonist(t, dmg, sa.wound);
@@ -249,7 +250,7 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
     if (!a.tame && (a.angryUntil ?? 0) <= w.tick) a.fleeUntil = w.tick + 300;
     return;
   }
-  hurtAnimal(w, a, Math.max(1, Math.round(s.damage * (0.8 + w.rng.next() * 0.4))), u, s.wound);
+  hurtAnimal(w, a, Math.max(1, Math.round(s.damage * wolfStrike(w, u, a, s.role === 'melee') * (0.8 + w.rng.next() * 0.4))), u, s.wound);
   imbueStrike(w, u, a, s); // エンチャント（魔剣士）
 }
 

@@ -1,4 +1,5 @@
 import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
+import { nightFangMove } from './inu';
 import { usagiWork } from './usagi';
 import { qualityBonus, rallyUp } from './human';
 import { inspCraft, inspLearn, inspWork, tickInspiration } from './inspiration';
@@ -248,7 +249,7 @@ export function tickColonist(c: Colonist, w: World): void {
   if (!c.drafted && w.fires.map.size && w.tick % 60 === (c.id * 7) % 60) fireReaction(c, w);
 
   if (c.moveProgress < 1) {
-    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1) * (slowed(c, w.tick) ? SLOW_MULT : 1) * gravityMult(w, c.x, c.y);
+    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1) * (slowed(c, w.tick) ? SLOW_MULT : 1) * gravityMult(w, c.x, c.y) * nightFangMove(w, c); // 夜の牙
     c.moveProgress = Math.min(1, c.moveProgress + sp / c.stepTicks);
     return;
   }

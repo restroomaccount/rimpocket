@@ -1,4 +1,5 @@
 import { wildScaleFor } from '../data/mapSizes';
+import { wolfStrike } from './inu';
 import { BIOME_BY_KEY } from '../data/biomes';
 import {
   ANIMALS, ANIMAL_BY_KEY, ANIMAL_FILTH_CHANCE, ANIMAL_NAMES, ANIMAL_SLEEP_HOURS, GRAZE_PER_DAY, HUNGRY, OBEDIENCE_DECAY_DAYS, TRAINS, TRAIN_KEYS, WILD_POP_BY_SEASON, WILD_STAY_DAYS,
@@ -445,7 +446,7 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
     return;
   }
   const armor = atk.wound === 'burn' ? (st?.armor ?? 0) * 0.5 : st?.armor ?? 0;
-  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a) * powerMult(a); // パワー・アタックオーダー
+  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a) * powerMult(a) * wolfStrike(w, a, t.u, true); // パワー・アタックオーダー・群れ狩り
   const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
   if (parried(w, t.u, false)) return; // パリィ（聖騎士）
