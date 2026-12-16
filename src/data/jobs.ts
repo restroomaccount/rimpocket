@@ -36,12 +36,24 @@ export interface JobPerk {
 export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'quality' | 'genericProf' | 'callingXp'
   // 招き猫人: tradePrice 交渉役のとき値段が良い（社交の補正に+）・traderCome 行商人が来やすい（コロニーに1人いれば出来事の重み×）・
   // shortSleep 眠りの回復×・inspire ひらめきの確率×（招福のひらめきも起きる）・nineLives 九つの命（致命傷を一度防ぐ。間隔の日数）
-  | 'tradePrice' | 'traderCome' | 'shortSleep' | 'inspire' | 'nineLives';
+  | 'tradePrice' | 'traderCome' | 'shortSleep' | 'inspire' | 'nineLives'
+  // 狐火: foxMana 最大マナ×・tails 尻尾（Lv10ごとに1本、九尾まで。1本ごとに最大マナと回復が上がる。量は TAIL_*）・foxBurn 狐火の燃える時間×
+  | 'foxMana' | 'tails' | 'foxBurn';
 /** 常に効く力の量 */
 export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
   tradePrice: 0.06, traderCome: 1.5, shortSleep: 1.3, inspire: 2, nineLives: 60,
+  foxMana: 1.15, tails: 1, foxBurn: 1.5,
 } as const;
+/** 尻尾（狐火）: 本数の上限・増えるレベルの間隔・2本目から1本ごとの最大マナと回復（1分あたり） */
+export const TAIL_MAX = 9;
+export const TAIL_EVERY = 10;
+export const TAIL_MANA = 5;
+export const TAIL_REGEN = 0.005;
+/** 尻尾の本数（狐火のレベルから。Lv1〜9は1本、Lv80で九尾） */
+export function tailsAt(level: number): number {
+  return Math.min(TAIL_MAX, 1 + Math.floor(level / TAIL_EVERY));
+}
 
 /**
  * 種族職（目覚めの種で、種族ごとに決まる）。魔法と常に効くバフはまだ（1種族ずつ足す。docs/races-plan.md「種族職」）。
@@ -72,7 +84,16 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 40, key: 'nineLives', text: '九つの命（死ぬはずの一撃を一度だけ防ぐ。ダウンはする。60日で戻る）' },
     ],
   },
-  { key: 'r_kitsune', race: 'kitsune', name: '狐火', mark: '狐', color: 0x4a8ae8, mana: 45, regen: 0.07, spells: {}, desc: 'フォクシーの種族職。燃え移らない青い狐火で、範囲を焼く。尻尾が増えるほどマナが増す' },
+  {
+    key: 'r_kitsune', race: 'kitsune', name: '狐火', mark: '狐', color: 0x4a8ae8, mana: 45, regen: 0.07,
+    spells: { 1: 'foxlamp', 10: 'foxfire', 20: 'onibi', 30: 'foxrain', 45: 'bewitch', 60: 'kyubi' },
+    desc: 'フォクシーの種族職。燃え移らない青い狐火で、範囲を焼く。尻尾が増えるほどマナが増す',
+    perks: [
+      { lv: 1, key: 'foxMana', text: '最大マナ+15%' },
+      { lv: 10, key: 'tails', text: `尻尾がLv${TAIL_EVERY}ごとに1本増える（九尾まで）。1本ごとに最大マナ+${TAIL_MANA}・回復+${TAIL_REGEN}/分` },
+      { lv: 35, key: 'foxBurn', text: '狐火で燃える時間×1.5' },
+    ],
+  },
   { key: 'r_usagi', race: 'usagi', name: '月の叡智', mark: '月', color: 0xb8b0e0, mana: 35, regen: 0.06, spells: {}, desc: 'ウサリアの種族職。月の力で自分を高め、遠くから射抜く' },
   { key: 'r_inu', race: 'inu', name: '群狼', mark: '狼', color: 0x8a6a4a, mana: 20, regen: 0.04, spells: {}, desc: 'ガルフの種族職。群れで駆け、近くで噛みつく' },
   { key: 'r_nezumi', race: 'nezumi', name: '齧歯奉公', mark: '齧', color: 0x9a8a9a, mana: 20, regen: 0.04, spells: {}, desc: 'ラットルの種族職。運び、作り、蓄える。生産の力' },

@@ -4,6 +4,7 @@
  * - ジョブ経験値: スキル経験値（gainXp で実際に入った量）と、魔法を使ったとき（固定＋消費マナ×係数）
  * - 習得した魔法は MagicState.spells に残り、ジョブを外しても忘れない
  */
+import { castOnibi } from './kitsune';
 import { castMiaoSelf, miaoProblem, tryAutoCatpaw } from './miao';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
@@ -12,7 +13,7 @@ import {
   OUTSIDER_JOB_LEVEL, OUTSIDER_RACE_CHANCE, SCROLLS, isRaceJob, jobXpToNext, raceJobFor,
 } from '../data/jobs';
 import { ITEM_BY_KEY } from '../data/items';
-import { GENERIC_SPELLS, PERK, type PerkKey } from '../data/jobs';
+import { GENERIC_SPELLS, PERK, TAIL_MANA, TAIL_REGEN, tailsAt, type PerkKey } from '../data/jobs';
 import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, ingenuityEffect, orderEffect, armoredEffect, parryEffect, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
@@ -129,7 +130,11 @@ export function baseMaxMana(m: MagicState | undefined): number {
   if (!m) return 0;
   let s = 0;
   for (const j of m.jobs) s += JOB_BY_KEY[j].mana * jobScale(m.levels[j]?.level ?? 1);
-  return s;
+  return s * perkMult(m, 'foxMana') + (tailsOf(m) - 1) * TAIL_MANA; // 狐火: 最大マナ+15%・尻尾
+}
+/** 狐火の尻尾の本数（尻尾の力がなければ 1） */
+export function tailsOf(m: MagicState | undefined): number {
+  return hasPerk(m, 'tails') ? tailsAt(m!.levels.r_kitsune?.level ?? 1) : 1;
 }
 export function maxMana(m: MagicState | undefined): number {
   if (!m) return 0;
@@ -146,6 +151,7 @@ export function manaRegen(m: MagicState | undefined, tick: number): number {
   if (!m) return 0;
   let s = 0;
   for (const j of m.jobs) s += JOB_BY_KEY[j].regen * jobScale(m.levels[j]?.level ?? 1);
+  s += (tailsOf(m) - 1) * TAIL_REGEN; // 狐火の尻尾
   if ((m.focusUntil ?? 0) > tick) s += m.focusBonus ?? 0;
   // オン/オフの魔法の代償（エンチャント・超強化・パリィ）
   if (m.spells.imbue?.on) s *= 1 - imbueEffect(profOf(m, 'imbue')).regenCut;
@@ -181,7 +187,7 @@ export function hasPerk(m: MagicState | undefined, key: PerkKey): boolean {
   return false;
 }
 /** 常に効く力の倍率（効いていなければ 1。品質は上乗せのレベル、効いていなければ 0） */
-export function perkMult(m: MagicState | undefined, key: Exclude<PerkKey, 'quality' | 'tradePrice' | 'nineLives'>): number {
+export function perkMult(m: MagicState | undefined, key: Exclude<PerkKey, 'quality' | 'tradePrice' | 'nineLives' | 'tails'>): number {
   return hasPerk(m, key) ? PERK[key] : 1;
 }
 
@@ -433,6 +439,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castRedSelf(u, w, key);
   } else if (key === 'indomitable') {
     castIndomitable(u, w, p);
+  } else if (key === 'onibi') {
+    castOnibi(u, w, p);
   } else if (key === 'beckon' || key === 'fukumaneki' || key === 'senkyaku') {
     castMiaoSelf(u, w, key, p);
   } else if (key === 'exhaustion') {

@@ -53,6 +53,7 @@ import { FIRE_STEP, FireState, tickFires } from './fire';
 import { tickHealing, type HealZone } from './healing';
 import { guardMult } from './enchant';
 import { tickAblaze } from './redmage';
+import { tickFoxfire, type FoxLamp } from './kitsune';
 import { dryadAbsorb, inShade, regrowVigor, tickNature, type GravityZone } from './nature';
 import { SKY_STEP, SNOW_STEP, tickSky, tickSnow, type Sky } from './weather';
 import { corpsePawn } from './revive';
@@ -69,7 +70,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 55;
+export const SAVE_VERSION = 56;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -187,6 +188,8 @@ export interface SaveData {
   distortion?: Distortion | null;
   /** 福招き（v55〜） */
   fuku?: Fuku;
+  /** 狐火灯（v56〜） */
+  foxLamps?: FoxLamp[];
 }
 
 export interface FactionState {
@@ -205,7 +208,7 @@ export interface Effect {
   x2: number;
   y2: number;
   /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃・shout: エグゾーションの一喝の波・rescue: レスキューオーダーの手当ての光・drain: ドレインスラストの吸い取る赤い光・portal: カオスポータルの門・skip: ライトスキップの光の軌跡・flash: フラッシュエッジの連撃・luminous: ルミナスブレイクの光・ray: レイスラストの光の斬撃 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin' | 'shout' | 'rescue' | 'drain' | 'portal' | 'skip' | 'flash' | 'luminous' | 'ray';
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin' | 'shout' | 'rescue' | 'drain' | 'portal' | 'skip' | 'flash' | 'luminous' | 'ray' | 'foxfire' | 'bewitch';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -287,6 +290,8 @@ export class World implements PathGrid {
   distortion: Distortion | null = null;
   /** 福招き（招き猫人。良い出来事が起きやすく、品質が上がる。src/sim/miao.ts） */
   fuku?: Fuku;
+  /** 狐火灯（狐火。燃料のいらない明かり。src/sim/kitsune.ts） */
+  foxLamps: FoxLamp[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
   // ---- 外交・イベント（M4b） ----
@@ -1027,7 +1032,7 @@ export class World implements PathGrid {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
     }
-    if (this.tick % 60 === 20) (tickAblaze(this), tickHealing(this)); // アイスフレアで燃えている者 → 回復の輪・状態効果の掃除
+    if (this.tick % 60 === 20) (tickAblaze(this), tickFoxfire(this), tickHealing(this)); // アイスフレア・狐火で燃えている者 → 鬼火の輪・狐火灯 → 回復の輪・状態効果の掃除
     if (this.tick % 60 === 40) tickNature(this);
     if (this.tick % 60 === 0) {
       this.checkRaids();
@@ -1425,6 +1430,10 @@ export class World implements PathGrid {
       if (this.roomAt(this.idx(th.x, th.y)) !== room) continue;
       l = Math.max(l, World.lampLight(Math.hypot(th.x - x, th.y - y), THING_BY_KEY[th.def].magic!.radius));
     }
+    for (const f of this.foxLamps) {
+      if (f.until <= this.tick || Math.abs(f.x - x) > f.r || Math.abs(f.y - y) > f.r || this.roomAt(this.idx(f.x, f.y)) !== room) continue;
+      l = Math.max(l, World.lampLight(Math.hypot(f.x - x, f.y - y), f.r));
+    }
     return l;
   }
   /**
@@ -1439,8 +1448,9 @@ export class World implements PathGrid {
     const X0 = Math.max(0, area?.x0 ?? 0), Y0 = Math.max(0, area?.y0 ?? 0);
     const X1 = Math.min(this.width, area?.x1 ?? this.width), Y1 = Math.min(this.height, area?.y1 ?? this.height);
     for (let y = Y0; y < Y1; y++) for (let i = y * this.width + X0, e = y * this.width + X1; i < e; i++) g[i] = this.roomOf[i] ? 0 : sun;
-    for (const th of this.activeMagic.light) {
-      const r = THING_BY_KEY[th.def].magic!.radius;
+    const lamps = [...this.activeMagic.light.map((th) => ({ x: th.x, y: th.y, r: THING_BY_KEY[th.def].magic!.radius })), ...this.foxLamps.filter((f) => f.until > this.tick)]; // 狐火灯も
+    for (const th of lamps) {
+      const r = th.r;
       if (th.x + r < X0 || th.x - r >= X1 || th.y + r < Y0 || th.y - r >= Y1) continue;
       const room = this.roomOf[this.idx(th.x, th.y)];
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -2221,6 +2231,7 @@ export class World implements PathGrid {
       gravityZones: this.gravityZones.length ? structuredClone(this.gravityZones) : undefined,
       distortion: this.distortion && this.distortion.until > this.tick ? { ...this.distortion } : undefined,
       fuku: this.fuku && this.fuku.until > this.tick ? { ...this.fuku } : undefined,
+      foxLamps: this.foxLamps.length ? this.foxLamps.map((l) => ({ ...l })) : undefined,
     };
   }
 
@@ -2442,6 +2453,7 @@ export class World implements PathGrid {
     w.gravityZones = (d.gravityZones ?? []).filter((z) => z.until > w.tick); // v37以前はなし
     w.distortion = d.distortion && d.distortion.until > w.tick ? { ...d.distortion } : null; // v41以前はなし
     if (d.fuku && d.fuku.until > w.tick) w.fuku = { ...d.fuku }; // v54以前はなし
+    w.foxLamps = (d.foxLamps ?? []).filter((l) => l.until > w.tick).map((l) => ({ ...l })); // v55以前はなし
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

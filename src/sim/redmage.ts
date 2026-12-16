@@ -144,9 +144,11 @@ const woundSum = (f: { health: { injuries: { dmg: number }[] } }) => f.health.in
 export function tickAblaze(w: World): void {
   const burn = (u: Buffed & { gone?: boolean }) => {
     if (gone(u)) return undefined;
-    const b = u.buffs?.find((x) => x.key === 'ablaze' && x.until > w.tick);
-    if (!b || u.buffs!.some((x) => x.key === 'stop' && x.until > w.tick)) return undefined;
-    return Math.max(1, Math.round(b.power * (0.8 + w.rng.next() * 0.4)));
+    // アイスフレアの火と狐火（'foxburn'）は重ねて燃える
+    let dps = 0;
+    for (const x of u.buffs ?? []) if ((x.key === 'ablaze' || x.key === 'foxburn') && x.until > w.tick) dps += x.power;
+    if (!dps || u.buffs!.some((x) => x.key === 'stop' && x.until > w.tick)) return undefined;
+    return Math.max(1, Math.round(dps * (0.8 + w.rng.next() * 0.4)));
   };
   for (const c of [...w.colonists]) {
     const d = burn(c);

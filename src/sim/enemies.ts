@@ -1,4 +1,5 @@
 import { boostOf, rollOutsiderMagic, tickCast, tickMagic, toggleSpell, cancelCast, type MagicState } from './magic';
+import { bewitched } from './kitsune';
 import { slowed, tryCombatSpell } from './spellcast';
 import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
@@ -293,6 +294,13 @@ function pickupWeapon(e: Enemy, w: World): boolean {
   return true;
 }
 
+/** 化かされた敵: となりのマスへふらふら歩く（攻撃しない） */
+function bewitchedStep(e: Enemy, w: World): void {
+  if (step(e, w)) return;
+  const x = e.x + w.rng.int(3) - 1, y = e.y + w.rng.int(3) - 1;
+  if ((x !== e.x || y !== e.y) && w.inBounds(x, y) && w.walkable(w.idx(x, y)) && w.rng.next() < 0.3) e.path = [w.idx(x, y)];
+}
+
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
     e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e) * curseMove(e) * blastMove(e) * ((e.food ?? 1) <= STARVING ? STARVE_MOVE : 1)) / e.stepTicks);
@@ -578,7 +586,8 @@ export function tickEnemy(e: Enemy, w: World): void {
   if (e.cooldown > 0) e.cooldown--;
   // 眠っている・食べている間は何もしない
   if (sleepOrEat(e, w)) return;
-  if (e.magic) tickMagic(e, w, { awake: false, canAct: e.state === 'raid' && !e.steal, support: e.state === 'raid' && !e.steal });
+  const fooled = bewitched(e, w.tick); // 化かされている（狐火）: 魔法も使わない
+  if (e.magic) tickMagic(e, w, { awake: false, canAct: e.state === 'raid' && !e.steal && !fooled, support: e.state === 'raid' && !e.steal && !fooled });
   // 詠唱中は動かない
   if (e.magic?.cast) {
     if (e.moveProgress < 1) step(e, w);
@@ -606,6 +615,8 @@ export function tickEnemy(e: Enemy, w: World): void {
     if (step(e, w)) return;
     e.nudge = undefined;
   }
+  // 化かされている: 攻撃せず、その場をうろうろする（ユーザー決定）
+  if (fooled) return bewitchedStep(e, w);
   if (e.steal) return stealStep(e, w);
   if (e.dropped && pickupWeapon(e, w)) return;
   const s = statsOf(e);

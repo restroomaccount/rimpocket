@@ -1791,6 +1791,26 @@ export class MapView {
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
         const rad = ((f.r ?? 1) + 0.5) * TILE * (1.1 - left * 0.6);
         fx.circle(x1, y1, rad).fill({ color: 0xd8c0ff, alpha: 0.18 * left + 0.04 }).circle(x1, y1, rad).stroke({ width: 2.5, color: 0xb48cff, alpha: 0.4 + 0.5 * left });
+      } else if (f.kind === 'foxfire') {
+        // 狐火: 青白い炎の範囲（r=0 は狐火灯をともす小さな炎）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const half = ((f.r ?? 1) + 0.5) * TILE * (1.05 - left * 0.15);
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.4).fill({ color: 0x3a8aff, alpha: 0.3 * left + 0.05 }).stroke({ width: 2.5, color: 0xa8e0ff, alpha: 0.85 * left + 0.1 });
+        const n = Math.min(12, 2 + (f.r ?? 0) * 3);
+        for (let k = 0; k < n; k++) {
+          const a = k * 2.399 + f.x1 * 1.7 + f.y1, rr = half * 0.8 * Math.sqrt((k + 0.5) / n);
+          const cx = x1 + Math.cos(a) * rr, cy = y1 + Math.sin(a) * rr - (1 - left) * TILE * 0.4;
+          fx.circle(cx, cy, TILE * 0.16 * (0.5 + left)).fill({ color: 0x7ac8ff, alpha: 0.8 * left + 0.1 }).circle(cx, cy, TILE * 0.07 * (0.5 + left)).fill({ color: 0xeaf8ff, alpha: 0.9 * left });
+        }
+      } else if (f.kind === 'bewitch') {
+        // 化かし: 舞う木の葉と紫のもや
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.5).fill({ color: 0xb080e0, alpha: 0.18 * left + 0.03 }).stroke({ width: 2, color: 0xd8b0ff, alpha: 0.7 * left + 0.1 });
+        for (let k = 0; k < 8; k++) {
+          const a = k * 0.785 + (1 - left) * 4, rr = half * (0.3 + 0.6 * ((k * 0.37) % 1));
+          fx.ellipse(x1 + Math.cos(a) * rr, y1 + Math.sin(a) * rr, TILE * 0.14, TILE * 0.07).fill({ color: k % 2 ? 0x8ad06a : 0xe0a040, alpha: 0.85 * left + 0.1 });
+        }
       } else if (f.kind === 'fire' || f.kind === 'frost') {
         // 範囲の炎・冷気: 四角い範囲がふくらんで消える
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
@@ -2371,6 +2391,14 @@ export class MapView {
         og.circle(cx, cy, half * (1 - ph) + 2).stroke({ width: lw * 1.2, color: 0xc0a0ff, alpha: 0.5 * ph * (0.4 + 0.6 * left) });
       }
     }
+    // 狐火灯: ゆらめく青い火の玉
+    for (const l of world.foxLamps) {
+      if (l.until <= world.tick) continue;
+      const cx = (l.x + 0.5) * TILE, cy = (l.y + 0.35) * TILE + Math.sin(t * 2 + l.x) * TILE * 0.06;
+      og.circle(cx, cy, TILE * 0.32).fill({ color: 0x4a9aff, alpha: 0.18 });
+      og.poly([cx - TILE * 0.17, cy + TILE * 0.08, cx, cy - TILE * (0.34 + 0.05 * Math.sin(t * 9 + l.y)), cx + TILE * 0.17, cy + TILE * 0.08]).fill({ color: 0x5aa8ff, alpha: 0.85 });
+      og.circle(cx, cy + TILE * 0.06, TILE * 0.16).fill({ color: 0x5aa8ff, alpha: 0.85 }).circle(cx, cy + TILE * 0.04, TILE * 0.08).fill({ color: 0xe8f6ff, alpha: 0.95 });
+    }
     // リジェネレート中: 足元の緑の輪
     const regenRing = (u: Colonist | Enemy | Animal) => {
       if (!buffOf(u, 'regen', world.tick)) return;
@@ -2411,6 +2439,30 @@ export class MapView {
           const fy0 = py + TILE * 0.1 - k % 2 * TILE * 0.25;
           og.poly([fx0 - TILE * 0.09, fy0, fx0, fy0 - h, fx0 + TILE * 0.09, fy0]).fill({ color: 0xff7a1a, alpha: 0.85 });
           og.poly([fx0 - TILE * 0.04, fy0, fx0, fy0 - h * 0.55, fx0 + TILE * 0.04, fy0]).fill({ color: 0xffe060, alpha: 0.9 });
+        }
+      }
+      // 狐火で燃えている: 青い炎
+      if (u.buffs.some((b) => b.key === 'foxburn' && b.until > world.tick)) {
+        for (let k = 0; k < 3; k++) {
+          const fx0 = px + (k - 1) * TILE * 0.22, h = TILE * (0.22 + 0.08 * Math.sin(t * 12 + k * 2 + u.id));
+          const fy0 = py + TILE * 0.1 - k % 2 * TILE * 0.25;
+          og.poly([fx0 - TILE * 0.09, fy0, fx0, fy0 - h, fx0 + TILE * 0.09, fy0]).fill({ color: 0x3a8aff, alpha: 0.85 });
+          og.poly([fx0 - TILE * 0.04, fy0, fx0, fy0 - h * 0.55, fx0 + TILE * 0.04, fy0]).fill({ color: 0xd8f0ff, alpha: 0.9 });
+        }
+      }
+      // 鬼火の輪: まわりを回る青い火の玉
+      if (u.buffs.some((b) => b.key === 'onibi' && b.until > world.tick)) {
+        for (let k = 0; k < 5; k++) {
+          const a = t * 2.5 + (k * Math.PI * 2) / 5;
+          const ox = px + Math.cos(a) * TILE * 0.85, oy = py - TILE * 0.1 + Math.sin(a) * TILE * 0.45;
+          og.circle(ox, oy, TILE * 0.14).fill({ color: 0x5aa8ff, alpha: 0.8 }).circle(ox, oy, TILE * 0.06).fill({ color: 0xeaf8ff, alpha: 0.95 });
+        }
+      }
+      // 化かされている: 頭の上の木の葉と「？」の渦
+      if (u.buffs.some((b) => b.key === 'bewitch' && b.until > world.tick)) {
+        for (let k = 0; k < 2; k++) {
+          const a = t * 3 + k * Math.PI;
+          og.ellipse(px + Math.cos(a) * TILE * 0.28, py - TILE * 0.95 + Math.sin(a) * TILE * 0.08, TILE * 0.12, TILE * 0.06).fill({ color: k ? 0x8ad06a : 0xe0a040 }).stroke({ width: lw * 0.4, color: 0x4a3a20 });
         }
       }
       // 気絶（ヒドゥンハンド）: 頭の上を回る星

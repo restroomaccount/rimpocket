@@ -1,17 +1,18 @@
 import type { Game } from '../game';
+import { TAIL_MAX } from '../data/jobs';
 import type { Colonist } from '../sim/types';
 import { JOB_BY_KEY, OBLIVION, SCROLLS, isRaceJob, jobCss, magicItemIcon, MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
 import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, spellEffectText } from '../data/spells';
 import { Bar } from './Bar';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
-import { beginCast, hasPerk, callingIn, cannotCast, cannotUseMagicItem, spellCost, fmtHours, isMagicItem, jobOfItem, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
+import { beginCast, hasPerk, tailsOf, callingIn, cannotCast, cannotUseMagicItem, spellCost, fmtHours, isMagicItem, jobOfItem, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
 import { orderAwaken } from '../sim/colonist';
 import { ITEM_BY_KEY } from '../data/items';
 
 const MANA_COLOR = '#7a6ae8';
 
 /** 自分にかけた状態効果（爆裂魔導士の囁き・詠唱・祈り・疲れ、魔剣士のエンハンス）の残り */
-const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🛡シールド', exhaust: '😵疲れ', enhance: '⚡エンハンス', autorepair: '🔧オートリペア', indomitable: '🦁不屈の構え', rally: '🦁奮起', catpaw: '🐾猫の手' };
+const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🛡シールド', exhaust: '😵疲れ', enhance: '⚡エンハンス', autorepair: '🔧オートリペア', indomitable: '🦁不屈の構え', rally: '🦁奮起', catpaw: '🐾猫の手', onibi: '🌀鬼火の輪' };
 function BuffLine({ c, tick }: { c: Colonist; tick: number }) {
   const list = (c.buffs ?? []).filter((b) => BUFF_LABEL[b.key] && b.until > tick);
   if (!list.length) return null;
@@ -89,6 +90,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
       <h3>魔法</h3>
       <ManaBar m={m} tick={w.tick} />
       <BuffLine c={c} tick={w.tick} />
+      {hasPerk(m, 'tails') && <p class="small muted" style={{ margin: '0 0 4px' }}>🦊 尻尾 {tailsOf(m)}本{tailsOf(m) >= TAIL_MAX ? '（九尾）' : ''}</p>}
       {hasPerk(m, 'nineLives') && <p class="small muted" style={{ margin: '0 0 4px' }}>🐈 九つの命: {(m.nineUntil ?? 0) > w.tick ? `あと${Math.ceil((m.nineUntil! - w.tick) / TICKS_PER_DAY)}日で戻る` : '使える'}</p>}
       {m.spells.distortion && w.distortion && w.distortion.until > w.tick && (
         <p class="small muted" style={{ margin: '0 0 4px' }}>🌌 ディストーション 残り{fmtHours((w.distortion.until - w.tick) / TICKS_PER_HOUR)}（良い出来事が起きやすい）</p>

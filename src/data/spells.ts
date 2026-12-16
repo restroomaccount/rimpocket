@@ -520,6 +520,37 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。大きな商隊（ふつうの倍の品ぞろえと銀貨、人も多い）を呼ぶ。行商人がいるときは使えない',
   },
+  // ---- 種族職: 狐火（フォクシー）。狐火は燃え移らない青い火（建物・作物・地面を焼かない） ----
+  {
+    key: 'foxlamp', name: '狐火灯', icon: '🏮', cost: 5, kind: 'cast', target: 'tile', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MANY,
+    desc: '選んだマスに、燃料のいらない青い明かりを灯す。数日で消える。1人が灯せる数には上限があり、超えると古いものから消える',
+  },
+  {
+    key: 'foxfire', name: '狐火', icon: '🔵', cost: 8, kind: 'cast', target: 'tile', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '小さな範囲の敵を青い狐火で焼く。しばらく燃え続けてやけどを負う。燃え移らない',
+  },
+  {
+    key: 'onibi', name: '鬼火の輪', icon: '🌀', cost: 15, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、自分のまわりを鬼火が回り、近くの敵を毎秒焼く。自動では、戦闘中に敵が近いとき',
+  },
+  {
+    key: 'foxrain', name: '狐火の雨', icon: '☄', cost: 25, kind: 'cast', target: 'tile', castSec: 4, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '指定した範囲に狐火の玉を降らせ、敵を焼いて燃やす。燃え移らない。自動では、範囲に敵が2人以上いるとき',
+  },
+  {
+    key: 'bewitch', name: '化かし', icon: '🍃', cost: 30, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲の敵を化かして惑わせる。しばらくのあいだ攻撃せず、その場をうろうろする。自動では、範囲に敵が2人以上いるとき',
+  },
+  {
+    key: 'kyubi', name: '九尾の業火', icon: '🦊', cost: 70, kind: 'cast', target: 'tile', castSec: 6, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '切り札。広い範囲を青い業火で焼き尽くし、長く燃やす。燃え移らない。自動では、範囲に敵が3人以上いるとき',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -959,6 +990,30 @@ export function fukuEffect(p: number) {
 export function senkyakuEffect(p: number) {
   return { mult: 2 + 0.1 * p, cdDays: 30 - 1.5 * p };
 }
+/** 狐火灯: 射程・続く日数・明かりの半径・1人が灯せる数・待ち（秒） */
+export function foxlampEffect(p: number) {
+  return { range: 6 + 0.4 * p, days: 3 + 0.3 * p, radius: 5 + Math.floor(p / 5), max: 3 + Math.floor(p * 0.3), cdSec: 10 };
+}
+/** 狐火: 範囲・ダメージ・燃える秒数・毎秒のやけど・射程・待ち（秒） */
+export function foxfireEffect(p: number) {
+  return { radius: 1, dmg: 5 + 0.5 * p, burnSec: 4 + 0.4 * p, burnDps: 1.5 + 0.15 * p, range: 7 + 0.3 * p, cdSec: 10 - 0.5 * p };
+}
+/** 鬼火の輪: 続く秒数・毎秒のやけど・届く距離（マス）・待ち（秒） */
+export function onibiEffect(p: number) {
+  return { secs: 60 + 6 * p, dps: 3 + 0.3 * p, reach: 1.5, cdSec: 180 - 9 * p };
+}
+/** 狐火の雨: 範囲・ダメージ・燃える秒数・毎秒のやけど・射程・待ち（秒） */
+export function foxrainEffect(p: number) {
+  return { radius: p >= 6 ? 3 : 2, dmg: 10 + p, burnSec: 6 + 0.4 * p, burnDps: 2 + 0.2 * p, range: 10 + 0.4 * p, cdSec: 40 - 2 * p };
+}
+/** 化かし: 範囲・惑う秒数・射程・待ち（秒） */
+export function bewitchEffect(p: number) {
+  return { radius: p >= 6 ? 3 : 2, secs: 8 + 0.8 * p, range: 8 + 0.4 * p, cdSec: 60 - 3 * p };
+}
+/** 九尾の業火: 範囲・ダメージ・燃える秒数・毎秒のやけど・射程・待ち（秒） */
+export function kyubiEffect(p: number) {
+  return { radius: 4 + Math.floor(p / 5), dmg: 30 + 3 * p, burnSec: 8 + 0.6 * p, burnDps: 4 + 0.4 * p, range: 14 + 0.6 * p, cdSec: 600 - 30 * p };
+}
 /** スペルシール: 続く秒数・射程・待ち（秒） */
 export function sealEffect(p: number) {
   return { secs: 15 + 2 * p, range: 7 + 0.3 * p, cdSec: 40 - 2 * p };
@@ -1028,6 +1083,11 @@ export function spellRange(key: string, p: number): number {
     case 'flashedge': return flashEffect(p).range;
     case 'raythrust': return rayEffect(p).length;
     case 'iceflare': return iceflareEffect(p).range;
+    case 'foxlamp': return foxlampEffect(p).range;
+    case 'foxfire': return foxfireEffect(p).range;
+    case 'foxrain': return foxrainEffect(p).range;
+    case 'bewitch': return bewitchEffect(p).range;
+    case 'kyubi': return kyubiEffect(p).range;
     case 'drain': return drainEffect(p).range;
     case 'chaos': return chaosEffect(p).range;
     case 'starray': return starrayEffect(p).range;
@@ -1054,6 +1114,10 @@ export function spellRadius(key: string, p: number): number {
     case 'hiddenhand': return handEffect(p).radius;
     case 'rescue': return rescueEffect(p).radius;
     case 'iceflare': return iceflareEffect(p).radius;
+    case 'foxfire': return foxfireEffect(p).radius;
+    case 'foxrain': return foxrainEffect(p).radius;
+    case 'bewitch': return bewitchEffect(p).radius;
+    case 'kyubi': return kyubiEffect(p).radius;
     case 'warp': return warpEffect(p).radius;
     case 'stop': return stopEffect(p).radius;
     case 'accel': return accelEffect(p).radius;
@@ -1141,6 +1205,12 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'raythrust': return rayEffect(p).cdSec * S;
     case 'possess': return possessEffect(p).cdSec * S;
     case 'iceflare': return iceflareEffect(p).cdSec * S;
+    case 'foxlamp': return foxlampEffect(p).cdSec * S;
+    case 'foxfire': return foxfireEffect(p).cdSec * S;
+    case 'onibi': return onibiEffect(p).cdSec * S;
+    case 'foxrain': return foxrainEffect(p).cdSec * S;
+    case 'bewitch': return bewitchEffect(p).cdSec * S;
+    case 'kyubi': return kyubiEffect(p).cdSec * S;
     case 'drain': return drainEffect(p).cdSec * S;
     case 'chaos': return chaosEffect(p).interval * H;
     case 'memorize': return memorizeEffect(p).cdDays * 24 * H;
@@ -1513,6 +1583,30 @@ export function spellEffectText(key: string, p: number): string {
     case 'fukumaneki': {
       const e = fukuEffect(p);
       return `${r1(e.days)}日間、良い出来事×${r1(e.good)}・悪い出来事×${r1(e.bad)}・作る物と建てる物の品質がスキル+${e.quality}相当（間隔${r1(e.cdDays)}日・${cast}）`;
+    }
+    case 'foxlamp': {
+      const e = foxlampEffect(p);
+      return `半径${e.radius}の青い明かりを${r1(e.days)}日灯す・${e.max}個まで・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'foxfire': {
+      const e = foxfireEffect(p);
+      return `${area(e.radius)}の敵にやけど${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒${r1(e.burnDps)}）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'onibi': {
+      const e = onibiEffect(p);
+      return `${r1(e.secs)}秒のあいだ、となりの敵に毎秒やけど${r1(e.dps)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'foxrain': {
+      const e = foxrainEffect(p);
+      return `${area(e.radius)}の敵にやけど${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒${r1(e.burnDps)}）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'bewitch': {
+      const e = bewitchEffect(p);
+      return `${area(e.radius)}の敵が${r1(e.secs)}秒のあいだ攻撃せずうろうろする・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'kyubi': {
+      const e = kyubiEffect(p);
+      return `${area(e.radius)}の敵にやけど${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒${r1(e.burnDps)}）・射程${r1(e.range)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
     }
     case 'senkyaku': {
       const e = senkyakuEffect(p);

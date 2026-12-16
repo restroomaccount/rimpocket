@@ -2,6 +2,7 @@
  * 狙う魔法の効果（マナバレット・ブリンク・イグナイト・フリーズ・ライトニング・チェインボルト・プリズムランス）と、
  * 戦闘中の自動使用。ダメージは敵だけに当たる（住人の魔法なら襲撃者、襲撃者の魔法なら住人）。
  */
+import { FOX_SPELLS, applyFoxSpell, foxAutoRange, foxSpotProblem, tryFoxInCombat } from './kitsune';
 import { gearOf } from '../data/gear';
 import {
   SPELL_BY_KEY, SUMMON_SPELLS, TICKS_PER_SEC, bulletEffect, chainEffect, freezeEffect, igniteEffect, lightningEffect, prismEffect, spellRadius, spellRange,
@@ -151,7 +152,7 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
     if (t.x2 === undefined || t.y2 === undefined) return '送り先を指定してください';
     return warpDestProblem(w, u, p, t.x2, t.y2);
   }
-  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y) ?? chronoSpotProblem(w, u, key, t) ?? astroSpotProblem(w, key, t.x, t.y);
+  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y) ?? chronoSpotProblem(w, u, key, t) ?? astroSpotProblem(w, key, t.x, t.y) ?? foxSpotProblem(w, key, t.x, t.y);
 }
 
 /** 狙う魔法の効果を出す（詠唱の終わり）。相手がいない・届かないなら false（マナは減らない） */
@@ -171,6 +172,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'return' || key === 'iceflare' || key === 'drain' || key === 'chaos') return applyRedSpell(mage, w, key, p, t);
   if (key === 'firstaid') return applyFirstaid(mage, w, p, t);
   if (key === 'catpaw') return applyCatpaw(mage, w, p, t);
+  if (FOX_SPELLS.includes(key)) return applyFoxSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -279,7 +281,7 @@ const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'shadow
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u), shadowAutoRange(u), bladeArtAutoRange(u));
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u), shadowAutoRange(u), bladeArtAutoRange(u), foxAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -306,6 +308,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryRedInCombat(u, w, foe)) return true;
   if (tryBladeArtInCombat(u, w, foe)) return true;
   if (tryHumanInCombat(u, w, foe)) return true;
+  if (tryFoxInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

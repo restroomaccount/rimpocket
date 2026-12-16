@@ -4440,7 +4440,7 @@ describe('魔法とジョブ', () => {
     c.magic!.mana = 45;
     expect(castSpell(c, w, 'boost')).toBe(true);
     expect(boostOf(c)).not.toBeNull();
-    expect(maxMana(c.magic)).toBeCloseTo(Math.max(0, 45 * (1 + 0.02 * (c.magic!.levels.r_kitsune.level - 1)) - 30));
+    expect(maxMana(c.magic)).toBeCloseTo(Math.max(0, baseMaxMana(c.magic) - 30));
     expect(c.magic!.mana).toBeLessThanOrEqual(maxMana(c.magic));
     const after = statsOf(c);
     expect(after.damage / before.damage).toBeCloseTo(1.2);
@@ -4600,7 +4600,7 @@ describe('魔法とジョブ（その2: 狙う魔法・魔導士）', () => {
   it('汎用魔法（マナバレット・ブリンク・超集中）と、魔導士 Lv1〜32 の属性魔法。最大マナは種族職と天職の合計', () => {
     const { c } = archmage(101);
     for (const k of ['bullet', 'blink', 'hyper', 'ignite', 'freeze', 'lightning', 'chain', 'prism']) expect(c.magic!.spells[k]).toBeDefined();
-    expect(maxMana(c.magic)).toBeCloseTo(45 * (1 + 0.02 * 39) + 60 * (1 + 0.02 * 39));
+    expect(maxMana(c.magic)).toBeCloseTo((45 * (1 + 0.02 * 39) + 60 * (1 + 0.02 * 39)) * 1.15 + 4 * 5); // 狐火の最大マナ+15%・尻尾5本
     for (const s of SPELLS) {
       expect(s.profUses.length).toBe(10);
       expect(s.castSec).toBeGreaterThanOrEqual(1);
@@ -9013,5 +9013,136 @@ describe('種族職: 招き猫人（ミャオ）とひらめき', () => {
     expect(ev.weight(w)).toBe(0);
     w.colonists = [];
     expect(ev.weight(w)).toBe(WANDERER_ALONE_WEIGHT);
+  });
+});
+
+import { baseMaxMana, tailsOf } from '../src/sim/magic';
+import { bewitchEffect, foxfireEffect, foxlampEffect, kyubiEffect, onibiEffect } from '../src/data/spells';
+import { TAIL_MANA, tailsAt } from '../src/data/jobs';
+import { bewitched, tickFoxfire } from '../src/sim/kitsune';
+import { tickAblaze } from '../src/sim/redmage';
+
+describe('種族職: 狐火（フォクシー）', () => {
+  /** フォクシーの狐火 Lv lv */
+  const fox = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'kitsune';
+    c.magic = { mana: 0, jobs: [], levels: { r_kitsune: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_kitsune');
+    c.magic.mana = 999;
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    return { w, c };
+  };
+
+  it('覚える魔法と、尻尾（Lv10ごとに1本・九尾まで）で最大マナと回復が上がる', () => {
+    const { c } = fox(1101, 60);
+    for (const k of ['foxlamp', 'foxfire', 'onibi', 'foxrain', 'bewitch', 'kyubi']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(fox(1102, 9).c.magic!.spells.foxfire).toBeUndefined();
+    expect(tailsAt(1)).toBe(1);
+    expect(tailsAt(10)).toBe(2);
+    expect(tailsAt(80)).toBe(9);
+    expect(tailsAt(200)).toBe(9);
+    expect(tailsOf(fox(1103, 9).c.magic)).toBe(1);
+    const a = fox(1104, 29).c.magic!, b = fox(1105, 30).c.magic!;
+    expect(tailsOf(b)).toBe(4);
+    // Lv29→30: ジョブのレベルの伸び＋尻尾1本ぶん
+    expect(baseMaxMana(b) - baseMaxMana(a)).toBeCloseTo(45 * 0.02 * 1.15 + TAIL_MANA);
+    expect(baseMaxMana(fox(1106, 1).c.magic)).toBeCloseTo(45 * 1.15);
+    expect(manaRegen(b, 0) - manaRegen(a, 0)).toBeCloseTo(0.07 * 0.02 + 0.005);
+  });
+
+  it('狐火灯: 燃料なしで明るくなり、数日で消える。上限を超えると古いものから消える。セーブに残る', () => {
+    const { w, c } = fox(1107, 1);
+    openGround(w, c, 6);
+    w.tick = Math.round(TICKS_PER_DAY * 0.99); // 夜
+    const i = w.idx(c.x + 2, c.y);
+    const dark = w.lightAt(i);
+    expect(castSpell(c, w, 'foxlamp', { x: c.x + 2, y: c.y })).toBe(true);
+    expect(w.lightAt(i)).toBeGreaterThan(dark);
+    expect(w.lightAt(i)).toBeCloseTo(1);
+    const e = foxlampEffect(0);
+    for (let k = 0; k < e.max; k++) {
+      c.magic!.spells.foxlamp.ready = 0;
+      expect(castSpell(c, w, 'foxlamp', { x: c.x - 2, y: c.y - 2 + k })).toBe(true);
+    }
+    expect(w.foxLamps.length).toBe(e.max);
+    expect(w.foxLamps.some((l) => l.x === c.x + 2 && l.y === c.y)).toBe(false);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.foxLamps).toEqual(w.foxLamps);
+    w.tick += Math.round(e.days * TICKS_PER_DAY) + 1;
+    tickFoxfire(w);
+    expect(w.foxLamps.length).toBe(0);
+  });
+
+  it('狐火: 範囲の敵を焼き、燃やし続ける。地面に火はつかない', () => {
+    const { w, c } = fox(1108, 10);
+    openGround(w, c, 6);
+    const f = placeFoe(w, c.x + 3, c.y);
+    const fires = w.fires.map.size;
+    expect(castSpell(c, w, 'foxfire', { x: f.x, y: f.y })).toBe(true);
+    expect(injSum(f.health)).toBeGreaterThan(0);
+    expect(f.buffs?.some((b) => b.key === 'foxburn')).toBe(true);
+    expect(w.fires.map.size).toBe(fires);
+    const hp = injSum(f.health);
+    w.tick += 60;
+    tickAblaze(w);
+    expect(injSum(f.health)).toBeGreaterThan(hp);
+    // 燃える時間: Lv35 で×1.5
+    const g = fox(1109, 35);
+    openGround(g.w, g.c, 6);
+    const f2 = placeFoe(g.w, g.c.x + 3, g.c.y);
+    castSpell(g.c, g.w, 'foxfire', { x: f2.x, y: f2.y });
+    const bf = f2.buffs!.find((b) => b.key === 'foxburn')!;
+    expect(bf.until - g.w.tick).toBe(Math.round(foxfireEffect(0).burnSec * 1.5 * 60));
+  });
+
+  it('鬼火の輪: しばらく、となりの敵を毎秒焼く', () => {
+    const { w, c } = fox(1110, 20);
+    openGround(w, c, 6);
+    const f = placeFoe(w, c.x + 1, c.y);
+    const far = placeFoe(w, c.x + 4, c.y);
+    expect(castSpell(c, w, 'onibi')).toBe(true);
+    expect(c.buffs?.some((b) => b.key === 'onibi')).toBe(true);
+    tickFoxfire(w);
+    expect(injSum(f.health)).toBeGreaterThan(0);
+    expect(injSum(far.health)).toBe(0);
+    expect(spellCooldownTicks('onibi', 0)).toBe(onibiEffect(0).cdSec * 60);
+  });
+
+  it('化かし: 範囲の敵は攻撃せずうろうろする', () => {
+    const { w, c } = fox(1111, 45);
+    openGround(w, c, 6);
+    const f = placeFoe(w, c.x + 2, c.y);
+    expect(castSpell(c, w, 'bewitch', { x: f.x, y: f.y })).toBe(true);
+    expect(bewitched(f, w.tick)).toBe(true);
+    const hp = injSum(c.health);
+    for (let k = 0; k < 600; k++) {
+      tickEnemy(f, w);
+      w.tick++;
+    }
+    expect(injSum(c.health)).toBe(hp);
+    expect(dist(f, c)).toBeLessThanOrEqual(2 + 3);
+    w.tick += Math.round(bewitchEffect(0).secs * 60);
+    expect(bewitched(f, w.tick)).toBe(false);
+  });
+
+  it('九尾の業火: 広い範囲を焼く。自動では範囲に敵が3人以上いるとき', () => {
+    const { w, c } = fox(1112, 60);
+    openGround(w, c, 10);
+    const fs = [placeFoe(w, c.x + 8, c.y), placeFoe(w, c.x + 8, c.y + 2), placeFoe(w, c.x + 6, c.y - 2)];
+    c.magic!.spells.kyubi.auto = true;
+    expect(tryCombatSpell(c, w, fs[0])).toBe(true);
+    expect(c.magic!.cast?.key).toBe('kyubi');
+    delete c.magic!.cast;
+    expect(castSpell(c, w, 'kyubi', { x: fs[0].x, y: fs[0].y })).toBe(true);
+    for (const f of fs) expect(injSum(f.health)).toBeGreaterThan(0);
+    expect(kyubiEffect(0).radius).toBe(4);
+    // 敵が1人なら九尾の業火は使わない
+    const g = fox(1113, 60);
+    openGround(g.w, g.c, 10);
+    const one = placeFoe(g.w, g.c.x + 8, g.c.y);
+    g.c.magic!.spells.kyubi.auto = true;
+    expect(tryCombatSpell(g.c, g.w, one)).toBe(false);
   });
 });
