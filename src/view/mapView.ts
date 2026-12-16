@@ -1802,6 +1802,23 @@ export class MapView {
           const cx = x1 + Math.cos(a) * rr, cy = y1 + Math.sin(a) * rr - (1 - left) * TILE * 0.4;
           fx.circle(cx, cy, TILE * 0.16 * (0.5 + left)).fill({ color: 0x7ac8ff, alpha: 0.8 * left + 0.1 }).circle(cx, cy, TILE * 0.07 * (0.5 + left)).fill({ color: 0xeaf8ff, alpha: 0.9 * left });
         }
+      } else if (f.kind === 'hop') {
+        // 跳躍: 跳んだ弧の銀色の軌跡
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        const mx = (x1 + x2) / 2, my = Math.min(y1, y2) - Math.hypot(x2 - x1, y2 - y1) * 0.5 - TILE * 0.5;
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: TILE * 0.25, color: 0xd8d8ff, alpha: 0.35 * left });
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: 2, color: 0xffffff, alpha: 0.85 * left });
+        fx.ellipse(x2, y2 + TILE * 0.3, TILE * 0.5 * (1.2 - left * 0.5), TILE * 0.18).stroke({ width: 2, color: 0xd8d8ff, alpha: left });
+      } else if (f.kind === 'moonarrow') {
+        // 月影の矢: 銀色の細い光の線と、先の三日月
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 6, color: 0xb8b8ff, alpha: 0.35 * left }).moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2, color: 0xf4f4ff, alpha: 0.95 * left });
+        fx.circle(x2, y2, TILE * 0.3).fill({ color: 0xf0f0ff, alpha: 0.8 * left }).circle(x2 + TILE * 0.12, y2 - TILE * 0.08, TILE * 0.25).fill({ color: 0x20203a, alpha: 0.7 * left });
+      } else if (f.kind === 'moon') {
+        // 望月: 大きな満月の光
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 90));
+        const rad = ((f.r ?? 1) + 0.5) * TILE * (1.3 - left * 0.5);
+        fx.circle(x1, y1, rad).fill({ color: 0xfff6c8, alpha: 0.25 * left }).stroke({ width: 3, color: 0xfff0a0, alpha: 0.8 * left });
       } else if (f.kind === 'bewitch') {
         // 化かし: 舞う木の葉と紫のもや
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
@@ -2448,6 +2465,14 @@ export class MapView {
           const fy0 = py + TILE * 0.1 - k % 2 * TILE * 0.25;
           og.poly([fx0 - TILE * 0.09, fy0, fx0, fy0 - h, fx0 + TILE * 0.09, fy0]).fill({ color: 0x3a8aff, alpha: 0.85 });
           og.poly([fx0 - TILE * 0.04, fy0, fx0, fy0 - h * 0.55, fx0 + TILE * 0.04, fy0]).fill({ color: 0xd8f0ff, alpha: 0.9 });
+        }
+      }
+      // 望月: 背中の満月の輪・思考加速: 頭のまわりの小さな光の点
+      if (u.buffs.some((b) => b.key === 'mochizuki' && b.until > world.tick)) og.circle(px, py - TILE * 0.35, TILE * 0.7).fill({ color: 0xfff4c0, alpha: 0.12 }).stroke({ width: lw * 2, color: 0xfff0a0, alpha: 0.55 + 0.25 * Math.sin(t * 3 + u.id) });
+      if (u.buffs.some((b) => b.key === 'think' && b.until > world.tick)) {
+        for (let k = 0; k < 3; k++) {
+          const a = t * 5 + (k * Math.PI * 2) / 3;
+          og.circle(px + Math.cos(a) * TILE * 0.35, py - TILE * 0.9 + Math.sin(a) * TILE * 0.1, TILE * 0.05).fill({ color: 0xc8d8ff });
         }
       }
       // 鬼火の輪: まわりを回る青い火の玉

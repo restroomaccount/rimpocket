@@ -1,4 +1,5 @@
 import { JobMarks } from './MagicPanel';
+import { moonLabel } from '../core/time';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SKY_BY_KEY } from '../data/weather';
 import type { Game } from '../game';
@@ -181,6 +182,7 @@ export function Hud({ game }: { game: Game }) {
           </div>
           <div class="hud-clock">
             <span class={`tod tod-${timeOfDay(cal.hour)}`}>{timeOfDay(cal.hour)}</span> {formatClock(cal)}
+            <span class="hud-moon" title={moonLabel(game.world.tick).name}>{moonLabel(game.world.tick).icon}</span>
             <span class="hud-temp">
               {game.world.weather ? (game.world.weather.kind === 'cold' ? '❄' : '☀') : ''}
               {Math.round(game.world.outdoor())}℃

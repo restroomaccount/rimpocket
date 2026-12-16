@@ -1,4 +1,5 @@
 import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
+import { usagiWork } from './usagi';
 import { qualityBonus, rallyUp } from './human';
 import { inspCraft, inspLearn, inspWork, tickInspiration } from './inspiration';
 import { catpawWork, fukuQuality, nineLivesSave } from './miao';
@@ -151,7 +152,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const dark = c.env?.dark && !speciesBody(c).nightVision ? 0.85 : 1; // 夜に明かりがないと少し遅い（夜目の種族は落ちない）
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
   const trait = traitWorkMult(c) * (speciesBody(c).work ?? 1) * (skill === 'magic' ? traitMagicMult(c) : 1);
-  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * usagiWork(c, skill) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 /** 品質のある物を作る・建てるときのスキルの上乗せ（霊長者・工夫・福招き・創作のひらめき）。use なら創作のひらめきを使う */

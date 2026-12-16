@@ -1,4 +1,5 @@
 import { speciesBody } from '../data/species';
+import { aimMult, nightShotMult, usagiAcc, usagiCd, usagiRange, usagiSureHit } from './usagi';
 import { FISTS, GEAR_BY_KEY, gearOf, type GearDef, type Role } from '../data/gear';
 import { quality } from '../data/quality';
 import { ENEMY_BY_KEY } from '../data/enemies';
@@ -39,7 +40,7 @@ const AIM_GAP = 30;
 export function aimed(w: World, u: { aim?: Aim }, target: { id: number; x: number; y: number }, cooldown: number): boolean {
   const a = u.aim;
   if (!a || a.id !== target.id || w.tick - a.seen > AIM_GAP) {
-    const t = Math.max(1, Math.round(cooldown * AIM_SHARE));
+    const t = Math.max(1, Math.round(cooldown * AIM_SHARE * aimMult(u as never))); // 月の叡智: 狙う時間−30%
     u.aim = { id: target.id, until: w.tick + t, seen: w.tick, x: target.x, y: target.y };
     return false;
   }
@@ -105,9 +106,9 @@ export function statsOf(u: Unit): CombatStats {
       role,
       weaponName: wd.name,
       damage: wd.damage! * wp * (0.9 + lv * 0.02) * magic * tMagic * armMult(h) * (boost && role === 'melee' ? 1 + boost.melee : 1) * (role === 'melee' ? speciesBody(u).melee ?? 1 : 1) * powerMult(u) * curseDmg(u),
-      range: wd.range!,
-      cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1) * COMBAT_CD_MULT),
-      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc * (role === 'ranged' ? speciesBody(u).rangedAcc ?? 1 : 1)) * eyeMult(h) * curseAcc(u) * COMBAT_ACC_MULT,
+      range: wd.range! + (role === 'ranged' ? usagiRange(u) : 0), // 月の叡智・月光の眼
+      cooldown: Math.round(wd.cooldown! * tCd * quickCooldown(u) * (role === 'melee' ? enhanceCd(u) : 1) * (role === 'ranged' ? usagiCd(u) : 1) * COMBAT_CD_MULT),
+      accuracy: Math.min(0.98, wd.accuracy! * (0.75 + lv * 0.025) * tAcc * (role === 'ranged' ? (speciesBody(u).rangedAcc ?? 1) * usagiAcc(u) : 1)) * eyeMult(h) * curseAcc(u) * COMBAT_ACC_MULT,
       armor: Math.min(ARMOR_CAP, (ad?.armor ?? 0) * quality(u.gear.armor?.q).armor),
       evasion: xd?.evasion ?? 0,
       moveMult: (ad?.moveMult ?? 1) * (xd?.moveMult ?? 1) * legMult(h) * traitMoveMult(u) * (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
@@ -124,9 +125,10 @@ export function statsOf(u: Unit): CombatStats {
     role: erole,
     weaponName: wd?.name ?? 'きば・体当たり',
     ...atk,
+    range: atk.range + (erole === 'ranged' ? usagiRange(u) : 0),
     damage: atk.damage * (boost && erole === 'melee' ? 1 + boost.melee : 1) * powerMult(u) * curseDmg(u),
-    accuracy: atk.accuracy * curseAcc(u) * COMBAT_ACC_MULT,
-    cooldown: Math.round(atk.cooldown * quickCooldown(u) * (erole === 'melee' ? enhanceCd(u) : 1) * COMBAT_CD_MULT),
+    accuracy: atk.accuracy * (erole === 'ranged' ? usagiAcc(u) : 1) * curseAcc(u) * COMBAT_ACC_MULT,
+    cooldown: Math.round(atk.cooldown * quickCooldown(u) * (erole === 'melee' ? enhanceCd(u) : 1) * (erole === 'ranged' ? usagiCd(u) : 1) * COMBAT_CD_MULT),
     armor: u.armor ? gearOf({ def: u.armor, stuff: u.armorStuff }).armor ?? 0 : 0,
     evasion: 0,
     moveMult: (1 + (boost?.move ?? 0)) * quickMove(u) * curseMove(u) * blastMove(u),
@@ -202,7 +204,10 @@ export function attack(w: World, a: Unit, t: Unit): void {
   }
   const nimble = sa.role === 'melee' && isColonist(t) && hasTrait(t, 'nimble') ? 0.15 : 0; // 身軽
   const shade = sa.role === 'melee' ? 1 : shadeAcc(w, a, t); // シェイドスワンプ（潜影兵）
-  if (w.rng.next() > sa.accuracy * rangedSky(w, sa.role) * shade * (1 - st.evasion) * (1 - nimble)) {
+  // 月の叡智: 暗い所での射撃・望月（ほぼ必中）
+  const night = sa.role === 'ranged' ? nightShotMult(w, a) : 1;
+  const hitP = sa.accuracy * rangedSky(w, sa.role) * shade * night * (1 - st.evasion) * (1 - nimble);
+  if (w.rng.next() > (sa.role === 'ranged' ? Math.max(hitP, usagiSureHit(a, w.tick)) : hitP)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
   }

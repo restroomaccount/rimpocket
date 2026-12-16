@@ -551,6 +551,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。広い範囲を青い業火で焼き尽くし、長く燃やす。燃え移らない。自動では、範囲に敵が3人以上いるとき',
   },
+  // ---- 種族職: 月の叡智（ウサリア） ----
+  {
+    key: 'moonEye', name: '月光の眼', icon: '👁', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンのあいだ、遠距離武器（弓・銃）の命中と射程が上がる。代わりに最大マナが減る',
+  },
+  {
+    key: 'hop', name: '跳躍', icon: '🐇', cost: 8, kind: 'cast', target: 'tile', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '見えている近くの場所へ跳んで移る。自動では、戦闘中に遠距離武器を持っていて敵がすぐそばに来たとき、敵から離れる方へ跳ぶ',
+  },
+  {
+    key: 'thinkAccel', name: '思考加速', icon: '💭', cost: 25, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ、作業と遠距離武器の攻撃が速くなる。自動では、戦闘中に敵が近いとき',
+  },
+  {
+    key: 'moonArrow', name: '月影の矢', icon: '🌙', cost: 20, kind: 'cast', target: 'line', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '長い射程の、まっすぐ飛ぶ月の光の矢。直線上の敵をすべて貫き、防具を無視する。壁で止まる',
+  },
+  {
+    key: 'mochizuki', name: '望月', icon: '🌕', cost: 60, kind: 'cast', target: 'self', castSec: 4, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '切り札。しばらく満月の力を宿し、遠距離武器の攻撃がほぼ必中・攻撃の速さ×2になる。使ったときの月が満ちているほど長く続く（満月で2倍）。自動では、戦闘中に敵が2人以上近いとき',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -1014,6 +1040,26 @@ export function bewitchEffect(p: number) {
 export function kyubiEffect(p: number) {
   return { radius: 4 + Math.floor(p / 5), dmg: 30 + 3 * p, burnSec: 8 + 0.6 * p, burnDps: 4 + 0.4 * p, range: 14 + 0.6 * p, cdSec: 600 - 30 * p };
 }
+/** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
+export function moonEyeEffect(p: number) {
+  return { acc: 1.15 + 0.015 * p, range: 1 + Math.floor(p / 4), manaPenalty: 15 - 0.7 * p };
+}
+/** 跳躍: 跳べる距離・待ち（秒） */
+export function hopEffect(p: number) {
+  return { range: 5 + 0.3 * p, cdSec: 30 - 1.5 * p };
+}
+/** 思考加速: 続く秒数・作業速度の上がり・遠距離攻撃の間隔の倍率・待ち（秒） */
+export function thinkEffect(p: number) {
+  return { secs: 120 + 12 * p, work: 0.2 + 0.02 * p, cd: 0.8 - 0.01 * p, cdSec: 300 - 15 * p };
+}
+/** 月影の矢: 長さ（マス）・ダメージ・待ち（秒） */
+export function moonArrowEffect(p: number) {
+  return { length: 15 + p, dmg: 20 + 2 * p, cdSec: 20 - p };
+}
+/** 望月: 新月のときの続く秒数（満月で×2）・命中の下限・攻撃の間隔の倍率・待ち（時間） */
+export function mochizukiEffect(p: number) {
+  return { secs: 60 + 6 * p, acc: 0.95, cd: 0.5, cdHours: 24 - 1.2 * p };
+}
 /** スペルシール: 続く秒数・射程・待ち（秒） */
 export function sealEffect(p: number) {
   return { secs: 15 + 2 * p, range: 7 + 0.3 * p, cdSec: 40 - 2 * p };
@@ -1084,6 +1130,8 @@ export function spellRange(key: string, p: number): number {
     case 'raythrust': return rayEffect(p).length;
     case 'iceflare': return iceflareEffect(p).range;
     case 'foxlamp': return foxlampEffect(p).range;
+    case 'hop': return hopEffect(p).range;
+    case 'moonArrow': return moonArrowEffect(p).length;
     case 'foxfire': return foxfireEffect(p).range;
     case 'foxrain': return foxrainEffect(p).range;
     case 'bewitch': return bewitchEffect(p).range;
@@ -1206,6 +1254,10 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'possess': return possessEffect(p).cdSec * S;
     case 'iceflare': return iceflareEffect(p).cdSec * S;
     case 'foxlamp': return foxlampEffect(p).cdSec * S;
+    case 'hop': return hopEffect(p).cdSec * S;
+    case 'thinkAccel': return thinkEffect(p).cdSec * S;
+    case 'moonArrow': return moonArrowEffect(p).cdSec * S;
+    case 'mochizuki': return mochizukiEffect(p).cdHours * H;
     case 'foxfire': return foxfireEffect(p).cdSec * S;
     case 'onibi': return onibiEffect(p).cdSec * S;
     case 'foxrain': return foxrainEffect(p).cdSec * S;
@@ -1583,6 +1635,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'fukumaneki': {
       const e = fukuEffect(p);
       return `${r1(e.days)}日間、良い出来事×${r1(e.good)}・悪い出来事×${r1(e.bad)}・作る物と建てる物の品質がスキル+${e.quality}相当（間隔${r1(e.cdDays)}日・${cast}）`;
+    }
+    case 'moonEye': {
+      const e = moonEyeEffect(p);
+      return `オンのあいだ遠距離武器の命中+${Math.round((e.acc - 1) * 100)}%・射程+${e.range}、最大マナ−${r1(e.manaPenalty)}`;
+    }
+    case 'hop': {
+      const e = hopEffect(p);
+      return `見えている${r1(e.range)}マス以内の場所へ跳ぶ（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'thinkAccel': {
+      const e = thinkEffect(p);
+      return `${r1(e.secs)}秒のあいだ作業+${Math.round(e.work * 100)}%・遠距離攻撃の間隔×${r1(e.cd)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'moonArrow': {
+      const e = moonArrowEffect(p);
+      return `${e.length}マスの直線上の敵すべてに防具を無視する${r1(e.dmg)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'mochizuki': {
+      const e = mochizukiEffect(p);
+      return `${r1(e.secs)}〜${r1(e.secs * 2)}秒（月が満ちているほど長い）、遠距離武器の命中${Math.round(e.acc * 100)}%以上・攻撃の間隔×${e.cd}（間隔${r1(e.cdHours)}時間・${cast}）`;
     }
     case 'foxlamp': {
       const e = foxlampEffect(p);

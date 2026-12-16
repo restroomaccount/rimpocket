@@ -38,12 +38,15 @@ export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'qualit
   // shortSleep 眠りの回復×・inspire ひらめきの確率×（招福のひらめきも起きる）・nineLives 九つの命（致命傷を一度防ぐ。間隔の日数）
   | 'tradePrice' | 'traderCome' | 'shortSleep' | 'inspire' | 'nineLives'
   // 狐火: foxMana 最大マナ×・tails 尻尾（Lv10ごとに1本、九尾まで。1本ごとに最大マナと回復が上がる。量は TAIL_*）・foxBurn 狐火の燃える時間×
-  | 'foxMana' | 'tails' | 'foxBurn';
+  | 'foxMana' | 'tails' | 'foxBurn'
+  // 月の叡智: rangeUp 遠距離武器の射程+・aimFast 狙う時間×・studyMed 知識と医術の作業速度×・nightShot 暗い所での射撃の命中×
+  | 'rangeUp' | 'aimFast' | 'studyMed' | 'nightShot';
 /** 常に効く力の量 */
 export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
   tradePrice: 0.06, traderCome: 1.5, shortSleep: 1.3, inspire: 2, nineLives: 60,
   foxMana: 1.15, tails: 1, foxBurn: 1.5,
+  rangeUp: 1, aimFast: 0.7, studyMed: 1.15, nightShot: 1.15,
 } as const;
 /** 尻尾（狐火）: 本数の上限・増えるレベルの間隔・2本目から1本ごとの最大マナと回復（1分あたり） */
 export const TAIL_MAX = 9;
@@ -94,7 +97,17 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 35, key: 'foxBurn', text: '狐火で燃える時間×1.5' },
     ],
   },
-  { key: 'r_usagi', race: 'usagi', name: '月の叡智', mark: '月', color: 0xb8b0e0, mana: 35, regen: 0.06, spells: {}, desc: 'ウサリアの種族職。月の力で自分を高め、遠くから射抜く' },
+  {
+    key: 'r_usagi', race: 'usagi', name: '月の叡智', mark: '月', color: 0xb8b0e0, mana: 35, regen: 0.06,
+    spells: { 15: 'moonEye', 25: 'hop', 35: 'thinkAccel', 45: 'moonArrow', 60: 'mochizuki' },
+    desc: 'ウサリアの種族職。月の力で自分を高め、遠くから射抜く',
+    perks: [
+      { lv: 1, key: 'rangeUp', text: '遠距離武器の射程+1' },
+      { lv: 10, key: 'aimFast', text: '狙う時間−30%' },
+      { lv: 20, key: 'studyMed', text: '知識と医術の作業速度+15%' },
+      { lv: 30, key: 'nightShot', text: '暗い所での射撃の命中+15%' },
+    ],
+  },
   { key: 'r_inu', race: 'inu', name: '群狼', mark: '狼', color: 0x8a6a4a, mana: 20, regen: 0.04, spells: {}, desc: 'ガルフの種族職。群れで駆け、近くで噛みつく' },
   { key: 'r_nezumi', race: 'nezumi', name: '齧歯奉公', mark: '齧', color: 0x9a8a9a, mana: 20, regen: 0.04, spells: {}, desc: 'ラットルの種族職。運び、作り、蓄える。生産の力' },
   { key: 'r_moyo', race: 'moyo', name: '暗海の闘士', mark: '海', color: 0x2a6a9a, mana: 35, regen: 0.06, spells: {}, desc: 'ネレイドの種族職。水辺で強くなり、癒し、波で押し流す' },

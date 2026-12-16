@@ -39,6 +39,24 @@ export function minuteStamp(tick: number): number {
   return Math.floor((tick * 1440) / TICKS_PER_DAY);
 }
 
+// ---------- 月の満ち欠け（8日で一巡り。望月〔月の叡智〕の効果時間に効く） ----------
+export const MOON_DAYS = 8;
+const MOON_ICONS = ['🌑', '🌒', '🌓', '🌔', '🌕', '🌖', '🌗', '🌘'];
+const MOON_NAMES = ['新月', '三日月', '上弦の月', '十三夜', '満月', '十六夜', '下弦の月', '有明の月'];
+/** 月齢 0..1（0 = 新月、0.5 = 満月）。1日目の夜が満月から始まらないよう、少しずらしてある */
+export function moonPhase(tick: number): number {
+  return ((tick / TICKS_PER_DAY + 1.5) % MOON_DAYS) / MOON_DAYS;
+}
+/** 月の明るさ 0（新月）〜1（満月） */
+export function moonFullness(tick: number): number {
+  return (1 - Math.cos(moonPhase(tick) * Math.PI * 2)) / 2;
+}
+/** 月の絵文字と名前（8段階） */
+export function moonLabel(tick: number): { icon: string; name: string } {
+  const k = Math.round(moonPhase(tick) * 8) % 8;
+  return { icon: MOON_ICONS[k], name: MOON_NAMES[k] };
+}
+
 export function formatDate(c: Calendar): string {
   return `${c.year}年目 ${SEASONS[c.season]} ${c.day}日`;
 }

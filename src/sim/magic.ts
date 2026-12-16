@@ -4,6 +4,8 @@
  * - ジョブ経験値: スキル経験値（gainXp で実際に入った量）と、魔法を使ったとき（固定＋消費マナ×係数）
  * - 習得した魔法は MagicState.spells に残り、ジョブを外しても忘れない
  */
+import { castUsagiSelf } from './usagi';
+import { moonEyeEffect } from '../data/spells';
 import { castOnibi } from './kitsune';
 import { castMiaoSelf, miaoProblem, tryAutoCatpaw } from './miao';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
@@ -143,6 +145,7 @@ export function maxMana(m: MagicState | undefined): number {
     + (m.spells.overdrive?.on ? overdriveEffect(profOf(m, 'overdrive')).manaPenalty : 0)
     + (m.spells.armored?.on ? armoredEffect(profOf(m, 'armored')).manaPenalty : 0) // 超強化・アームド
     + (m.spells.ingenuity?.on ? ingenuityEffect(profOf(m, 'ingenuity')).manaPenalty : 0) // 工夫
+    + (m.spells.moonEye?.on ? moonEyeEffect(profOf(m, 'moonEye')).manaPenalty : 0) // 月光の眼
     + ((o) => (o ? orderEffect(profOf(m, o)).manaPenalty : 0))(orderOn(m)); // 指揮官のオーダー（1つだけ）
   return Math.max(0, baseMaxMana(m) - b);
 }
@@ -439,6 +442,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castRedSelf(u, w, key);
   } else if (key === 'indomitable') {
     castIndomitable(u, w, p);
+  } else if (key === 'thinkAccel' || key === 'mochizuki') {
+    castUsagiSelf(u, w, key, p);
   } else if (key === 'onibi') {
     castOnibi(u, w, p);
   } else if (key === 'beckon' || key === 'fukumaneki' || key === 'senkyaku') {

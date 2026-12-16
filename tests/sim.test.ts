@@ -9146,3 +9146,112 @@ describe('種族職: 狐火（フォクシー）', () => {
     expect(tryCombatSpell(g.c, g.w, one)).toBe(false);
   });
 });
+
+import { moonFullness, moonLabel, moonPhase, MOON_DAYS } from '../src/core/time';
+import { mochizukiEffect, moonArrowEffect, moonEyeEffect, thinkEffect } from '../src/data/spells';
+import { hopAway, usagiSureHit } from '../src/sim/usagi';
+
+describe('種族職: 月の叡智（ウサリア）', () => {
+  /** ウサリアの月の叡智 Lv lv（弓を持たせる） */
+  const moon = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'usagi';
+    c.magic = { mana: 0, jobs: [], levels: { r_usagi: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_usagi');
+    c.magic.mana = 999;
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    c.gear.weapon = { def: 'shortbow', q: 0 };
+    return { w, c };
+  };
+
+  it('覚える魔法と常に効く力（射程+1・狙う時間−30%・知識と医術+15%）', () => {
+    const { w, c } = moon(1201, 60);
+    for (const k of ['moonEye', 'hop', 'thinkAccel', 'moonArrow', 'mochizuki']) expect(c.magic!.spells[k]).toBeDefined();
+    const plain = moon(1202, 1).c;
+    plain.magic = undefined;
+    expect(statsOfUnit(c).range).toBe(statsOfUnit(plain).range + 1);
+    // 狙う時間
+    const t = { id: 999, x: c.x + 3, y: c.y };
+    let n = 0;
+    while (!aimed(w, c, t, 90)) (w.tick++, n++);
+    expect(n).toBe(Math.round(90 / 3 * 0.7));
+    // 知識と医術
+    const hi = workSpeed(c, 'intellect'), med = workSpeed(c, 'medicine'), cook = workSpeed(c, 'cooking');
+    c.magic!.levels.r_usagi.level = 19;
+    expect(hi / workSpeed(c, 'intellect')).toBeCloseTo(1.15);
+    expect(med / workSpeed(c, 'medicine')).toBeCloseTo(1.15);
+    expect(cook / workSpeed(c, 'cooking')).toBeCloseTo(1);
+  });
+
+  it('月光の眼: オンで遠距離武器の命中と射程が上がり、最大マナが減る', () => {
+    const { w, c } = moon(1204, 15);
+    const s0 = statsOfUnit(c), max = maxMana(c.magic);
+    expect(castSpell(c, w, 'moonEye')).toBe(true);
+    const e = moonEyeEffect(0);
+    expect(statsOfUnit(c).range).toBe(s0.range + e.range);
+    expect(statsOfUnit(c).accuracy).toBeGreaterThan(s0.accuracy);
+    expect(maxMana(c.magic)).toBeCloseTo(max - e.manaPenalty);
+  });
+
+  it('跳躍: 見えている場所へ移る。自動では敵がすぐそばなら離れる方へ', () => {
+    const { w, c } = moon(1205, 25);
+    openGround(w, c, 8);
+    const x0 = c.x, y0 = c.y;
+    expect(castSpell(c, w, 'hop', { x: x0 + 3, y: y0 })).toBe(true);
+    expect([c.x, c.y]).toEqual([x0 + 3, y0]);
+    c.x = c.fromX = x0; c.y = c.fromY = y0;
+    const f = placeFoe(w, x0 + 1, y0);
+    const to = hopAway(w, c, 5)!;
+    expect(Math.hypot(to.x - f.x, to.y - f.y)).toBeGreaterThan(3);
+    c.magic!.spells.hop.auto = true;
+    c.magic!.spells.hop.ready = 0;
+    expect(tryCombatSpell(c, w, f)).toBe(true);
+    expect(c.magic!.cast?.key).toBe('hop');
+  });
+
+  it('思考加速: 作業と遠距離攻撃の間隔が速くなる', () => {
+    const { w, c } = moon(1206, 35);
+    const ws = workSpeed(c, 'cooking'), cd = statsOfUnit(c).cooldown;
+    expect(castSpell(c, w, 'thinkAccel')).toBe(true);
+    const e = thinkEffect(0);
+    expect(workSpeed(c, 'cooking') / ws).toBeCloseTo(1 + e.work);
+    expect(statsOfUnit(c).cooldown).toBe(Math.round((cd / COMBAT_CD_MULT) * e.cd * COMBAT_CD_MULT));
+  });
+
+  it('月影の矢: 直線上の敵をすべて貫く', () => {
+    const { w, c } = moon(1207, 45);
+    openGround(w, c, 10);
+    const a = placeFoe(w, c.x + 3, c.y), b = placeFoe(w, c.x + 6, c.y), off = placeFoe(w, c.x + 3, c.y + 3);
+    expect(castSpell(c, w, 'moonArrow', { x: c.x + 1, y: c.y })).toBe(true);
+    expect(injSum(a.health)).toBeGreaterThan(0);
+    expect(injSum(b.health)).toBeGreaterThan(0);
+    expect(injSum(off.health)).toBe(0);
+    expect(moonArrowEffect(0).length).toBe(15);
+  });
+
+  it('望月: ほぼ必中・攻撃の間隔×0.5。月が満ちているほど長い（満月で2倍）', () => {
+    expect(moonFullness(0)).toBeGreaterThanOrEqual(0);
+    // 満月と新月の tick を探す
+    let full = 0, newm = 0;
+    for (let t = 0; t < MOON_DAYS * TICKS_PER_DAY; t += 1000) {
+      if (moonFullness(t) > moonFullness(full)) full = t;
+      if (moonFullness(t) < moonFullness(newm)) newm = t;
+    }
+    expect(moonFullness(full)).toBeGreaterThan(0.99);
+    expect(moonLabel(full).icon).toBe('🌕');
+    expect(moonLabel(newm).icon).toBe('🌑');
+    expect(moonPhase(full + MOON_DAYS * TICKS_PER_DAY)).toBeCloseTo(moonPhase(full));
+    const lenAt = (tick: number) => {
+      const { w, c } = moon(1208, 60);
+      w.tick = tick;
+      expect(castSpell(c, w, 'mochizuki')).toBe(true);
+      const b = c.buffs!.find((x) => x.key === 'mochizuki')!;
+      expect(usagiSureHit(c, w.tick)).toBe(mochizukiEffect(0).acc);
+      return b.until - w.tick;
+    };
+    const base = mochizukiEffect(0).secs * 60;
+    expect(lenAt(full)).toBeCloseTo(base * 2, -2);
+    expect(lenAt(newm)).toBeCloseTo(base, -2);
+  });
+});
