@@ -1,5 +1,5 @@
 import { STAND_INTERVAL, unstackPawns } from './stand';
-import { boostOf, cancelCast, normalizeMagic } from './magic';
+import { boostOf, cancelCast, migrateRaceJobs, normalizeMagic, type MagicState } from './magic';
 import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness, darknessAt } from '../core/time';
 import { GIVEN_NAMES, SPECIES, speciesBody } from '../data/species';
@@ -67,7 +67,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 53;
+export const SAVE_VERSION = 54;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -2543,6 +2543,17 @@ function migrate(raw: unknown): SaveData {
   if (out.version < 53) for (const e of (out.enemies ?? []) as (Enemy & { pfood?: number })[]) {
     if (e.pfood !== undefined) e.food = e.pfood;
     delete e.pfood;
+  }
+  // v53以前: ジョブの組み替え（見習い → 種族職＋天職）。住人・捕虜・襲撃者・訪問者・死体に残った住人のデータすべて
+  if (out.version < 54) {
+    const walk = (v: unknown): void => {
+      if (!v || typeof v !== 'object') return;
+      if (Array.isArray(v)) return void v.forEach(walk);
+      const o = v as { magic?: MagicState; species?: string };
+      if (o.magic && Array.isArray(o.magic.jobs)) migrateRaceJobs(o.magic, o.species);
+      for (const x of Object.values(o)) if (x && typeof x === 'object') walk(x);
+    };
+    walk(out);
   }
   return out;
 }

@@ -1,10 +1,10 @@
 import type { Game } from '../game';
 import type { Colonist } from '../sim/types';
-import { JOB_BY_KEY, JOB_SEEDS, jobCss, MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
+import { JOB_BY_KEY, OBLIVION, SCROLLS, isRaceJob, jobCss, magicItemIcon, MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
 import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, spellEffectText } from '../data/spells';
 import { Bar } from './Bar';
 import { TICKS_PER_HOUR } from '../core/time';
-import { beginCast, cannotCast, spellCost, cannotTakeJob, fmtHours, leaveJob, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
+import { beginCast, callingIn, cannotCast, cannotUseMagicItem, spellCost, fmtHours, isMagicItem, jobOfItem, manaRegen, maxMana, nextProfUses, profOf, type MagicState } from '../sim/magic';
 import { orderAwaken } from '../sim/colonist';
 import { ITEM_BY_KEY } from '../data/items';
 
@@ -35,12 +35,12 @@ function ManaBar({ m, tick }: { m: MagicState; tick: number }) {
   );
 }
 
-/** マップ上のジョブを授けるアイテム（種類ごとに、いちばん近いもの） */
+/** マップ上の、その住人が使える魔法のアイテム（種類ごとに、いちばん近いもの） */
 function nearestSeeds(game: Game, c: Colonist): { def: string; i: number; n: number }[] {
   const w = game.world;
   const found = new Map<string, { def: string; i: number; n: number; d: number }>();
   for (const [i, s] of w.items) {
-    if (!JOB_SEEDS[s.def] || cannotTakeJob(c, JOB_SEEDS[s.def])) continue;
+    if (!isMagicItem(s.def) || cannotUseMagicItem(c, s.def)) continue;
     const f = found.get(s.def) ?? { def: s.def, i: -1, n: 0, d: Infinity };
     found.set(s.def, f);
     f.n += s.count;
@@ -59,16 +59,18 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
   const seeds = nearestSeeds(game, c);
   const busy = c.job?.kind === 'awaken';
   const useSeed = (i: number) => {
-    const name = ITEM_BY_KEY[w.items.get(i)!.def].name;
+    const def = w.items.get(i)!.def;
+    if (def === OBLIVION && !confirm(`${c.name}の天職「${JOB_BY_KEY[callingIn(c.magic)!].name}」を忘れますか？\nレベルと、その天職で覚えた魔法（熟練度も）がすべて消えます`)) return;
     const err = orderAwaken(c, w, i);
-    game.pushNotice(err ? `⚠ ${err}` : `✨ ${c.name}が${name}を使いに行く`);
+    game.pushNotice(err ? `⚠ ${err}` : `✨ ${c.name}が${ITEM_BY_KEY[def].name}を使いに行く`);
     game.changed.emit();
   };
+  const what = (def: string) => (SCROLLS[def] ? `魔法「${SPELL_BY_KEY[SCROLLS[def]].name}」` : def === OBLIVION ? '天職を忘れる' : JOB_BY_KEY[jobOfItem(c, def)!].name);
   const seedBtn = seeds.length > 0 && !c.downed && (
     <>
       {seeds.map((sd) => (
         <button class="btn small-btn" disabled={busy} onClick={() => useSeed(sd.i)}>
-          {busy ? '✨ ジョブを授かっている…' : `${sd.def === 'magebook' ? '📕' : sd.def === 'healbook' ? '📗' : sd.def === 'naturebook' ? '📒' : sd.def === 'enchantbook' ? '📙' : sd.def === 'summonbook' ? '📓' : sd.def === 'darkbook' ? '📔' : sd.def === 'chronobook' ? '📘' : sd.def === 'blastbook' ? '💥' : sd.def === 'starbook' ? '🔭' : sd.def === 'swordbook' ? '🗡' : sd.def === 'heavybook' ? '🛡' : sd.def === 'holybook' ? '⚜' : sd.def === 'shadowbook' ? '🌑' : sd.def === 'commandbook' ? '🚩' : sd.def === 'redbook' ? '🎴' : sd.def === 'lightbook' ? '🌠' : '🌱'} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${JOB_BY_KEY[JOB_SEEDS[sd.def]].name}）`}
+          {busy ? '✨ 魔法のアイテムを使っている…' : `${magicItemIcon(sd.def)} ${ITEM_BY_KEY[sd.def].name}を使う（${sd.n}個・${what(sd.def)}）`}
         </button>
       ))}
     </>
@@ -77,7 +79,7 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
     return (
       <>
         <h3>魔法 <span class="muted small">ジョブなし</span></h3>
-        {seedBtn ? <div class="btn-row">{seedBtn}</div> : <p class="small muted">目覚めの種（研究「魔力の目覚め」）や魔導士の書（行商人・頼みごとのお礼）を使うとジョブに就き、魔法を覚えます</p>}
+        {seedBtn ? <div class="btn-row">{seedBtn}</div> : <p class="small muted">目覚めの種（研究「魔力の目覚め」）を使うと魔法に目覚め、種族職に就きます。目覚めたあとは天職の書（行商人・頼みごとのお礼）で天職に就き、魔法の巻物で汎用魔法を覚えられます</p>}
       </>
     );
   }
@@ -95,22 +97,13 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
         const pct = st.level >= MAX_JOB_LEVEL ? 100 : Math.floor((st.xp / jobXpToNext(st.level)) * 100);
         return (
           <div class="small" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span><span class="jobmark" style={{ background: jobCss(j) }}>{JOB_BY_KEY[j].mark}</span> ジョブ「<b>{JOB_BY_KEY[j].name}</b>」 Lv{st.level}</span>
+            <span><span class="jobmark" style={{ background: jobCss(j) }}>{JOB_BY_KEY[j].mark}</span> {isRaceJob(j) ? '種族職' : '天職'}「<b>{JOB_BY_KEY[j].name}</b>」 Lv{st.level}</span>
             <span class="muted">（次のLvまで {pct}%）</span>
-            <button
-              class="btn small-btn ghost"
-              style={{ marginLeft: 'auto' }}
-              onClick={() => {
-                if (!confirm(`${c.name}のジョブ「${JOB_BY_KEY[j].name}」を外しますか？\nレベルと覚えた魔法は残りますが、もう一度就くには${j === 'mage' ? '魔導士の書' : '目覚めの種'}が必要です`)) return;
-                leaveJob(c, j);
-                w.version++;
-                game.changed.emit();
-              }}
-            >外す</button>
           </div>
         );
       })}
       {!m.jobs.length && <p class="small muted">ジョブなし（マナは回復しません）</p>}
+      {m.jobs.length > 0 && !callingIn(m) && <p class="small muted">天職なし（天職の書を読むと就けます）</p>}
       {seedBtn && <div class="btn-row">{seedBtn}</div>}
       {spells.map((k) => (
         <div class="spell" style={{ borderTop: '1px solid #0001', padding: '4px 0' }}>

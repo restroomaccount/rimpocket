@@ -73,6 +73,9 @@ export const RECIPES: RecipeDef[] = [
   { key: 'manaweave', name: 'マナウィーブを織る', ingredients: { '@weavecloth': 10, liquidmana: 30 }, count: 10, work: 35, bench: 'magitech', research: 'magitech', stuff: 'cotton', plain: true },
   // マナベリーを凝縮した種（使うと魔法に目覚める）
   { key: 'awakenseed', ingredients: { manaberry: 200 }, work: 80, bench: 'craft', research: 'awakening' },
+  // 初級の魔法の巻物（研究「魔導書写」）: 布＋液化マナ
+  { key: 'scroll_focus', ingredients: { '@cloth': 10, liquidmana: 30 }, work: 60, bench: 'craft', research: 'scribing', stuff: 'cotton', plain: true },
+  { key: 'scroll_clean', ingredients: { '@cloth': 10, liquidmana: 30 }, work: 60, bench: 'craft', research: 'scribing', stuff: 'cotton', plain: true },
   { key: 'salve', ingredients: { herb: 1, wool: 1 }, work: 35, bench: 'craft', research: 'medicine' },
   { key: 'prosthetic', ingredients: { iron: 8, manastone: 3 }, work: 90, bench: 'craft', research: 'prosthetics' },
   // 裁縫台（製作係）: 衣服

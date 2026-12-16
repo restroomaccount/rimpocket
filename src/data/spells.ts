@@ -36,7 +36,7 @@ const PROF_MID = [12, 30, 55, 85, 120, 160, 205, 255, 310, 370];
 const PROF_MANY = [20, 50, 90, 140, 200, 270, 350, 440, 540, 650];
 
 export const SPELLS: SpellDef[] = [
-  // ---- 見習い ----
+  // ---- 汎用魔法（魔法の巻物で覚える。もとの見習い） ----
   {
     key: 'focus', name: '集中持続', icon: '🧘', cost: 5, kind: 'cast', target: 'self', castSec: 3, autoAllowed: true, autoDefault: true,
     profUses: PROF_FEW,

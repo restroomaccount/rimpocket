@@ -1,4 +1,4 @@
-import { addJobXp, boostOf, cancelCast, cannotTakeJob, maxMana, takeJob, tickCast, tickMagic } from './magic';
+import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, tickCast, tickMagic, useMagicItem } from './magic';
 import { exhaustWork } from './blast';
 import { fortuneWork } from './astro';
 import { orderWork } from './command';
@@ -9,7 +9,7 @@ import { gravityMult } from './nature';
 import { powerCarry, restless } from './enchant';
 import { autoSpellRange, slowed, stepCastOrder, tryCombatSpell } from './spellcast';
 import { SLOW_MULT, SPELL_BY_KEY } from '../data/spells';
-import { JOB_BY_KEY, JOB_SEEDS, SKILL_TO_JOB_XP } from '../data/jobs';
+import { OBLIVION, SCROLLS, SCROLL_READ_TICKS, SKILL_TO_JOB_XP, magicItemIcon } from '../data/jobs';
 import { addOpinion, friendsOf, rivalsOf, tickSocial } from './social';
 import { isRaider, recruitPrisoner } from './enemies';
 import { CARRY_KG, ITEM_BY_KEY, corpseStage, hasQuality, humanVariant, itemName } from '../data/items';
@@ -559,13 +559,17 @@ export function orderEquip(c: Colonist, w: World, itemIdx: number): void {
 /** 目覚めの種を飲んでからジョブを得るまでの tick */
 export const AWAKEN_TICKS = 500;
 
-/** ジョブを授けるアイテム（目覚めの種）を取りに行って使う（プレイヤーの指示） */
+/** 魔法のアイテム（目覚めの種・天職の書・魔法の巻物・忘却の雫）を使う時間（巻物は知識のレベルで短くなる） */
+export function magicItemTicks(c: Colonist, def: string): number {
+  return SCROLLS[def] ? Math.round(SCROLL_READ_TICKS / (1 + (c.skills.intellect?.level ?? 0) / 10)) : AWAKEN_TICKS;
+}
+
+/** 魔法のアイテムを取りに行って使う（プレイヤーの指示） */
 export function orderAwaken(c: Colonist, w: World, itemIdx: number): string | null {
   const s = w.items.get(itemIdx);
-  const job = s && JOB_SEEDS[s.def];
-  if (!job) return 'アイテムがありません';
+  if (!s || !isMagicItem(s.def)) return 'アイテムがありません';
   if (c.downed) return 'ダウン中です';
-  const why = cannotTakeJob(c, job);
+  const why = cannotUseMagicItem(c, s.def);
   if (why) return why;
   if (s.forbid) return '禁止されています';
   if (w.isReserved(`item:${itemIdx}`, c.id)) return 'ほかの住人が使おうとしています';
@@ -1486,27 +1490,26 @@ function runJob(c: Colonist, w: World, job: Job): Status {
     }
 
     case 'awaken': {
-      const job2 = JOB_SEEDS[job.def ?? ''];
-      if (!job2 || cannotTakeJob(c, job2)) return 'fail';
+      const def = job.def ?? '';
+      if (!isMagicItem(def) || cannotUseMagicItem(c, def)) return 'fail';
       const s = w.items.get(job.target);
-      if (!s || s.def !== job.def) return 'fail';
+      if (!s || s.def !== def) return 'fail';
       if (job.stage === 0) {
         const g = goto(c, w, job, job.target, false);
         if (g === 'fail') return 'fail';
         if (!g) return 'continue';
         job.stage = 1;
-        emote(c, w, job.def === 'magebook' ? '📕' : job.def === 'healbook' ? '📗' : job.def === 'naturebook' ? '📒' : job.def === 'enchantbook' ? '📙' : job.def === 'summonbook' ? '📓' : job.def === 'darkbook' ? '📔' : job.def === 'chronobook' ? '📘' : job.def === 'blastbook' ? '💥' : job.def === 'starbook' ? '🔭' : job.def === 'swordbook' ? '🗡' : job.def === 'heavybook' ? '🛡' : job.def === 'holybook' ? '⚜' : job.def === 'shadowbook' ? '🌑' : job.def === 'commandbook' ? '🚩' : job.def === 'redbook' ? '🎴' : job.def === 'lightbook' ? '🌠' : '🌱', 200);
+        emote(c, w, magicItemIcon(def), 200);
       }
-      // 種を手に取って、しばらく瞑想する（約12分）。中断されたら種は残る
-      job.workTotal = AWAKEN_TICKS;
+      // 手に取って、しばらく瞑想する（巻物は読む）。中断されたらアイテムは残る
+      const total = magicItemTicks(c, def);
+      job.workTotal = total;
       job.work++;
-      if (job.work < AWAKEN_TICKS) return 'continue';
+      if (job.work < total) return 'continue';
       w.takeItem(job.target, 1);
-      takeJob(c, w, job2);
-      c.magic!.mana = maxMana(c.magic);
-      w.notice(`✨ ${c.name}は魔法に目覚めた！（ジョブ「${JOB_BY_KEY[job2].name}」）`);
+      w.notice(useMagicItem(c, w, def));
       w.effects.push({ x1: c.x, y1: c.y, x2: c.x, y2: c.y, kind: 'spell', until: w.tick + 60, r: 1.2 });
-      emote(c, w, '✨', 240);
+      emote(c, w, def === OBLIVION ? '💧' : '✨', 240);
       return 'done';
     }
 
@@ -2067,7 +2070,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     deconstruct: '解体中', haul: '運搬中', sow: '種まき中', cook: '料理中',
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
-    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: 'ジョブを授かる（瞑想中）', claimBed: '自分のベッドを決めに行く', bedrest: c.job.stage >= 1 ? 'ベッドで休息中' : 'ベッドへ休みに行く', pickup: '拾いに行く', unload: '荷物を備蓄所へ下ろす', reinstall: '', uninstall: '撤去中（梱包）',
+    equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: '魔法のアイテムを使う（瞑想中）', claimBed: '自分のベッドを決めに行く', bedrest: c.job.stage >= 1 ? 'ベッドで休息中' : 'ベッドへ休みに行く', pickup: '拾いに行く', unload: '荷物を備蓄所へ下ろす', reinstall: '', uninstall: '撤去中（梱包）',
     hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;

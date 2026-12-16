@@ -7,8 +7,10 @@
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
 import {
-  CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, MAX_JOBS, MAX_JOB_LEVEL, OUTSIDER_JOB_CHANCE, OUTSIDER_JOB_LEVEL, OUTSIDER_MAGE_SHARE, OUTSIDER_HEALER_SHARE, OUTSIDER_DRUID_SHARE, OUTSIDER_ENCHANTER_SHARE, jobXpToNext,
+  AWAKEN_SEED, CAST_XP_BASE, CAST_XP_PER_MANA, SUSTAIN_XP_HOURS, JOB_BY_KEY, JOB_LEVEL_GROWTH, JOB_SEEDS, MAX_JOB_LEVEL, OBLIVION, OUTSIDER_CALLINGS, OUTSIDER_CALLING_CHANCE,
+  OUTSIDER_JOB_LEVEL, OUTSIDER_RACE_CHANCE, SCROLLS, isRaceJob, jobXpToNext, raceJobFor,
 } from '../data/jobs';
+import { ITEM_BY_KEY } from '../data/items';
 import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, orderEffect, armoredEffect, parryEffect, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
@@ -37,13 +39,15 @@ export interface SpellState {
   on?: boolean;
   /** オンのまま続いた tick（6時間ごとに使用回数+1） */
   onTicks?: number;
+  /** メモライズ（赤魔道士）で覚えた（天職を忘れると一緒に消える） */
+  memo?: boolean;
 }
 
 export interface MagicState {
   mana: number;
-  /** 今のジョブ（最大2つ） */
+  /** 今のジョブ（種族職と天職を1つずつまで。どちらかは JobDef.race で見分ける） */
   jobs: string[];
-  /** 一度就いたジョブのレベル（外しても残る） */
+  /** ジョブのレベル（忘却の雫で忘れた天職は消える） */
   levels: Record<string, { level: number; xp: number }>;
   /** 習得した魔法 */
   spells: Record<string, SpellState>;
@@ -80,6 +84,8 @@ export interface Mage {
   y: number;
   magic?: MagicState;
   emote: { text: string; until: number } | null;
+  /** 種族（目覚めの種で就く種族職を決める） */
+  species?: string;
 }
 
 /** 1分あたり → 1tick あたり */
@@ -159,30 +165,95 @@ export function boostOf(u: { magic?: MagicState }): BoostStats | null {
 
 // ---------- ジョブ ----------
 
-/** ジョブに就けない理由（就けるなら null） */
+/** 種族職（目覚めていなければ undefined） */
+export function raceJobIn(m: MagicState | undefined): string | undefined {
+  return m?.jobs.find(isRaceJob);
+}
+/** 天職（なければ undefined） */
+export function callingIn(m: MagicState | undefined): string | undefined {
+  return m?.jobs.find((j) => !isRaceJob(j));
+}
+
+/** ジョブに就けない理由（就けるなら null）。種族職と天職を1つずつまで */
 export function cannotTakeJob(u: Mage, job: string): string | null {
   if (!JOB_BY_KEY[job]) return '不明なジョブです';
   const m = u.magic;
   if (m?.jobs.includes(job)) return `すでに「${JOB_BY_KEY[job].name}」に就いています`;
-  if ((m?.jobs.length ?? 0) >= MAX_JOBS) return `ジョブは${MAX_JOBS}つまでです`;
+  if (isRaceJob(job) && raceJobIn(m)) return 'すでに目覚めています';
+  const cl = callingIn(m);
+  if (!isRaceJob(job) && cl) return `天職「${JOB_BY_KEY[cl].name}」を持っています（忘却の雫で忘れられます）`;
   return null;
 }
 
-/** ジョブに就く（前にも就いていたならそのレベルから）。そのレベルまでの魔法を覚える */
+/** ジョブに就く（記録にレベルがあればそこから）。そのレベルまでの魔法を覚える。種族職が先に並ぶ */
 export function takeJob(u: Mage, w: World | null, job: string): boolean {
   if (cannotTakeJob(u, job)) return false;
   const m = (u.magic ??= emptyMagic());
-  m.jobs.push(job);
+  if (isRaceJob(job)) m.jobs.unshift(job);
+  else m.jobs.push(job);
   m.levels[job] ??= { level: 1, xp: 0 };
   learnUpTo(u, w, job);
   return true;
 }
 
-/** ジョブを外す（レベルと習得した魔法は残る） */
-export function leaveJob(u: Mage, job: string): void {
+/** 魔法のアイテム（目覚めの種・天職の書・魔法の巻物・忘却の雫） */
+export function isMagicItem(def: string): boolean {
+  return def === AWAKEN_SEED || def === OBLIVION || !!JOB_SEEDS[def] || !!SCROLLS[def];
+}
+/** アイテムで就くジョブ（目覚めの種はその種族の種族職） */
+export function jobOfItem(u: Mage, def: string): string | undefined {
+  return def === AWAKEN_SEED ? raceJobFor(u.species) : JOB_SEEDS[def];
+}
+/** 魔法のアイテムを使えない理由（使えるなら null） */
+export function cannotUseMagicItem(u: Mage, def: string): string | null {
   const m = u.magic;
-  if (!m) return;
+  if (def === AWAKEN_SEED) return raceJobIn(m) ? 'すでに目覚めています' : null;
+  if (!isMagicItem(def)) return 'このアイテムは使えません';
+  if (!raceJobIn(m)) return '目覚めの種で魔法に目覚めてからでないと使えません';
+  if (def === OBLIVION) return callingIn(m) ? null : '忘れる天職がありません';
+  const sp = SCROLLS[def];
+  if (sp) return m!.spells[sp] ? `すでに「${SPELL_BY_KEY[sp].name}」を覚えています` : null;
+  return cannotTakeJob(u, JOB_SEEDS[def]);
+}
+/** 魔法のアイテムの効果（使える前提）。お知らせの文を返す */
+export function useMagicItem(u: Mage, w: World | null, def: string): string {
+  if (def === OBLIVION) {
+    const cl = callingIn(u.magic)!;
+    forgetCalling(u, w);
+    return `💧 ${u.name}は天職「${JOB_BY_KEY[cl].name}」を忘れた`;
+  }
+  const sp = SCROLLS[def];
+  if (sp) {
+    const d = SPELL_BY_KEY[sp];
+    u.magic!.spells[sp] = { uses: 0, ready: 0, auto: d.autoDefault };
+    w?.onLog(`✨ ${u.name}は魔法「${d.name}」を習得した！`);
+    return `📜 ${u.name}は${ITEM_BY_KEY[def].name}を読み、魔法「${d.name}」を覚えた！`;
+  }
+  const job = jobOfItem(u, def)!;
+  const first = !u.magic?.jobs.length;
+  takeJob(u, w, job);
+  if (first) u.magic!.mana = maxMana(u.magic);
+  return def === AWAKEN_SEED
+    ? `✨ ${u.name}は魔法に目覚めた！（種族職「${JOB_BY_KEY[job].name}」）`
+    : `✨ ${u.name}は天職「${JOB_BY_KEY[job].name}」に就いた！`;
+}
+
+/** 天職をレベルごと忘れる。その天職で覚えた魔法（メモライズで覚えた魔法も）と熟練度も消える */
+export function forgetCalling(u: Mage, w: World | null): void {
+  const m = u.magic;
+  const job = callingIn(m);
+  if (!m || !job) return;
+  const keep = new Set(Object.values(JOB_BY_KEY[raceJobIn(m) ?? '']?.spells ?? {}));
+  const drop = new Set(Object.values(JOB_BY_KEY[job].spells));
+  for (const [k, s] of Object.entries(m.spells)) if (s.memo) drop.add(k);
+  for (const k of drop) {
+    if (keep.has(k) || !m.spells[k]) continue;
+    if (m.spells[k].on) toggleSpell(u, w, k, false);
+    delete m.spells[k];
+  }
+  if (m.cast && !m.spells[m.cast.key]) delete m.cast;
   m.jobs = m.jobs.filter((j) => j !== job);
+  delete m.levels[job];
   m.mana = Math.min(m.mana, maxMana(m));
 }
 
@@ -453,20 +524,47 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   }
 }
 
-/** 襲撃者・訪問者: まれにジョブを持つ（レベルと、そのレベルまでの魔法つき。マナは満タン） */
-export function rollOutsiderMagic(rng: Rng, chance = OUTSIDER_JOB_CHANCE): MagicState | undefined {
-  if (rng.next() >= chance) return undefined;
-  const u: Mage = { id: 0, name: '', x: 0, y: 0, emote: null };
+/** 襲撃者・訪問者・旅人: まれに種族職に目覚めている（さらにまれに天職も）。レベルとそのレベルまでの魔法つき。マナは満タン */
+export function rollOutsiderMagic(rng: Rng, species: string | undefined, raceChance = OUTSIDER_RACE_CHANCE, callingChance = OUTSIDER_CALLING_CHANCE): MagicState | undefined {
   const r = rng.next();
-  const shares: [string, number][] = [['mage', OUTSIDER_MAGE_SHARE], ['healer', OUTSIDER_HEALER_SHARE], ['druid', OUTSIDER_DRUID_SHARE], ['enchanter', OUTSIDER_ENCHANTER_SHARE]];
-  let job = 'apprentice', acc = 0;
-  for (const [k, sh] of shares) if (r < (acc += sh)) { job = k; break; }
-  takeJob(u, null, job);
+  if (r >= raceChance + callingChance) return undefined;
+  const u: Mage = { id: 0, name: '', x: 0, y: 0, emote: null, species };
   const [lo, hi] = OUTSIDER_JOB_LEVEL;
-  u.magic!.levels[job].level = lo + rng.int(hi - lo + 1);
-  learnUpTo(u, null, job);
+  const add = (job: string) => {
+    takeJob(u, null, job);
+    u.magic!.levels[job].level = lo + rng.int(hi - lo + 1);
+    learnUpTo(u, null, job);
+  };
+  add(raceJobFor(species));
+  if (r < callingChance) {
+    const total = OUTSIDER_CALLINGS.reduce((t, [, n]) => t + n, 0);
+    let x = rng.next() * total;
+    const job = OUTSIDER_CALLINGS.find(([, n]) => (x -= n) < 0)?.[0] ?? OUTSIDER_CALLINGS[0][0];
+    add(job);
+  }
   u.magic!.mana = maxMana(u.magic);
   return u.magic;
+}
+
+/**
+ * v53以前のセーブ: ジョブの組み替え（ユーザー決定の手順）。
+ * 1つ目のジョブを同じレベルの種族職に置き換え、2つ目はそのまま天職に。見習いは消す（2つ目が見習いならその枠は空）。
+ * 見習いで覚えた魔法は汎用魔法として残る（spells はそのまま）
+ */
+export function migrateRaceJobs(m: MagicState, species: string | undefined): void {
+  const levels = (m.levels ??= {});
+  const [first, second] = m.jobs ?? [];
+  const jobs: string[] = [];
+  if (first) {
+    const race = raceJobFor(species);
+    levels[race] = { ...(levels[first] ?? { level: 1, xp: 0 }) };
+    if (first !== race) delete levels[first];
+    jobs.push(race);
+  }
+  if (second && second !== 'apprentice' && JOB_BY_KEY[second] && !isRaceJob(second)) jobs.push(second);
+  delete levels.apprentice;
+  m.jobs = jobs;
+  m.mana = Math.min(m.mana ?? 0, maxMana(m));
 }
 
 /** ロード時に欠けた項目を補う */
@@ -476,6 +574,7 @@ export function normalizeMagic(m: MagicState | undefined): MagicState | undefine
   m.jobs ??= [];
   m.levels ??= {};
   m.spells ??= {};
+  m.jobs = m.jobs.filter((j) => JOB_BY_KEY[j]);
   for (const j of m.jobs) {
     m.levels[j] ??= { level: 1, xp: 0 };
     // 後から足された魔法（例: 癒術士 Lv40 のリザレクション）を、レベルが届いていれば覚える

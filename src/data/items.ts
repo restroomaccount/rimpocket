@@ -101,8 +101,17 @@ export const ITEMS: ItemDef[] = [
   { key: 'gold', name: 'ゴールド', group: 'material', store: 'mineral', color: 0xe8c040, stackMax: 500, mass: 1.6 },
   { key: 'adamant', name: 'アダマン', group: 'material', store: 'mineral', color: 0x585a6c, stackMax: 500, mass: 2 },
   { key: 'prosthetic', name: '魔導義肢', group: 'material', store: 'medical', color: 0xb48cff, stackMax: 50, mass: 2 },
-  // 目覚めの種: 住人が使うとジョブ「見習い」に就く（src/data/jobs.ts の JOB_SEEDS）
+  // 目覚めの種: 住人が使うと魔法に目覚め、その種族の種族職に就く（src/data/jobs.ts の RACE_JOBS）
   { key: 'awakenseed', name: '目覚めの種', group: 'material', store: 'medical', color: 0xc8a0ff, stackMax: 50, mass: 0.1 },
+  // 魔法の巻物: 目覚めた住人が読むと汎用魔法を1つ覚える（src/data/jobs.ts の SCROLLS）
+  { key: 'scroll_focus', name: '集中持続の巻物', group: 'material', store: 'medical', color: 0x6a9ae8, stackMax: 10, mass: 0.2 },
+  { key: 'scroll_clean', name: 'クリーニングの巻物', group: 'material', store: 'medical', color: 0x6ac8d8, stackMax: 10, mass: 0.2 },
+  { key: 'scroll_boost', name: '身体強化の巻物', group: 'material', store: 'medical', color: 0xe88a4a, stackMax: 10, mass: 0.2 },
+  { key: 'scroll_bullet', name: 'マナバレットの巻物', group: 'material', store: 'medical', color: 0x9a6ae8, stackMax: 10, mass: 0.2 },
+  { key: 'scroll_blink', name: 'ブリンクの巻物', group: 'material', store: 'medical', color: 0x4ad8b8, stackMax: 10, mass: 0.2 },
+  { key: 'scroll_hyper', name: '超集中の巻物', group: 'material', store: 'medical', color: 0xe8c84a, stackMax: 10, mass: 0.2 },
+  // 忘却の雫: 使うと天職をレベルごと忘れる。作れない（行商人がまれに売る・頼みごとのお礼）
+  { key: 'oblivion', name: '忘却の雫', group: 'material', store: 'medical', color: 0x8ab8e8, stackMax: 10, mass: 0.1 },
   // 魔導士の書: 使うとジョブ「魔導士」に就く。作れない（行商人から買うか、頼みごとのお礼でもらう）
   { key: 'magebook', name: '魔導士の書', group: 'material', store: 'medical', color: 0xc8486a, stackMax: 10, mass: 1 },
   { key: 'healbook', name: '癒術士の書', group: 'material', store: 'medical', color: 0x3aa878, stackMax: 10, mass: 1 },

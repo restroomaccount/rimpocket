@@ -1,6 +1,8 @@
 import { ENEMY_BY_KEY } from '../data/enemies';
-import { addJobXp, maxMana, nextProfUses, takeJob } from '../sim/magic';
-import { MAX_JOB_LEVEL, jobXpToNext } from '../data/jobs';
+import { addJobXp, callingIn, forgetCalling, maxMana, nextProfUses, raceJobIn, takeJob, type MagicState } from '../sim/magic';
+import { GENERIC_SPELLS, JOBS, JOB_BOOKS, MAX_JOB_LEVEL, OBLIVION, SCROLLS, jobXpToNext, raceJobFor } from '../data/jobs';
+import { SPELL_BY_KEY } from '../data/spells';
+import { ITEM_BY_KEY } from '../data/items';
 import type { Colonist } from '../sim/types';
 import type { Game } from '../game';
 import { DEBUG_SPEEDS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
@@ -62,6 +64,13 @@ export function DebugTab({ game }: { game: Game }) {
       need -= c.magic!.levels[j].xp;
       addJobXp({ ...c, magic: { ...c.magic!, jobs: [j] } } as Colonist, w, need);
     }
+  };
+  /** 天職に就かせる（目覚めていなければ種族職にも、天職があれば忘れさせてから） */
+  const debugCalling = (c: Colonist, job: string) => {
+    if (!raceJobIn(c.magic)) takeJob(c, w, raceJobFor(c.species));
+    if (callingIn(c.magic) === job) return;
+    forgetCalling(c, w);
+    takeJob(c, w, job);
   };
   const profUp = (c: Colonist) => {
     for (const [k, s] of Object.entries(c.magic?.spells ?? {})) {
@@ -222,45 +231,24 @@ export function DebugTab({ game }: { game: Game }) {
       </div>
       <h3>魔法・ジョブ <span class="muted small">（選択中の住人。選んでいなければ全員）</span></h3>
       <div class="tools">
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'apprentice')), '見習いに就かせました')}>見習いに就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'mage')), '魔導士に就かせました')}>魔導士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'healer')), '癒術士に就かせました')}>癒術士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'druid')), '自然術士に就かせました')}>自然術士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'enchanter')), '付与術士に就かせました')}>付与術士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'summoner')), '召喚士に就かせました')}>召喚士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'necromancer')), '闇魔導士に就かせました')}>闇魔導士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'chrono')), '時空術士に就かせました')}>時空術士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'blaster')), '爆裂魔導士に就かせました')}>爆裂魔導士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'astrologer')), '占星術士に就かせました')}>占星術士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'swordmage')), '魔剣士に就かせました')}>魔剣士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'heavy')), '魔導重装に就かせました')}>魔導重装に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'paladin')), '聖騎士に就かせました')}>聖騎士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'shadow')), '潜影兵に就かせました')}>潜影兵に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'commander')), '指揮官に就かせました')}>指揮官に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'redmage')), '赤魔道士に就かせました')}>赤魔道士に就く</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, 'blade')), '閃刀鬼に就かせました')}>閃刀鬼に就く</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => takeJob(c, w, raceJobFor(c.species))), '種族職に目覚めさせました')}>目覚める（種族職）</button>
+        {JOBS.map((j) => (
+          <button class="tool" onClick={act(() => mages().forEach((c) => debugCalling(c, j.key)), `${j.name}に就かせました`)}>{j.name}に就く</button>
+        ))}
+        <button class="tool" onClick={act(() => mages().forEach((c) => forgetCalling(c, w)), '天職を忘れさせました')}>天職を忘れる</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => GENERIC_SPELLS.forEach((k) => c.magic && (c.magic.spells[k] ??= { uses: 0, ready: 0, auto: SPELL_BY_KEY[k].autoDefault }))), '汎用魔法を全部覚えさせました')}>汎用魔法を全部</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => profUp(c)), '魔法の熟練度+1')}>熟練度+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => Object.values(c.magic?.spells ?? {}).forEach((s) => (s.ready = 0))), '魔法の間隔をリセットしました')}>間隔リセット</button>
         <button class="tool" onClick={() => give({ awakenseed: 2 }, '目覚めの種')}>目覚めの種</button>
-        <button class="tool" onClick={() => give({ magebook: 1 }, '魔導士の書')}>魔導士の書</button>
-        <button class="tool" onClick={() => give({ healbook: 1 }, '癒術士の書')}>癒術士の書</button>
-        <button class="tool" onClick={() => give({ naturebook: 1 }, '自然術士の書')}>自然術士の書</button>
-        <button class="tool" onClick={() => give({ enchantbook: 1 }, '付与術士の書')}>付与術士の書</button>
-        <button class="tool" onClick={() => give({ summonbook: 1 }, '召喚士の書')}>召喚士の書</button>
-        <button class="tool" onClick={() => give({ darkbook: 1 }, '闇魔導士の書')}>闇魔導士の書</button>
-        <button class="tool" onClick={() => give({ chronobook: 1 }, '時空術士の書')}>時空術士の書</button>
-        <button class="tool" onClick={() => give({ blastbook: 1 }, '爆裂魔導士の書')}>爆裂魔導士の書</button>
-        <button class="tool" onClick={() => give({ starbook: 1 }, '占星術士の書')}>占星術士の書</button>
-        <button class="tool" onClick={() => give({ swordbook: 1 }, '魔剣士の書')}>魔剣士の書</button>
-        <button class="tool" onClick={() => give({ heavybook: 1 }, '魔導重装の書')}>魔導重装の書</button>
-        <button class="tool" onClick={() => give({ holybook: 1 }, '聖騎士の書')}>聖騎士の書</button>
-        <button class="tool" onClick={() => give({ shadowbook: 1 }, '潜影兵の書')}>潜影兵の書</button>
-        <button class="tool" onClick={() => give({ commandbook: 1 }, '指揮官の書')}>指揮官の書</button>
-        <button class="tool" onClick={() => give({ redbook: 1 }, '赤魔道士の書')}>赤魔道士の書</button>
-        <button class="tool" onClick={() => give({ lightbook: 1 }, '閃刀鬼の書')}>閃刀鬼の書</button>
+        {JOB_BOOKS.map((b) => (
+          <button class="tool" onClick={() => give({ [b]: 1 }, ITEM_BY_KEY[b].name)}>{ITEM_BY_KEY[b].name}</button>
+        ))}
+        {[...Object.keys(SCROLLS), OBLIVION].map((b) => (
+          <button class="tool" onClick={() => give({ [b]: 1 }, ITEM_BY_KEY[b].name)}>{ITEM_BY_KEY[b].name}</button>
+        ))}
         <button
           class="tool"
           onClick={act(() => {
@@ -299,9 +287,11 @@ export function DebugTab({ game }: { game: Game }) {
             // 人型の襲撃者を全員、魔導士 Lv40（全部の魔法・マナ満タン）にする
             for (const e of w.enemies) {
               if (e.state !== 'raid' || !ENEMY_BY_KEY[e.def].humanoid) continue;
-              const m = (e.magic = { mana: 0, jobs: [], levels: { mage: { level: 40, xp: 0 }, apprentice: { level: 40, xp: 0 } }, spells: {} });
+              const race = raceJobFor(e.species);
+              const m: MagicState = (e.magic = { mana: 0, jobs: [], levels: { mage: { level: 40, xp: 0 }, [race]: { level: 40, xp: 0 } }, spells: {} });
+              takeJob(e, null, race);
               takeJob(e, null, 'mage');
-              takeJob(e, null, 'apprentice');
+              for (const k of GENERIC_SPELLS) m.spells[k] = { uses: 0, ready: 0, auto: SPELL_BY_KEY[k].autoDefault };
               m.mana = maxMana(m);
             }
           }, '襲撃者を魔導士にしました')}

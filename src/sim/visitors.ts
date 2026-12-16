@@ -166,7 +166,7 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
     v.food = 0.55 + 0.45 * idRand(w, v.id, 'food');
     v.rest = dayRest(w, v.id);
     if (k > 0) v.leaderId = people[0].id;
-    const magic = rollOutsiderMagic(w.rng);
+    const magic = rollOutsiderMagic(w.rng, v.species);
     if (magic) v.magic = magic;
     people.push(v);
     w.visitors.push(v);

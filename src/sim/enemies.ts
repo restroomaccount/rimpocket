@@ -182,7 +182,7 @@ export function spawnRaid(w: World, typeKey?: string, size?: number, points?: nu
     if (def.humanoid) {
       const e = ne;
       invAdd(e, { def: RAIDER_FOOD, count: 1 + (e.id % 2) }); // 道中の食料 1〜2食（倒せば落とす）
-      const magic = rollOutsiderMagic(w.rng);
+      const magic = rollOutsiderMagic(w.rng, e.species);
       if (magic) {
         e.magic = magic;
         if (magic.spells.boost) toggleSpell(e, null, 'boost', true);

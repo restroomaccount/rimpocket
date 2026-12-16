@@ -4216,39 +4216,53 @@ describe('牧草', () => {
   });
 });
 
-import { addJobXp, boostOf, castSpell, cannotCast, leaveJob, manaRegen, maxMana, profOf, takeJob, toggleSpell, PER_MIN_TO_TICK } from '../src/sim/magic';
-import { JOB_BY_KEY, jobXpToNext } from '../src/data/jobs';
+import { addJobXp, boostOf, callingIn, castSpell, cannotCast, cannotUseMagicItem, forgetCalling, manaRegen, maxMana, migrateRaceJobs, profOf, raceJobIn, rollOutsiderMagic, takeJob, toggleSpell, PER_MIN_TO_TICK, type MagicState } from '../src/sim/magic';
+import { GENERIC_SPELLS, JOB_BY_KEY, RACE_JOBS, SCROLLS, jobXpToNext, raceJobFor } from '../src/data/jobs';
 import { SPELL_BY_KEY, MAX_PROF, cleanEffect } from '../src/data/spells';
 import { carryKg, orderAwaken } from '../src/sim/colonist';
 import { RECIPES } from '../src/data/recipes';
 
 
-/** 見習いの累計のジョブ経験値 */
+/** 種族職に目覚めさせ、汎用魔法（もとの見習いの魔法）を全部覚えさせる。種族はヒューマン（霊長者 マナ30・回復0.05） */
+const awaken = (c: Colonist, w: World, species = 'human') => {
+  c.species = species;
+  takeJob(c, w, raceJobFor(species));
+  for (const k of GENERIC_SPELLS) c.magic!.spells[k] = { uses: 0, ready: 0, auto: SPELL_BY_KEY[k].autoDefault };
+};
+/** 種族職の累計のジョブ経験値 */
 const totalJobXp = (c: Colonist) => {
-  const st = c.magic!.levels.apprentice;
+  const st = c.magic!.levels[raceJobIn(c.magic)!];
   let t = st.xp;
   for (let l = 1; l < st.level; l++) t += jobXpToNext(l);
   return t;
 };
 
 describe('魔法とジョブ', () => {
-  it('はじめはジョブなし・マナ0。見習いに就くと Lv1 で集中持続を覚え、最大マナ30', () => {
+  it('はじめはジョブなし・マナ0。種族職に就くと Lv1・種族ごとのマナ（霊長者は最大マナ30）', () => {
     const w = World.create(21);
     const c = w.colonists[0];
+    c.species = 'human';
     expect(c.magic).toBeUndefined();
     expect(maxMana(c.magic)).toBe(0);
-    expect(takeJob(c, w, 'apprentice')).toBe(true);
-    expect(c.magic!.levels.apprentice.level).toBe(1);
-    expect(Object.keys(c.magic!.spells)).toEqual(['focus']);
+    expect(takeJob(c, w, 'r_human')).toBe(true);
+    expect(c.magic!.levels.r_human.level).toBe(1);
+    expect(c.magic!.spells).toEqual({});
     expect(maxMana(c.magic)).toBe(30);
     expect(manaRegen(c.magic, w.tick)).toBeCloseTo(0.05);
-    expect(takeJob(c, w, 'apprentice')).toBe(false); // 同じジョブは重ねない
+    expect(takeJob(c, w, 'r_human')).toBe(false); // 同じジョブは重ねない
+    expect(takeJob(c, w, 'r_neko')).toBe(false); // 種族職は1つ
+    expect(takeJob(c, w, 'mage')).toBe(true);
+    expect(takeJob(c, w, 'healer')).toBe(false); // 天職は1つ
+    expect(c.magic!.jobs).toEqual(['r_human', 'mage']);
+    // 全10種族に種族職がある
+    expect(RACE_JOBS.length).toBe(10);
+    for (const sp of ['human', 'neko', 'kitsune', 'usagi', 'inu', 'nezumi', 'elf', 'majin', 'moyo', 'ryujin']) expect(JOB_BY_KEY[raceJobFor(sp)].race).toBe(sp);
   });
 
   it('マナは20分で1回復し、上限で止まる', () => {
     const w = noTraits(World.create(22));
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     c.magic!.spells.focus.auto = false;
     c.magic!.mana = 0;
     run(w, Math.round(TICKS_PER_DAY / 1440 * 200)); // 200分
@@ -4259,54 +4273,128 @@ describe('魔法とジョブ', () => {
     expect(c.magic!.mana).toBe(30);
   });
 
-  it('スキル経験値がジョブにも入り、Lv5 で身体強化・Lv10 でクリーニングを覚える。最大マナはLvごとに2%', () => {
+  it('スキル経験値がジョブにも入り、レベルが上がる。最大マナはLvごとに2%', () => {
     const w = World.create(23);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     let need = 0;
     for (let l = 1; l < 5; l++) need += jobXpToNext(l);
     addJobXp(c, w, need - 1);
-    expect(c.magic!.levels.apprentice.level).toBe(4);
-    expect(c.magic!.spells.boost).toBeUndefined();
+    expect(c.magic!.levels.r_human.level).toBe(4);
     gainXp(c, w, 'construction', 100);
-    expect(c.magic!.levels.apprentice.level).toBeGreaterThanOrEqual(5);
-    expect(c.magic!.spells.boost).toBeDefined();
-    for (let l = c.magic!.levels.apprentice.level; l < 10; l++) addJobXp(c, w, jobXpToNext(l));
-    expect(c.magic!.levels.apprentice.level).toBe(10);
-    expect(c.magic!.spells.clean).toBeDefined();
+    expect(c.magic!.levels.r_human.level).toBeGreaterThanOrEqual(5);
+    for (let l = c.magic!.levels.r_human.level; l < 10; l++) addJobXp(c, w, jobXpToNext(l));
+    expect(c.magic!.levels.r_human.level).toBe(10);
     expect(maxMana(c.magic)).toBeCloseTo(30 * 1.18);
     // スキル経験値の1割がジョブに入る（スキルが最大でも）
     c.skills.mining.level = 5;
     c.skills.mining.xp = 0;
-    const xp = c.magic!.levels.apprentice.xp;
+    const xp = c.magic!.levels.r_human.xp;
     gainXp(c, w, 'mining', 50);
-    expect(c.magic!.levels.apprentice.xp - xp).toBeCloseTo(c.skills.mining.xp * 0.1);
+    expect(c.magic!.levels.r_human.xp - xp).toBeCloseTo(c.skills.mining.xp * 0.1);
     c.skills.mining.level = 20;
-    const xp2 = c.magic!.levels.apprentice.xp;
+    const xp2 = c.magic!.levels.r_human.xp;
     gainXp(c, w, 'mining', 50);
-    expect(c.magic!.levels.apprentice.xp).toBeGreaterThan(xp2);
+    expect(c.magic!.levels.r_human.xp).toBeGreaterThan(xp2);
   });
 
-  it('ジョブを外しても魔法とレベルは残り、ジョブは2つまで', () => {
+  it('忘却の雫: 天職をレベルごと忘れ、その天職の魔法（メモライズの魔法も）と熟練度も消える。種族職と汎用魔法は残る', () => {
     const w = World.create(24);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
-    addJobXp(c, w, 100000);
-    leaveJob(c, 'apprentice');
-    expect(c.magic!.jobs).toEqual([]);
-    expect(c.magic!.spells.clean).toBeDefined();
-    expect(maxMana(c.magic)).toBe(0);
-    const lv = c.magic!.levels.apprentice.level;
-    takeJob(c, w, 'apprentice');
-    expect(c.magic!.levels.apprentice.level).toBe(lv);
-    c.magic!.jobs.push('dummy');
-    expect(takeJob(c, w, 'apprentice')).toBe(false);
+    awaken(c, w);
+    c.magic!.levels.mage = { level: 20, xp: 5 };
+    takeJob(c, w, 'mage');
+    c.magic!.spells.ignite.uses = 50;
+    c.magic!.spells.heal = { uses: 3, ready: 0, auto: true, memo: true };
+    expect(callingIn(c.magic)).toBe('mage');
+    expect(cannotUseMagicItem(c, 'healbook')).toMatch(/天職/);
+    expect(cannotUseMagicItem(c, 'oblivion')).toBeNull();
+    forgetCalling(c, w);
+    expect(c.magic!.jobs).toEqual(['r_human']);
+    expect(c.magic!.levels.mage).toBeUndefined();
+    expect(c.magic!.spells.ignite).toBeUndefined();
+    expect(c.magic!.spells.heal).toBeUndefined();
+    expect(c.magic!.spells.focus).toBeDefined();
+    expect(maxMana(c.magic)).toBe(30);
+    expect(cannotUseMagicItem(c, 'oblivion')).toMatch(/天職がありません/);
+    // 読み直すと Lv1 から
+    takeJob(c, w, 'mage');
+    expect(c.magic!.levels.mage.level).toBe(1);
+  });
+
+  it('目覚める前は天職の書・巻物・忘却の雫を使えない。巻物は覚えていない汎用魔法だけ', () => {
+    const w = World.create(34);
+    const c = w.colonists[0];
+    for (const d of ['magebook', 'scroll_focus', 'oblivion']) expect(cannotUseMagicItem(c, d)).toMatch(/目覚め/);
+    expect(cannotUseMagicItem(c, 'awakenseed')).toBeNull();
+    c.species = 'kitsune';
+    takeJob(c, w, raceJobFor(c.species));
+    expect(c.magic!.jobs).toEqual(['r_kitsune']);
+    expect(cannotUseMagicItem(c, 'awakenseed')).toMatch(/すでに目覚めて/);
+    expect(cannotUseMagicItem(c, 'magebook')).toBeNull();
+    expect(cannotUseMagicItem(c, 'scroll_focus')).toBeNull();
+    expect(Object.values(SCROLLS).sort()).toEqual([...GENERIC_SPELLS].sort());
+    w.dropItem(c.x + 1, c.y, 'scroll_focus', 1);
+    const i = [...w.items.entries()].find(([, s]) => s.def === 'scroll_focus')![0];
+    c.skills.intellect.level = 10;
+    expect(orderAwaken(c, w, i)).toBeNull();
+    run(w, 1400); // 知識Lv10 で 2500÷2 tick
+    expect(c.magic!.spells.focus).toBeDefined();
+    expect(w.items.get(i)).toBeUndefined();
+    expect(cannotUseMagicItem(c, 'scroll_focus')).toMatch(/すでに/);
+    // 初級の巻物は研究「魔導書写」で布＋液化マナから作れる
+    const r = RECIPES.find((x) => x.key === 'scroll_clean')!;
+    expect(r.research).toBe('scribing');
+    expect(r.ingredients).toEqual({ '@cloth': 10, liquidmana: 30 });
+    expect(RES.scribing.requires).toEqual(['awakening']);
+  });
+
+  it('外から来る人は 3% で種族職だけ、2% で種族職＋天職', () => {
+    let race = 0, both = 0, other = 0;
+    const rng = new Rng(7);
+    for (let k = 0; k < 20000; k++) {
+      const m = rollOutsiderMagic(rng, 'usagi');
+      if (!m) continue;
+      if (m.jobs[0] !== 'r_usagi') other++;
+      if (m.jobs.length === 2) both++;
+      else race++;
+      expect(m.mana).toBeCloseTo(maxMana(m));
+    }
+    expect(other).toBe(0);
+    expect(race / 20000).toBeGreaterThan(0.024);
+    expect(race / 20000).toBeLessThan(0.036);
+    expect(both / 20000).toBeGreaterThan(0.015);
+    expect(both / 20000).toBeLessThan(0.025);
+  });
+
+  it('v53以前のセーブ: 1つ目のジョブは同じレベルの種族職、2つ目は天職に。見習いは消え、見習いの魔法は残る', () => {
+    const m1: MagicState = { mana: 99, jobs: ['apprentice', 'mage'], levels: { apprentice: { level: 12, xp: 3 }, mage: { level: 7, xp: 1 } }, spells: { focus: { uses: 1, ready: 0, auto: true }, ignite: { uses: 0, ready: 0, auto: true } } };
+    migrateRaceJobs(m1, 'neko');
+    expect(m1.jobs).toEqual(['r_neko', 'mage']);
+    expect(m1.levels).toEqual({ r_neko: { level: 12, xp: 3 }, mage: { level: 7, xp: 1 } });
+    expect(Object.keys(m1.spells)).toEqual(['focus', 'ignite']);
+    expect(m1.mana).toBeCloseTo(maxMana(m1));
+    const m2: MagicState = { mana: 0, jobs: ['mage', 'apprentice'], levels: { mage: { level: 30, xp: 0 }, apprentice: { level: 5, xp: 0 } }, spells: {} };
+    migrateRaceJobs(m2, 'inu');
+    expect(m2.jobs).toEqual(['r_inu']);
+    expect(m2.levels).toEqual({ r_inu: { level: 30, xp: 0 } });
+    // セーブ全体から: 住人
+    const w = World.create(35);
+    const c = w.colonists[0];
+    c.species = 'usagi';
+    const d = JSON.parse(JSON.stringify(w.serialize()));
+    d.version = 53;
+    d.colonists[0].magic = { mana: 10, jobs: ['healer'], levels: { healer: { level: 9, xp: 0 } }, spells: { heal: { uses: 2, ready: 0, auto: true } } };
+    const w2 = World.deserialize(d);
+    expect(w2.colonists[0].magic!.jobs).toEqual(['r_usagi']);
+    expect(w2.colonists[0].magic!.levels.r_usagi.level).toBe(9);
+    expect(w2.colonists[0].magic!.spells.heal).toBeDefined();
   });
 
   it('集中持続: マナ5で24時間 回復+0.05、72時間は使えない。魔法でジョブ経験値', () => {
     const w = World.create(25);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     c.magic!.mana = 30;
     const xp = totalJobXp(c);
     expect(castSpell(c, w, 'focus')).toBe(true);
@@ -4322,7 +4410,7 @@ describe('魔法とジョブ', () => {
   it('集中持続の経験値は持続時間に比例（熟練度10の54時間なら×2.25）', () => {
     const w = World.create(33);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     c.magic!.spells.focus.uses = 1e6;
     c.magic!.mana = 30;
     const xp = totalJobXp(c);
@@ -4333,7 +4421,7 @@ describe('魔法とジョブ', () => {
   it('集中持続は自動で使う', () => {
     const w = World.create(26);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     c.magic!.mana = 10;
     run(w, 400); // 詠唱3秒
     expect(c.magic!.spells.focus.uses).toBe(1);
@@ -4343,15 +4431,14 @@ describe('魔法とジョブ', () => {
   it('身体強化: オンで最大マナ−30・被ダメ−20%・近接+20%・運搬+10kg・移動速度アップ', () => {
     const w = noTraits(World.create(27));
     const c = w.colonists[0];
-    c.species = 'kitsune'; // 種族の体質で被ダメが変わらないように
-    takeJob(c, w, 'apprentice');
+    awaken(c, w, 'kitsune'); // 種族の体質で被ダメが変わらないように
     addJobXp(c, w, 6000);
     c.gear.weapon = { def: 'sword', q: 0, stuff: 'wood' };
     const before = statsOf(c), kg = carryKg(c);
-    c.magic!.mana = 30;
+    c.magic!.mana = 45;
     expect(castSpell(c, w, 'boost')).toBe(true);
     expect(boostOf(c)).not.toBeNull();
-    expect(maxMana(c.magic)).toBeCloseTo(Math.max(0, 30 * (1 + 0.02 * (c.magic!.levels.apprentice.level - 1)) - 30));
+    expect(maxMana(c.magic)).toBeCloseTo(Math.max(0, 45 * (1 + 0.02 * (c.magic!.levels.r_kitsune.level - 1)) - 30));
     expect(c.magic!.mana).toBeLessThanOrEqual(maxMana(c.magic));
     const after = statsOf(c);
     expect(after.damage / before.damage).toBeCloseTo(1.2);
@@ -4368,16 +4455,16 @@ describe('魔法とジョブ', () => {
     expect(boostOf(c)).toBeNull();
     expect(c.magic!.spells.boost.uses).toBe(1);
     // 付け外しを連打しても、経験値と使用回数は6時間に1回まで
-    const xp1 = c.magic!.levels.apprentice.xp;
+    const xp1 = c.magic!.levels.r_kitsune.xp;
     for (let k = 0; k < 5; k++) toggleSpell(c, w, 'boost', true), toggleSpell(c, w, 'boost', false);
     expect(c.magic!.spells.boost.uses).toBe(1);
-    expect(c.magic!.levels.apprentice.xp).toBe(xp1);
+    expect(c.magic!.levels.r_kitsune.xp).toBe(xp1);
   });
 
   it('身体強化はオンのまま6時間ごとに使用回数+1', () => {
     const w = World.create(28);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     addJobXp(c, w, 6000);
     toggleSpell(c, w, 'boost', true);
     const xp0 = totalJobXp(c);
@@ -4390,7 +4477,7 @@ describe('魔法とジョブ', () => {
   it('クリーニング: マナ10で3×3の汚れを落とし、3時間は使えない', () => {
     const w = World.create(29);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     addJobXp(c, w, 20000);
     c.magic!.mana = 30;
     for (let dx = -2; dx <= 2; dx++) w.addFilth(w.idx(c.x + dx, c.y), 'dirt', 3);
@@ -4406,7 +4493,7 @@ describe('魔法とジョブ', () => {
   it('熟練度は使用回数で最大Lv10まで上がり、効果・範囲・間隔が良くなる', () => {
     const w = World.create(30);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     addJobXp(c, w, 20000);
     expect(MAX_PROF).toBe(10);
     for (const k of ['focus', 'boost', 'clean']) expect(SPELL_BY_KEY[k].profUses.length).toBe(10);
@@ -4423,31 +4510,31 @@ describe('魔法とジョブ', () => {
     expect(c.magic!.spells.clean.ready - w.tick).toBeLessThan(TICKS_PER_HOUR * 3);
   });
 
-  it('目覚めの種: 研究「魔力の目覚め」でマナベリーから作れ、使うと見習いに就く', () => {
+  it('目覚めの種: 研究「魔力の目覚め」でマナベリーから作れ、使うとその種族の種族職に就く', () => {
     expect(RES.awakening.requires).toEqual(['manacrop']);
     const r = RECIPES.find((x) => x.key === 'awakenseed')!;
     expect(r.research).toBe('awakening');
     expect(r.ingredients).toEqual({ manaberry: 200 });
     const w = World.create(31);
     const c = w.colonists[0];
+    c.species = 'majin';
     w.dropItem(c.x + 1, c.y, 'awakenseed', 1);
     const i = [...w.items.entries()].find(([, s]) => s.def === 'awakenseed')![0];
     expect(orderAwaken(c, w, i)).toBeNull();
     run(w, 1200);
-    expect(c.magic?.jobs).toEqual(['apprentice']);
+    expect(c.magic?.jobs).toEqual(['r_majin']);
     expect(w.items.get(i)).toBeUndefined();
-    expect(c.magic!.mana).toBeGreaterThan(20);
-    // ジョブが2つなら使えない
-    c.magic!.jobs = ['x', 'y'];
+    expect(c.magic!.mana).toBeCloseTo(50);
+    // 目覚めていれば使えない
     w.dropItem(c.x + 1, c.y, 'awakenseed', 1);
     const j = [...w.items.entries()].find(([, s]) => s.def === 'awakenseed')![0];
-    expect(orderAwaken(c, w, j)).toMatch(/2つまで/);
+    expect(orderAwaken(c, w, j)).toMatch(/すでに目覚めて/);
   });
 
   it('マナはセーブ・ロードで引き継がれる', () => {
     const w = World.create(32);
     const c = w.colonists[0];
-    takeJob(c, w, 'apprentice');
+    awaken(c, w);
     c.magic!.mana = 12.5;
     const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
     expect(w2.colonists[0].magic).toEqual(c.magic);
@@ -4456,7 +4543,8 @@ describe('魔法とジョブ', () => {
 
   it('PER_MIN_TO_TICK と JOB の定義', () => {
     expect(PER_MIN_TO_TICK * TICKS_PER_DAY).toBe(1440);
-    expect(JOB_BY_KEY.apprentice.spells).toEqual({ 1: 'focus', 5: 'boost', 10: 'clean', 15: 'bullet', 20: 'blink', 30: 'hyper' });
+    expect(JOB_BY_KEY.apprentice).toBeUndefined();
+    expect(GENERIC_SPELLS).toEqual(['focus', 'clean', 'boost', 'bullet', 'blink', 'hyper']);
     expect(JOB_BY_KEY.mage.spells).toEqual({ 1: 'ignite', 8: 'freeze', 16: 'lightning', 24: 'chain', 32: 'prism' });
   });
 });
@@ -4467,12 +4555,12 @@ import { castTicks, freezeEffect, igniteEffect, SPELLS } from '../src/data/spell
 import { REQUEST_BOOK_CHANCE } from '../src/sim/events';
 import { FACTION_BY_KEY as FACTIONS_BY_KEY, STOCK_CHANCE } from '../src/data/factions';
 
-/** 魔導士＋見習い（どちらも Lv40 = 全部の魔法）・マナ満タン・特性なし・ほかの住人と敵から離す */
+/** 霊長者＋魔導士（どちらも Lv40）＋汎用魔法 = 全部の魔法・マナ満タン・特性なし・ほかの住人と敵から離す */
 const archmage = (seed: number) => {
   const w = noTraits(World.create(seed));
   const c = w.colonists[0];
-  c.magic = { mana: 0, jobs: [], levels: { apprentice: { level: 40, xp: 0 }, mage: { level: 40, xp: 0 } }, spells: {} };
-  takeJob(c, w, 'apprentice');
+  c.magic = { mana: 0, jobs: [], levels: { r_human: { level: 40, xp: 0 }, mage: { level: 40, xp: 0 } }, spells: {} };
+  awaken(c, w);
   takeJob(c, w, 'mage');
   c.magic.mana = maxMana(c.magic);
   for (const s of Object.values(c.magic.spells)) s.auto = false;
@@ -4660,9 +4748,11 @@ describe('魔法とジョブ（その2: 狙う魔法・魔導士）', () => {
     const c = w.colonists[0];
     w.dropItem(c.x + 1, c.y, 'magebook', 1);
     const i = [...w.items.entries()].find(([, s]) => s.def === 'magebook')![0];
+    expect(orderAwaken(c, w, i)).toMatch(/目覚め/); // 目覚める前は読めない
+    takeJob(c, w, raceJobFor(c.species));
     expect(orderAwaken(c, w, i)).toBeNull();
     run(w, 1200);
-    expect(c.magic?.jobs).toEqual(['mage']);
+    expect(c.magic?.jobs).toEqual([raceJobFor(c.species), 'mage']);
     expect(c.magic!.spells.ignite).toBeDefined();
     // 頼みごとのお礼
     w.pendingEvents.push({ id: 999, kind: 'request', title: '', text: '', accept: '', decline: '', expiresAt: w.tick + 100, faction: 'tsukimi', need: 0, reward: 'magebook' });
@@ -4812,9 +4902,11 @@ describe('魔法とジョブ（その3: 癒術士）', () => {
     const c = w.colonists[0];
     w.dropItem(c.x + 1, c.y, 'healbook', 1);
     const i = [...w.items.entries()].find(([, s]) => s.def === 'healbook')![0];
+    expect(orderAwaken(c, w, i)).toMatch(/目覚め/); // 目覚める前は読めない
+    takeJob(c, w, raceJobFor(c.species));
     expect(orderAwaken(c, w, i)).toBeNull();
     run(w, 1200);
-    expect(c.magic?.jobs).toEqual(['healer']);
+    expect(c.magic?.jobs).toEqual([raceJobFor(c.species), 'healer']);
   });
 });
 
@@ -4922,9 +5014,11 @@ describe('魔法とジョブ（その4: 自然術士）', () => {
     const c = w.colonists[0];
     w.dropItem(c.x + 1, c.y, 'naturebook', 1);
     const i = [...w.items.entries()].find(([, s]) => s.def === 'naturebook')![0];
+    expect(orderAwaken(c, w, i)).toMatch(/目覚め/); // 目覚める前は読めない
+    takeJob(c, w, raceJobFor(c.species));
     expect(orderAwaken(c, w, i)).toBeNull();
     run(w, 1200);
-    expect(c.magic?.jobs).toEqual(['druid']);
+    expect(c.magic?.jobs).toEqual([raceJobFor(c.species), 'druid']);
   });
 });
 
@@ -5025,9 +5119,11 @@ describe('魔法とジョブ（その5: 付与術士）', () => {
     const c = w.colonists[0];
     w.dropItem(c.x + 1, c.y, 'enchantbook', 1);
     const i = [...w.items.entries()].find(([, s]) => s.def === 'enchantbook')![0];
+    expect(orderAwaken(c, w, i)).toMatch(/目覚め/); // 目覚める前は読めない
+    takeJob(c, w, raceJobFor(c.species));
     expect(orderAwaken(c, w, i)).toBeNull();
     run(w, 1200);
-    expect(c.magic?.jobs).toEqual(['enchanter']);
+    expect(c.magic?.jobs).toEqual([raceJobFor(c.species), 'enchanter']);
   });
 });
 
@@ -5487,9 +5583,12 @@ import { cropThingKey } from '../src/data/crops';
 const archchrono = (seed: number) => {
   const w = noTraits(World.create(seed));
   const c = w.colonists[0];
-  c.magic = { mana: 0, jobs: [], levels: { chrono: { level: 55, xp: 0 }, healer: { level: 40, xp: 0 } }, spells: {} };
+  c.magic = { mana: 0, jobs: [], levels: { chrono: { level: 55, xp: 0 }, r_human: { level: 40, xp: 0 } }, spells: {} };
+  c.species = 'human';
+  takeJob(c, w, 'r_human');
   takeJob(c, w, 'chrono');
-  takeJob(c, w, 'healer');
+  // 癒術士の魔法（リザレクションなど）も覚えている（天職は1つなので、魔法だけ）
+  for (const k of Object.values(JOB_BY_KEY.healer.spells)) c.magic.spells[k] = { uses: 0, ready: 0, auto: SPELL_BY_KEY[k].autoDefault };
   c.magic.mana = maxMana(c.magic);
   for (const s of Object.values(c.magic.spells)) s.auto = false;
   for (const o of w.colonists) for (const k of Object.keys(o.priorities) as (keyof typeof o.priorities)[]) o.priorities[k] = 0;
@@ -6156,8 +6255,8 @@ describe('魔法とジョブ（その11: 魔剣士）', () => {
 
   it('超強化: 最大マナと回復が減り、身体強化と重ねて効く（受けるダメージ減は上限まで）', () => {
     const { w, c } = archsword(1008);
-    takeJob(c, w, 'apprentice');
-    c.magic!.levels.apprentice.level = 5;
+    takeJob(c, w, raceJobFor(c.species));
+    c.magic!.levels[raceJobFor(c.species)].level = 5;
     c.magic!.spells.boost = { uses: 0, ready: 0, auto: false };
     const max = maxMana(c.magic), regen = manaRegen(c.magic, w.tick);
     const melee = statsOfUnit(c).damage, carry = carryKgOf(c);

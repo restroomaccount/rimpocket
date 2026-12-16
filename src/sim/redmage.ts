@@ -58,7 +58,7 @@ export function castRedSelf(u: Mage, w: World, key: string): void {
   if (!pool.length) return;
   const k = pool[w.rng.int(pool.length)];
   const d = SPELL_BY_KEY[k];
-  m.spells[k] = { uses: 0, ready: 0, auto: d.autoDefault };
+  m.spells[k] = { uses: 0, ready: 0, auto: d.autoDefault, memo: true };
   w.onLog(`🧠 ${u.name}はメモライズで魔法「${d.name}」を覚えた！`);
   w.effects.push({ x1: u.x, y1: u.y, x2: u.x, y2: u.y, kind: 'spell', until: w.tick + 60, r: 1 });
 }

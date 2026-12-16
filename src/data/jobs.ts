@@ -1,5 +1,5 @@
 /**
- * ジョブ（魔法の素質）。住人は最大2つまで持てる。レベル1〜999。
+ * ジョブ（魔法の素質）。枠は2つ: 種族職（目覚めの種で、その住人の種族で決まる）と天職（ジョブの書。目覚めた後に1つだけ）。レベル1〜999。
  * - 最大マナ・回復速度はジョブごとの初期値 ×（1 + 0.02×(Lv−1)）。2つ持てば合計
  * - spells: そのレベルに達すると覚える魔法（ジョブを外しても忘れない）
  * - 回復速度の単位は「ゲーム内の1分あたり」（1日 = 1440分）
@@ -18,10 +18,50 @@ export interface JobDef {
   /** Lv → 覚える魔法 */
   spells: Record<number, string>;
   desc: string;
+  /** 種族職: その種族（SpeciesDef.key）の住人だけが目覚めの種で就く */
+  race?: string;
 }
 
+/**
+ * 種族職（目覚めの種で、種族ごとに決まる）。魔法と常に効くバフはまだ（1種族ずつ足す。docs/races-plan.md「種族職」）。
+ * マナは方向性に合わせて差をつける（魔法寄りは多め、体を使う種族は少なめ）
+ */
+export const RACE_JOBS: JobDef[] = [
+  { key: 'r_human', race: 'human', name: '霊長者', mark: '霊', color: 0x8a7a5a, mana: 30, regen: 0.05, spells: {}, desc: 'ヒューマンの種族職。戦うより、常に効く力と汎用魔法・天職の伸びで支える' },
+  { key: 'r_neko', race: 'neko', name: '招き猫人', mark: '招', color: 0xe8a040, mana: 25, regen: 0.05, spells: {}, desc: 'ミャオの種族職。戦わず、取引と幸運でコロニーを豊かにする' },
+  { key: 'r_kitsune', race: 'kitsune', name: '狐火', mark: '狐', color: 0x4a8ae8, mana: 45, regen: 0.07, spells: {}, desc: 'フォクシーの種族職。燃え移らない青い狐火で、範囲を焼く。尻尾が増えるほどマナが増す' },
+  { key: 'r_usagi', race: 'usagi', name: '月の叡智', mark: '月', color: 0xb8b0e0, mana: 35, regen: 0.06, spells: {}, desc: 'ウサリアの種族職。月の力で自分を高め、遠くから射抜く' },
+  { key: 'r_inu', race: 'inu', name: '群狼', mark: '狼', color: 0x8a6a4a, mana: 20, regen: 0.04, spells: {}, desc: 'ガルフの種族職。群れで駆け、近くで噛みつく' },
+  { key: 'r_nezumi', race: 'nezumi', name: '齧歯奉公', mark: '齧', color: 0x9a8a9a, mana: 20, regen: 0.04, spells: {}, desc: 'ラットルの種族職。運び、作り、蓄える。生産の力' },
+  { key: 'r_moyo', race: 'moyo', name: '暗海の闘士', mark: '海', color: 0x2a6a9a, mana: 35, regen: 0.06, spells: {}, desc: 'ネレイドの種族職。水辺で強くなり、癒し、波で押し流す' },
+  { key: 'r_majin', race: 'majin', name: '天魔の器', mark: '天', color: 0x9a2a6a, mana: 50, regen: 0.08, spells: {}, desc: 'マギウスの種族職。大きなマナで魔物を従え、攻撃の魔法を放つ' },
+  { key: 'r_elf', race: 'elf', name: '大地の智慧', mark: '地', color: 0x4a9a4a, mana: 35, regen: 0.06, spells: {}, desc: 'エルフの種族職。森と大地の力で、作物と生産を高め、仲間を癒す' },
+  { key: 'r_ryujin', race: 'ryujin', name: '竜の血', mark: '竜', color: 0xc84a2a, mana: 20, regen: 0.04, spells: {}, desc: 'ドラリアの種族職。竜の体をさらに強め、炎の息と尾で薙ぎ払う' },
+];
+/** 種族 → 種族職 */
+export const RACE_JOB_OF: Record<string, string> = Object.fromEntries(RACE_JOBS.map((j) => [j.race!, j.key]));
+/** その種族の種族職（定義のない種族はヒューマンの霊長者） */
+export function raceJobFor(species: string | undefined): string {
+  return RACE_JOB_OF[species ?? ''] ?? 'r_human';
+}
+export function isRaceJob(job: string): boolean {
+  return !!JOB_BY_KEY[job]?.race;
+}
+
+/**
+ * 汎用魔法（もとの見習いの魔法）。目覚めた後なら誰でも、魔法の巻物を読んで覚える。
+ * 初級（集中持続・クリーニング）は研究「魔導書写」で工作台で作れる。中級は行商人と頼みごとのお礼、上級はまれなお礼だけ
+ */
+export const SCROLLS: Record<string, string> = {
+  scroll_focus: 'focus', scroll_clean: 'clean', scroll_boost: 'boost', scroll_bullet: 'bullet', scroll_blink: 'blink', scroll_hyper: 'hyper',
+};
+export const GENERIC_SPELLS = Object.values(SCROLLS);
+/** 巻物を読む時間（tick。知識Lv0 で1時間、知識（intellect）のレベルで短くなる: ÷(1 + Lv/10)） */
+export const SCROLL_READ_TICKS = 2500;
+/** 忘却の雫: 使うと天職をレベルごと忘れる（その天職で覚えた魔法も） */
+export const OBLIVION = 'oblivion';
+
 export const JOBS: JobDef[] = [
-  { key: 'apprentice', name: '見習い', mark: '見', color: 0x4a9ad8, mana: 30, regen: 0.05, spells: { 1: 'focus', 5: 'boost', 10: 'clean', 15: 'bullet', 20: 'blink', 30: 'hyper' }, desc: '魔法に目覚めたばかりの者。小さな魔法をいくつか覚える' },
   { key: 'healer', name: '癒術士', mark: '癒', color: 0x3aa878, mana: 50, regen: 0.07, spells: { 1: 'heal', 12: 'medify', 18: 'healcircle', 28: 'regen', 40: 'resurrect' }, desc: '傷や病を癒す回復の使い手。味方を治し、支える魔法を覚える' },
   { key: 'druid', name: '自然術士', mark: '自', color: 0x7a9a32, mana: 55, regen: 0.07, spells: { 1: 'bumpsand', 5: 'growup', 15: 'improve', 22: 'gravity', 28: 'dryad' }, desc: '大地と植物の力を借りる者。土の壁・作物の成長・地面の改良・重力の場を操る' },
   { key: 'enchanter', name: '付与術士', mark: '付', color: 0xd88a2a, mana: 60, regen: 0.08, spells: { 1: 'power', 5: 'guard', 8: 'quick', 22: 'restless', 30: 'invincible' }, desc: '味方に力を授ける補助の使い手。攻撃・守り・素早さを高め、疲れ知らずや無敵を与える' },
@@ -41,9 +81,9 @@ export const JOBS: JobDef[] = [
 ];
 /** マークの色（CSS） */
 export const jobCss = (key: string): string => `#${(JOB_BY_KEY[key]?.color ?? 0x888888).toString(16).padStart(6, '0')}`;
-export const JOB_BY_KEY = Object.fromEntries(JOBS.map((j) => [j.key, j])) as Record<string, JobDef>;
+export const JOB_BY_KEY = Object.fromEntries([...RACE_JOBS, ...JOBS].map((j) => [j.key, j])) as Record<string, JobDef>;
 
-/** 持てるジョブの数 */
+/** 持てるジョブの数（種族職＋天職） */
 export const MAX_JOBS = 2;
 export const MAX_JOB_LEVEL = 999;
 /** 1レベルごとの最大マナ・回復速度の伸び（初期値に対して） */
@@ -63,15 +103,24 @@ export const CAST_XP_PER_MANA = 50;
  */
 export const SUSTAIN_XP_HOURS = 24;
 
-/** ジョブを授けるアイテム（使うとそのジョブに就く）。魔導士の書は作れず、取引と頼みごとのお礼でだけ手に入る */
-export const JOB_SEEDS: Record<string, string> = { awakenseed: 'apprentice', magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter', summonbook: 'summoner', darkbook: 'necromancer', chronobook: 'chrono', blastbook: 'blaster', starbook: 'astrologer', swordbook: 'swordmage', heavybook: 'heavy', holybook: 'paladin', shadowbook: 'shadow', commandbook: 'commander', redbook: 'redmage', lightbook: 'blade' };
+/** 目覚めの種: 使うとその住人の種族職に就く（JOB_SEEDS には入れない） */
+export const AWAKEN_SEED = 'awakenseed';
+/** 天職の書（使うとそのジョブに就く。目覚めた後でないと読めない）。作れず、取引と頼みごとのお礼でだけ手に入る */
+export const JOB_SEEDS: Record<string, string> = { magebook: 'mage', healbook: 'healer', naturebook: 'druid', enchantbook: 'enchanter', summonbook: 'summoner', darkbook: 'necromancer', chronobook: 'chrono', blastbook: 'blaster', starbook: 'astrologer', swordbook: 'swordmage', heavybook: 'heavy', holybook: 'paladin', shadowbook: 'shadow', commandbook: 'commander', redbook: 'redmage', lightbook: 'blade' };
 /** ジョブの書（取引・頼みごとのお礼で手に入る） */
 export const JOB_BOOKS = ['magebook', 'healbook', 'naturebook', 'enchantbook', 'summonbook', 'darkbook', 'chronobook', 'blastbook', 'starbook', 'swordbook', 'heavybook', 'holybook', 'shadowbook', 'commandbook', 'redbook', 'lightbook'];
-/** 襲撃者・訪問者がジョブを持つ確率と、そのレベルの範囲 */
-export const OUTSIDER_JOB_CHANCE = 0.02;
+/** 襲撃者・訪問者・旅人: 種族職だけに目覚めている確率・種族職＋天職を持つ確率（合わせて5%）と、レベルの範囲 */
+export const OUTSIDER_RACE_CHANCE = 0.03;
+export const OUTSIDER_CALLING_CHANCE = 0.02;
 export const OUTSIDER_JOB_LEVEL: [number, number] = [1, 15];
-/** ジョブを持つ外の人のうち、魔導士・癒術士・自然術士・付与術士の割合（残りは見習い） */
-export const OUTSIDER_MAGE_SHARE = 0.25;
-export const OUTSIDER_HEALER_SHARE = 0.15;
-export const OUTSIDER_DRUID_SHARE = 0.15;
-export const OUTSIDER_ENCHANTER_SHARE = 0.12;
+/** 天職を持つ外の人の天職の重み */
+export const OUTSIDER_CALLINGS: [string, number][] = [['mage', 25], ['healer', 15], ['druid', 15], ['enchanter', 12]];
+
+/** 魔法のアイテムの絵文字（使うときの吹き出し・ボタン） */
+const BOOK_ICON: Record<string, string> = {
+  magebook: '📕', healbook: '📗', naturebook: '📒', enchantbook: '📙', summonbook: '📓', darkbook: '📔', chronobook: '📘', blastbook: '💥', starbook: '🔭',
+  swordbook: '🗡', heavybook: '🛡', holybook: '⚜', shadowbook: '🌑', commandbook: '🚩', redbook: '🎴', lightbook: '🌠',
+};
+export function magicItemIcon(def: string): string {
+  return BOOK_ICON[def] ?? (SCROLLS[def] ? '📜' : def === OBLIVION ? '💧' : '🌱');
+}

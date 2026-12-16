@@ -137,6 +137,8 @@ function wanderer(w: World): boolean {
 export const REQUEST_BOOK_CHANCE = 0.25;
 /** 頼みごとのお礼が珍しい布になる確率と数（ムーンシルク・エーテルクロス。どちらも作れない） */
 export const REQUEST_CLOTH: [item: string, chance: number, count: number][] = [['moonsilk', 0.12, 25], ['aethercloth', 0.03, 8]];
+/** 頼みごとのお礼が魔法の品（中級・上級の巻物・忘却の雫）になる確率（布の続きで決める） */
+export const REQUEST_MAGIC: [item: string, chance: number, count: number][] = [['scroll_boost', 0.03, 1], ['scroll_bullet', 0.03, 1], ['scroll_blink', 0.03, 1], ['oblivion', 0.02, 1], ['scroll_hyper', 0.01, 1]];
 
 function request(w: World): boolean {
   const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
@@ -149,7 +151,7 @@ function request(w: World): boolean {
   let cloth: (typeof REQUEST_CLOTH)[number] | undefined;
   if (!book) {
     let u = r - REQUEST_BOOK_CHANCE;
-    for (const c of REQUEST_CLOTH) {
+    for (const c of [...REQUEST_CLOTH, ...REQUEST_MAGIC]) {
       if (u < c[1]) {
         cloth = c;
         break;
@@ -159,7 +161,7 @@ function request(w: World): boolean {
   }
   const bookName = book ? ITEM_BY_KEY[book].name : '';
   const need = book ? 10 + w.rng.int(6) : cloth ? 8 + w.rng.int(5) : 4 + w.rng.int(4);
-  const clothName = cloth ? `${ITEM_BY_KEY[cloth[0]].name}${cloth[2]}` : '';
+  const clothName = cloth ? `${ITEM_BY_KEY[cloth[0]].name}${cloth[2] > 1 ? cloth[2] : ''}` : '';
   push(w, {
     kind: 'request', title: `${f.name}からの頼みごと`,
     text: book
@@ -195,7 +197,7 @@ export function resolveChoice(w: World, id: number, accept: boolean, expired = f
     const c = newColonist(w, p.name!, p.species!, x, y);
     c.gear.weapon = null;
     c.inv = [{ def: 'soup', count: 1 + (c.id % 2) }]; // 旅の食料 1〜2食
-    const magic = rollOutsiderMagic(w.rng); // まれにジョブを持っている
+    const magic = rollOutsiderMagic(w.rng, c.species); // まれに種族職に目覚めている（天職も）
     if (magic) c.magic = magic;
     w.colonists.push(c);
     addThought(c, w, 'joinedColony');
