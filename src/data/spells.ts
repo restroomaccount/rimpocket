@@ -483,6 +483,22 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '遠くの範囲に隕石を降らせる。範囲の敵に大きなダメージ（味方は無傷）。範囲の建物・家具・床・木は押しつぶされ、あとに岩山と鉱脈（鉄・魔石）が残る。見えていない場所にも届く。射程がとても長い',
   },
+  // ---- 種族職: 霊長者（ヒューマン） ----
+  {
+    key: 'firstaid', name: '応急手当', icon: '🩹', cost: 6, kind: 'cast', target: 'ally', castSec: 2, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '1人の傷口をすべてふさいで出血を止め、少しだけ治す。誰にでもかけられる（住人・家畜・捕虜・敵）。自動では、出血しているかダウンしている味方（住人・家畜）に使う',
+  },
+  {
+    key: 'ingenuity', name: '工夫', icon: '💡', cost: 0, kind: 'toggle', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: [25, 60, 110, 175, 255, 350, 460, 590, 740, 900],
+    desc: 'オンの間、最大マナが減るかわりに、自分が作る物と建てる物の品質が上がる（スキルのレベルが上がったのと同じ）',
+  },
+  {
+    key: 'indomitable', name: '不屈', icon: '🦁', cost: 30, kind: 'cast', target: 'self', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '切り札。かけてからしばらくのあいだ、倒れる（ダウン・死ぬ）はずの一撃を一度だけ耐える（その一撃はなかったことになる）。耐えた瞬間から少しのあいだ、与えるダメージ・移動・作業の速さが大きく上がり、受けるダメージが減る。自動では、戦闘中に敵が近いとき',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -894,6 +910,18 @@ export function curseEffect(p: number) {
 export function burstEffect(p: number) {
   return { radius: p >= 5 ? 2 : 1, dmg: 18 + 2 * p, undead: 1.5, range: 7 + 0.3 * p, cdSec: 12 - 0.6 * p };
 }
+/** 応急手当: 治す量・残った傷の手当ての質・射程・待ち（秒） */
+export function firstaidEffect(p: number) {
+  return { amount: 5 + p, tq: 0.4 + 0.03 * p, range: 3 + 0.2 * p, cdSec: 30 - 1.5 * p };
+}
+/** 工夫: 最大マナの減り・品質のスキル上乗せ（レベル） */
+export function ingenuityEffect(p: number) {
+  return { manaPenalty: 20 - p, quality: 3 + Math.floor(p / 5) };
+}
+/** 不屈: 構えの続く時間・耐えたあとの奮起の秒数・与ダメ/移動/作業の上がり・受けるダメージの減り・間隔（日） */
+export function indomitableEffect(p: number) {
+  return { hours: 3 + 0.3 * p, rallySec: 60 + 6 * p, up: 0.3 + 0.02 * p, cut: 0.2 + 0.01 * p, cdDays: 3 - 0.15 * p };
+}
 /** スペルシール: 続く秒数・射程・待ち（秒） */
 export function sealEffect(p: number) {
   return { secs: 15 + 2 * p, range: 7 + 0.3 * p, cdSec: 40 - 2 * p };
@@ -920,6 +948,7 @@ export function spellRange(key: string, p: number): number {
     case 'chain': return chainEffect(p).range;
     case 'prism': return prismEffect(p).length;
     case 'heal': return healEffect(p).range;
+    case 'firstaid': return firstaidEffect(p).range;
     case 'medify': return medifyEffect(p).range;
     case 'healcircle': return circleEffect(p).range;
     case 'regen': return regenEffect(p).range;
@@ -1015,6 +1044,8 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'chain': return chainEffect(p).cdSec * S;
     case 'prism': return prismEffect(p).cdSec * S;
     case 'heal': return healEffect(p).cdSec * S;
+    case 'firstaid': return firstaidEffect(p).cdSec * S;
+    case 'indomitable': return indomitableEffect(p).cdDays * H * 24;
     case 'medify': return medifyEffect(p).interval * H;
     case 'healcircle': return circleEffect(p).cdSec * S;
     case 'regen': return regenEffect(p).interval * H;
@@ -1416,6 +1447,18 @@ export function spellEffectText(key: string, p: number): string {
     case 'rescue': {
       const e = rescueEffect(p);
       return `${area(e.radius)}の味方のけがを最高の質で手当て・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'firstaid': {
+      const e = firstaidEffect(p);
+      return `傷口をふさいで出血を止める（手当ての質${Math.round(e.tq * 100)}%）・傷を${r1(e.amount)}治す・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'ingenuity': {
+      const e = ingenuityEffect(p);
+      return `最大マナ−${r1(e.manaPenalty)}・作る物と建てる物の品質がスキル+${e.quality}相当（${cast}）`;
+    }
+    case 'indomitable': {
+      const e = indomitableEffect(p);
+      return `${fmtH(e.hours)}、倒れるはずの一撃を一度だけ耐える。耐えたら${r1(e.rallySec)}秒間、与ダメ・移動・作業+${Math.round(e.up * 100)}%・受けるダメージ−${Math.round(e.cut * 100)}%（間隔${r1(e.cdDays)}日・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

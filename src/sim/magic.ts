@@ -11,7 +11,8 @@ import {
   OUTSIDER_JOB_LEVEL, OUTSIDER_RACE_CHANCE, SCROLLS, isRaceJob, jobXpToNext, raceJobFor,
 } from '../data/jobs';
 import { ITEM_BY_KEY } from '../data/items';
-import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, orderEffect, armoredEffect, parryEffect, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
+import { GENERIC_SPELLS, PERK, type PerkKey } from '../data/jobs';
+import { MAX_PROF, ORDER_SPELLS, SPELL_BY_KEY, ingenuityEffect, orderEffect, armoredEffect, parryEffect, boostEffect, dryadEffect, imbueEffect, overdriveEffect, castTicks, cleanEffect, focusEffect, hyperEffect, spellCooldownTicks } from '../data/spells';
 import type { World } from './world';
 import { applySpell, type SpellTarget } from './spellcast';
 import { tryAutoHeal } from './healing';
@@ -26,6 +27,7 @@ import { castHeavySelf, tryAutoHeavy } from './heavy';
 import { castPaladinSelf, tryAutoPaladin } from './paladin';
 import { castBladeSelf } from './blade';
 import { castRedSelf, memorizeProblem } from './redmage';
+import { castIndomitable, tryAutoFirstaid } from './human';
 import { castCommanderSelf, orderOn, tickOrders, tryAutoCommand } from './command';
 
 export interface SpellState {
@@ -132,6 +134,7 @@ export function maxMana(m: MagicState | undefined): number {
   const b = (boostOn(m) ? boostEffect(profOf(m, 'boost')).manaPenalty : 0) + (m.spells.dryad?.on ? dryadEffect(profOf(m, 'dryad')).manaPenalty : 0)
     + (m.spells.overdrive?.on ? overdriveEffect(profOf(m, 'overdrive')).manaPenalty : 0)
     + (m.spells.armored?.on ? armoredEffect(profOf(m, 'armored')).manaPenalty : 0) // 超強化・アームド
+    + (m.spells.ingenuity?.on ? ingenuityEffect(profOf(m, 'ingenuity')).manaPenalty : 0) // 工夫
     + ((o) => (o ? orderEffect(profOf(m, o)).manaPenalty : 0))(orderOn(m)); // 指揮官のオーダー（1つだけ）
   return Math.max(0, baseMaxMana(m) - b);
 }
@@ -164,6 +167,20 @@ export function boostOf(u: { magic?: MagicState }): BoostStats | null {
 }
 
 // ---------- ジョブ ----------
+
+/** 常に効く力が効いているか（今のジョブのどれかで、そのレベルに達している） */
+export function hasPerk(m: MagicState | undefined, key: PerkKey): boolean {
+  if (!m) return false;
+  for (const j of m.jobs) {
+    const lv = m.levels[j]?.level ?? 1;
+    if (JOB_BY_KEY[j]?.perks?.some((k) => k.key === key && k.lv <= lv)) return true;
+  }
+  return false;
+}
+/** 常に効く力の倍率（効いていなければ 1。品質は上乗せのレベル、効いていなければ 0） */
+export function perkMult(m: MagicState | undefined, key: Exclude<PerkKey, 'quality'>): number {
+  return hasPerk(m, key) ? PERK[key] : 1;
+}
 
 /** 種族職（目覚めていなければ undefined） */
 export function raceJobIn(m: MagicState | undefined): string | undefined {
@@ -272,10 +289,11 @@ function learnUpTo(u: Mage, w: World | null, job: string): void {
 export function addJobXp(u: Mage, w: World | null, amount: number): void {
   const m = u.magic;
   if (!m || !m.jobs.length || amount <= 0) return;
+  const callingMult = perkMult(m, 'callingXp'); // 霊長者: 天職の経験値+25%
   for (const j of m.jobs) {
     const st = (m.levels[j] ??= { level: 1, xp: 0 });
     if (st.level >= MAX_JOB_LEVEL) continue;
-    st.xp += amount;
+    st.xp += isRaceJob(j) ? amount : amount * callingMult;
     let up = false;
     while (st.level < MAX_JOB_LEVEL && st.xp >= jobXpToNext(st.level)) {
       st.xp -= jobXpToNext(st.level);
@@ -294,7 +312,7 @@ export function addJobXp(u: Mage, w: World | null, amount: number): void {
 
 /** 消費マナ（詠唱で減る。エクスプロージョンは最低限のマナ） */
 export function spellCost(u: Mage, key: string): number {
-  return SPELL_BY_KEY[key].cost * (1 - chantCut(u as Buffed));
+  return SPELL_BY_KEY[key].cost * (1 - chantCut(u as Buffed)) * (GENERIC_SPELLS.includes(key) ? perkMult(u.magic, 'genericCost') : 1); // 霊長者: 汎用魔法の消費マナ−20%
 }
 
 /** 魔法を使えない理由（使えるなら null） */
@@ -324,7 +342,7 @@ export function fmtHours(h: number): string {
 function countUse(u: Mage, w: World | null, key: string): void {
   const m = u.magic!;
   const before = profOf(m, key);
-  m.spells[key].uses++;
+  m.spells[key].uses += GENERIC_SPELLS.includes(key) ? perkMult(m, 'genericProf') : 1; // 霊長者: 汎用魔法の熟練度の伸び×1.5
   const after = profOf(m, key);
   if (after > before) w?.onLog(`🌟 ${u.name}の「${SPELL_BY_KEY[key].name}」の熟練度が ${after} に上がった！`);
 }
@@ -409,6 +427,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castBladeSelf(u, w, key, p);
   } else if (key === 'memorize') {
     castRedSelf(u, w, key);
+  } else if (key === 'indomitable') {
+    castIndomitable(u, w, p);
   } else if (key === 'exhaustion') {
     castCommanderSelf(u, w, key, p);
   } else if (key === 'distortion') {
@@ -505,6 +525,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   if (focus?.auto && !((m.focusUntil ?? 0) > w.tick) && !cannotCast(u, w, 'focus')) return void beginCast(u, w, 'focus');
   // ヒール: ダウン・出血中・重いけがの味方がいたら（support = 起きていて手が空いている）
   if (opts.support && tryAutoHeal(u, w)) return;
+  // 応急手当: 出血しているかダウンしている味方がいたら
+  if (opts.support && tryAutoFirstaid(u, w)) return;
   // 付与術士の魔法（かかっていない味方がいれば）
   if (opts.support && tryAutoEnchant(u, w)) return;
   // レスキューオーダー（手当てされていないけがの味方がいれば）

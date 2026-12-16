@@ -20,14 +20,41 @@ export interface JobDef {
   desc: string;
   /** 種族職: その種族（SpeciesDef.key）の住人だけが目覚めの種で就く */
   race?: string;
+  /** 常に効く力（そのレベルに達すると効く。効き目の中身は key ごとに sim 側で読む: hasPerk） */
+  perks?: JobPerk[];
 }
+
+export interface JobPerk {
+  lv: number;
+  key: PerkKey;
+  text: string;
+}
+/**
+ * 常に効く力の種類。genericCost 汎用魔法の消費マナ−20%・xpAll 全スキルの経験値+5%・scrollSpeed 巻物を読む速さ×2・
+ * work 作業速度+5%・quality 作る物と建てる物の品質（スキル+1相当）・genericProf 汎用魔法の熟練度の伸び×1.5・callingXp 天職の経験値+25%
+ */
+export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'quality' | 'genericProf' | 'callingXp';
+/** 常に効く力の量 */
+export const PERK = { genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25 } as const;
 
 /**
  * 種族職（目覚めの種で、種族ごとに決まる）。魔法と常に効くバフはまだ（1種族ずつ足す。docs/races-plan.md「種族職」）。
  * マナは方向性に合わせて差をつける（魔法寄りは多め、体を使う種族は少なめ）
  */
 export const RACE_JOBS: JobDef[] = [
-  { key: 'r_human', race: 'human', name: '霊長者', mark: '霊', color: 0x8a7a5a, mana: 30, regen: 0.05, spells: {}, desc: 'ヒューマンの種族職。戦うより、常に効く力と汎用魔法・天職の伸びで支える' },
+  {
+    key: 'r_human', race: 'human', name: '霊長者', mark: '霊', color: 0x8a7a5a, mana: 30, regen: 0.05, spells: { 25: 'firstaid', 35: 'ingenuity', 50: 'indomitable' },
+    desc: 'ヒューマンの種族職。戦うより、常に効く力と汎用魔法・天職の伸びで支える',
+    perks: [
+      { lv: 1, key: 'genericCost', text: '汎用魔法の消費マナ−20%' },
+      { lv: 5, key: 'xpAll', text: '全スキルの経験値+5%' },
+      { lv: 10, key: 'scrollSpeed', text: '巻物を読む速さ×2' },
+      { lv: 15, key: 'work', text: '作業速度+5%' },
+      { lv: 20, key: 'quality', text: '作る物と建てる物の品質が少し上がる（スキル+1相当）' },
+      { lv: 30, key: 'genericProf', text: '汎用魔法の熟練度の伸び×1.5' },
+      { lv: 40, key: 'callingXp', text: '天職の経験値+25%' },
+    ],
+  },
   { key: 'r_neko', race: 'neko', name: '招き猫人', mark: '招', color: 0xe8a040, mana: 25, regen: 0.05, spells: {}, desc: 'ミャオの種族職。戦わず、取引と幸運でコロニーを豊かにする' },
   { key: 'r_kitsune', race: 'kitsune', name: '狐火', mark: '狐', color: 0x4a8ae8, mana: 45, regen: 0.07, spells: {}, desc: 'フォクシーの種族職。燃え移らない青い狐火で、範囲を焼く。尻尾が増えるほどマナが増す' },
   { key: 'r_usagi', race: 'usagi', name: '月の叡智', mark: '月', color: 0xb8b0e0, mana: 35, regen: 0.06, spells: {}, desc: 'ウサリアの種族職。月の力で自分を高め、遠くから射抜く' },

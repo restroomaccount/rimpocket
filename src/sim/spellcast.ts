@@ -13,6 +13,7 @@ import { ignite } from './fire';
 import { PART_BY_KEY, partName, type WoundKind } from './health';
 import { beginCast, cannotCast, hyperOn, profOf, type Mage } from './magic';
 import { allyProblem, anyPawn, applyHealSpell } from './healing';
+import { applyFirstaid, tryHumanInCombat } from './human';
 import { applyNatureSpell } from './nature';
 
 const NATURE_SPELLS = new Set(['bumpsand', 'growup', 'improve', 'gravity']);
@@ -167,6 +168,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'rescue') return applyCommanderSpell(mage, w, key, p, t);
   if (key === 'lightskip' || key === 'flashedge' || key === 'raythrust') return applyBladeSpell(mage, w, key, p, t);
   if (key === 'return' || key === 'iceflare' || key === 'drain' || key === 'chaos') return applyRedSpell(mage, w, key, p, t);
+  if (key === 'firstaid') return applyFirstaid(mage, w, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -301,6 +303,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryCommandInCombat(u, w, foe)) return true;
   if (tryRedInCombat(u, w, foe)) return true;
   if (tryBladeArtInCombat(u, w, foe)) return true;
+  if (tryHumanInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

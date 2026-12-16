@@ -1,4 +1,5 @@
 import { STAND_INTERVAL, unstackPawns } from './stand';
+import { indomitableReady, indomitableSave } from './human';
 import { boostOf, cancelCast, migrateRaceJobs, normalizeMagic, type MagicState } from './magic';
 import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness, darknessAt } from '../core/time';
@@ -1103,7 +1104,12 @@ export class World implements PathGrid {
     if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= traitDamageTakenMult(c) * (speciesBody(c).damageTaken ?? 1) * (kind === 'burn' ? speciesBody(c).burnTaken ?? 1 : 1); // 頑丈・種族の体質
     dmg *= 1 - (boostOf(c)?.guard ?? 0); // 身体強化
+    const before = indomitableReady(c, this.tick) ? structuredClone(c.health) : null; // 不屈の構え
     const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
+    if (before && (r.fatal || (!c.downed && shouldDown(c))) && indomitableSave(c, this, before)) {
+      syncHp(c);
+      return { part: r.part };
+    }
     if (r.fatal) {
       this.killColonist(c, `${PART_BY_KEY[r.part].name}に致命傷を負い`);
       return r;
@@ -1121,7 +1127,9 @@ export class World implements PathGrid {
     if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= 1 - (boostOf(e)?.guard ?? 0); // 身体強化
     if (e.asleep && e.state !== 'prisoner') e.asleep = false; // 攻撃されたら目を覚ます
+    const before = indomitableReady(e, this.tick) ? structuredClone(e.health) : null; // 不屈の構え
     const r = injureHealth(e.health, part ?? pickPart(e.health, this.rng.next()), kind, dmg);
+    if (before && (r.fatal || (e.state !== 'downed' && healthDown(e.health, DOWN_PAIN + painBonus(e)))) && indomitableSave(e, this, before)) return { part: r.part };
     if (r.fatal) this.killEnemy(e, `${e.name}は${partName(e.health, r.part)}に致命傷を負って倒れた`);
     else {
       if (r.lost) this.onLog(`${e.name}の${partName(e.health, r.part)}が失われた`);

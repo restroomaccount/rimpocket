@@ -1,4 +1,5 @@
-import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, tickCast, tickMagic, useMagicItem } from './magic';
+import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
+import { qualityBonus, rallyUp } from './human';
 import { exhaustWork } from './blast';
 import { fortuneWork } from './astro';
 import { orderWork } from './command';
@@ -148,7 +149,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const dark = c.env?.dark && !speciesBody(c).nightVision ? 0.85 : 1; // 夜に明かりがないと少し遅い（夜目の種族は落ちない）
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
   const trait = traitWorkMult(c) * (speciesBody(c).work ?? 1) * (skill === 'magic' ? traitMagicMult(c) : 1);
-  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
@@ -156,7 +157,7 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
   // 1日の上限を超えた分は2割だけ（RimWorld と同じ）
   const day = Math.floor(w.tick / TICKS_PER_DAY);
   if (s.day !== day) (s.day = day), (s.today = 0);
-  let got = amount * passionMult(c, skill) * traitLearnMult(c) * (speciesBody(c).xp?.[skill] ?? 1) * (speciesBody(c).xpAll ?? 1);
+  let got = amount * passionMult(c, skill) * traitLearnMult(c) * (speciesBody(c).xp?.[skill] ?? 1) * (speciesBody(c).xpAll ?? 1) * perkMult(c.magic, 'xpAll'); // 霊長者
   if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
   if (c.magic) addJobXp(c, w, got * SKILL_TO_JOB_XP); // ジョブにも1割（スキルが最大でも入る）
   if (s.level >= MAX_SKILL) return;
@@ -561,7 +562,7 @@ export const AWAKEN_TICKS = 500;
 
 /** 魔法のアイテム（目覚めの種・天職の書・魔法の巻物・忘却の雫）を使う時間（巻物は知識のレベルで短くなる） */
 export function magicItemTicks(c: Colonist, def: string): number {
-  return SCROLLS[def] ? Math.round(SCROLL_READ_TICKS / (1 + (c.skills.intellect?.level ?? 0) / 10)) : AWAKEN_TICKS;
+  return SCROLLS[def] ? Math.round(SCROLL_READ_TICKS / (1 + (c.skills.intellect?.level ?? 0) / 10) / perkMult(c.magic, 'scrollSpeed')) : AWAKEN_TICKS; // 霊長者: ×2
 }
 
 /** 魔法のアイテムを取りに行って使う（プレイヤーの指示） */
@@ -1217,7 +1218,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         th.bp.progress = job.work / need;
         return 'continue';
       }
-      w.finishBlueprint(th, c.skills.construction.level);
+      w.finishBlueprint(th, c.skills.construction.level + qualityBonus(c.magic)); // 霊長者・工夫
       return 'done';
     }
 
@@ -1272,7 +1273,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const product = human ? humanVariant(productOf(r)) ?? productOf(r) : productOf(r);
       // 料理には品質なし。装備などは製作スキルで7段階の品質
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
-      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus) : 0;
+      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus + qualityBonus(c.magic)) : 0; // 霊長者・工夫
       const stuff = th.craft.stuff;
       billFinished(w, th.craft.bill);
       th.craft = undefined;

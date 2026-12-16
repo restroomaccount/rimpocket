@@ -72,6 +72,12 @@ export function DebugTab({ game }: { game: Game }) {
     forgetCalling(c, w);
     takeJob(c, w, job);
   };
+  /** そのジョブを lv まで上げる（経験値を入れて、魔法も覚える） */
+  const jobLvTo = (c: Colonist, j: string, lv: number) => {
+    let need = -c.magic!.levels[j].xp;
+    for (let l = c.magic!.levels[j].level; l < lv; l++) need += jobXpToNext(l);
+    addJobXp({ ...c, magic: { ...c.magic!, jobs: [j] } } as Colonist, w, need);
+  };
   const profUp = (c: Colonist) => {
     for (const [k, s] of Object.entries(c.magic?.spells ?? {})) {
       const next = nextProfUses(c.magic!, k);
@@ -236,6 +242,10 @@ export function DebugTab({ game }: { game: Game }) {
           <button class="tool" onClick={act(() => mages().forEach((c) => debugCalling(c, j.key)), `${j.name}に就かせました`)}>{j.name}に就く</button>
         ))}
         <button class="tool" onClick={act(() => mages().forEach((c) => forgetCalling(c, w)), '天職を忘れさせました')}>天職を忘れる</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => {
+          const r = raceJobIn(c.magic);
+          if (r && c.magic!.levels[r].level < 50) jobLvTo(c, r, 50);
+        }), '種族職をLv50にしました')}>種族職Lv50</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => GENERIC_SPELLS.forEach((k) => c.magic && (c.magic.spells[k] ??= { uses: 0, ready: 0, auto: SPELL_BY_KEY[k].autoDefault }))), '汎用魔法を全部覚えさせました')}>汎用魔法を全部</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 1)), 'ジョブLv+1')}>ジョブLv+1</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>

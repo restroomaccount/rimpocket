@@ -4398,7 +4398,7 @@ describe('魔法とジョブ', () => {
     c.magic!.mana = 30;
     const xp = totalJobXp(c);
     expect(castSpell(c, w, 'focus')).toBe(true);
-    expect(c.magic!.mana).toBe(25);
+    expect(c.magic!.mana).toBe(26); // 霊長者: 汎用魔法の消費マナ−20%（5 → 4）
     expect(totalJobXp(c) - xp).toBe(50 + 5 * 50); // 24時間 → ×1
     expect(manaRegen(c.magic, w.tick)).toBeCloseTo(0.1);
     expect(cannotCast(c, w, 'focus')).toMatch(/あと/);
@@ -4482,7 +4482,7 @@ describe('魔法とジョブ', () => {
     c.magic!.mana = 30;
     for (let dx = -2; dx <= 2; dx++) w.addFilth(w.idx(c.x + dx, c.y), 'dirt', 3);
     expect(castSpell(c, w, 'clean')).toBe(true);
-    expect(c.magic!.mana).toBe(20);
+    expect(c.magic!.mana).toBe(22); // 霊長者: 汎用魔法の消費マナ−20%（10 → 8）
     expect(w.filth.has(w.idx(c.x, c.y))).toBe(false);
     expect(w.filth.has(w.idx(c.x + 1, c.y))).toBe(false);
     expect(w.filth.has(w.idx(c.x + 2, c.y))).toBe(true);
@@ -4555,12 +4555,12 @@ import { castTicks, freezeEffect, igniteEffect, SPELLS } from '../src/data/spell
 import { REQUEST_BOOK_CHANCE } from '../src/sim/events';
 import { FACTION_BY_KEY as FACTIONS_BY_KEY, STOCK_CHANCE } from '../src/data/factions';
 
-/** 霊長者＋魔導士（どちらも Lv40）＋汎用魔法 = 全部の魔法・マナ満タン・特性なし・ほかの住人と敵から離す */
+/** 狐火＋魔導士（どちらも Lv40）＋汎用魔法 = 全部の魔法・マナ満タン・特性なし・ほかの住人と敵から離す（常に効く力のない種族職） */
 const archmage = (seed: number) => {
   const w = noTraits(World.create(seed));
   const c = w.colonists[0];
-  c.magic = { mana: 0, jobs: [], levels: { r_human: { level: 40, xp: 0 }, mage: { level: 40, xp: 0 } }, spells: {} };
-  awaken(c, w);
+  c.magic = { mana: 0, jobs: [], levels: { r_kitsune: { level: 40, xp: 0 }, mage: { level: 40, xp: 0 } }, spells: {} };
+  awaken(c, w, 'kitsune');
   takeJob(c, w, 'mage');
   c.magic.mana = maxMana(c.magic);
   for (const s of Object.values(c.magic.spells)) s.auto = false;
@@ -4595,10 +4595,10 @@ const openGround = (w: World, c: Colonist, r = 8) => {
 const injSum = (h: { injuries: { dmg: number; kind: string }[] }, kind?: string) => h.injuries.filter((i) => !kind || i.kind === kind).reduce((s, i) => s + i.dmg, 0);
 
 describe('魔法とジョブ（その2: 狙う魔法・魔導士）', () => {
-  it('見習い Lv15/20/30 でマナバレット・ブリンク・超集中、魔導士 Lv1〜32 で属性魔法を覚える', () => {
+  it('汎用魔法（マナバレット・ブリンク・超集中）と、魔導士 Lv1〜32 の属性魔法。最大マナは種族職と天職の合計', () => {
     const { c } = archmage(101);
     for (const k of ['bullet', 'blink', 'hyper', 'ignite', 'freeze', 'lightning', 'chain', 'prism']) expect(c.magic!.spells[k]).toBeDefined();
-    expect(maxMana(c.magic)).toBeCloseTo(30 * (1 + 0.02 * 39) + 60 * (1 + 0.02 * 39));
+    expect(maxMana(c.magic)).toBeCloseTo(45 * (1 + 0.02 * 39) + 60 * (1 + 0.02 * 39));
     for (const s of SPELLS) {
       expect(s.profUses.length).toBe(10);
       expect(s.castSec).toBeGreaterThanOrEqual(1);
@@ -8694,5 +8694,109 @@ describe('種族の体質（ほかの種族）', () => {
     u0.species = 'none';
     for (const c of [us, u0]) { c.traits = []; c.skills.shooting = { level: 5, xp: 0 }; c.gear.weapon = { def: 'shortbow', q: 2 }; }
     expect(statsOf(us).accuracy).toBeCloseTo(statsOf(u0).accuracy * 1.1, 3);
+  });
+});
+
+import { qualityBonus } from '../src/sim/human';
+import { firstaidEffect, indomitableEffect, ingenuityEffect, spellCooldownTicks } from '../src/data/spells';
+import { hasPerk } from '../src/sim/magic';
+import { magicItemTicks } from '../src/sim/colonist';
+
+describe('種族職: 霊長者（ヒューマン）', () => {
+  /** ヒューマンの霊長者 Lv lv（そのレベルまでの魔法を覚える） */
+  const primate = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'human';
+    c.magic = { mana: 0, jobs: [], levels: { r_human: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_human');
+    c.magic.mana = maxMana(c.magic);
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    return { w, c };
+  };
+
+  it('Lv25 応急手当・Lv35 工夫・Lv50 不屈を覚える。常に効く力はレベルで増える', () => {
+    const { c } = primate(901, 50);
+    for (const k of ['firstaid', 'ingenuity', 'indomitable']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(primate(902, 24).c.magic!.spells.firstaid).toBeUndefined();
+    const low = primate(903, 4).c, high = primate(904, 40).c;
+    expect(hasPerk(low.magic, 'genericCost')).toBe(true);
+    expect(hasPerk(low.magic, 'xpAll')).toBe(false);
+    for (const k of ['xpAll', 'scrollSpeed', 'work', 'quality', 'genericProf', 'callingXp'] as const) expect(hasPerk(high.magic, k)).toBe(true);
+    expect(qualityBonus(high.magic)).toBe(1);
+    // ほかの種族の種族職には効かない
+    expect(hasPerk({ mana: 0, jobs: ['r_neko'], levels: { r_neko: { level: 99, xp: 0 } }, spells: {} }, 'work')).toBe(false);
+  });
+
+  it('汎用魔法の消費マナ−20%・熟練度の伸び×1.5、巻物を読む速さ×2、作業速度+5%、天職の経験値+25%', () => {
+    const { w, c } = primate(905, 40);
+    c.magic!.spells.clean = { uses: 0, ready: 0, auto: false };
+    c.magic!.mana = 30;
+    expect(castSpell(c, w, 'clean')).toBe(true);
+    expect(c.magic!.mana).toBeCloseTo(30 - 10 * 0.8);
+    expect(c.magic!.spells.clean.uses).toBeCloseTo(1.5);
+    c.skills.intellect.level = 0;
+    expect(magicItemTicks(c, 'scroll_focus')).toBe(1250);
+    const fast = workSpeed(c, null);
+    c.magic!.levels.r_human.level = 14;
+    expect(fast / workSpeed(c, null)).toBeCloseTo(1.05);
+    c.magic!.levels.r_human.level = 40;
+    takeJob(c, w, 'mage');
+    const rx = c.magic!.levels.r_human.xp;
+    addJobXp(c, w, 100);
+    expect(c.magic!.levels.mage.xp).toBeCloseTo(125);
+    expect(c.magic!.levels.r_human.xp - rx).toBeCloseTo(100);
+  });
+
+  it('応急手当: 誰にでも。傷口をふさいで出血を止め、少し治す。自動では出血中の味方に', () => {
+    const { w, c } = primate(906, 25);
+    const a = w.colonists[1];
+    a.x = c.x + 1; a.y = c.y;
+    w.hurtColonist(a, 12, 'cut', 'torso');
+    expect(bleedRate(a.health)).toBeGreaterThan(0);
+    const before = injSum(a.health);
+    expect(castSpell(c, w, 'firstaid', { id: a.id, x: a.x, y: a.y })).toBe(true);
+    expect(bleedRate(a.health)).toBe(0);
+    expect(injSum(a.health)).toBeCloseTo(Math.max(0, before - firstaidEffect(0).amount));
+    // けががなければ使えない
+    const b = w.colonists[2];
+    b.x = c.x; b.y = c.y + 1;
+    expect(castSpell(c, w, 'firstaid', { id: b.id, x: b.x, y: b.y })).toBe(false);
+    // 敵にもかけられる
+    const e = placeFoe(w, c.x + 2, c.y);
+    w.hurtEnemy(e, 8, 'cut', 'torso');
+    c.magic!.spells.firstaid.ready = 0;
+    expect(castSpell(c, w, 'firstaid', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(bleedRate(e.health)).toBe(0);
+  });
+
+  it('工夫: オンで最大マナ−20、作る物と建てる物の品質がスキル+3相当', () => {
+    const { w, c } = primate(907, 35);
+    const max = maxMana(c.magic);
+    expect(castSpell(c, w, 'ingenuity')).toBe(true);
+    expect(c.magic!.spells.ingenuity.on).toBe(true);
+    expect(maxMana(c.magic)).toBeCloseTo(max - ingenuityEffect(0).manaPenalty);
+    expect(qualityBonus(c.magic)).toBe(1 + ingenuityEffect(0).quality);
+    expect(ingenuityEffect(10)).toEqual({ manaPenalty: 10, quality: 5 });
+  });
+
+  it('不屈: 構えの間、倒れるはずの一撃を一度だけなかったことにして奮起する', () => {
+    const { w, c } = primate(908, 50);
+    c.magic!.mana = 999;
+    expect(castSpell(c, w, 'indomitable')).toBe(true);
+    const hp = injSum(c.health);
+    w.hurtColonist(c, 500, 'cut', 'torso'); // 致命傷のはず
+    expect(w.colonists.includes(c)).toBe(true);
+    expect(c.downed).toBe(false);
+    expect(injSum(c.health)).toBe(hp);
+    expect(c.buffs?.some((b) => b.key === 'rally')).toBe(true);
+    expect(c.buffs?.some((b) => b.key === 'indomitable')).toBe(false);
+    const dmg = statsOfUnit(c).damage;
+    c.buffs = c.buffs!.filter((b) => b.key !== 'rally');
+    expect(dmg / statsOfUnit(c).damage).toBeCloseTo(1 + indomitableEffect(0).up);
+    // 2度目は耐えない
+    w.hurtColonist(c, 500, 'cut', 'torso');
+    expect(w.colonists.includes(c)).toBe(false);
+    expect(spellCooldownTicks('indomitable', 0)).toBe(3 * TICKS_PER_DAY);
   });
 });

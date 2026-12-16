@@ -11,7 +11,7 @@ import { ITEM_BY_KEY } from '../data/items';
 const MANA_COLOR = '#7a6ae8';
 
 /** 自分にかけた状態効果（爆裂魔導士の囁き・詠唱・祈り・疲れ、魔剣士のエンハンス）の残り */
-const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🛡シールド', exhaust: '😵疲れ', enhance: '⚡エンハンス', autorepair: '🔧オートリペア' };
+const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🛡シールド', exhaust: '😵疲れ', enhance: '⚡エンハンス', autorepair: '🔧オートリペア', indomitable: '🦁不屈の構え', rally: '🦁奮起' };
 function BuffLine({ c, tick }: { c: Colonist; tick: number }) {
   const list = (c.buffs ?? []).filter((b) => BUFF_LABEL[b.key] && b.until > tick);
   if (!list.length) return null;
@@ -96,10 +96,19 @@ export function MagicView({ game, c }: { game: Game; c: Colonist }) {
         const st = m.levels[j];
         const pct = st.level >= MAX_JOB_LEVEL ? 100 : Math.floor((st.xp / jobXpToNext(st.level)) * 100);
         return (
+          <>
           <div class="small" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span><span class="jobmark" style={{ background: jobCss(j) }}>{JOB_BY_KEY[j].mark}</span> {isRaceJob(j) ? '種族職' : '天職'}「<b>{JOB_BY_KEY[j].name}</b>」 Lv{st.level}</span>
             <span class="muted">（次のLvまで {pct}%）</span>
           </div>
+          {JOB_BY_KEY[j].perks && (
+            <p class="small" style={{ margin: '0 0 4px 26px' }}>
+              {JOB_BY_KEY[j].perks!.map((k, n) => (
+                <span class={k.lv <= st.level ? '' : 'muted'}>{n ? ' ・ ' : ''}{k.lv <= st.level ? '✔' : `Lv${k.lv}`} {k.text}</span>
+              ))}
+            </p>
+          )}
+          </>
         );
       })}
       {!m.jobs.length && <p class="small muted">ジョブなし（マナは回復しません）</p>}

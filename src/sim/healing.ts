@@ -53,7 +53,7 @@ export function hurt(h: Health): boolean {
 
 /** その相手に、その魔法をかけられない理由（かけられるなら null） */
 export function allyProblem(w: World, key: string, t: HealPawn): string | null {
-  if (key === 'heal' && !hurt(t.health)) return 'けががありません';
+  if ((key === 'heal' || key === 'firstaid') && !hurt(t.health)) return 'けががありません';
   if (key === 'medify' && !(isCol(t) && t.poisonUntil && t.poisonUntil > w.tick)) return '病気ではありません';
   return null;
 }
