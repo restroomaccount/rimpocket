@@ -12,6 +12,7 @@ import { isRaider } from './enemies';
 import { ignite } from './fire';
 import { PART_BY_KEY, partName, type WoundKind } from './health';
 import { beginCast, cannotCast, hyperOn, profOf, type Mage } from './magic';
+import { applyCatpaw } from './miao';
 import { allyProblem, anyPawn, applyHealSpell } from './healing';
 import { applyFirstaid, tryHumanInCombat } from './human';
 import { applyNatureSpell } from './nature';
@@ -169,6 +170,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'lightskip' || key === 'flashedge' || key === 'raythrust') return applyBladeSpell(mage, w, key, p, t);
   if (key === 'return' || key === 'iceflare' || key === 'drain' || key === 'chaos') return applyRedSpell(mage, w, key, p, t);
   if (key === 'firstaid') return applyFirstaid(mage, w, p, t);
+  if (key === 'catpaw') return applyCatpaw(mage, w, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);

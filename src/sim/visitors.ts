@@ -1,4 +1,6 @@
-import { rollOutsiderMagic, type MagicState } from './magic';
+import { hasPerk, rollOutsiderMagic, type MagicState } from './magic';
+import { bindTradeInsp, endTradeInsp, inspTrade, useLuckInsp } from './inspiration';
+import { PERK } from '../data/jobs';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { FACTION_BY_KEY, STOCK_CHANCE, itemValue } from '../data/factions';
 import { ITEM_BY_KEY, itemName, itemStuff } from '../data/items';
@@ -131,11 +133,16 @@ export function loadCaravan(w: World, v: Visitor, s: ItemStack): void {
   if (left > 0) invAdd(hs.reduce((a, b) => (free(b) > free(a) ? b : a)).u, { ...s, count: left });
 }
 
-export function spawnTrader(w: World, factionKey: string): Visitor | null {
+/**
+ * 行商人が来る。big は大きな商隊の倍率（品ぞろえと銀貨。招き猫人の千客万来・招福のひらめき）。
+ * 大きな商隊は人数も多いが、仲間になりたい旅人は連れてこない（旅人は全滅後だけ。ユーザー決定）
+ */
+export function spawnTrader(w: World, factionKey: string, big = 1): Visitor | null {
   const f = FACTION_BY_KEY[factionKey];
   if (!f?.trades || traderPresent(w)) return null;
   const entry = w.edgeTile(w.rng.int(4));
   if (entry === null) return null;
+  if (big <= 1 && useLuckInsp(w)) big = 2;
   const [x, y] = w.xy(entry);
   const used = new Set([...w.colonists.map((c) => c.name), ...w.visitors.map((v) => v.name)]);
   const pool = [...EXTRA_NAMES, ...GIVEN_NAMES].filter((n) => !used.has(n));
@@ -143,15 +150,15 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
   for (const [key, max] of f.stock ?? []) {
     const [def, stuff] = key.split(':'); // 「キー:材質」（sword:wood）
     if (w.rng.next() < (STOCK_CHANCE[def] ?? (ITEM_BY_KEY[def].group === 'gear' ? 0.45 : 0.8))) {
-      const n = max === 1 ? 1 : Math.ceil(max * (0.4 + w.rng.next() * 0.6));
+      const n = max === 1 ? Math.max(1, Math.floor(big)) : Math.ceil(max * big * (0.4 + w.rng.next() * 0.6));
       const q = ITEM_BY_KEY[def].group === 'gear' ? rollQuality(w.rng, 6) : 0;
       // 標準品質は q を持たない（ロード後と同じ形に）
       stock.push({ def, count: n, ...(q ? { q } : {}), ...(stuff ? { keep: { stuff } } : {}) });
     }
   }
-  const silver = 300 + w.rng.int(300);
-  // 行商人は2〜3人で来る（先頭の1人と取引する）
-  const size = 2 + w.rng.int(2);
+  const silver = Math.round((300 + w.rng.int(300)) * big);
+  // 行商人は2〜3人で来る（先頭の1人と取引する）。大きな商隊は2人多い
+  const size = 2 + w.rng.int(2) + (big > 1 ? 2 : 0);
   const people: Visitor[] = [];
   for (let k = 0; k < size; k++) {
     const name = pool.length ? pool.splice(w.rng.int(pool.length), 1)[0] : '行商人';
@@ -176,7 +183,7 @@ export function spawnTrader(w: World, factionKey: string): Visitor | null {
   const packDef = ANIMAL_BY_KEY[w.rng.pick(PACK_ANIMALS)];
   const goodsKg = stock.reduce((n, s) => n + ITEM_BY_KEY[s.def].mass * s.count, 0) + ITEM_BY_KEY.silver.mass * silver;
   const peopleKg = size * (carryOfBuild(TRADER_BUILD) - ITEM_BY_KEY[PROVISION].mass * 2);
-  const packs = Math.max(1, Math.min(4, Math.ceil((goodsKg - peopleKg * 0.5) / carryOfBuild(packDef.build))));
+  const packs = Math.max(1, Math.min(big > 1 ? 8 : 4, Math.ceil((goodsKg - peopleKg * 0.5) / carryOfBuild(packDef.build))));
   for (let k = 0; k < packs; k++) w.animals.push(newCaravanAnimal(w, packDef, x, y, leader.id));
   for (const s of stock) loadCaravan(w, leader, s);
   loadCaravan(w, leader, { def: 'silver', count: silver });
@@ -380,6 +387,7 @@ function leave(v: Visitor, w: World): void {
   const f = FACTION_BY_KEY[v.faction];
   const bonus = Math.min(6, Math.floor(v.traded / 150));
   if (bonus) w.addGoodwill(v.faction, bonus, '取引');
+  endTradeInsp(w, v.id);
   w.onLog(`${f.name}の行商人${v.name}が帰っていった`);
 }
 
@@ -390,8 +398,10 @@ export function negotiatorOf(w: World, v: Visitor): Colonist | undefined {
 }
 /** 交渉役の社交Lvによる値段の補正（Lv5で±0、1Lvごとに1.5%） */
 export function haggle(w: World, v: Visitor): number {
-  const lv = negotiatorOf(w, v)?.skills.social.level ?? 0;
-  return (lv - 5) * 0.015;
+  const c = negotiatorOf(w, v);
+  const lv = c?.skills.social.level ?? 0;
+  // 招き猫人（商売上手）と交渉のひらめき
+  return (lv - 5) * 0.015 + (hasPerk(c?.magic, 'tradePrice') ? PERK.tradePrice : 0) + inspTrade(c, v.id);
 }
 
 /** 1個あたりの値段。友好度が高いほど、交渉役の社交が高いほど、安く買えて高く売れる */
@@ -444,6 +454,7 @@ export function buy(w: World, v: Visitor, def: string, q: number, n: number, stu
   w.removeFree('silver', cost, undefined, false);
   loadCaravan(w, L, { def: 'silver', count: cost });
   L.traded += cost;
+  bindTradeInsp(negotiatorOf(w, L), L.id);
   const got = takeFromCaravan(w, L, def, q, n, stuff);
   w.dropItem(L.x, L.y, def, got, q, 0, s.keep);
   tradeXp(w, L, cost);
@@ -464,6 +475,7 @@ export function sell(w: World, v: Visitor, def: string, q: number, n: number, st
   w.removeFree(def, n, q, true, { stuff });
   takeFromCaravan(w, L, 'silver', 0, gain);
   L.traded += gain;
+  bindTradeInsp(negotiatorOf(w, L), L.id);
   w.dropItem(L.x, L.y, 'silver', gain);
   tradeXp(w, L, gain);
   loadCaravan(w, L, { def, count: n, ...(q ? { q } : {}), ...(stuff ? { keep: { stuff } } : {}) });

@@ -24,6 +24,7 @@ import type { World } from './world';
 import { possessCd, possessMove } from './blade';
 import { orderCooldown, orderDmg, orderMove, orderTaken } from './command';
 import { rallyTaken, rallyUp } from './human';
+import { inspFight, type Inspiration } from './inspiration';
 
 /** 効いている付与の熟練度（なければ undefined。切れたものは毎秒掃除される） */
 function enchantP(u: Buffed, key: string): number | undefined {
@@ -32,7 +33,7 @@ function enchantP(u: Buffed, key: string): number | undefined {
 /** 与ダメージの倍率（パワー） */
 export function powerMult(u: Buffed): number {
   const p = enchantP(u, 'power');
-  return (p === undefined ? 1 : 1 + powerEffect(p).dmg) * fortuneDmg(u) * orderDmg(u) * rallyUp(u); // 不屈の奮起・ 占い（勝負運）・アタックオーダーも重ねて効く
+  return (p === undefined ? 1 : 1 + powerEffect(p).dmg) * fortuneDmg(u) * orderDmg(u) * rallyUp(u) * inspFight(u as { insp?: Inspiration }); // 闘志のひらめき・不屈の奮起・ 占い（勝負運）・アタックオーダーも重ねて効く
 }
 /** 運搬の上乗せ（kg） */
 export function powerCarry(u: Buffed): number {

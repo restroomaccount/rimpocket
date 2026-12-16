@@ -8701,7 +8701,7 @@ describe('種族の体質（ほかの種族）', () => {
 
 import { qualityBonus } from '../src/sim/human';
 import { firstaidEffect, indomitableEffect, ingenuityEffect, spellCooldownTicks } from '../src/data/spells';
-import { hasPerk } from '../src/sim/magic';
+import { hasPerk, perkMult } from '../src/sim/magic';
 import { handsFree, magicItemTicks } from '../src/sim/colonist';
 
 describe('種族職: 霊長者（ヒューマン）', () => {
@@ -8826,5 +8826,192 @@ describe('種族職: 霊長者（ヒューマン）', () => {
     w.hurtColonist(c, 500, 'cut', 'torso');
     expect(w.colonists.includes(c)).toBe(false);
     expect(spellCooldownTicks('indomitable', 0)).toBe(3 * TICKS_PER_DAY);
+  });
+});
+
+import { haggle, traderPresent } from '../src/sim/visitors';
+import { catpawEffect, fukuEffect, senkyakuEffect } from '../src/data/spells';
+import { fukuQuality, fukuWeight, nineLivesReady } from '../src/sim/miao';
+import { bindTradeInsp, endTradeInsp, inspChoices, inspCraft, inspDayChance, inspire, inspTrade, tickInspiration } from '../src/sim/inspiration';
+import { INSP_TRADE, INSP_WORK, INSP_LEARN } from '../src/data/inspirations';
+import { PERK } from '../src/data/jobs';
+import { qualitySkillBonus, gainXp as gainXp2 } from '../src/sim/colonist';
+import { WANDERER_ALONE_WEIGHT } from '../src/sim/events';
+
+describe('種族職: 招き猫人（ミャオ）とひらめき', () => {
+  /** ミャオの招き猫人 Lv lv */
+  const miao = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'neko';
+    c.magic = { mana: 0, jobs: [], levels: { r_neko: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_neko');
+    c.magic.mana = 999;
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    return { w, c };
+  };
+
+  it('Lv15 猫の手・Lv25 手招き・Lv35 福招き・Lv50 千客万来。常に効く力', () => {
+    const { c } = miao(1001, 50);
+    for (const k of ['catpaw', 'beckon', 'fukumaneki', 'senkyaku']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(miao(1002, 14).c.magic!.spells.catpaw).toBeUndefined();
+    for (const k of ['tradePrice', 'traderCome', 'shortSleep', 'inspire', 'nineLives'] as const) expect(hasPerk(c.magic, k)).toBe(true);
+    expect(perkMult(c.magic, 'shortSleep')).toBeCloseTo(PERK.shortSleep);
+    expect(hasPerk(miao(1003, 9).c.magic, 'traderCome')).toBe(false);
+  });
+
+  it('商売上手: 交渉役なら値段が良くなる。千客を招く: 行商人の出来事が起きやすい', () => {
+    const { w, c } = miao(1004, 10);
+    const v = spawnTrader(w, 'guild')!;
+    v.negotiator = c.id;
+    const h = haggle(w, v);
+    const m = c.magic;
+    c.magic = undefined;
+    expect(h - haggle(w, v)).toBeCloseTo(PERK.tradePrice);
+    const ev = EVENTS.find((e) => e.key === 'trader')!;
+    w.visitors = [];
+    const base = ev.weight(w);
+    c.magic = m;
+    expect(ev.weight(w) / base).toBeCloseTo(PERK.traderCome);
+  });
+
+  it('九つの命: 致命傷を一度まぬがれてダウン。60日は戻らない', () => {
+    const { w, c } = miao(1005, 40);
+    expect(nineLivesReady(c, w.tick)).toBe(true);
+    w.hurtColonist(c, 500, 'cut', 'torso');
+    expect(w.colonists.includes(c)).toBe(true);
+    expect(c.downed).toBe(true);
+    expect(c.magic!.nineUntil).toBe(w.tick + 60 * TICKS_PER_DAY);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.colonists[0].magic!.nineUntil).toBe(c.magic!.nineUntil);
+    w.hurtColonist(c, 500, 'cut', 'torso');
+    expect(w.colonists.includes(c)).toBe(false);
+  });
+
+  it('猫の手: 住人だけ。作業速度が上がる。自動は射程内で仕事中の住人に', () => {
+    const { w, c } = miao(1006, 15);
+    const a = w.colonists[1];
+    a.x = c.x + 1; a.y = c.y;
+    const before = workSpeed(a, null);
+    expect(castSpell(c, w, 'catpaw', { id: a.id, x: a.x, y: a.y })).toBe(true);
+    expect(workSpeed(a, null) / before).toBeCloseTo(1 + catpawEffect(0).work);
+    const e = placeFoe(w, c.x + 2, c.y);
+    c.magic!.spells.catpaw.ready = 0;
+    expect(castSpell(c, w, 'catpaw', { id: e.id, x: e.x, y: e.y })).toBe(false);
+    // 自動
+    const b = w.colonists[2];
+    b.x = c.x; b.y = c.y + 1;
+    b.job = { kind: 'research', target: 0, stage: 0, work: 0 } as unknown as Colonist['job'];
+    c.magic!.spells.catpaw.auto = true;
+    for (let t = 0; t < 60; t++) {
+      tickMagic(c, w, { awake: true, canAct: true, support: true, idle: true });
+      w.tick++;
+    }
+    expect(c.magic!.cast?.key).toBe('catpaw');
+    expect(c.magic!.cast?.id).toBe(b.id);
+  });
+
+  it('手招き: 行商人が来る（来ているときは使えない）。千客万来: 大きな商隊', () => {
+    const { w, c } = miao(1007, 50);
+    w.visitors = [];
+    expect(castSpell(c, w, 'beckon')).toBe(true);
+    expect(traderPresent(w)).toBeDefined();
+    c.magic!.spells.senkyaku.ready = 0;
+    expect(cannotCast(c, w, 'senkyaku')).toBe('行商人が来ている');
+    w.visitors = [];
+    w.animals = [];
+    expect(castSpell(c, w, 'senkyaku')).toBe(true);
+    const v = traderPresent(w)!;
+    expect(traderSilver(w, v)).toBeGreaterThanOrEqual(300 * senkyakuEffect(0).mult);
+    expect(w.visitors.filter((x) => x.id === v.id || x.leaderId === v.id).length).toBeGreaterThanOrEqual(4);
+    expect(spellCooldownTicks('beckon', 0)).toBe(10 * TICKS_PER_DAY);
+  });
+
+  it('福招き: 良い出来事の重みが上がり悪い出来事が下がる。品質が上がる。セーブに残る', () => {
+    const { w, c } = miao(1008, 35);
+    expect(fukuWeight(w, 'good')).toBe(1);
+    expect(castSpell(c, w, 'fukumaneki')).toBe(true);
+    const e = fukuEffect(0);
+    expect(fukuWeight(w, 'good')).toBeCloseTo(e.good);
+    expect(fukuWeight(w, 'bad')).toBeCloseTo(e.bad);
+    expect(fukuWeight(w, undefined)).toBe(1);
+    expect(fukuQuality(w)).toBe(e.quality);
+    expect(qualitySkillBonus(w.colonists[1], w, false)).toBe(e.quality);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.fuku).toEqual(w.fuku);
+    w.tick += Math.round(e.days * TICKS_PER_DAY) + 1;
+    expect(fukuQuality(w)).toBe(0);
+  });
+
+  it('ひらめき: 気分が高いほど起きやすい。招き猫人は倍・招福のひらめきもある', () => {
+    const { w, c } = miao(1009, 30);
+    const o = w.colonists[1];
+    o.magic = undefined;
+    o.needs.mood = 0.6;
+    expect(inspDayChance(o)).toBe(0);
+    o.needs.mood = 1;
+    c.needs.mood = 1;
+    expect(inspDayChance(c) / inspDayChance(o)).toBeCloseTo(PERK.inspire);
+    expect(inspChoices(o)).not.toContain('luck');
+    expect(inspChoices(c)).toContain('luck');
+    // 気分100%で100日すごせばおおむね起きる（乱数はハッシュ）
+    let got = 0;
+    for (let h = 1; h <= 2400 && !got; h++) {
+      w.tick = h * TICKS_PER_HOUR - o.id;
+      tickInspiration(o, w);
+      if (o.insp) got = h;
+    }
+    expect(got).toBeGreaterThan(0);
+    expect(inspChoices(o)).toContain(o.insp!.key);
+  });
+
+  it('ひらめきの効き目: 作業・学び・創作（使うと消える）・交渉（その行商人だけ）・招福', () => {
+    const { w, c } = miao(1010, 1);
+    const a = w.colonists[1];
+    const ws = workSpeed(a, null);
+    inspire(a, w, 'work');
+    expect(workSpeed(a, null) / ws).toBeCloseTo(INSP_WORK);
+    inspire(a, w, 'learn'); // 上書き（同時に1つ）
+    expect(workSpeed(a, null)).toBeCloseTo(ws);
+    a.skills.cooking.level = 3;
+    a.skills.cooking.xp = 0;
+    gainXp2(a, w, 'cooking', 10);
+    const x1 = a.skills.cooking.xp;
+    delete a.insp;
+    a.skills.cooking.xp = 0;
+    gainXp2(a, w, 'cooking', 10);
+    expect(x1 / a.skills.cooking.xp).toBeCloseTo(INSP_LEARN);
+    inspire(a, w, 'craft');
+    expect(inspCraft(a, false)).toBe(6);
+    expect(qualitySkillBonus(a, w, true)).toBe(6);
+    expect(a.insp).toBeUndefined();
+    // 交渉: 最初に取引した行商人だけ。帰ると消える
+    inspire(c, w, 'trade');
+    const v = spawnTrader(w, 'guild')!;
+    v.negotiator = c.id;
+    expect(inspTrade(c, v.id)).toBe(INSP_TRADE);
+    bindTradeInsp(c, v.id);
+    expect(inspTrade(c, v.id + 999)).toBe(0);
+    endTradeInsp(w, v.id);
+    expect(c.insp).toBeUndefined();
+    // 招福: 次の行商人が大きな商隊になって消える
+    w.visitors = [];
+    w.animals = [];
+    inspire(c, w, 'luck');
+    const L = spawnTrader(w, 'guild')!;
+    expect(c.insp).toBeUndefined();
+    expect(traderSilver(w, L)).toBeGreaterThanOrEqual(600);
+    // セーブに残る
+    inspire(a, w, 'fight');
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.colonists.find((x) => x.id === a.id)!.insp).toEqual(a.insp);
+  });
+
+  it('仲間になりたい旅人は住人がいないときだけ来る', () => {
+    const w = World.create(1011);
+    const ev = EVENTS.find((e) => e.key === 'wanderer')!;
+    expect(ev.weight(w)).toBe(0);
+    w.colonists = [];
+    expect(ev.weight(w)).toBe(WANDERER_ALONE_WEIGHT);
   });
 });

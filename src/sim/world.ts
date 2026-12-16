@@ -59,6 +59,7 @@ import { corpsePawn } from './revive';
 import { frozen } from './chrono';
 import { shieldAbsorb } from './blast';
 import { tickTurrets, type Distortion } from './astro';
+import { nineLivesReady, nineLivesSave, type Fuku } from './miao';
 import { fortressEffect, stellarEffect } from '../data/spells';
 
 /** 冷蔵（5℃以下: 傷む速さ半分）・冷凍（0℃以下: 傷まない） */
@@ -68,7 +69,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 54;
+export const SAVE_VERSION = 55;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -184,6 +185,8 @@ export interface SaveData {
   gravityZones?: GravityZone[];
   /** ディストーション（v42〜） */
   distortion?: Distortion | null;
+  /** 福招き（v55〜） */
+  fuku?: Fuku;
 }
 
 export interface FactionState {
@@ -282,6 +285,8 @@ export class World implements PathGrid {
   gravityZones: GravityZone[] = [];
   /** ディストーション（占星術士。良い出来事が起きやすい。src/sim/astro.ts） */
   distortion: Distortion | null = null;
+  /** 福招き（招き猫人。良い出来事が起きやすく、品質が上がる。src/sim/miao.ts） */
+  fuku?: Fuku;
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
   // ---- 外交・イベント（M4b） ----
@@ -1105,11 +1110,13 @@ export class World implements PathGrid {
     dmg *= traitDamageTakenMult(c) * (speciesBody(c).damageTaken ?? 1) * (kind === 'burn' ? speciesBody(c).burnTaken ?? 1 : 1); // 頑丈・種族の体質
     dmg *= 1 - (boostOf(c)?.guard ?? 0); // 身体強化
     const before = indomitableReady(c, this.tick) ? structuredClone(c.health) : null; // 不屈の構え
+    const nine = nineLivesReady(c, this.tick) ? before ?? structuredClone(c.health) : null; // 九つの命
     const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
     if (before && (r.fatal || (!c.downed && shouldDown(c))) && indomitableSave(c, this, before)) {
       syncHp(c);
       return { part: r.part };
     }
+    if (r.fatal && nine && nineLivesSave(c, this, nine)) return { part: r.part }; // 九つの命
     if (r.fatal) {
       this.killColonist(c, `${PART_BY_KEY[r.part].name}に致命傷を負い`);
       return r;
@@ -2213,6 +2220,7 @@ export class World implements PathGrid {
       healZones: this.healZones.length ? structuredClone(this.healZones) : undefined,
       gravityZones: this.gravityZones.length ? structuredClone(this.gravityZones) : undefined,
       distortion: this.distortion && this.distortion.until > this.tick ? { ...this.distortion } : undefined,
+      fuku: this.fuku && this.fuku.until > this.tick ? { ...this.fuku } : undefined,
     };
   }
 
@@ -2433,6 +2441,7 @@ export class World implements PathGrid {
     w.healZones = (d.healZones ?? []).filter((z) => z.until > w.tick); // v36以前はなし
     w.gravityZones = (d.gravityZones ?? []).filter((z) => z.until > w.tick); // v37以前はなし
     w.distortion = d.distortion && d.distortion.until > w.tick ? { ...d.distortion } : null; // v41以前はなし
+    if (d.fuku && d.fuku.until > w.tick) w.fuku = { ...d.fuku }; // v54以前はなし
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

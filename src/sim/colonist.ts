@@ -1,5 +1,7 @@
 import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
 import { qualityBonus, rallyUp } from './human';
+import { inspCraft, inspLearn, inspWork, tickInspiration } from './inspiration';
+import { catpawWork, fukuQuality, nineLivesSave } from './miao';
 import { exhaustWork } from './blast';
 import { fortuneWork } from './astro';
 import { orderWork } from './command';
@@ -149,7 +151,12 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const dark = c.env?.dark && !speciesBody(c).nightVision ? 0.85 : 1; // 夜に明かりがないと少し遅い（夜目の種族は落ちない）
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
   const trait = traitWorkMult(c) * (speciesBody(c).work ?? 1) * (skill === 'magic' ? traitMagicMult(c) : 1);
-  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+}
+
+/** 品質のある物を作る・建てるときのスキルの上乗せ（霊長者・工夫・福招き・創作のひらめき）。use なら創作のひらめきを使う */
+export function qualitySkillBonus(c: Colonist, w: World, use: boolean): number {
+  return qualityBonus(c.magic) + fukuQuality(w) + inspCraft(c, use);
 }
 
 export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): void {
@@ -157,7 +164,7 @@ export function gainXp(c: Colonist, w: World, skill: SkillKey, amount: number): 
   // 1日の上限を超えた分は2割だけ（RimWorld と同じ）
   const day = Math.floor(w.tick / TICKS_PER_DAY);
   if (s.day !== day) (s.day = day), (s.today = 0);
-  let got = amount * passionMult(c, skill) * traitLearnMult(c) * (speciesBody(c).xp?.[skill] ?? 1) * (speciesBody(c).xpAll ?? 1) * perkMult(c.magic, 'xpAll'); // 霊長者
+  let got = amount * passionMult(c, skill) * traitLearnMult(c) * (speciesBody(c).xp?.[skill] ?? 1) * (speciesBody(c).xpAll ?? 1) * perkMult(c.magic, 'xpAll') * inspLearn(c); // 霊長者・学びのひらめき
   if ((s.today ?? 0) >= DAILY_XP_SOFTCAP) got *= OVER_CAP_MULT;
   if (c.magic) addJobXp(c, w, got * SKILL_TO_JOB_XP); // ジョブにも1割（スキルが最大でも入る）
   if (s.level >= MAX_SKILL) return;
@@ -222,6 +229,7 @@ export function tickColonist(c: Colonist, w: World): void {
   updateNeeds(c, w);
   if (c.downed || !w.colonists.includes(c)) return; // 出血でダウン・死亡した
   if (c.magic) tickMagic(c, w, { awake: !c.asleep, canAct: true, support: !c.asleep, idle: handsFree(c) });
+  tickInspiration(c, w);
   tickSocial(c, w);
   if (c.cooldown > 0) c.cooldown--;
   syncCarried(c, w);
@@ -443,7 +451,7 @@ function tickDowned(c: Colonist, w: World): void {
   if (c.emote && c.emote.until <= w.tick) c.emote = null;
   if (w.tick % HEALTH_INTERVAL === c.id % HEALTH_INTERVAL) {
     if (!c.carriedBy) dropBlood(c, w);
-    if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return w.killColonist(c, '血を流しすぎて');
+    if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return void (nineLivesSave(c, w) || w.killColonist(c, '血を流しすぎて'));
   }
   if (c.carriedBy) return;
   const bed = c.bedId ? w.things.get(c.bedId) : undefined;
@@ -734,7 +742,7 @@ function updateNeeds(c: Colonist, w: World): void {
   // けがは時間で治る（ベッドで寝ると早い）。切り傷を放っておくと出血する
   if (w.tick % HEALTH_INTERVAL === c.id % HEALTH_INTERVAL && (c.health.injuries.length || c.health.blood < 1)) {
     dropBlood(c, w);
-    if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return w.killColonist(c, '血を流しすぎて');
+    if (healthTick(c, HEALTH_INTERVAL, healRate(c, w)) === 'bled') return void (nineLivesSave(c, w) || w.killColonist(c, '血を流しすぎて'));
     if (shouldDown(c)) return w.downColonist(c);
   }
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
@@ -1078,7 +1086,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const inBed = !!job.targetId && w.mainAt(w.idx(c.x, c.y))?.id === job.targetId;
       const healed = inBed && w.nearMagic('heal', c.x, c.y);
       const bedQ = inBed ? quality(w.things.get(job.targetId!)?.q).rest : 1;
-      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED * bedQ : REST_GAIN_GROUND) * (healed ? 1.3 : 1) * traitRestMult(c));
+      c.needs.rest = Math.min(1, c.needs.rest + (inBed ? REST_GAIN_BED * bedQ : REST_GAIN_GROUND) * (healed ? 1.3 : 1) * traitRestMult(c) * perkMult(c.magic, 'shortSleep')); // 招き猫人: 短い眠り
       if (w.tick % 300 === 0 && !c.emote) emote(c, w, 'Zz', 200);
       const wake = c.needs.rest >= 1 || (c.needs.food < 0.08 && hasFood(w));
       if (!wake) return 'continue';
@@ -1227,7 +1235,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         th.bp.progress = job.work / need;
         return 'continue';
       }
-      w.finishBlueprint(th, c.skills.construction.level + qualityBonus(c.magic)); // 霊長者・工夫
+      w.finishBlueprint(th, c.skills.construction.level + qualitySkillBonus(c, w, !!THING_BY_KEY[th.def]?.quality)); // 霊長者・工夫・福招き・創作のひらめき
       return 'done';
     }
 
@@ -1282,7 +1290,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const product = human ? humanVariant(productOf(r)) ?? productOf(r) : productOf(r);
       // 料理には品質なし。装備などは製作スキルで7段階の品質
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
-      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus + qualityBonus(c.magic)) : 0; // 霊長者・工夫
+      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus + qualitySkillBonus(c, w, true)) : 0; // 霊長者・工夫・福招き・創作のひらめき
       const stuff = th.craft.stuff;
       billFinished(w, th.craft.bill);
       th.craft = undefined;

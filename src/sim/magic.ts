@@ -4,6 +4,7 @@
  * - ジョブ経験値: スキル経験値（gainXp で実際に入った量）と、魔法を使ったとき（固定＋消費マナ×係数）
  * - 習得した魔法は MagicState.spells に残り、ジョブを外しても忘れない
  */
+import { castMiaoSelf, miaoProblem, tryAutoCatpaw } from './miao';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
 import {
@@ -61,6 +62,8 @@ export interface MagicState {
   hyperCut?: number;
   /** 詠唱中の魔法（until に効果が出る。詠唱中は動かない） */
   cast?: CastState;
+  /** 招き猫人の九つの命: 次に使える tick（SAVE_VERSION 55） */
+  nineUntil?: number;
 }
 
 export interface CastState {
@@ -178,7 +181,7 @@ export function hasPerk(m: MagicState | undefined, key: PerkKey): boolean {
   return false;
 }
 /** 常に効く力の倍率（効いていなければ 1。品質は上乗せのレベル、効いていなければ 0） */
-export function perkMult(m: MagicState | undefined, key: Exclude<PerkKey, 'quality'>): number {
+export function perkMult(m: MagicState | undefined, key: Exclude<PerkKey, 'quality' | 'tradePrice' | 'nineLives'>): number {
   return hasPerk(m, key) ? PERK[key] : 1;
 }
 
@@ -328,6 +331,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
   if (key === 'memorize') { const why = memorizeProblem(m); if (why) return why; }
+  { const why = miaoProblem(u, w, key); if (why) return why; }
   if (m.mana + 1e-6 < spellCost(u, key)) return 'マナが足りません';
   return null;
 }
@@ -429,6 +433,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castRedSelf(u, w, key);
   } else if (key === 'indomitable') {
     castIndomitable(u, w, p);
+  } else if (key === 'beckon' || key === 'fukumaneki' || key === 'senkyaku') {
+    castMiaoSelf(u, w, key, p);
   } else if (key === 'exhaustion') {
     castCommanderSelf(u, w, key, p);
   } else if (key === 'distortion') {
@@ -530,6 +536,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   if (opts.support && tryAutoHeal(u, w)) return;
   // 応急手当: 出血しているかダウンしている味方がいたら
   if (opts.support && tryAutoFirstaid(u, w)) return;
+  // 猫の手: 射程内で仕事をしている住人に
+  if (opts.support && tryAutoCatpaw(u, w)) return;
   // 付与術士の魔法（かかっていない味方がいれば）
   if (opts.support && tryAutoEnchant(u, w)) return;
   // レスキューオーダー（手当てされていないけがの味方がいれば）

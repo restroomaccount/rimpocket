@@ -1,4 +1,5 @@
 import type { PawnLook } from '../data/looks';
+import type { Inspiration } from './inspiration';
 import type { Slot } from '../data/gear';
 import type { Health } from './health';
 import type { MagicState } from './magic';
@@ -219,6 +220,8 @@ export interface Colonist {
   slowUntil?: number;
   /** 時間つきの状態効果（リジェネレートなど。src/sim/buffs.ts） */
   buffs?: Buff[];
+  /** ひらめき（同時に1つ。src/sim/inspiration.ts。v55〜） */
+  insp?: Inspiration;
   cooldown: number; // 次の攻撃までのtick
   downed: boolean;
   tended: boolean;

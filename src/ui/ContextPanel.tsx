@@ -17,6 +17,10 @@ import { summonerOf, summonHoursLeft, summonStats, summonStatus } from '../sim/s
 import { BREATH_RANGE, UNDEAD_STAGE_MULT } from '../data/spells';
 import { freeUndead, undeadStats, undeadStatus } from '../sim/necro';
 import { fmtHours } from '../sim/magic';
+import { buffOf } from '../sim/buffs';
+import { INSP_BY_KEY } from '../data/inspirations';
+import { fukuOn } from '../sim/miao';
+import { catpawEffect, fukuEffect } from '../data/spells';
 import { fortuneOf } from '../sim/astro';
 import { assignBed, bedOwner, canHunt, freeGraves, tameFeedCount } from '../sim/jobs';
 import { BUTCHER_MEAT_MULT, CORPSE_SIGHT, corpseName, craftWork } from '../sim/colonist';
@@ -55,6 +59,22 @@ function FortuneLine({ c, w }: { c: Colonist; w: World }) {
     <div class="small" style={{ marginTop: '4px' }}>
       🔮 運勢: {f.def.icon}{f.def.name}（{f.def.text(f.v)}・残り{fmtHours((f.buff.until - w.tick) / TICKS_PER_HOUR)}）
     </div>
+  );
+}
+
+/** ひらめき・猫の手（招き猫人）・福招き */
+function LuckLine({ c, w }: { c: Colonist; w: World }) {
+  const rest = (until: number) => fmtHours((until - w.tick) / TICKS_PER_HOUR);
+  const insp = c.insp && c.insp.until > w.tick ? INSP_BY_KEY[c.insp.key] : undefined;
+  const paw = buffOf(c, 'catpaw', w.tick);
+  const fuku = fukuOn(w);
+  if (!insp && !paw && !fuku) return null;
+  return (
+    <>
+      {insp && <div class="small pos" style={{ marginTop: '4px' }}>💡 {insp.icon}{insp.name}（{insp.desc}・残り{rest(c.insp!.until)}）</div>}
+      {paw && <div class="small" style={{ marginTop: '4px' }}>🐾 猫の手（作業速度+{Math.round(catpawEffect(paw.power).work * 100)}%・残り{rest(paw.until)}）</div>}
+      {fuku && <div class="small muted" style={{ marginTop: '4px' }}>🎐 福招き（良いことが起きやすい・品質+{fukuEffect(fuku.p).quality}・残り{rest(fuku.until)}）</div>}
+    </>
   );
 }
 
@@ -649,6 +669,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           })}
           {activeThoughts(c, game.world).length === 0 && <div class="small muted">ふつう</div>}
           <FortuneLine c={c} w={game.world} />
+          <LuckLine c={c} w={game.world} />
         </div>
       </div>
       <h3>

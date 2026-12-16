@@ -1,4 +1,6 @@
 import { ENEMY_BY_KEY } from '../data/enemies';
+import { INSPIRATIONS } from '../data/inspirations';
+import { inspire } from '../sim/inspiration';
 import { addJobXp, callingIn, forgetCalling, maxMana, nextProfUses, raceJobIn, takeJob, type MagicState } from '../sim/magic';
 import { GENERIC_SPELLS, JOBS, JOB_BOOKS, MAX_JOB_LEVEL, OBLIVION, SCROLLS, jobXpToNext, raceJobFor } from '../data/jobs';
 import { SPELL_BY_KEY } from '../data/spells';
@@ -251,7 +253,10 @@ export function DebugTab({ game }: { game: Game }) {
         <button class="tool" onClick={act(() => mages().forEach((c) => jobLv(c, 10)), 'ジョブLv+10')}>ジョブLv+10</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => c.magic && (c.magic.mana = maxMana(c.magic))), 'マナを全回復しました')}>マナ全回復</button>
         <button class="tool" onClick={act(() => mages().forEach((c) => profUp(c)), '魔法の熟練度+1')}>熟練度+1</button>
-        <button class="tool" onClick={act(() => mages().forEach((c) => Object.values(c.magic?.spells ?? {}).forEach((s) => (s.ready = 0))), '魔法の間隔をリセットしました')}>間隔リセット</button>
+        <button class="tool" onClick={act(() => mages().forEach((c) => { Object.values(c.magic?.spells ?? {}).forEach((s) => (s.ready = 0)); if (c.magic) delete c.magic.nineUntil; }), '魔法の間隔をリセットしました')}>間隔リセット</button>
+        {INSPIRATIONS.map((d) => (
+          <button class="tool" onClick={act(() => mages().forEach((c) => inspire(c, w, d.key)), `ひらめき: ${d.name}`)}>💡{d.name}</button>
+        ))}
         <button class="tool" onClick={() => give({ awakenseed: 2 }, '目覚めの種')}>目覚めの種</button>
         {JOB_BOOKS.map((b) => (
           <button class="tool" onClick={() => give({ [b]: 1 }, ITEM_BY_KEY[b].name)}>{ITEM_BY_KEY[b].name}</button>

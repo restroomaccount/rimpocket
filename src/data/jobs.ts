@@ -33,9 +33,15 @@ export interface JobPerk {
  * 常に効く力の種類。genericCost 汎用魔法の消費マナ−20%・xpAll 全スキルの経験値+5%・scrollSpeed 巻物を読む速さ×2・
  * work 作業速度+5%・quality 作る物と建てる物の品質（スキル+1相当）・genericProf 汎用魔法の熟練度の伸び×1.5・callingXp 天職の経験値+25%
  */
-export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'quality' | 'genericProf' | 'callingXp';
+export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'quality' | 'genericProf' | 'callingXp'
+  // 招き猫人: tradePrice 交渉役のとき値段が良い（社交の補正に+）・traderCome 行商人が来やすい（コロニーに1人いれば出来事の重み×）・
+  // shortSleep 眠りの回復×・inspire ひらめきの確率×（招福のひらめきも起きる）・nineLives 九つの命（致命傷を一度防ぐ。間隔の日数）
+  | 'tradePrice' | 'traderCome' | 'shortSleep' | 'inspire' | 'nineLives';
 /** 常に効く力の量 */
-export const PERK = { genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25 } as const;
+export const PERK = {
+  genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
+  tradePrice: 0.06, traderCome: 1.5, shortSleep: 1.3, inspire: 2, nineLives: 60,
+} as const;
 
 /**
  * 種族職（目覚めの種で、種族ごとに決まる）。魔法と常に効くバフはまだ（1種族ずつ足す。docs/races-plan.md「種族職」）。
@@ -55,7 +61,17 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 40, key: 'callingXp', text: '天職の経験値+25%' },
     ],
   },
-  { key: 'r_neko', race: 'neko', name: '招き猫人', mark: '招', color: 0xe8a040, mana: 25, regen: 0.05, spells: {}, desc: 'ミャオの種族職。戦わず、取引と幸運でコロニーを豊かにする' },
+  {
+    key: 'r_neko', race: 'neko', name: '招き猫人', mark: '招', color: 0xe8a040, mana: 25, regen: 0.05, spells: { 15: 'catpaw', 25: 'beckon', 35: 'fukumaneki', 50: 'senkyaku' },
+    desc: 'ミャオの種族職。戦わず、取引と幸運でコロニーを豊かにする',
+    perks: [
+      { lv: 1, key: 'tradePrice', text: '交渉役のとき取引の値段が良い（社交+4相当）' },
+      { lv: 10, key: 'traderCome', text: '行商人が来やすい（×1.5。コロニーに1人いれば）' },
+      { lv: 20, key: 'shortSleep', text: '短い睡眠でも休める（眠りの回復×1.3）' },
+      { lv: 30, key: 'inspire', text: 'ひらめきが起きやすい（×2）・招福のひらめきが起きる' },
+      { lv: 40, key: 'nineLives', text: '九つの命（死ぬはずの一撃を一度だけ防ぐ。ダウンはする。60日で戻る）' },
+    ],
+  },
   { key: 'r_kitsune', race: 'kitsune', name: '狐火', mark: '狐', color: 0x4a8ae8, mana: 45, regen: 0.07, spells: {}, desc: 'フォクシーの種族職。燃え移らない青い狐火で、範囲を焼く。尻尾が増えるほどマナが増す' },
   { key: 'r_usagi', race: 'usagi', name: '月の叡智', mark: '月', color: 0xb8b0e0, mana: 35, regen: 0.06, spells: {}, desc: 'ウサリアの種族職。月の力で自分を高め、遠くから射抜く' },
   { key: 'r_inu', race: 'inu', name: '群狼', mark: '狼', color: 0x8a6a4a, mana: 20, regen: 0.04, spells: {}, desc: 'ガルフの種族職。群れで駆け、近くで噛みつく' },

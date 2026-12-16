@@ -499,6 +499,27 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。かけてからしばらくのあいだ、倒れる（ダウン・死ぬ）はずの一撃を一度だけ耐える（その一撃はなかったことになる）。耐えた瞬間から少しのあいだ、与えるダメージ・移動・作業の速さが大きく上がり、受けるダメージが減る。自動では、戦闘中に敵が近いとき',
   },
+  // ---- 種族職: 招き猫人（ミャオ） ----
+  {
+    key: 'catpaw', name: '猫の手', icon: '🐾', cost: 10, kind: 'cast', target: 'ally', castSec: 3, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '住人1人（自分も）に、しばらく作業速度が上がるおまじないをかける。自動では、手が空いているときに、射程内で仕事をしている住人にかける',
+  },
+  {
+    key: 'beckon', name: '手招き', icon: '👋', cost: 25, kind: 'cast', target: 'self', castSec: 5, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '行商人を呼ぶ（取引できる勢力のどれか）。行商人がいるときは使えない。間隔は長い',
+  },
+  {
+    key: 'fukumaneki', name: '福招き', icon: '🎐', cost: 40, kind: 'cast', target: 'self', castSec: 6, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: 'しばらくのあいだ、コロニー全体で良い出来事が起きやすく（悪い出来事は少し起きにくく）、住人が作る物と建てる物の品質が上がる',
+  },
+  {
+    key: 'senkyaku', name: '千客万来', icon: '🏮', cost: 80, kind: 'cast', target: 'self', castSec: 8, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '切り札。大きな商隊（ふつうの倍の品ぞろえと銀貨、人も多い）を呼ぶ。行商人がいるときは使えない',
+  },
 ];
 export const SPELL_BY_KEY = Object.fromEntries(SPELLS.map((s) => [s.key, s])) as Record<string, SpellDef>;
 
@@ -922,6 +943,22 @@ export function ingenuityEffect(p: number) {
 export function indomitableEffect(p: number) {
   return { hours: 3 + 0.3 * p, rallySec: 60 + 6 * p, up: 0.3 + 0.02 * p, cut: 0.2 + 0.01 * p, cdDays: 3 - 0.15 * p };
 }
+/** 猫の手: 作業速度の上がり・続く時間・射程・間隔（時間） */
+export function catpawEffect(p: number) {
+  return { work: 0.25 + 0.025 * p, hours: 6 + 0.6 * p, range: 5 + 0.3 * p, interval: 6 - 0.3 * p };
+}
+/** 手招き: 間隔（日） */
+export function beckonEffect(p: number) {
+  return { cdDays: 10 - 0.5 * p };
+}
+/** 福招き: 続く日数・良い出来事の重み・悪い出来事の重み・品質のスキル上乗せ・間隔（日） */
+export function fukuEffect(p: number) {
+  return { days: 2 + 0.2 * p, good: 1.5 + 0.1 * p, bad: 0.8 - 0.03 * p, quality: p >= 5 ? 2 : 1, cdDays: 8 - 0.3 * p };
+}
+/** 千客万来: 品ぞろえと銀貨の倍率・間隔（日） */
+export function senkyakuEffect(p: number) {
+  return { mult: 2 + 0.1 * p, cdDays: 30 - 1.5 * p };
+}
 /** スペルシール: 続く秒数・射程・待ち（秒） */
 export function sealEffect(p: number) {
   return { secs: 15 + 2 * p, range: 7 + 0.3 * p, cdSec: 40 - 2 * p };
@@ -949,6 +986,7 @@ export function spellRange(key: string, p: number): number {
     case 'prism': return prismEffect(p).length;
     case 'heal': return healEffect(p).range;
     case 'firstaid': return firstaidEffect(p).range;
+    case 'catpaw': return catpawEffect(p).range;
     case 'medify': return medifyEffect(p).range;
     case 'healcircle': return circleEffect(p).range;
     case 'regen': return regenEffect(p).range;
@@ -1046,6 +1084,10 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'heal': return healEffect(p).cdSec * S;
     case 'firstaid': return firstaidEffect(p).cdSec * S;
     case 'indomitable': return indomitableEffect(p).cdDays * H * 24;
+    case 'catpaw': return catpawEffect(p).interval * H;
+    case 'beckon': return beckonEffect(p).cdDays * H * 24;
+    case 'fukumaneki': return fukuEffect(p).cdDays * H * 24;
+    case 'senkyaku': return senkyakuEffect(p).cdDays * H * 24;
     case 'medify': return medifyEffect(p).interval * H;
     case 'healcircle': return circleEffect(p).cdSec * S;
     case 'regen': return regenEffect(p).interval * H;
@@ -1459,6 +1501,22 @@ export function spellEffectText(key: string, p: number): string {
     case 'indomitable': {
       const e = indomitableEffect(p);
       return `${fmtH(e.hours)}、倒れるはずの一撃を一度だけ耐える。耐えたら${r1(e.rallySec)}秒間、与ダメ・移動・作業+${Math.round(e.up * 100)}%・受けるダメージ−${Math.round(e.cut * 100)}%（間隔${r1(e.cdDays)}日・${cast}）`;
+    }
+    case 'catpaw': {
+      const e = catpawEffect(p);
+      return `住人1人の作業速度+${Math.round(e.work * 100)}%を${fmtH(e.hours)}・射程${r1(e.range)}（間隔${fmtH(e.interval)}・${cast}）`;
+    }
+    case 'beckon': {
+      const e = beckonEffect(p);
+      return `行商人を呼ぶ（間隔${r1(e.cdDays)}日・${cast}）`;
+    }
+    case 'fukumaneki': {
+      const e = fukuEffect(p);
+      return `${r1(e.days)}日間、良い出来事×${r1(e.good)}・悪い出来事×${r1(e.bad)}・作る物と建てる物の品質がスキル+${e.quality}相当（間隔${r1(e.cdDays)}日・${cast}）`;
+    }
+    case 'senkyaku': {
+      const e = senkyakuEffect(p);
+      return `品ぞろえと銀貨が×${r1(e.mult)}の大きな商隊を呼ぶ（間隔${r1(e.cdDays)}日・${cast}）`;
     }
     case 'dryad': {
       const e = dryadEffect(p);

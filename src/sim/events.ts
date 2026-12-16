@@ -1,4 +1,7 @@
 import { wakeNear } from './outsider';
+import { hasPerk } from './magic';
+import { PERK } from '../data/jobs';
+import { fukuWeight } from './miao';
 import { rollOutsiderMagic } from './magic';
 import { distortWeight } from './astro';
 import { TICKS_PER_DAY } from '../core/time';
@@ -66,6 +69,9 @@ export type EventCat = 'threat' | 'misc';
  */
 export type EventDef = { key: string; cat: EventCat; mood?: 'good' | 'bad'; weight: (w: World) => number; fire: (w: World) => boolean };
 
+/** 全滅後の旅人の重み（ほかの出来事よりずっと来やすい） */
+export const WANDERER_ALONE_WEIGHT = 30;
+
 export const EVENTS: EventDef[] = [
   // ---- 脅威 ----
   { key: 'raid', cat: 'threat', weight: () => 1, fire: (w) => {
@@ -76,8 +82,10 @@ export const EVENTS: EventDef[] = [
     return types.length > 0 && spawnRaid(w, w.rng.pick(types).key, undefined, points) > 0;
   } },
   // ---- その他 ----
-  { key: 'wanderer', cat: 'misc', mood: 'good', weight: (w) => (w.colonists.length < 8 ? 2 : 0.3), fire: wanderer },
-  { key: 'trader', cat: 'misc', mood: 'good', weight: (w) => (traderPresent(w) ? 0 : 2.5), fire: (w) => {
+  // 仲間になりたい旅人は、住人がいなくなった（全滅した）ときだけ来る（ユーザー決定）
+  { key: 'wanderer', cat: 'misc', mood: 'good', weight: (w) => (w.colonists.length === 0 ? WANDERER_ALONE_WEIGHT : 0), fire: wanderer },
+  // 招き猫人（千客を招く）がいると来やすい
+  { key: 'trader', cat: 'misc', mood: 'good', weight: (w) => (traderPresent(w) ? 0 : 2.5 * (w.colonists.some((c) => hasPerk(c.magic, 'traderCome')) ? PERK.traderCome : 1)), fire: (w) => {
     const fs = FACTIONS.filter((f) => f.trades && w.goodwill(f.key) >= -25);
     return fs.length > 0 && !!spawnTrader(w, w.rng.pick(fs).key);
   } },
@@ -106,7 +114,7 @@ export function tickEventState(w: World): void {
 
 /** 出来事をひとつ起こす。key を指定すればそれを、なければ cat の中から重みで抽選（起こせなければ引き直す） */
 export function fireRandomEvent(w: World, key?: string, cat: EventCat = 'misc'): boolean {
-  const wt = (e: EventDef) => (key ? 1 : e.weight(w) * distortWeight(w, e.mood));
+  const wt = (e: EventDef) => (key ? 1 : e.weight(w) * distortWeight(w, e.mood) * fukuWeight(w, e.mood));
   const list = key ? EVENTS.filter((e) => e.key === key) : EVENTS.filter((e) => e.cat === cat && wt(e) > 0);
   for (let tries = 0; tries < 4 && list.length; tries++) {
     const total = list.reduce((s, e) => s + wt(e), 0);

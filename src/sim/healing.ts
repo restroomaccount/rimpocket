@@ -55,6 +55,7 @@ export function hurt(h: Health): boolean {
 export function allyProblem(w: World, key: string, t: HealPawn): string | null {
   if ((key === 'heal' || key === 'firstaid') && !hurt(t.health)) return 'けががありません';
   if (key === 'medify' && !(isCol(t) && t.poisonUntil && t.poisonUntil > w.tick)) return '病気ではありません';
+  if (key === 'catpaw' && !isCol(t)) return '住人だけにかけられる';
   return null;
 }
 
