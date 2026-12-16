@@ -28,7 +28,7 @@ export const INSP_BY_KEY = Object.fromEntries(INSPIRATIONS.map((d) => [d.key, d]
 /** ひらめきが起き始める気分 */
 export const INSP_MOOD_MIN = 0.6;
 /** 気分100%のときの1日あたりの確率 */
-export const INSP_DAY_MAX = 0.25;
+export const INSP_DAY_MAX = 0.05;
 /** 効き目 */
 export const INSP_WORK = 1.4;
 export const INSP_LEARN = 2;
