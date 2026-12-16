@@ -500,9 +500,10 @@ function filthAround(w: World, x: number, y: number, r: number): number {
 
 /**
  * マナの回復・身体強化の継続回数・自動使用（MAGIC_TICK ごと）。
- * awake: 起きていて動ける（クリーニングの自動使用の条件）・support: ヒールの自動使用をしてよい
+ * awake: 起きていて動ける（クリーニングの自動使用の条件）・support: ヒールの自動使用をしてよい・
+ * idle: 手が空いている（false なら自動使用をしない。住人は何も作業をしていないか、命令モードの待機中）
  */
-export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boolean; support?: boolean }): void {
+export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boolean; support?: boolean; idle?: boolean }): void {
   const m = u.magic;
   if (!m || (w.tick + u.id) % MAGIC_TICK !== 0) return;
   const max = maxMana(m);
@@ -521,6 +522,8 @@ export function tickMagic(u: Mage, w: World, opts: { awake: boolean; canAct: boo
   if (!opts.canAct) return cancelCast(u);
   tickOrders(u, w); // 指揮官のオーダー（オーラ）
   if (m.cast) return;
+  // 自動使用は手が空いているときだけ（ユーザー決定: 住人は何も作業をしていないか、命令モードの待機中。相手は射程内だけで、近づいてまでは使わない）
+  if (opts.idle === false) return;
   const focus = m.spells.focus;
   if (focus?.auto && !((m.focusUntil ?? 0) > w.tick) && !cannotCast(u, w, 'focus')) return void beginCast(u, w, 'focus');
   // ヒール: ダウン・出血中・重いけがの味方がいたら（support = 起きていて手が空いている）

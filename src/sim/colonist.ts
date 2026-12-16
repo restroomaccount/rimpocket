@@ -205,6 +205,15 @@ const SALVE_TQ = 0.3;
 /** 体の状態を更新する間隔 */
 const HEALTH_INTERVAL = 60;
 
+/**
+ * 手が空いている（魔法を自動で使ってよい）: 何も作業をしていない（仕事なし・おさんぽ・ぼーっとしている・娯楽）か、命令モードの待機中。
+ * 戦闘中の攻撃魔法は別（fightStep・tickDrafted の tryCombatSpell）
+ */
+export function handsFree(c: Colonist): boolean {
+  if (c.drafted) return !c.order;
+  return !c.job || c.job.kind === 'wander' || c.job.kind === 'idle' || c.job.kind === 'relax';
+}
+
 export function tickColonist(c: Colonist, w: World): void {
   if (c.downed) {
     if (c.magic) tickMagic(c, w, { awake: false, canAct: false });
@@ -212,7 +221,7 @@ export function tickColonist(c: Colonist, w: World): void {
   }
   updateNeeds(c, w);
   if (c.downed || !w.colonists.includes(c)) return; // 出血でダウン・死亡した
-  if (c.magic) tickMagic(c, w, { awake: !c.asleep, canAct: true, support: !c.asleep });
+  if (c.magic) tickMagic(c, w, { awake: !c.asleep, canAct: true, support: !c.asleep, idle: handsFree(c) });
   tickSocial(c, w);
   if (c.cooldown > 0) c.cooldown--;
   syncCarried(c, w);

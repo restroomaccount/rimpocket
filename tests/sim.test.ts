@@ -4418,11 +4418,13 @@ describe('魔法とジョブ', () => {
     expect(totalJobXp(c) - xp).toBeCloseTo(300 * 54 / 24);
   });
 
-  it('集中持続は自動で使う', () => {
+  it('集中持続は自動で使う（手が空いているとき）', () => {
     const w = World.create(26);
     const c = w.colonists[0];
     awaken(c, w);
     c.magic!.mana = 10;
+    for (const k of Object.keys(c.priorities) as (keyof typeof c.priorities)[]) c.priorities[k] = 0; // 仕事をしない
+    c.job = null;
     run(w, 400); // 詠唱3秒
     expect(c.magic!.spells.focus.uses).toBe(1);
     expect(c.magic!.focusUntil).toBeGreaterThan(w.tick);
@@ -8700,7 +8702,7 @@ describe('種族の体質（ほかの種族）', () => {
 import { qualityBonus } from '../src/sim/human';
 import { firstaidEffect, indomitableEffect, ingenuityEffect, spellCooldownTicks } from '../src/data/spells';
 import { hasPerk } from '../src/sim/magic';
-import { magicItemTicks } from '../src/sim/colonist';
+import { handsFree, magicItemTicks } from '../src/sim/colonist';
 
 describe('種族職: 霊長者（ヒューマン）', () => {
   /** ヒューマンの霊長者 Lv lv（そのレベルまでの魔法を覚える） */
@@ -8778,6 +8780,32 @@ describe('種族職: 霊長者（ヒューマン）', () => {
     expect(maxMana(c.magic)).toBeCloseTo(max - ingenuityEffect(0).manaPenalty);
     expect(qualityBonus(c.magic)).toBe(1 + ingenuityEffect(0).quality);
     expect(ingenuityEffect(10)).toEqual({ manaPenalty: 10, quality: 5 });
+  });
+
+  it('自動使用は手が空いているとき（仕事なし・おさんぽ・命令モードの待機中）だけ', () => {
+    const { w, c } = primate(909, 25);
+    c.magic!.spells.firstaid.auto = true;
+    const a = w.colonists[1];
+    a.x = c.x + 1; a.y = c.y;
+    w.hurtColonist(a, 12, 'cut', 'torso');
+    const tryAuto = () => {
+      delete c.magic!.cast;
+      for (let t = 0; t < 60; t++) {
+        tickMagic(c, w, { awake: true, canAct: true, support: true, idle: handsFree(c) });
+        w.tick++;
+      }
+      return c.magic!.cast?.key;
+    };
+    c.job = { kind: 'research', target: 0, stage: 0, work: 0 } as unknown as Colonist['job'];
+    expect(handsFree(c)).toBe(false);
+    expect(tryAuto()).toBeUndefined();
+    c.job = null;
+    expect(tryAuto()).toBe('firstaid');
+    c.drafted = true;
+    c.order = { kind: 'attack', id: 1 };
+    expect(tryAuto()).toBeUndefined();
+    c.order = null;
+    expect(tryAuto()).toBe('firstaid');
   });
 
   it('不屈: 構えの間、倒れるはずの一撃を一度だけなかったことにして奮起する', () => {
