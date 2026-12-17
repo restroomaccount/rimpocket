@@ -1,3 +1,4 @@
+import { ryujinCarry } from './ryujin';
 import { affinityWork, tickAffinity } from './majin';
 import { blessingQuality, elfHealMult, elfTend, elfWork, elfYield, tickElf } from './elf';
 import { shallowStep, tickWet, tideHealMult, tideMove } from './moyo';
@@ -1877,7 +1878,7 @@ export function colonistBuild(c: Colonist): number {
   return traitBuildMult(c);
 }
 export function carryKg(c: Colonist): number {
-  return Math.round((CARRY_KG * colonistBuild(c) * (speciesBody(c).carry ?? 1) + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * thousandCarry(c) * armMult(c.health) * 10) / 10;
+  return Math.round((CARRY_KG * colonistBuild(c) * (speciesBody(c).carry ?? 1) + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * thousandCarry(c) * ryujinCarry(c) * armMult(c.health) * 10) / 10;
 }
 /** その品物を一度に運べる個数 */
 function canCarry(c: Colonist, def: string): number {

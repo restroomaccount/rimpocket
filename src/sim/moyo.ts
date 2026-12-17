@@ -126,7 +126,7 @@ function occupied(w: World, x: number, y: number, skip: unknown): boolean {
   return w.colonists.some(on) || w.enemies.some(on) || w.animals.some(on) || w.visitors.some(on);
 }
 /** (dx, dy) の向きへ n マスまで動かす。動いたら true */
-function shove(w: World, o: Pos & { fromX: number; fromY: number; moveProgress: number; path: number[] }, dx: number, dy: number, n: number): boolean {
+export function shove(w: World, o: Pos & { fromX: number; fromY: number; moveProgress: number; path: number[] }, dx: number, dy: number, n: number): boolean {
   const sx = o.x, sy = o.y;
   for (let k = 0; k < n; k++) {
     const nx = o.x + dx, ny = o.y + dy;
@@ -144,7 +144,7 @@ function shove(w: World, o: Pos & { fromX: number; fromY: number; moveProgress: 
 }
 
 /** 敵を傷つける（動物は hurtAnimal） */
-function hitFoe(w: World, u: Unit, f: Unit | Animal, dmg: number): void {
+export function hitFoe(w: World, u: Unit, f: Unit | Animal, dmg: number): void {
   if ('state' in f || 'needs' in f) spellHit(w, u, f as Unit, dmg, 'bruise');
   else hurtAnimal(w, f as Animal, Math.max(1, Math.round(dmg * (0.8 + w.rng.next() * 0.4))), u, 'bruise');
 }

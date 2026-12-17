@@ -1897,6 +1897,45 @@ export class MapView {
         fx.poly(pts, false).stroke({ width: TILE * 0.7, color: 0x2a7ac0, alpha: 0.55 * left + 0.1 });
         fx.poly(pts, false).stroke({ width: TILE * 0.22, color: 0xf0f8ff, alpha: 0.9 * left });
         fx.roundRect(x2 - half, y2 - half, half * 2, half * 2, TILE * 0.4).fill({ color: 0x4a9ae0, alpha: 0.12 * left });
+      } else if (f.kind === 'flight') {
+        // 飛翔・天墜の移動: 高い弧の赤い翼の軌跡
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        const mx = (x1 + x2) / 2, my = Math.min(y1, y2) - Math.hypot(x2 - x1, y2 - y1) * 0.6 - TILE;
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: TILE * 0.35, color: 0xc84a2a, alpha: 0.3 * left });
+        fx.moveTo(x1, y1).quadraticCurveTo(mx, my, x2, y2).stroke({ width: 2, color: 0xffd0a0, alpha: 0.9 * left });
+        for (const s of [-1, 1]) fx.poly([mx, my, mx + s * TILE * 0.6, my - TILE * 0.35, mx + s * TILE * 0.45, my + TILE * 0.05]).fill({ color: 0xc84a2a, alpha: 0.7 * left });
+        fx.ellipse(x2, y2 + TILE * 0.3, TILE * 0.6 * (1.3 - left * 0.5), TILE * 0.2).stroke({ width: 2, color: 0xffb070, alpha: left });
+      } else if (f.kind === 'flame') {
+        // 竜の息吹: 扇形に広がる炎
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 40));
+        const R = ((f.r ?? 5) + 0.3) * TILE * Math.min(1, (1 - left) * 3 + 0.3), ang = Math.atan2(y2 - y1, x2 - x1), half = (35 * Math.PI) / 180;
+        const fan = (rr: number) => {
+          const pts = [x1, y1];
+          for (let k = 0; k <= 8; k++) { const a = ang - half + (k / 8) * half * 2; pts.push(x1 + Math.cos(a) * rr, y1 + Math.sin(a) * rr); }
+          return pts;
+        };
+        fx.poly(fan(R)).fill({ color: 0xe0401a, alpha: 0.45 * left });
+        fx.poly(fan(R * 0.7)).fill({ color: 0xff8a2a, alpha: 0.6 * left });
+        fx.poly(fan(R * 0.4)).fill({ color: 0xffe070, alpha: 0.7 * left });
+      } else if (f.kind === 'tail') {
+        // テイルアタック: まわりをなぎ払う弧
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
+        const R = (f.r ?? 1.5) * TILE, a0 = (1 - left) * Math.PI * 2;
+        fx.moveTo(x1 + Math.cos(a0) * R, y1 + Math.sin(a0) * R * 0.7).arc(x1, y1, R, a0, a0 + Math.PI * 1.2).stroke({ width: TILE * 0.3, color: 0xc84a2a, alpha: 0.5 * left });
+        fx.circle(x1, y1, R).stroke({ width: 2, color: 0xffd0a0, alpha: 0.6 * left });
+      } else if (f.kind === 'skyfall') {
+        // 天墜: 落ちた所から広がる衝撃の輪と土けむり
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 90));
+        const half = ((f.r ?? 2) + 0.5) * TILE, ph = 1 - left;
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.4).fill({ color: 0x6a3a1a, alpha: 0.35 * left });
+        for (let k = 0; k < 3; k++) {
+          const q = Math.min(1, ph * 1.6 - k * 0.2);
+          if (q > 0) fx.circle(x1, y1, half * 1.2 * q).stroke({ width: 4 - k, color: k ? 0xffd0a0 : 0xff6a2a, alpha: 0.9 * (1 - q) });
+        }
+        for (let k = 0; k < 10; k++) {
+          const a = k * 0.628 + f.x1, rr = half * (0.3 + 0.7 * ph);
+          fx.circle(x1 + Math.cos(a) * rr, y1 + Math.sin(a) * rr - ph * TILE * 0.5, TILE * (0.18 + 0.1 * (k % 3)) * (0.5 + ph)).fill({ color: 0x9a7a5a, alpha: 0.6 * left });
+        }
       } else if (f.kind === 'hop') {
         // 跳躍: 跳んだ弧の銀色の軌跡
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
@@ -2636,6 +2675,17 @@ export class MapView {
         const hx = px - TILE * 0.62, hy = py - TILE * 1.05;
         og.moveTo(hx, hy + TILE * 0.3).lineTo(hx, hy).stroke({ width: lw * 1.2, color: 0x6a5040 });
         og.poly([hx, hy, hx + TILE * (0.22 + 0.03 * Math.sin(t * 8 + u.id)), hy + TILE * 0.07, hx, hy + TILE * 0.14]).fill({ color: 0xe05050, alpha: 0.9 });
+      }
+      // 竜鱗: 体を包む赤い鱗の六角の膜
+      if (u.buffs.some((b) => b.key === 'dragonscale' && b.until > world.tick)) {
+        const cy = py - TILE * 0.35;
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + t * 0.6;
+          const hx = px + Math.cos(a) * TILE * 0.5, hy = cy + Math.sin(a) * TILE * 0.6;
+          const hex: number[] = [];
+          for (let s2 = 0; s2 < 6; s2++) hex.push(hx + Math.cos((s2 / 6) * Math.PI * 2) * TILE * 0.12, hy + Math.sin((s2 / 6) * Math.PI * 2) * TILE * 0.12);
+          og.poly(hex).fill({ color: 0xc84a2a, alpha: 0.45 }).stroke({ width: lw, color: 0xffb070, alpha: 0.8 });
+        }
       }
       // 恵みの祝福: 頭の上できらめく金の葉
       if (u.buffs.some((b) => b.key === 'blessing' && b.until > world.tick)) {

@@ -50,7 +50,9 @@ export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'qualit
   // 天魔の器: demonMana 最大マナ×・spellUp 攻撃魔法の威力×・moreBound 使役できる魔物の数+（BOUND_BASE に足す）
   | 'demonMana' | 'spellUp' | 'moreBound'
   // 大地の智慧: greenHand 植物の作業速度×・bounty 作物の収穫量×・herbalist 手当ての質+（薬の品質）・forestHeal 森の中で傷の治り×
-  | 'greenHand' | 'bounty' | 'herbalist' | 'forestHeal';
+  | 'greenHand' | 'bounty' | 'herbalist' | 'forestHeal'
+  // 竜の血: dragonBody 体質（耐久・格闘・運べる量）がLv10ごとに+（DRAGON_BODY_STEP）・scaleArmor 鱗の天然の防具（防具の値）・fireResist やけど×・fireImmune 炎を無効
+  | 'dragonBody' | 'scaleArmor' | 'fireResist' | 'fireImmune';
 /** 常に効く力の量 */
 export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
@@ -62,7 +64,13 @@ export const PERK = {
   tideHeal: 1.5, shoreFight: 1.15, wetGuard: 0.85,
   demonMana: 1.3, spellUp: 1.2, moreBound: 2,
   greenHand: 1.2, bounty: 1.2, herbalist: 0.15, forestHeal: 1.5,
+  dragonBody: 1, scaleArmor: 0.15, fireResist: 0.5, fireImmune: 0,
 } as const;
+/** 竜の血の体質の強化: Lv10ごとの耐久・格闘・運べる量の上がり（Lv60で+30%） */
+export const DRAGON_BODY_STEP = 0.05;
+export function dragonBodyAt(level: number): number {
+  return DRAGON_BODY_STEP * Math.min(6, Math.floor(level / 10));
+}
 /** 群狼の移動の上がり（Lv1で+5%、Lv10ごとに+2.5%、Lv60で+20%まで） */
 export function wolfMoveAt(level: number): number {
   return Math.min(0.2, 0.05 + 0.025 * Math.floor(level / 10));
@@ -190,7 +198,17 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 35, key: 'forestHeal', text: '森の中（まわりに木が多い所）で傷の治り×1.5' },
     ],
   },
-  { key: 'r_ryujin', race: 'ryujin', name: '竜の血', mark: '竜', color: 0xc84a2a, mana: 20, regen: 0.04, spells: {}, desc: 'ドラリアの種族職。竜の体をさらに強め、炎の息と尾で薙ぎ払う' },
+  {
+    key: 'r_ryujin', race: 'ryujin', name: '竜の血', mark: '竜', color: 0xc84a2a, mana: 20, regen: 0.04,
+    spells: { 10: 'tailattack', 20: 'flight', 30: 'dragonbreath', 45: 'dragonscale', 60: 'skyfall' },
+    desc: 'ドラリアの種族職。竜の体をさらに強め、炎の息と尾で薙ぎ払う',
+    perks: [
+      { lv: 1, key: 'dragonBody', text: '竜の体質（耐久・格闘のダメージ・運べる量）がLv10ごとに+5%（Lv60で+30%）' },
+      { lv: 15, key: 'scaleArmor', text: '鱗の天然の防具（防具の値+15%。鎧と重なる）' },
+      { lv: 30, key: 'fireResist', text: '火にさらに強い（やけど×0.5。体質と合わせて×0.25）' },
+      { lv: 50, key: 'fireImmune', text: '炎を無効（やけどを負わない）' },
+    ],
+  },
 ];
 /** 種族 → 種族職 */
 export const RACE_JOB_OF: Record<string, string> = Object.fromEntries(RACE_JOBS.map((j) => [j.race!, j.key]));

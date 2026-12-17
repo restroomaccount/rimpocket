@@ -9866,3 +9866,105 @@ describe('種族職: 大地の智慧（エルフ）', () => {
     expect(targetProblem(w, c, 'worldtree', { x: c.x, y: c.y + 3 })).toBeNull();
   });
 });
+
+import { breathTiles, dragonBody, fireImmune, ryujinCarry, ryujinMelee, ryujinTaken } from '../src/sim/ryujin';
+import { breathEffect, dragonscaleEffect, skyfallEffect, tailattackEffect } from '../src/data/spells';
+describe('種族職: 竜の血（ドラリア）', () => {
+  /** ドラリアの竜の血 Lv lv（更地・昼。防具なし） */
+  const dra = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'ryujin';
+    c.gear.armor = null;
+    c.magic = { mana: 0, jobs: [], levels: { r_ryujin: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_ryujin');
+    c.magic.mana = 999;
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    openGround(w, c, 10);
+    w.animals = [];
+    w.tick = Math.round(TICKS_PER_DAY * 0.5);
+    return { w, c };
+  };
+
+  it('覚える魔法と、常に効く力（体質の強化・鱗の防具・火に強い・炎を無効）', () => {
+    const { w, c } = dra(1801, 60);
+    for (const k of ['tailattack', 'flight', 'dragonbreath', 'dragonscale', 'skyfall']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(dragonBody(c)).toBeCloseTo(0.3);
+    expect(ryujinMelee(c)).toBeCloseTo(1.6 / 1.3);
+    expect(ryujinCarry(c)).toBeCloseTo(1.8 / 1.5);
+    expect(ryujinTaken(c, 'bruise')).toBeCloseTo(1.5 / 1.8);
+    expect(ryujinTaken(c, 'burn')).toBeCloseTo((1.5 / 1.8) * 0.5);
+    expect(statsOf(c).armor).toBeCloseTo(0.15);
+    expect(fireImmune(c)).toBe(true);
+    w.hurtColonist(c, 20, 'burn');
+    expect(injSum(c.health)).toBe(0);
+    c.magic!.levels.r_ryujin.level = 25;
+    expect(dragonBody(c)).toBeCloseTo(0.1);
+    expect(ryujinTaken(c, 'burn')).toBeCloseTo(1.5 / 1.6);
+    expect(fireImmune(c)).toBe(false);
+    c.magic!.levels.r_ryujin.level = 9;
+    expect(dragonBody(c)).toBe(0);
+    expect(statsOf(c).armor).toBe(0);
+  });
+
+  it('テイルアタック: となりの敵を傷つけて外へ吹き飛ばし、ひるませる', () => {
+    const { w, c } = dra(1802, 10);
+    const e = placeFoe(w, c.x + 1, c.y);
+    expect(castSpell(c, w, 'tailattack')).toBe(true);
+    expect(e.x).toBe(c.x + 1 + tailattackEffect(0).push);
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    expect(e.buffs?.some((b) => b.key === 'stun')).toBe(true);
+  });
+
+  it('飛翔: 見えていない場所へも、壁を越えて飛べる。人のいる所には降りられない', () => {
+    const { w, c } = dra(1803, 20);
+    for (let dy = -3; dy <= 3; dy++) w.addThing('wall', c.x + 2, c.y + dy);
+    const t = { x: c.x + 5, y: c.y };
+    expect(targetProblem(w, c, 'flight', t)).toBeNull();
+    expect(castSpell(c, w, 'flight', t)).toBe(true);
+    expect([c.x, c.y]).toEqual([t.x, t.y]);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 3; o.y = o.fromY = c.y;
+    expect(targetProblem(w, c, 'flight', { x: o.x, y: o.y })).toBe('だれかがいます');
+  });
+
+  it('竜の息吹: 扇の中の敵を焼いて燃やす。うしろの敵は焼かない', () => {
+    const { w, c } = dra(1804, 30);
+    const front = placeFoe(w, c.x + 3, c.y);
+    const side = placeFoe(w, c.x + 3, c.y + 1);
+    const back = placeFoe(w, c.x - 3, c.y);
+    const tiles = breathTiles(w, c, { x: c.x + 5, y: c.y }, breathEffect(0).length, breathEffect(0).angle);
+    expect(tiles.length).toBeGreaterThan(5);
+    expect(castSpell(c, w, 'dragonbreath', { x: c.x + 5, y: c.y })).toBe(true);
+    expect(injSum(front.health, 'burn')).toBeGreaterThan(0);
+    expect(injSum(side.health, 'burn')).toBeGreaterThan(0);
+    expect(front.buffs?.some((b) => b.key === 'foxburn') || front.gone).toBe(true);
+    expect(injSum(back.health)).toBe(0);
+  });
+
+  it('竜鱗: しばらく受けるダメージが大きく減る。かかっている間は重ねられない', () => {
+    const { w, c } = dra(1805, 45);
+    expect(castSpell(c, w, 'dragonscale')).toBe(true);
+    expect(ryujinTaken(c, 'bruise')).toBeCloseTo((1.5 / 1.7) * dragonscaleEffect(0).taken);
+    c.magic!.spells.dragonscale.ready = 0;
+    expect(cannotCast(c, w, 'dragonscale')).toBe('もう竜鱗をまとっている');
+  });
+
+  it('天墜: 範囲の敵に大ダメージ、建物・木・岩山を壊し、落ちた場所に降り立つ', () => {
+    const { w, c } = dra(1806, 60);
+    const tx = c.x + 6, ty = c.y;
+    const e = placeFoe(w, tx + 1, ty);
+    const wall = w.addThing('wall', tx - 1, ty - 1);
+    const tree = w.addThing('tree', tx + 1, ty + 1);
+    const ri = w.idx(tx, ty + 2);
+    w.map.tiles[ri] = TERRAIN_BY_KEY.rock.id;
+    for (let dy = -3; dy <= 3; dy++) w.addThing('wall', c.x + 2, c.y + dy); // 見えなくても落ちられる
+    expect(targetProblem(w, c, 'skyfall', { x: tx, y: ty })).toBeNull();
+    expect(castSpell(c, w, 'skyfall', { x: tx, y: ty })).toBe(true);
+    expect(e.gone || injSum(e.health) > skyfallEffect(0).dmg * 0.3).toBe(true);
+    expect(w.things.has(wall.id)).toBe(false);
+    expect(w.things.has(tree.id)).toBe(false);
+    expect(w.map.tiles[ri]).toBe(TERRAIN_BY_KEY.rockfloor.id);
+    expect(Math.max(Math.abs(c.x - tx), Math.abs(c.y - ty))).toBeLessThanOrEqual(1);
+  });
+});

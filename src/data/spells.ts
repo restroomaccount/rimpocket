@@ -677,6 +677,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。聖なる木の苗を1本植える（コロニーに1本まで）。苗は数年かけて若木・大樹へと育ち、育つほど広い範囲の植物の育ち・住人の傷の治り・気分をずっと上げる。壊されたら植え直せる',
   },
+  // ---- 種族職: 竜の血（ドラリア）。尾・翼・炎（src/sim/ryujin.ts） ----
+  {
+    key: 'tailattack', name: 'テイルアタック', icon: '🦎', cost: 10, kind: 'cast', target: 'self', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '太い尾でまわりの敵をなぎ払い、外へ吹き飛ばして少しのあいだひるませる。自動では、戦闘中にとなりに敵がいるとき',
+  },
+  {
+    key: 'flight', name: '飛翔', icon: '🪽', cost: 15, kind: 'cast', target: 'tile', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '翼で飛び、壁や水を越えて選んだ場所へ一気に移る。見えていない場所へも飛べる',
+  },
+  {
+    key: 'dragonbreath', name: '竜の息吹', icon: '🔥', cost: 25, kind: 'cast', target: 'line', castSec: 2, combat: true, autoAllowed: true, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '前方の扇形に炎の息を吐く。敵はやけどを負ってしばらく燃え、地面の草木にも燃え移ることがある。自動（はじめはオフ）では、扇の中に敵が2人以上いるとき',
+  },
+  {
+    key: 'dragonscale', name: '竜鱗', icon: '🛡', cost: 30, kind: 'cast', target: 'self', castSec: 2, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: 'しばらくのあいだ鱗を硬くし、受けるダメージを大きく減らす。自動では、戦闘中に敵が近いとき',
+  },
+  {
+    key: 'skyfall', name: '天墜', icon: '☄', cost: 65, kind: 'cast', target: 'tile', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '切り札。空高く舞い上がり、選んだ場所へ落ちる。広い範囲の敵に大きなダメージを与えてひるませ、範囲の建物・家具・木・岩山や鉱脈はすべて壊れる（自分のコロニーの物も。素材の一部が落ちる）。見えていない場所へも落ちられる',
+  },
   // ---- 種族職: 月の叡智（ウサリア） ----
   {
     key: 'moonEye', name: '月光の眼', icon: '👁', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
@@ -1264,6 +1290,26 @@ export function blessingEffect(p: number) {
 export function worldtreeEffect(p: number) {
   return { range: 5 + 0.3 * p, growDays: (3 - 0.1 * p) * DAYS_PER_YEAR, radius: [4, 12] as [number, number], grow: 1.6 + 0.04 * p, heal: 1.4 + 0.03 * p, cdDays: 10 - 0.5 * p };
 }
+/** テイルアタック: 範囲（半径マス）・ダメージ・吹き飛ばす距離・ひるむ秒数・待ち（秒） */
+export function tailattackEffect(p: number) {
+  return { radius: p >= 6 ? 2 : 1, dmg: 10 + p, push: 2, stunSec: 1 + 0.1 * p, cdSec: 20 - p };
+}
+/** 飛翔: 飛べる距離・待ち（秒） */
+export function flightEffect(p: number) {
+  return { range: 8 + 0.5 * p, cdSec: 60 - 3 * p };
+}
+/** 竜の息吹: 長さ（マス）・扇の半分の角度（度）・ダメージ・燃える秒数と毎秒のやけど・地面に燃え移る確率・待ち（秒） */
+export function breathEffect(p: number) {
+  return { length: 5 + Math.floor(0.3 * p), angle: 35, dmg: 14 + 1.4 * p, burnSec: 4 + 0.4 * p, burnDps: 1 + 0.1 * p, ignite: 0.35, cdSec: 40 - 2 * p };
+}
+/** 竜鱗: 続く秒数・受けるダメージの倍率・待ち（秒） */
+export function dragonscaleEffect(p: number) {
+  return { secs: 60 + 6 * p, taken: 0.5 - 0.02 * p, cdSec: 300 - 15 * p };
+}
+/** 天墜: 射程・範囲（半径マス）・ダメージ・ひるむ秒数・間隔（時間） */
+export function skyfallEffect(p: number) {
+  return { range: 10 + 0.5 * p, radius: 2 + Math.floor(p / 4), dmg: 40 + 4 * p, stunSec: 2 + 0.2 * p, cdHours: 24 - 1.2 * p };
+}
 /** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
 export function moonEyeEffect(p: number) {
   return { acc: 1.15 + 0.015 * p, range: 1 + Math.floor(p / 4), manaPenalty: 15 - 0.7 * p };
@@ -1357,6 +1403,9 @@ export function spellRange(key: string, p: number): number {
     case 'hoard': return hoardEffect(p).range;
     case 'tidal': return tidalEffect(p).range;
     case 'sprout': return sproutEffect(p).range;
+    case 'flight': return flightEffect(p).range;
+    case 'dragonbreath': return breathEffect(p).length;
+    case 'skyfall': return skyfallEffect(p).range;
     case 'forestheal': return foresthealEffect(p).range;
     case 'earthshape': return earthshapeEffect(p).range;
     case 'worldtree': return worldtreeEffect(p).range;
@@ -1393,6 +1442,7 @@ export function spellRadius(key: string, p: number): number {
     case 'hoard': return hoardEffect(p).radius;
     case 'tidezone': return tidezoneEffect(p).radius;
     case 'sprout': return sproutEffect(p).radius;
+    case 'skyfall': return skyfallEffect(p).radius;
     case 'forestheal': return foresthealEffect(p).radius;
     case 'earthshape': return earthshapeEffect(p).radius;
     case 'demonfire': return demonfireEffect(p).radius;
@@ -1450,6 +1500,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'hoard': return hoardEffect(p).cdHours * H;
     case 'tidal': return tidalEffect(p).cdSec * S;
     case 'sprout': return sproutEffect(p).cdHours * H;
+    case 'tailattack': return tailattackEffect(p).cdSec * S;
+    case 'flight': return flightEffect(p).cdSec * S;
+    case 'dragonbreath': return breathEffect(p).cdSec * S;
+    case 'dragonscale': return dragonscaleEffect(p).cdSec * S;
+    case 'skyfall': return skyfallEffect(p).cdHours * H;
     case 'forestheal': return foresthealEffect(p).cdHours * H;
     case 'earthshape': return earthshapeEffect(p).cdHours * H;
     case 'blessing': return blessingEffect(p).cdHours * H;
@@ -1990,6 +2045,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'overlord': {
       const e = overlordEffect(p);
       return `${r1(e.secs)}秒のあいだ自分と使い魔・使役した魔物の与ダメ×${r1(e.dmg)}・受けるダメージ×${r1(e.taken)}・移動×${e.move}（間隔${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'tailattack': {
+      const e = tailattackEffect(p);
+      return `まわり${area(e.radius)}の敵に${r1(e.dmg)}、${e.push}マス吹き飛ばして${r1(e.stunSec)}秒ひるませる（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'flight': {
+      const e = flightEffect(p);
+      return `${r1(e.range)}マス先まで、壁や水を越えて飛ぶ（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'dragonbreath': {
+      const e = breathEffect(p);
+      return `前方${e.length}マスの扇形の敵にやけど${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒${r1(e.burnDps)}）。草木に燃え移ることがある（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'dragonscale': {
+      const e = dragonscaleEffect(p);
+      return `${r1(e.secs)}秒のあいだ受けるダメージ×${r1(e.taken)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'skyfall': {
+      const e = skyfallEffect(p);
+      return `${area(e.radius)}の敵に${r1(e.dmg)}・${r1(e.stunSec)}秒ひるませ、範囲の建物・木・岩山を壊す・射程${r1(e.range)}（間隔${r1(e.cdHours)}時間・${cast}）`;
     }
     case 'sprout': {
       const e = sproutEffect(p);

@@ -1,3 +1,4 @@
+import { RYUJIN_SELF, castRyujinSelf, ryujinProblem } from './ryujin';
 /**
  * 魔法とジョブ（src/data/jobs.ts・src/data/spells.ts）。住人・襲撃者・訪問者が持てる（MagicState）。
  * - マナ: 最大値と回復速度はジョブから（ジョブがなければ 0）。回復の単位は「ゲーム内の1分あたり」
@@ -347,7 +348,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
   if (key === 'memorize') { const why = memorizeProblem(m); if (why) return why; }
-  { const why = miaoProblem(u, w, key) ?? majinProblem(u, w, key); if (why) return why; }
+  { const why = miaoProblem(u, w, key) ?? majinProblem(u, w, key) ?? ryujinProblem(u, w, key); if (why) return why; }
   if (m.mana + 1e-6 < spellCost(u, key)) return 'マナが足りません';
   return null;
 }
@@ -455,6 +456,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castMajinSelf(u, w, key, p);
   } else if (NEZUMI_SELF.includes(key)) {
     castNezumiSelf(u, w, key, p);
+  } else if (RYUJIN_SELF.includes(key)) {
+    castRyujinSelf(u, w, key, p);
   } else if (ELF_SELF.includes(key)) {
     castElfSelf(u, w, key, p);
   } else if (key === 'thinkAccel' || key === 'mochizuki') {
