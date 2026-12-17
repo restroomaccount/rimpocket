@@ -11,7 +11,7 @@ import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './typ
 import { DECON_DESIGNATIONS } from './types';
 import type { Animal } from './animals';
 import type { World } from './world';
-import { FOOD_KIT, cargoIndex, isKitFood, kitCount } from './inventory';
+import { FOOD_KIT, cargoIndex, invOf, isKitFood, kitCount, type HasInv } from './inventory';
 import { FILTHS } from './roomStats';
 import { RESEARCH_BY_KEY } from '../data/research';
 
@@ -220,7 +220,9 @@ function findHauling(c: Colonist, w: World): Job | null {
  * または備蓄所の中で同じ物の大きい山（優先度が同じか上）にまとめられるもの。
  * dest: 置き先（優先度の高い備蓄所 → 同じ種類の大きい山 → 近い順）
  */
-export function storePlanner(w: World, cid: number) {
+export function storePlanner(w: World, cid: number, carried: ItemStack[] = []) {
+  // もう持っている同じ物（まとめ拾いの途中）: 大きい山の空きから引く
+  const held = (def: string, q: number) => carried.reduce((n, s) => (s.def === def && (s.q ?? 0) === q ? n + s.count : n), 0);
   const stores = [...w.zones.values()].filter((z) => z.kind === 'stockpile');
   const free = (z: number) => !w.isReserved(`drop:${z}`, cid);
   const bestCache = new Map<string, number>();
@@ -260,10 +262,11 @@ export function storePlanner(w: World, cid: number) {
     // 同じ物の山をまとめる（小さい山を大きい山へ。同じ大きさなら番号の大きい方から）
     const max = ITEM_BY_KEY[st.def].stackMax;
     if (cur < 0 || st.keep || st.count >= max) return 0;
+    const h = held(st.def, q);
     for (const [j, o] of pilesOf(`${st.def}:${q}`)) {
-      if (j === i || o.count >= max || (o.count < st.count || (o.count === st.count && j > i))) continue;
+      if (j === i || o.count + h >= max || (o.count < st.count || (o.count === st.count && j > i))) continue;
       if (w.storePriority(j, o.def) < cur || !free(j) || w.isReserved(`item:${j}`, cid)) continue;
-      return Math.min(st.count, max - o.count);
+      return Math.min(st.count, max - o.count - h);
     }
     return 0;
   };
@@ -312,8 +315,8 @@ export const GATHER_RADIUS = 8;
 /** まとめ拾いで拾うマスの数の上限 */
 export const GATHER_MAX = 8;
 /** まとめ拾い: 近くでほかに運ぶべき物（重さの残り room(def) が1以上入るもの）。近い順に1つ */
-export function nextGather(c: { id: number; x: number; y: number }, w: World, origin: number, room: (def: string) => number): { i: number; def: string; count: number } | null {
-  const plan = storePlanner(w, c.id);
+export function nextGather(c: { id: number; x: number; y: number } & HasInv, w: World, origin: number, room: (def: string) => number): { i: number; def: string; count: number } | null {
+  const plan = storePlanner(w, c.id, invOf(c));
   const [ox, oy] = w.xy(origin);
   const here = w.idx(c.x, c.y);
   let best: { i: number; def: string; count: number } | null = null, bd = Infinity;

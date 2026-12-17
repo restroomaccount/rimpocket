@@ -7294,6 +7294,22 @@ describe('インベントリと運搬', () => {
     expect(piles).toEqual([750, 150]);
   });
 
+  it('山をまとめるとき、大きい山の空きより多く拾わない', () => {
+    const { w, c } = setup(85);
+    const tiles = [0, 1, 2, 3].map((d) => w.idx(c.x - 4 + d, c.y - 4));
+    w.paintZone('stockpile', tiles);
+    w.addItemAt(tiles[0], 'hay', 700);
+    w.addItemAt(tiles[3], 'hay', 600);
+    let most = 0;
+    for (let t = 0; t < TICKS_PER_HOUR * 3; t++) {
+      w.step();
+      most = Math.max(most, (c.inv ?? []).reduce((n, s) => n + s.count, 0));
+    }
+    expect(most).toBe(50);
+    const piles = [...w.items.values()].filter((s) => s.def === 'hay').map((s) => s.count).sort((a, b) => b - a);
+    expect(piles).toEqual([750, 550]);
+  });
+
   it('作業台でできた物は作った住人が備蓄所へ運ぶ', () => {
     const { w, c } = setup(83);
     c.priorities.hauling = 0;
