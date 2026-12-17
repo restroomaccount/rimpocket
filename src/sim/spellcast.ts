@@ -2,6 +2,7 @@
  * 狙う魔法の効果（マナバレット・ブリンク・イグナイト・フリーズ・ライトニング・チェインボルト・プリズムランス）と、
  * 戦闘中の自動使用。ダメージは敵だけに当たる（住人の魔法なら襲撃者、襲撃者の魔法なら住人）。
  */
+import { MAJIN_TARGETED, applyMajinSpell, majinAutoRange, majinPawnProblem, majinSpellMult, tryMajinInCombat } from './majin';
 import { MOYO_SPELLS, applyMoyoSpell, moyoAutoRange, tryMoyoInCombat } from './moyo';
 import { applyInuSpell, inuAutoRange, tryInuInCombat } from './inu';
 import { applyUsagiSpell, hopProblem, tryUsagiInCombat, usagiAutoRange } from './usagi';
@@ -85,7 +86,7 @@ export function spellPower(u: Unit): number {
 export function spellHit(w: World, a: Unit, t: Unit, base: number, kind: WoundKind, pierce = false): void {
   const armor = pierce ? 0 : statsOf(t).armor * 0.5;
   const sens = isColonist(t) ? traitMagicMult(t) : 1; // 魔力感受性
-  const dmg = Math.max(1, Math.round(base * spellPower(a) * whisperMult(a) * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4)));
+  const dmg = Math.max(1, Math.round(base * spellPower(a) * majinSpellMult(a) * whisperMult(a) * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4)));
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (isColonist(t)) {
     const r = w.hurtColonist(t, dmg, kind);
@@ -135,7 +136,7 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
     if (!f) return '相手がいません';
     if (dist(u, f) > range) return '遠すぎます';
     if (!hasLOS(w, u, f)) return '見えません';
-    return null;
+    return majinPawnProblem(w, u, key, f); // 隷属の刻印
   }
   if (d.target === 'ally') {
     const f = anyPawn(w, t.id);
@@ -181,6 +182,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'pounce') return applyInuSpell(mage, w, key, p, t);
   if (key === 'hoard') return applyHoard(mage, w, p, t);
   if (MOYO_SPELLS.includes(key)) return applyMoyoSpell(mage, w, key, p, t);
+  if (MAJIN_TARGETED.includes(key)) return applyMajinSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -289,7 +291,7 @@ const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'shadow
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u), shadowAutoRange(u), bladeArtAutoRange(u), foxAutoRange(u), usagiAutoRange(u), inuAutoRange(u), moyoAutoRange(u));
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u), shadowAutoRange(u), bladeArtAutoRange(u), foxAutoRange(u), usagiAutoRange(u), inuAutoRange(u), moyoAutoRange(u), majinAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -320,6 +322,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryUsagiInCombat(u, w, foe)) return true;
   if (tryInuInCombat(u, w, foe)) return true;
   if (tryMoyoInCombat(u, w, foe)) return true;
+  if (tryMajinInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

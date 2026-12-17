@@ -77,6 +77,7 @@ export interface Thing {
   fuel?: number; // 燃料の残り（たいまつの木材・魔力炉の液化マナ）
   feed?: number; // 餌箱の中身（満腹何回分か）
   meatFeed?: number; // 餌箱の肉の餌（肉食・雑食が食べる）
+  manaFeed?: number; // 餌箱の魔物の餌（使役した魔物が食べる）
   prisoner?: boolean; // 捕虜用ベッド
   cool?: number; // 罠・守りの魔晶が次に動ける tick・魔力の泉が次に液化マナを出す tick
   acc?: number; // 魔力の泉にたまった液化マナ（1日ごとにまとめて地面に出す）・魔石錬成釜の進み
@@ -160,6 +161,10 @@ export interface Aim {
 export type HostileResponse = 'ignore' | 'flee' | 'fight';
 
 export interface Colonist {
+  /** コロニーに加わった tick（v59〜。古いセーブは読み込んだあとの最初の tick。src/sim/majin.ts） */
+  joinedAt?: number;
+  /** マナの親和の段階（マギウス。joinedAt から tickAffinity が決める） */
+  affinity?: number;
   /** 攻撃の照準（src/sim/combat.ts の aimed） */
   aim?: Aim;
   /** 敵を見つけたときの対応（省略 = 逃走） */

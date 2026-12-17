@@ -1,3 +1,4 @@
+import { affinityTaken, familiarLights, overlordTaken } from './majin';
 import { pruneTide, type TideZone } from './moyo';
 import { hoardSpoil, pruneHoards, type Hoard } from './nezumi';
 import { STAND_INTERVAL, unstackPawns } from './stand';
@@ -72,7 +73,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 58;
+export const SAVE_VERSION = 59;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -214,7 +215,7 @@ export interface Effect {
   x2: number;
   y2: number;
   /** fire/frost: 範囲の炎・冷気・bolt: 雷・beam: 光の槍・blink: 瞬間移動・heal: 回復の光・earth: 土けむり・grow: 芽吹き・dryad: 植物からの光・summon: 召喚の魔法陣・pull: 引き寄せの渦・breath: 竜の炎の息・necro: 死体が起きる闇・curse: 呪いの範囲・burst: 屍の爆発・seal: 魔法封じの印・deathless: 不死身の骨の光・time: 時計の輪（時空術）・warp: ワープの門・shield: 祈りの光の膜・bind: 念じるの鎖・explosion: エクスプロージョン・star: 占い/タレットのきらめき（r<0 は悪い結果）・starray: 空からの光線・laser: タレットのレーザー・meteor: 隕石・distortion: 星の巡りのゆがみ・imbue: エンチャントの追加ダメージの火花・charge: チャージアタックの軌跡・slash: マナスラッシュの斬撃・shout: エグゾーションの一喝の波・rescue: レスキューオーダーの手当ての光・drain: ドレインスラストの吸い取る赤い光・portal: カオスポータルの門・skip: ライトスキップの光の軌跡・flash: フラッシュエッジの連撃・luminous: ルミナスブレイクの光・ray: レイスラストの光の斬撃 */
-  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin' | 'shout' | 'rescue' | 'drain' | 'portal' | 'skip' | 'flash' | 'luminous' | 'ray' | 'foxfire' | 'bewitch' | 'hop' | 'moonarrow' | 'moon' | 'pounce' | 'howl' | 'tide' | 'whirl' | 'rain' | 'wave';
+  kind: Role | 'guard' | 'trap' | 'spell' | 'fire' | 'frost' | 'bolt' | 'beam' | 'blink' | 'heal' | 'earth' | 'grow' | 'dryad' | 'summon' | 'pull' | 'breath' | 'necro' | 'curse' | 'burst' | 'seal' | 'deathless' | 'time' | 'warp' | 'shield' | 'bind' | 'explosion' | 'star' | 'starray' | 'laser' | 'meteor' | 'distortion' | 'imbue' | 'charge' | 'slash' | 'cannon' | 'parry' | 'knock' | 'leap' | 'holy' | 'shadow' | 'shadowslash' | 'hand' | 'assassin' | 'shout' | 'rescue' | 'drain' | 'portal' | 'skip' | 'flash' | 'luminous' | 'ray' | 'foxfire' | 'bewitch' | 'hop' | 'moonarrow' | 'moon' | 'pounce' | 'howl' | 'tide' | 'whirl' | 'rain' | 'wave' | 'demon' | 'demonfire';
   until: number;
   /** spell・fire・frost: 輪・範囲の半径（マス） */
   r?: number;
@@ -1125,6 +1126,7 @@ export class World implements PathGrid {
     if (dmg < 0.05) return { part: part ?? 'torso' };
     dmg *= traitDamageTakenMult(c) * (speciesBody(c).damageTaken ?? 1) * (kind === 'burn' ? speciesBody(c).burnTaken ?? 1 : 1); // 頑丈・種族の体質
     dmg *= 1 - (boostOf(c)?.guard ?? 0); // 身体強化
+    dmg *= affinityTaken(c) * overlordTaken(c); // マナの親和・魔王の威光
     const before = indomitableReady(c, this.tick) ? structuredClone(c.health) : null; // 不屈の構え
     const nine = nineLivesReady(c, this.tick) ? before ?? structuredClone(c.health) : null; // 九つの命
     const r = injure(c, part ?? pickPart(c.health, this.rng.next()), kind, dmg);
@@ -1441,6 +1443,10 @@ export class World implements PathGrid {
       if (this.roomAt(this.idx(th.x, th.y)) !== room) continue;
       l = Math.max(l, World.lampLight(Math.hypot(th.x - x, th.y - y), THING_BY_KEY[th.def].magic!.radius));
     }
+    for (const f of familiarLights(this)) { // 使い魔
+      if (Math.abs(f.x - x) > f.r || Math.abs(f.y - y) > f.r || this.roomAt(this.idx(f.x, f.y)) !== room) continue;
+      l = Math.max(l, World.lampLight(Math.hypot(f.x - x, f.y - y), f.r));
+    }
     for (const f of this.foxLamps) {
       if (f.until <= this.tick || Math.abs(f.x - x) > f.r || Math.abs(f.y - y) > f.r || this.roomAt(this.idx(f.x, f.y)) !== room) continue;
       l = Math.max(l, World.lampLight(Math.hypot(f.x - x, f.y - y), f.r));
@@ -1459,7 +1465,7 @@ export class World implements PathGrid {
     const X0 = Math.max(0, area?.x0 ?? 0), Y0 = Math.max(0, area?.y0 ?? 0);
     const X1 = Math.min(this.width, area?.x1 ?? this.width), Y1 = Math.min(this.height, area?.y1 ?? this.height);
     for (let y = Y0; y < Y1; y++) for (let i = y * this.width + X0, e = y * this.width + X1; i < e; i++) g[i] = this.roomOf[i] ? 0 : sun;
-    const lamps = [...this.activeMagic.light.map((th) => ({ x: th.x, y: th.y, r: THING_BY_KEY[th.def].magic!.radius })), ...this.foxLamps.filter((f) => f.until > this.tick)]; // 狐火灯も
+    const lamps = [...this.activeMagic.light.map((th) => ({ x: th.x, y: th.y, r: THING_BY_KEY[th.def].magic!.radius })), ...this.foxLamps.filter((f) => f.until > this.tick), ...familiarLights(this)]; // 狐火灯・使い魔も
     for (const th of lamps) {
       const r = th.r;
       if (th.x + r < X0 || th.x - r >= X1 || th.y + r < Y0 || th.y - r >= Y1) continue;

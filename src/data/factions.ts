@@ -57,7 +57,7 @@ export const ITEM_VALUE: Record<string, number> = {
   // 革: 軽い革・なめし革・重い革・人革（おぞましいが高く売れる）
   barkcloth: 1, moonsilk: 18, aethercloth: 60,
   lightleather: 2.2, tanned: 3, heavyleather: 4, humanleather: 6, leatherarmor: 190,
-  berry: 1.5, potato: 1.2, rice: 1.2, wheat: 0.8, flour: 1.4, herb: 15, cacao: 3, manaberry: 4, egg: 3, milk: 3, honey: 4,
+  berry: 1.5, potato: 1.2, rice: 1.2, wheat: 0.8, flour: 1.4, herb: 15, cacao: 3, manaberry: 4, manafeed: 9, egg: 3, milk: 3, honey: 4,
   meat: 1.5, humanmeat: 0.5, cotton: 1.5,
   club: 20, knife: 25, spear: 32, smallbow: 30, twigstaff: 50, hammer: 70, shortbow: 60, longbow: 110, staff: 120,
   coat: 70, sword: 120, crossbow: 140, plate: 180, awakenseed: 900, magebook: 2500, healbook: 2500, naturebook: 2500, enchantbook: 2500, summonbook: 2500, darkbook: 2500, chronobook: 2500, blastbook: 2500, starbook: 2500, swordbook: 2500, heavybook: 2500, holybook: 2500, shadowbook: 2500, commandbook: 2500, redbook: 2500, lightbook: 2500, scroll_focus: 400, scroll_clean: 400, scroll_boost: 900, scroll_bullet: 900, scroll_blink: 900, scroll_hyper: 2000, oblivion: 3000, charm: 80, feather: 100, ring: 130,

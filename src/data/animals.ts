@@ -55,8 +55,9 @@ export function butcherYield(build: number, mass: number, leather?: string | nul
   return { meat, leather: item, leatherCount: item ? Math.max(1, Math.round(meat * ratio)) : 0 };
 }
 
-export type Diet = 'herbivore' | 'carnivore' | 'omnivore';
-export const DIET_NAME: Record<Diet, string> = { herbivore: '草食', carnivore: '肉食', omnivore: '雑食' };
+/** 食性。mana は使役した魔物（魔物の餌だけを食べる。天魔の器） */
+export type Diet = 'herbivore' | 'carnivore' | 'omnivore' | 'mana';
+export const DIET_NAME: Record<Diet, string> = { herbivore: '草食', carnivore: '肉食', omnivore: '雑食', mana: '魔力（魔物の餌）' };
 
 const peck = (damage: number) => ({ name: 'くちばし', damage, cooldown: 90, wound: 'cut' as const });
 const bite = (damage: number, cooldown = 80) => ({ name: 'きば', damage, cooldown, wound: 'cut' as const });
@@ -133,6 +134,15 @@ const ANIMAL_LIST: AnimalBase[] = [
     attack: { name: '魔の爪', damage: 10, cooldown: 75, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
   { key: 'dragon', name: 'ドラゴン', color: 0xd04a3a, size: 0.82, moveSpeed: 1.3, body: 'quadruped', bodySize: 3.5, build: 8, diet: 'carnivore', tameLevel: 99, mass: 800,
     attack: { name: '牙', damage: 28, cooldown: 90, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  // ---- 天魔の器（マギウス）: 使い魔（召喚獣のようにずっと連れる。運搬と灯り）と、隷属の刻印で使役した魔物（家畜と同じく眠り、魔物の餌を食べる） ----
+  { key: 'familiar', name: '使い魔', color: 0x8a4ac8, size: 0.22, moveSpeed: 1.3, body: 'bird', bodySize: 0.3, build: 0.6, diet: 'herbivore', tameLevel: 99, mass: 1,
+    attack: { name: '小さな爪', damage: 1, cooldown: 120, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
+  { key: 'm_slime', name: 'スライム', color: 0x7ad86a, size: 0.32, moveSpeed: 0.6, body: 'slime', bodySize: 0.5, build: 0.5, diet: 'mana', tameLevel: 99, mass: 20, leather: null,
+    attack: { name: '体当たり', damage: 5, cooldown: 80, wound: 'bruise' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true },
+  { key: 'm_wolf', name: '牙狼', color: 0x7a7480, size: 0.4, moveSpeed: 1.4, body: 'quadruped', bodySize: 0.9, build: 1, diet: 'mana', tameLevel: 99, mass: 35,
+    attack: { name: 'きば', damage: 8, cooldown: 70, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true },
+  { key: 'm_ogre', name: '大鬼', color: 0x9a5a4a, size: 0.55, moveSpeed: 0.7, body: 'humanlike', bodySize: 2.4, build: 3, diet: 'mana', tameLevel: 99, mass: 150,
+    attack: { name: '棍棒', damage: 18, cooldown: 130, wound: 'bruise' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true },
   // ---- アンデッド（闇魔導士のイニシエーションで死体から起きる。src/sim/necro.ts）。死体が動物ならその動物の定義を使う ----
   { key: 'undead', name: 'アンデッド', color: 0x8aa078, size: 0.38, moveSpeed: 0.85, body: 'humanlike', bodySize: 1, build: 1, diet: 'carnivore', tameLevel: 99, mass: 60,
     attack: { name: '腐った爪', damage: 9, cooldown: 80, wound: 'cut' }, revenge: 1, habitat: {}, herd: [1, 1], fantasy: true, summon: true },
@@ -147,8 +157,10 @@ const ANIMAL_LIST: AnimalBase[] = [
 export const ANIMALS: AnimalDef[] = ANIMAL_LIST.map((a) => ({ ...a, ...(a.summon ? { meat: 0, leather: null, leatherCount: 0 } : butcherYield(a.build, a.mass, a.leather)) }));
 /** 魔物の死体 → アンデッドにしたときの定義 */
 export const MONSTER_UNDEAD: Record<string, string> = { wolf: 'deadwolf', ogre: 'deadogre' };
+/** 襲撃の魔物 → 隷属の刻印で使役したときの定義 */
+export const MONSTER_BOUND: Record<string, string> = { slime: 'm_slime', wolf: 'm_wolf', ogre: 'm_ogre' };
 /** 野生・家畜になる動物（召喚獣をのぞく） */
-export const NATURAL_ANIMALS = ANIMALS.filter((a) => !a.summon);
+export const NATURAL_ANIMALS = ANIMALS.filter((a) => !a.summon && a.diet !== 'mana'); // 使役した魔物（食性 mana）も除く
 
 /** 季節ごとの野生の動物の数の目安（春・夏・秋・冬）。バイオームの fauna を掛ける */
 export const WILD_POP_BY_SEASON = [16, 20, 13, 5];
@@ -162,14 +174,17 @@ export function habitatWeight(d: AnimalDef, biome: string, season: number): numb
 export const ANIMAL_BY_KEY = Object.fromEntries(ANIMALS.map((a) => [a.key, a])) as Record<string, AnimalDef>;
 
 /** 餌箱に入れられる食材と、1個あたりの餌の量（1 = 満腹1回分） */
-export const FEED_VALUE: Record<string, number> = { hay: 0.1, wheat: 0.2, potato: 0.2, berry: 0.15, meat: 0.12, humanmeat: 0.12 };
+export const FEED_VALUE: Record<string, number> = { hay: 0.1, wheat: 0.2, potato: 0.2, berry: 0.15, meat: 0.12, humanmeat: 0.12, manafeed: 0.25 };
 /** 餌箱に優先して入れる餌（あればほかの野菜より先に使う） */
 export const PREFERRED_FEED = 'hay';
 /** 肉の餌（肉食・雑食が食べる）。それ以外の餌は草食・雑食が食べる */
 export const MEAT_FEED = new Set(['meat', 'humanmeat']);
+/** 魔物の餌（使役した魔物だけが食べる。餌箱の manaFeed） */
+export const MANA_FEED = new Set(['manafeed']);
 /** その食性の動物が食べられる餌か */
 export function eatsFeed(diet: Diet, item: string): boolean {
   if (!FEED_VALUE[item]) return false;
+  if (diet === 'mana' || MANA_FEED.has(item)) return diet === 'mana' && MANA_FEED.has(item);
   return diet === 'omnivore' || (diet === 'carnivore') === MEAT_FEED.has(item);
 }
 /** 手なずけ1回に使う餌の量（FEED_VALUE で数える。ベリーなら2個、お肉なら3個） */
@@ -182,7 +197,7 @@ export function tameChance(level: number, need: number): number {
   return Math.min(1, 0.25 + 0.15 * (level - need));
 }
 /** 草を食べるか（肉食は食べない） */
-export const grazes = (diet: Diet) => diet !== 'carnivore';
+export const grazes = (diet: Diet) => diet === 'herbivore' || diet === 'omnivore';
 export const TROUGH_CAPACITY = 6;
 /** 放牧で草を食べたときの回復量（1日あたり・立ち止まっている間）。季節順: 春夏秋冬 */
 export const GRAZE_PER_DAY = [1.8, 2.2, 0.9, 0.15];

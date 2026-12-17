@@ -1,3 +1,4 @@
+import { overlordDmg, overlordTaken, tickBound } from './majin';
 import { tideMove, wetGuard } from './moyo';
 import { wildScaleFor } from '../data/mapSizes';
 import { wolfStrike } from './inu';
@@ -10,7 +11,7 @@ import { buffPower, type Buff } from './buffs';
 import { gravityMult } from './nature';
 import { guardMult, powerMult, quickCooldown, quickMove } from './enchant';
 import { DOWN_PAIN, painBonus, healthCanGetUp, healthDown, injureHealth, newHealth, partName, pickPart, tickHealth, type Health, type WoundKind } from './health';
-import { corpseKey } from '../data/items';
+import { ITEM_BY_KEY, corpseKey } from '../data/items';
 import { TERRAINS } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, toCalendar } from '../core/time';
@@ -101,6 +102,8 @@ export interface Animal {
   bedId?: number;
   /** 召喚獣（召喚士の魔法で現れ、時間で消える。src/sim/summon.ts。SAVE_VERSION 39） */
   summon?: SummonState;
+  /** 使役した魔物の主（天魔の器の住人ID。src/sim/majin.ts。v59〜） */
+  bound?: number;
 }
 
 /** 手なずけたときの家畜の設定（名前以外） */
@@ -175,7 +178,8 @@ export function grazeRate(w: World): number {
 }
 
 /** 餌箱にその動物が食べられる餌がどれだけあるか（草食=野菜、肉食=肉、雑食=どちらも） */
-export function troughFood(d: AnimalDef, th: { feed?: number; meatFeed?: number }): number {
+export function troughFood(d: AnimalDef, th: { feed?: number; meatFeed?: number; manaFeed?: number }): number {
+  if (d.diet === 'mana') return th.manaFeed ?? 0;
   const veg = d.diet === 'carnivore' ? 0 : th.feed ?? 0;
   const meat = d.diet === 'herbivore' ? 0 : th.meatFeed ?? 0;
   return veg + meat;
@@ -376,6 +380,7 @@ export function hurtAnimal(w: World, a: Animal, dmg: number, from?: Attacker, ki
   if (dmg <= 0) return;
   a.asleep = false; // 攻撃されたら目を覚ます
   if (a.summon) dmg = Math.max(1, Math.round(dmg * summonTaken(a)));
+  if (a.buffs) dmg = Math.max(1, Math.round(dmg * overlordTaken(a))); // 魔王の威光
   else if (a.tame) dmg = Math.max(1, Math.round(dmg * combatTaken(trainLv(a, 'combat'))));
   const r = injureHealth(a.health, pickPart(a.health, w.rng.next()), kind, dmg);
   a.emote = { text: r.lost ? `-${dmg} ${partName(a.health, r.part)}` : `-${dmg}`, until: w.tick + (r.lost ? 100 : 40) };
@@ -447,7 +452,7 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
     return;
   }
   const armor = atk.wound === 'burn' ? (st?.armor ?? 0) * 0.5 : st?.armor ?? 0;
-  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a) * powerMult(a) * wolfStrike(w, a, t.u, true) * (t.kind === 'animal' ? 1 : wetGuard(w, t.u)); // 濡れ（暗海の闘士）・ パワー・アタックオーダー・群れ狩り
+  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a) * powerMult(a) * wolfStrike(w, a, t.u, true) * overlordDmg(a) * (t.kind === 'animal' ? 1 : wetGuard(w, t.u)); // 濡れ（暗海の闘士）・ パワー・アタックオーダー・群れ狩り
   const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
   if (parried(w, t.u, false)) return; // パリィ（聖騎士）
@@ -515,7 +520,7 @@ export function killAnimal(w: World, a: Animal, msg?: string): void {
   if (a.gone) return;
   const def = ANIMAL_BY_KEY[a.def];
   a.gone = true;
-  w.dropCorpse(a.x, a.y, corpseKey(a.def), a.tame ? a.name : undefined);
+  if (ITEM_BY_KEY[corpseKey(a.def)]) w.dropCorpse(a.x, a.y, corpseKey(a.def), a.tame ? a.name : undefined);
   dropAllInv(w, a);
   w.onLog(msg ?? `${a.tame ? a.name : def.name}が仕留められた`);
   w.version++;
@@ -546,7 +551,8 @@ export function tickAnimal(a: Animal, w: World): void {
       w.version++;
     }
   }
-  if (a.tame && a.train) {
+  if (a.bound !== undefined) tickBound(w, a); // 使役した魔物（主がいなくなったら去る）
+  if (a.tame && a.train && a.bound === undefined) {
     a.obeyDecay = (a.obeyDecay ?? 0) + 1 / (OBEDIENCE_DECAY_DAYS * TICKS_PER_DAY);
     if (a.obeyDecay >= 1) {
       a.obeyDecay = 0;
@@ -627,7 +633,7 @@ export function tickAnimal(a: Animal, w: World): void {
     if (th && Math.max(Math.abs(th.x - a.x), Math.abs(th.y - a.y)) <= 1 && troughFood(def, th) > 0) {
       // 野菜を先に（肉食は肉だけ）
       let want = 1 - a.food;
-      for (const k of def.diet === 'carnivore' ? (['meatFeed'] as const) : def.diet === 'herbivore' ? (['feed'] as const) : (['feed', 'meatFeed'] as const)) {
+      for (const k of def.diet === 'mana' ? (['manaFeed'] as const) : def.diet === 'carnivore' ? (['meatFeed'] as const) : def.diet === 'herbivore' ? (['feed'] as const) : (['feed', 'meatFeed'] as const)) {
         const eat = Math.min(want, th[k] ?? 0);
         if (eat <= 0) continue;
         th[k] = (th[k] ?? 0) - eat;

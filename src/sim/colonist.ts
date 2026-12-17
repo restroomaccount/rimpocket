@@ -1,3 +1,4 @@
+import { affinityWork, tickAffinity } from './majin';
 import { shallowStep, tickWet, tideHealMult, tideMove } from './moyo';
 import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
 import { nightFangMove } from './inu';
@@ -38,7 +39,7 @@ import { SPECIES_BY_KEY, speciesBody } from '../data/species';
 import { TERRAINS } from '../data/terrain';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import { WORK_FINDERS, lyingBedId, needsBedRest, assignBed, canClaimBed, findBed, findClaimBed, findFoodKit, findUnload, findExtinguish, findFood, findJoy, findPet, findProsthetic, findSeat, makeJob } from './jobs';
-import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MANA_FEED, MEAT_FEED, TAME_INTERVAL_HOURS, TRAINS, TRAIN_INTERVAL_DAYS, TRAIN_MAX, TROUGH_CAPACITY, tameChance, trainChance, type TrainKey } from '../data/animals';
 import { isHostileAnimal, killAnimal, produceCount, syncGrowth, tameAnimal, type Animal } from './animals';
 import type { Enemy } from './enemies';
 /** トドメを刺すのにかかる時間 */
@@ -155,7 +156,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const dark = c.env?.dark && !speciesBody(c).nightVision ? 0.85 : 1; // 夜に明かりがないと少し遅い（夜目の種族は落ちない）
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
   const trait = traitWorkMult(c) * (speciesBody(c).work ?? 1) * (skill === 'magic' ? traitMagicMult(c) : 1);
-  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * usagiWork(c, skill) * nezumiWork(c, skill) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * usagiWork(c, skill) * nezumiWork(c, skill) * affinityWork(c) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 /** 品質のある物を作る・建てるときのスキルの上乗せ（霊長者・工夫・福招き・創作のひらめき）。use なら創作のひらめきを使う */
@@ -751,6 +752,7 @@ function updateNeeds(c: Colonist, w: World): void {
     if (shouldDown(c)) return w.downColonist(c);
   }
   if (!c.env || w.tick % 60 === c.id % 60) updateEnv(c, w);
+  if (c.joinedAt === undefined || w.tick % 600 === c.id % 600) tickAffinity(c, w); // 加わった日・マナの親和
   if (w.tick % SENSE_INTERVAL === c.id % SENSE_INTERVAL && !c.asleep) senseSurroundings(c, w);
   const keep = restless(c); // レストレス: 睡眠・娯楽・食事が減らない
   if (!keep) n.food = Math.max(0, n.food - FOOD_PER_TICK * (c.asleep ? 0.5 : 1) * traitHungerMult(c) * (speciesBody(c).hunger ?? 1));
@@ -1616,7 +1618,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if (!g) return 'continue';
       if (c.carry) {
         const v = FEED_VALUE[c.carry.def] ?? 0;
-        const k = MEAT_FEED.has(c.carry.def) ? 'meatFeed' : 'feed';
+        const k = MEAT_FEED.has(c.carry.def) ? 'meatFeed' : MANA_FEED.has(c.carry.def) ? 'manaFeed' : 'feed';
         const n = Math.min(c.carry.count, Math.floor((TROUGH_CAPACITY - (th[k] ?? 0)) / v + 1e-9));
         th[k] = (th[k] ?? 0) + n * v;
         c.carry.count -= n;

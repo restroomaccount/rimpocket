@@ -624,6 +624,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。広い範囲を大波で押し流す。敵は大きく傷つき、自分から遠ざかる向きに流されて、少しのあいだひるむ。火も消える。自動では、範囲に敵が3人以上いるとき',
   },
+  // ---- 種族職: 天魔の器（マギウス）。使い魔・使役した魔物（src/sim/majin.ts） ----
+  {
+    key: 'familiar', name: '使い魔', icon: '🦇', cost: 20, kind: 'cast', target: 'self', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MANY,
+    desc: '小さな使い魔を呼び、ずっと連れる（1人1体）。まわりを照らし、手が空いたら運搬を手伝う。倒されると、しばらく呼び直せない',
+  },
+  {
+    key: 'demonbolt', name: '魔弾', icon: '🟣', cost: 8, kind: 'cast', target: 'pawn', castSec: 1, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MANY,
+    desc: '敵1体に魔力の弾を撃ち込む',
+  },
+  {
+    key: 'enslave', name: '隷属の刻印', icon: '⛓', cost: 30, kind: 'cast', target: 'pawn', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '体力が半分を切った襲撃の魔物（スライム・牙狼・大鬼）に刻印を刻み、ずっと仕える仲間にする。家畜と同じく眠り、魔物の餌（マナベリーから作る）を食べる。主がいなくなると野生に戻って去る。使役できる数には上限がある',
+  },
+  {
+    key: 'demonfire', name: '魔炎', icon: '🔥', cost: 25, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲の敵を黒紫の魔炎で焼く。地面には燃え移らない。自動では、範囲に敵が2人以上いるとき',
+  },
+  {
+    key: 'overlord', name: '魔王の威光', icon: '👑', cost: 70, kind: 'cast', target: 'self', castSec: 4, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '切り札。しばらくのあいだ、自分と使い魔・使役している魔物すべての与えるダメージと移動が大きく上がり、受けるダメージが減る。自動では、戦闘中に敵が近いとき',
+  },
   // ---- 種族職: 月の叡智（ウサリア） ----
   {
     key: 'moonEye', name: '月光の眼', icon: '👁', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
@@ -772,6 +798,8 @@ export function summonEffect(key: string, p: number) {
       return { ...base, count: 1 + Math.floor(p / 5), hours: 6 + 0.6 * p, taken: 1, carry: 15 + 2 * p, work: 1 + 0.1 * p, cd: (1 - 0.05 * p) * H };
     case 'golem':
       return { ...base, count: 1 + Math.floor(p / 5), hours: 4 + 0.4 * p, taken: 0.5 - 0.02 * p, carry: 50 + 7 * p, work: 0.8 + 0.12 * p, cd: (90 - 4.5 * p) * S };
+    case 'familiar': // 天魔の器の使い魔（ずっと連れる。運搬と灯り）
+      return { ...base, count: 1, hours: 0, taken: 0.8 - 0.02 * p, carry: 10 + 2 * p, work: 1, cd: 0 };
     case 'devil':
       return { ...base, count: p >= 10 ? 2 : 1, hours: 3 + 0.3 * p, taken: 0.9 - 0.02 * p, cd: (120 - 6 * p) * S };
     default: // dragon
@@ -1169,6 +1197,26 @@ export function jiuEffect(p: number) {
 export function tsunamiEffect(p: number) {
   return { range: 12 + 0.5 * p, radius: 3 + Math.floor(p / 4), dmg: 20 + 2 * p, push: 3, stunSec: 2 + 0.2 * p, cdHours: 8 - 0.4 * p };
 }
+/** 使い魔: 明かりの半径・呼び直せない時間（倒されたとき）・間隔（時間） */
+export function familiarEffect(p: number) {
+  return { light: 3 + Math.floor(p / 4), recallHours: 12 - 0.6 * p, cdHours: 1 };
+}
+/** 魔弾: ダメージ・射程・待ち（秒） */
+export function demonboltEffect(p: number) {
+  return { dmg: 12 + 1.2 * p, range: 10 + 0.4 * p, cdSec: 6 - 0.3 * p };
+}
+/** 隷属の刻印: 射程・かけられる体力（以下）・待ち（時間） */
+export function enslaveEffect(p: number) {
+  return { range: 5 + 0.3 * p, hp: 50 + 2 * p, cdHours: 4 - 0.2 * p };
+}
+/** 魔炎: 射程・範囲・ダメージ・待ち（秒） */
+export function demonfireEffect(p: number) {
+  return { range: 10 + 0.4 * p, radius: p >= 6 ? 2 : 1, dmg: 15 + 1.5 * p, cdSec: 30 - 1.5 * p };
+}
+/** 魔王の威光: 続く秒数・与ダメの倍率・受けるダメージの倍率・移動の倍率・間隔（時間） */
+export function overlordEffect(p: number) {
+  return { secs: 60 + 6 * p, dmg: 1.5 + 0.05 * p, taken: 0.7 - 0.02 * p, move: 1.2, cdHours: 12 - 0.6 * p };
+}
 /** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
 export function moonEyeEffect(p: number) {
   return { acc: 1.15 + 0.015 * p, range: 1 + Math.floor(p / 4), manaPenalty: 15 - 0.7 * p };
@@ -1261,6 +1309,9 @@ export function spellRange(key: string, p: number): number {
     case 'foxlamp': return foxlampEffect(p).range;
     case 'hoard': return hoardEffect(p).range;
     case 'tidal': return tidalEffect(p).range;
+    case 'demonbolt': return demonboltEffect(p).range;
+    case 'enslave': return enslaveEffect(p).range;
+    case 'demonfire': return demonfireEffect(p).range;
     case 'tidezone': return tidezoneEffect(p).range;
     case 'whirlpool': return whirlpoolEffect(p).range;
     case 'jiu': return jiuEffect(p).range;
@@ -1290,6 +1341,7 @@ export function spellRadius(key: string, p: number): number {
     case 'growup': return growEffect(p).radius;
     case 'hoard': return hoardEffect(p).radius;
     case 'tidezone': return tidezoneEffect(p).radius;
+    case 'demonfire': return demonfireEffect(p).radius;
     case 'whirlpool': return whirlpoolEffect(p).radius;
     case 'jiu': return jiuEffect(p).radius;
     case 'tsunami': return tsunamiEffect(p).radius;
@@ -1343,6 +1395,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'senkyaku': return senkyakuEffect(p).cdDays * H * 24;
     case 'hoard': return hoardEffect(p).cdHours * H;
     case 'tidal': return tidalEffect(p).cdSec * S;
+    case 'familiar': return familiarEffect(p).cdHours * H;
+    case 'demonbolt': return demonboltEffect(p).cdSec * S;
+    case 'enslave': return enslaveEffect(p).cdHours * H;
+    case 'demonfire': return demonfireEffect(p).cdSec * S;
+    case 'overlord': return overlordEffect(p).cdHours * H;
     case 'tidezone': return tidezoneEffect(p).cdSec * S;
     case 'whirlpool': return whirlpoolEffect(p).cdSec * S;
     case 'jiu': return jiuEffect(p).cdSec * S;
@@ -1854,6 +1911,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'kyubi': {
       const e = kyubiEffect(p);
       return `${area(e.radius)}の敵にやけど${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒${r1(e.burnDps)}）・射程${r1(e.range)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'familiar': {
+      const e = familiarEffect(p);
+      return `使い魔を呼ぶ（半径${e.light}を照らし、運搬を手伝う）。倒されたら${r1(e.recallHours)}時間は呼び直せない（${cast}）`;
+    }
+    case 'demonbolt': {
+      const e = demonboltEffect(p);
+      return `敵1体に${r1(e.dmg)}・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'enslave': {
+      const e = enslaveEffect(p);
+      return `体力${Math.round(e.hp)}%以下の襲撃の魔物を使役する・射程${r1(e.range)}（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'demonfire': {
+      const e = demonfireEffect(p);
+      return `${area(e.radius)}の敵にやけど${r1(e.dmg)}・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'overlord': {
+      const e = overlordEffect(p);
+      return `${r1(e.secs)}秒のあいだ自分と使い魔・使役した魔物の与ダメ×${r1(e.dmg)}・受けるダメージ×${r1(e.taken)}・移動×${e.move}（間隔${r1(e.cdHours)}時間・${cast}）`;
     }
     case 'tidal': {
       const e = tidalEffect(p);

@@ -1816,6 +1816,32 @@ export class MapView {
           const ph = Math.min(1, (1 - left) * 1.6 - k * 0.25);
           if (ph > 0) fx.circle(x1, y1, R * ph).stroke({ width: 3, color: 0xffb060, alpha: 0.8 * (1 - ph) });
         }
+      } else if (f.kind === 'demon') {
+        // 魔弾・刻印・魔王の威光: 黒紫の光の線（r があれば広がる輪）
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 30));
+        if (f.r) {
+          const R = (f.r + 0.5) * TILE * (1.2 - left * 0.7);
+          fx.circle(x1, y1, R).fill({ color: 0x3a1050, alpha: 0.25 * left }).stroke({ width: 3, color: 0xc070ff, alpha: 0.85 * left + 0.1 });
+          for (let k = 0; k < 6; k++) {
+            const a = k * 1.047 + (1 - left) * 3;
+            fx.moveTo(x1 + Math.cos(a) * R * 0.4, y1 + Math.sin(a) * R * 0.4).lineTo(x1 + Math.cos(a) * R, y1 + Math.sin(a) * R).stroke({ width: 1.5, color: 0xe0b0ff, alpha: left });
+          }
+        } else {
+          fx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 5, color: 0x3a1050, alpha: 0.6 * left }).moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2, color: 0xd090ff, alpha: left });
+          fx.circle(x2, y2, TILE * 0.3 * (1.3 - left)).fill({ color: 0x8a3ad0, alpha: 0.6 * left });
+        }
+      } else if (f.kind === 'demonfire') {
+        // 魔炎: 黒紫の炎の範囲
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 45));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.4).fill({ color: 0x2a0838, alpha: 0.35 * left + 0.05 }).stroke({ width: 2.5, color: 0xa040e0, alpha: 0.8 * left + 0.1 });
+        const n = 4 + (f.r ?? 1) * 4;
+        for (let k = 0; k < n; k++) {
+          const a = k * 2.399 + f.x1, rr = half * 0.8 * Math.sqrt((k + 0.5) / n);
+          const cx = x1 + Math.cos(a) * rr, cy = y1 + Math.sin(a) * rr, h = TILE * (0.35 + 0.15 * Math.sin(world.tick * 0.3 + k)) * (0.4 + left);
+          fx.poly([cx - TILE * 0.14, cy, cx, cy - h, cx + TILE * 0.14, cy]).fill({ color: 0x7a20c0, alpha: 0.85 * left + 0.1 });
+          fx.poly([cx - TILE * 0.06, cy, cx, cy - h * 0.55, cx + TILE * 0.06, cy]).fill({ color: 0xf0c0ff, alpha: 0.9 * left });
+        }
       } else if (f.kind === 'tide') {
         // 潮の癒し・水域化: 広がる水色の波紋
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
@@ -2565,6 +2591,12 @@ export class MapView {
         const hx = px + TILE * 0.42, hy = py - TILE * 0.85;
         og.circle(hx, hy + TILE * 0.05, TILE * 0.08).fill({ color: 0xc87a4a });
         for (let k = 0; k < 3; k++) og.circle(hx + (k - 1) * TILE * 0.08, hy - TILE * 0.08, TILE * 0.035).fill({ color: 0xc87a4a });
+      }
+      // 魔王の威光: 頭の上の黒い王冠と紫のオーラ
+      if (u.buffs.some((b) => b.key === 'overlord' && b.until > world.tick)) {
+        og.circle(px, py - TILE * 0.3, TILE * 0.65).fill({ color: 0x5a1a8a, alpha: 0.14 }).stroke({ width: lw * 1.5, color: 0xb060ff, alpha: 0.45 + 0.25 * Math.sin(t * 4 + u.id) });
+        const cx = px, cy = py - TILE * 1.15;
+        og.poly([cx - TILE * 0.2, cy + TILE * 0.1, cx - TILE * 0.2, cy - TILE * 0.08, cx - TILE * 0.1, cy, cx, cy - TILE * 0.12, cx + TILE * 0.1, cy, cx + TILE * 0.2, cy - TILE * 0.08, cx + TILE * 0.2, cy + TILE * 0.1]).fill({ color: 0x2a1a30 }).stroke({ width: lw, color: 0xd090ff });
       }
       // 総出: 頭の上の小さな旗・巣作り: 足もとの小枝の輪・千の手: まわりを回る小さな手
       if (u.buffs.some((b) => b.key === 'allhands' && b.until > world.tick)) {

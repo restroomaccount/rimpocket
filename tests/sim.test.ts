@@ -2825,7 +2825,7 @@ describe('野生の動物の出入り・動物の格闘', () => {
 
   it('どのバイオーム・季節にも出てくる動物がいて、すべての動物はどこかに住んでいる', () => {
     for (const b of BIOMES) for (let s = 0; s < 4; s++) expect(ANIMALS.some((d) => habitatWeight(d, b.key, s) > 0)).toBe(true);
-    for (const d of ANIMALS.filter((a) => !a.summon)) expect(BIOMES.some((b) => (d.habitat[b.key] ?? 0) > 0)).toBe(true);
+    for (const d of ANIMALS.filter((a) => !a.summon && a.diet !== 'mana')) expect(BIOMES.some((b) => (d.habitat[b.key] ?? 0) > 0)).toBe(true);
     expect(ANIMALS.length).toBeGreaterThanOrEqual(20);
   });
 
@@ -4526,7 +4526,8 @@ describe('魔法とジョブ', () => {
     run(w, 1200);
     expect(c.magic?.jobs).toEqual(['r_majin']);
     expect(w.items.get(i)).toBeUndefined();
-    expect(c.magic!.mana).toBeCloseTo(50);
+    expect(c.magic!.mana).toBeGreaterThan(50 * 1.3 - 0.01); // 満タン（天魔の器の最大マナ+30%。マナの親和でさらに少し）
+    expect(c.magic!.mana).toBeLessThanOrEqual(50 * 1.3 * 1.04 + 0.01);
     // 目覚めていれば使えない
     w.dropItem(c.x + 1, c.y, 'awakenseed', 1);
     const j = [...w.items.entries()].find(([, s]) => s.def === 'awakenseed')![0];
@@ -9588,5 +9589,116 @@ describe('種族職: 暗海の闘士（ネレイド）', () => {
     fs.forEach((f, k) => expect(f.x).toBeGreaterThan(x0[k]));
     for (const f of fs) expect(f.buffs?.some((b) => b.key === 'stun')).toBe(true);
     expect(tsunamiEffect(0).push).toBe(3);
+  });
+});
+
+import { AFFINITY_DAYS, boundLimit, boundOf, familiarOf, overlordDmg, tickAffinity, tickBound } from '../src/sim/majin';
+import { hpOf as hpOfUnit } from '../src/sim/combat';
+import { vanishSummon } from '../src/sim/summon';
+import { eatsFeed, grazes } from '../src/data/animals';
+import { demonboltEffect, enslaveEffect, familiarEffect, overlordEffect } from '../src/data/spells';
+import { tickAnimal } from '../src/sim/animals';
+describe('種族職: 天魔の器（マギウス）', () => {
+  /** マギウスの天魔の器 Lv lv（更地・昼） */
+  const dem = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'majin';
+    c.magic = { mana: 0, jobs: [], levels: { r_majin: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_majin');
+    c.magic.mana = 999;
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    openGround(w, c, 10);
+    w.animals = [];
+    w.tick = Math.round(TICKS_PER_DAY * 0.5);
+    return { w, c };
+  };
+  /** 襲撃の魔物（def）を1体、(x, y) に */
+  const monster = (w: World, def: string, x: number, y: number) => {
+    spawnRaid(w, 'monsters', 3);
+    const e = w.enemies.filter((o) => !o.gone).find((o) => o.def === def) ?? w.enemies[w.enemies.length - 1];
+    e.def = def;
+    for (const o of w.enemies) if (o !== e) o.gone = true;
+    e.x = e.fromX = x; e.y = e.fromY = y;
+    return e;
+  };
+
+  it('マナの親和: 加わってから60日ごとに段階が上がり、最大マナ・作業速度・受けるダメージに効く', () => {
+    const { w, c } = dem(1601, 1);
+    tickAffinity(c, w);
+    expect(c.joinedAt).toBe(w.tick);
+    expect(c.affinity).toBe(1);
+    const m1 = baseMaxMana(c.magic);
+    w.tick += AFFINITY_DAYS * 2 * TICKS_PER_DAY;
+    tickAffinity(c, w);
+    expect(c.affinity).toBe(3);
+    expect(baseMaxMana(c.magic) / m1).toBeCloseTo(1.12 / 1.04);
+    w.tick += AFFINITY_DAYS * 10 * TICKS_PER_DAY;
+    tickAffinity(c, w);
+    expect(c.affinity).toBe(5);
+    const o = w.colonists[1];
+    tickAffinity(o, w);
+    expect(o.joinedAt).toBe(w.tick);
+    expect(o.affinity).toBeUndefined();
+  });
+
+  it('使い魔: 1人1体、灯りになる。倒されるとしばらく呼び直せず、主が天魔の器でなくなると消える', () => {
+    const { w, c } = dem(1602, 1);
+    w.tick = Math.round(TICKS_PER_DAY * 0.99); // 夜
+    const dark = w.lightAt(w.idx(c.x + 1, c.y));
+    expect(castSpell(c, w, 'familiar')).toBe(true);
+    const f = familiarOf(w, c.id)!;
+    expect(f).toBeDefined();
+    expect(w.lightAt(w.idx(f.x + 1, f.y))).toBeGreaterThan(dark);
+    c.magic!.spells.familiar.ready = 0;
+    expect(cannotCast(c, w, 'familiar')).toBe('もう使い魔を連れている');
+    vanishSummon(w, f, '');
+    expect(c.magic!.spells.familiar.ready).toBeGreaterThan(w.tick + familiarEffect(0).recallHours * 2500 - 10);
+    c.magic!.spells.familiar.ready = 0;
+    expect(castSpell(c, w, 'familiar')).toBe(true);
+    const g = familiarOf(w, c.id)!;
+    c.magic!.jobs = [];
+    for (let k = 0; k < 61; k++) (w.tick++, tickAnimal(g, w));
+    expect(g.gone).toBe(true);
+  });
+
+  it('隷属の刻印: 弱った襲撃の魔物を使役する（魔物の餌だけ食べる・上限あり）。主がいなくなると去る', () => {
+    const { w, c } = dem(1603, 25);
+    const e = monster(w, 'wolf', c.x + 2, c.y);
+    expect(targetProblem(w, c, 'enslave', { id: e.id, x: e.x, y: e.y })).toBe('まだ弱っていない');
+    for (let k = 0; k < 40 && hpOfUnit(e) > enslaveEffect(0).hp - 5 && e.state === 'raid'; k++) w.hurtEnemy(e, 2, 'bruise');
+    expect(e.state).toBe('raid');
+    expect(castSpell(c, w, 'enslave', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(e.gone).toBe(true);
+    const a = boundOf(w, c.id)[0];
+    expect(a.def).toBe('m_wolf');
+    expect(a.tame).toBe(true);
+    expect(a.master).toBe(c.id);
+    expect(eatsFeed('mana', 'manafeed')).toBe(true);
+    expect(eatsFeed('mana', 'berry')).toBe(false);
+    expect(eatsFeed('herbivore', 'manafeed')).toBe(false);
+    expect(grazes('mana')).toBe(false);
+    expect(boundLimit(c.magic)).toBe(2);
+    c.magic!.levels.r_majin.level = 35;
+    expect(boundLimit(c.magic)).toBe(4);
+    c.magic!.jobs = [];
+    w.tick += 60 - ((w.tick - a.id) % 60 + 60) % 60;
+    tickBound(w, a);
+    expect(a.bound).toBeUndefined();
+    expect(a.tame).toBe(false);
+  });
+
+  it('魔弾（威力+20%が乗る）と魔王の威光（自分と使役した魔物）', () => {
+    const { w, c } = dem(1604, 60);
+    const e = placeFoe(w, c.x + 3, c.y);
+    expect(castSpell(c, w, 'demonbolt', { id: e.id, x: e.x, y: e.y })).toBe(true);
+    expect(injSum(e.health)).toBeGreaterThan(0);
+    expect(demonboltEffect(0).dmg).toBe(12);
+    const m = monster(w, 'slime', c.x + 1, c.y + 1);
+    for (let k = 0; k < 40 && hpOfUnit(m) > 40 && m.state === 'raid'; k++) w.hurtEnemy(m, 1, 'bruise');
+    expect(castSpell(c, w, 'enslave', { id: m.id, x: m.x, y: m.y })).toBe(true);
+    expect(castSpell(c, w, 'overlord')).toBe(true);
+    expect(overlordDmg(c)).toBeCloseTo(overlordEffect(0).dmg);
+    expect(overlordDmg(boundOf(w, c.id)[0])).toBeCloseTo(overlordEffect(0).dmg);
   });
 });

@@ -4,6 +4,7 @@
  * - ジョブ経験値: スキル経験値（gainXp で実際に入った量）と、魔法を使ったとき（固定＋消費マナ×係数）
  * - 習得した魔法は MagicState.spells に残り、ジョブを外しても忘れない
  */
+import { MAJIN_SELF, affinityMana, castMajinSelf, majinProblem } from './majin';
 import { castInuSelf } from './inu';
 import { castUsagiSelf } from './usagi';
 import { moonEyeEffect } from '../data/spells';
@@ -53,6 +54,8 @@ export interface SpellState {
 
 export interface MagicState {
   mana: number;
+  /** マナの親和の段階（マギウス。Colonist.affinity の写し。最大マナと回復に効く） */
+  affinity?: number;
   /** 今のジョブ（種族職と天職を1つずつまで。どちらかは JobDef.race で見分ける） */
   jobs: string[];
   /** ジョブのレベル（忘却の雫で忘れた天職は消える） */
@@ -134,7 +137,7 @@ export function baseMaxMana(m: MagicState | undefined): number {
   if (!m) return 0;
   let s = 0;
   for (const j of m.jobs) s += JOB_BY_KEY[j].mana * jobScale(m.levels[j]?.level ?? 1);
-  return s * perkMult(m, 'foxMana') + (tailsOf(m) - 1) * TAIL_MANA; // 狐火: 最大マナ+15%・尻尾
+  return s * perkMult(m, 'foxMana') * perkMult(m, 'demonMana') * affinityMana(m) + (tailsOf(m) - 1) * TAIL_MANA; // 狐火: 最大マナ+15%・尻尾・天魔の器・マナの親和
 }
 /** 狐火の尻尾の本数（尻尾の力がなければ 1） */
 export function tailsOf(m: MagicState | undefined): number {
@@ -156,6 +159,7 @@ export function manaRegen(m: MagicState | undefined, tick: number): number {
   if (!m) return 0;
   let s = 0;
   for (const j of m.jobs) s += JOB_BY_KEY[j].regen * jobScale(m.levels[j]?.level ?? 1);
+  s *= affinityMana(m); // マナの親和
   s += (tailsOf(m) - 1) * TAIL_REGEN; // 狐火の尻尾
   if ((m.focusUntil ?? 0) > tick) s += m.focusBonus ?? 0;
   // オン/オフの魔法の代償（エンチャント・超強化・パリィ）
@@ -342,7 +346,7 @@ export function cannotCast(u: Mage, w: World, key: string): string | null {
   if (d.kind === 'toggle') return null;
   if (s.ready > w.tick) return `あと${fmtHours((s.ready - w.tick) / TICKS_PER_HOUR)}`;
   if (key === 'memorize') { const why = memorizeProblem(m); if (why) return why; }
-  { const why = miaoProblem(u, w, key); if (why) return why; }
+  { const why = miaoProblem(u, w, key) ?? majinProblem(u, w, key); if (why) return why; }
   if (m.mana + 1e-6 < spellCost(u, key)) return 'マナが足りません';
   return null;
 }
@@ -446,6 +450,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castIndomitable(u, w, p);
   } else if (key === 'sprint' || key === 'howl' || key === 'packhunt' || key === 'wolfform') {
     castInuSelf(u, w, key, p);
+  } else if (MAJIN_SELF.includes(key)) {
+    castMajinSelf(u, w, key, p);
   } else if (NEZUMI_SELF.includes(key)) {
     castNezumiSelf(u, w, key, p);
   } else if (key === 'thinkAccel' || key === 'mochizuki') {

@@ -6,7 +6,7 @@ import type { WorkType } from '../data/work';
 import { cropThingKey } from '../data/crops';
 import { RECIPE_BY_KEY, recipeSkill } from '../data/recipes';
 import { allowOf, billOf, billWanted, pickBill } from './bills';
-import { ANIMAL_BY_KEY, FEED_VALUE, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
+import { ANIMAL_BY_KEY, FEED_VALUE, MANA_FEED, MEAT_FEED, PREFERRED_FEED, TAME_FEED, TRAIN_KEYS, TRAIN_MAX, TROUGH_CAPACITY, eatsFeed, tameChance, trainChance, type TrainKey } from '../data/animals';
 import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './types';
 import { DECON_DESIGNATIONS } from './types';
 import type { Animal } from './animals';
@@ -461,18 +461,20 @@ function findAnimals(c: Colonist, w: World): Job | null {
   const cands: Candidate[] = [];
   // 餌箱が半分を切ったら補充（野菜: 小麦・じゃがいも・ベリー。肉: 肉食の家畜がいるときだけ）
   const carnivore = w.animals.some((a) => a.tame && !a.gone && ANIMAL_BY_KEY[a.def].diet === 'carnivore');
+  const monster = w.animals.some((a) => a.tame && !a.gone && ANIMAL_BY_KEY[a.def].diet === 'mana'); // 使役した魔物（魔物の餌）
   const feeds = [...w.items.entries()].filter(([i, s]) => FEED_VALUE[s.def] && !w.isReserved(`item:${i}`, c.id));
   for (const th of w.things.values()) {
     if (th.bp || !THING_BY_KEY[th.def].trough || w.isReserved(`thing:${th.id}`, c.id)) continue;
     const ti = w.idx(th.x, th.y);
-    for (const meat of [false, true]) {
-      const have = (meat ? th.meatFeed : th.feed) ?? 0;
-      if (have > TROUGH_CAPACITY / 2 || (meat && !carnivore)) continue;
+    for (const slot of ['feed', 'meatFeed', 'manaFeed'] as const) {
+      const meat = slot === 'meatFeed', mana = slot === 'manaFeed';
+      const have = th[slot] ?? 0;
+      if (have > TROUGH_CAPACITY / 2 || (meat && !carnivore) || (mana && !monster)) continue;
       // 野菜の餌は牧草を優先（牧草の近い山と、それ以外の近い山を1つずつ候補に）
-      for (const pref of meat ? [false] : [true, false]) {
+      for (const pref of meat || mana ? [false] : [true, false]) {
         let best = -1, bestD = Infinity;
         for (const [si, s] of feeds) {
-          if (MEAT_FEED.has(s.def) !== meat || (ITEM_BY_KEY[s.def].human && !meat)) continue;
+          if (MEAT_FEED.has(s.def) !== meat || MANA_FEED.has(s.def) !== mana || (ITEM_BY_KEY[s.def].human && !meat)) continue;
           if (!meat && (s.def === PREFERRED_FEED) !== pref) continue;
           const d = octile(w, si, ti);
           if (d < bestD) (bestD = d), (best = si);

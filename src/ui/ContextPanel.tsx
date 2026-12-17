@@ -606,7 +606,7 @@ function ColonistInfo({ game, c }: { game: Game; c: Colonist }) {
           <p class="small muted">{lookLabel(c.look)}</p>
         </div>
       </div>
-      {SPECIES_BY_KEY[c.species]?.body && <p class="small muted">体質: {SPECIES_BY_KEY[c.species]!.body!.text}</p>}
+      {SPECIES_BY_KEY[c.species]?.body && <p class="small muted">体質: {SPECIES_BY_KEY[c.species]!.body!.text}{c.affinity ? `・マナの親和 Lv${c.affinity}（最大マナと回復+${c.affinity * 4}%・作業速度+${c.affinity * 2}%・受けるダメージ−${c.affinity * 2}%。60日ごとに上がる）` : ''}</p>}
       <TraitTags c={c} />
       <p class="small activity">
         {c.emote && <span class="emote">{c.emote.text}</span>} {activityLabel(c, game.world)}
@@ -796,7 +796,7 @@ function thingStatus(w: World, th: Thing): string {
     const user = w.animals.find((a) => a.tame && !a.gone && a.bedId === th.id);
     return `${d.animalBed === 'bed' ? '家畜が眠る場所（眠気の回復1.4倍・眠っている間の傷の治り1.6倍）' : '家畜が眠る場所（効果はなし。地面と同じ）'} ・ ${user ? `${user.name}が使っている` : '空き（夜になると家畜が使う）'}`;
   }
-  if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}（野菜は牧草を優先し、なければ小麦・じゃがいも・ベリー。お肉は肉食の家畜がいるときだけ飼育係が補充）`;
+  if (d.trough) return `野菜 ${(th.feed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}・お肉 ${(th.meatFeed ?? 0).toFixed(1)}/${TROUGH_CAPACITY}${th.manaFeed ? `・魔物の餌 ${th.manaFeed.toFixed(1)}/${TROUGH_CAPACITY}` : ''}（野菜は牧草を優先し、なければ小麦・じゃがいも・ベリー。お肉は肉食の家畜、魔物の餌は使役した魔物がいるときだけ飼育係が補充）`;
   if (d.researchBench) {
     const cur = w.research.current;
     return energy + (cur ? `研究中：${RESEARCH_BY_KEY[cur].name}` : '研究テーマ未選択（下の「研究ツリー」から選ぶ）');

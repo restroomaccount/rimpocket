@@ -1,3 +1,4 @@
+import { overlordDmg } from './majin';
 import { shoreAcc, shoreDmg, wetGuard } from './moyo';
 import { speciesBody } from '../data/species';
 import { wolfMelee, wolfStrike } from './inu';
@@ -227,7 +228,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
   if (sa.role !== 'magic' && parried(w, t, sa.role === 'ranged')) return; // パリィ（聖騎士）
   const armor = sa.role === 'magic' ? st.armor * 0.5 : st.armor;
   const sens = sa.role === 'magic' && isColonist(t) ? traitMagicMult(t) : 1; // 魔力感受性
-  const dmg = Math.max(1, Math.round(sa.damage * wolfStrike(w, a, t, sa.role === 'melee') * shoreDmg(w, a) * wetGuard(w, t) * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4))); // 群れ・夜の牙・群れ狩り
+  const dmg = Math.max(1, Math.round(sa.damage * wolfStrike(w, a, t, sa.role === 'melee') * shoreDmg(w, a) * wetGuard(w, t) * overlordDmg(a) * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4))); // 群れ・夜の牙・群れ狩り
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (isColonist(t)) {
     const r = w.hurtColonist(t, dmg, sa.wound);
@@ -251,7 +252,7 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
     if (!a.tame && (a.angryUntil ?? 0) <= w.tick) a.fleeUntil = w.tick + 300;
     return;
   }
-  hurtAnimal(w, a, Math.max(1, Math.round(s.damage * wolfStrike(w, u, a, s.role === 'melee') * shoreDmg(w, u) * (0.8 + w.rng.next() * 0.4))), u, s.wound);
+  hurtAnimal(w, a, Math.max(1, Math.round(s.damage * wolfStrike(w, u, a, s.role === 'melee') * shoreDmg(w, u) * overlordDmg(u) * (0.8 + w.rng.next() * 0.4))), u, s.wound);
   imbueStrike(w, u, a, s); // エンチャント（魔剣士）
 }
 

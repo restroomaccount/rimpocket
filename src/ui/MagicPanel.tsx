@@ -12,7 +12,7 @@ import { ITEM_BY_KEY } from '../data/items';
 const MANA_COLOR = '#7a6ae8';
 
 /** 自分にかけた状態効果（爆裂魔導士の囁き・詠唱・祈り・疲れ、魔剣士のエンハンス）の残り */
-const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🛡シールド', exhaust: '😵疲れ', enhance: '⚡エンハンス', autorepair: '🔧オートリペア', indomitable: '🦁不屈の構え', rally: '🦁奮起', catpaw: '🐾猫の手', onibi: '🌀鬼火の輪', think: '💭思考加速', mochizuki: '🌕望月', sprint: '💨疾走', howl: '🗯遠吠え', packhunt: '🐾群れ狩り', wolfform: '🐺狼化', allhands: '📣総出', nest: '🪺巣作り', thousand: '🐭千の手' };
+const BUFF_LABEL: Record<string, string> = { whisper: '🗣囁き', chant: '📿詠唱', shield: '🛡シールド', exhaust: '😵疲れ', enhance: '⚡エンハンス', autorepair: '🔧オートリペア', indomitable: '🦁不屈の構え', rally: '🦁奮起', catpaw: '🐾猫の手', onibi: '🌀鬼火の輪', think: '💭思考加速', mochizuki: '🌕望月', sprint: '💨疾走', howl: '🗯遠吠え', packhunt: '🐾群れ狩り', wolfform: '🐺狼化', allhands: '📣総出', nest: '🪺巣作り', thousand: '🐭千の手', overlord: '👑魔王の威光' };
 function BuffLine({ c, tick }: { c: Colonist; tick: number }) {
   const list = (c.buffs ?? []).filter((b) => BUFF_LABEL[b.key] && b.until > tick);
   if (!list.length) return null;

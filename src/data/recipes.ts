@@ -67,6 +67,8 @@ export const RECIPES: RecipeDef[] = [
   { key: 'crossbow', ingredients: { iron: 8, wood: 15 }, work: 80, bench: 'craft', research: 'smithing' },
   // 液化マナの精製（魔石学）: 魔石1 → 20、マナベリー10 → 2
   { key: 'liquidmana', name: '魔石から液化マナを精製', ingredients: { manastone: 1 }, count: 20, work: 12, bench: 'craft', research: 'manastone' },
+  // 魔物の餌（天魔の器の使役した魔物が食べる）: マナベリー10 → 4
+  { key: 'manafeed', ingredients: { manaberry: 10 }, count: 4, work: 6, bench: 'craft' },
   { key: 'liquidmana_berry', name: 'マナベリーから液化マナを精製', product: 'liquidmana', ingredients: { manaberry: 10 }, count: 2, work: 8, bench: 'craft', research: 'manastone' },
   // 魔工学台（研究「魔工学」）
   { key: 'magiccircuit', ingredients: { iron: 10, manastone: 1 }, work: 40, bench: 'magitech', research: 'magitech' },

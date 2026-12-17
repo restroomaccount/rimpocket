@@ -7,6 +7,7 @@
  * 召喚士が徴兵（命令モード）中は、フェアリーとゴーレムも仕事をやめて付き従い、近くの敵と戦う。
  */
 import { tideMove } from './moyo';
+import { familiarKept, familiarLost } from './majin';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { ITEM_BY_KEY } from '../data/items';
 import { cargoIndex, dropAllInv } from './inventory';
@@ -44,6 +45,8 @@ export interface SummonState {
   breath?: number;
   /** アンデッド（闇魔導士のイニシエーション。src/sim/necro.ts）。時間では消えない（until は使わない） */
   undead?: UndeadState;
+  /** 天魔の器の使い魔（src/sim/majin.ts）。時間では消えない。主が天魔の器でなくなると消える */
+  familiar?: boolean;
 }
 
 /** ゴーレムが襲撃者の狙いを引きつける強さ（距離をこのマスぶん近く見せる） */
@@ -53,7 +56,7 @@ const ENGAGE = 8;
 /** 召喚士から離れていたら寄っていく距離 */
 const FOLLOW = 2;
 
-const isWorker = (a: Animal) => a.def === 'fairy' || a.def === 'golem';
+const isWorker = (a: Animal) => a.def === 'fairy' || a.def === 'golem' || a.def === 'familiar';
 export const isSummon = (a: Animal): boolean => !!a.summon;
 /** 召喚獣の強さ */
 export const summonStats = (a: Animal) => summonEffect(a.def, a.summon?.p ?? 0);
@@ -181,6 +184,7 @@ export function vanishSummon(w: World, a: Animal, msg: string): void {
   dropAllInv(w, a);
   releaseSummonJob(w, a);
   a.gone = true;
+  if (s.familiar) familiarLost(w, a); // 倒された使い魔はしばらく呼び直せない
   w.effects.push({ x1: a.x, y1: a.y, x2: a.x, y2: a.y, kind: s.undead ? 'necro' : 'summon', until: w.tick + 30, r: ANIMAL_BY_KEY[a.def].size * 1.2 });
   // アンデッドは崩れて土に還る（死体は残らない）
   if (s.undead && (!msg || msg.endsWith('力尽きて消えてしまった'))) msg = `${a.name}は崩れて土に還った`;
@@ -207,7 +211,9 @@ export function tickSummon(a: Animal, w: World): void {
       if (healthDown(a.health)) return vanishSummon(w, a, '');
     }
   } else {
-    if (w.tick >= s.until) return vanishSummon(w, a, `${name}は時間が来て還っていった`);
+    if (s.familiar) {
+      if (w.tick % 60 === a.id % 60 && !familiarKept(w, a)) return vanishSummon(w, a, `${name}は主を失って消えていった`);
+    } else if (w.tick >= s.until) return vanishSummon(w, a, `${name}は時間が来て還っていった`);
     if (w.tick % 60 === a.id % 60 && (a.health.injuries.length || a.health.blood < 1)) {
       if (tickHealth(a.health, 60, buffPower(a, 'regen', w.tick, 1) * deathlessHeal(a)) === 'bled' || healthDown(a.health)) return vanishSummon(w, a, `${name}は力尽きて消えてしまった`);
     }
@@ -337,7 +343,7 @@ function summonWork(w: World, a: Animal): boolean {
   if (!s.job) {
     if (w.tick % 60 !== a.id % 60) return false;
     const worker: Worker = { id: a.id, x: a.x, y: a.y, path: [] };
-    const job = a.def === 'fairy' ? findCleaning(worker, w) ?? findStoreHaul(worker, w) : findMining(worker, w) ?? findStoreHaul(worker, w);
+    const job = a.def === 'familiar' ? findStoreHaul(worker, w) : a.def === 'fairy' ? findCleaning(worker, w) ?? findStoreHaul(worker, w) : findMining(worker, w) ?? findStoreHaul(worker, w);
     if (!job) return false;
     s.job = job;
     a.path = worker.path;

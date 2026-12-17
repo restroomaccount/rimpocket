@@ -144,6 +144,8 @@ export const ITEMS: ItemDef[] = [
   { key: 'flour', name: '小麦粉', group: 'ingredient', color: 0xf4ecdc, stackMax: 750, mass: 0.05 },
   { key: 'cacao', name: 'カカオ豆', group: 'ingredient', color: 0x8a4a2a, stackMax: 750, mass: 0.05, spoilDays: 15 },
   { key: 'manaberry', name: 'マナベリー', group: 'ingredient', color: 0x8a5ae0, stackMax: 750, mass: 0.05, spoilDays: 15 },
+  // 魔物の餌: マナベリーを練り固めた、使役した魔物（天魔の器）の餌。人は食べられない
+  { key: 'manafeed', name: '魔物の餌', group: 'material', color: 0x6a3ab0, stackMax: 500, mass: 0.05, spoilDays: 30 },
   // 牧草: 人は食べられない。餌箱の餌（いちばん優先）・たいまつの燃料（木材より優先）
   { key: 'hay', name: '牧草', group: 'material', color: 0xb8c860, stackMax: 750, mass: 0.02, spoilDays: 60 },
   { key: 'herb', name: '薬草', group: 'material', store: 'medical', color: 0x62b35a, stackMax: 750, mass: 0.03, spoilDays: 15 },
@@ -177,7 +179,7 @@ export const ITEMS: ItemDef[] = [
 
 /** 動物・魔物の死体のアイテムキー */
 export function corpseKey(animal: string): string {
-  return `corpse_${animal}`;
+  return `corpse_${animal.startsWith('m_') ? animal.slice(2) : animal}`; // 使役した魔物は元の魔物の死体（スライムは残らない）
 }
 /** 人肉入りの料理（ないなら null） */
 export function humanVariant(meal: string): string | null {
