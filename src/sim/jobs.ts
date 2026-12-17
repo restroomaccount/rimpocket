@@ -218,7 +218,7 @@ function findHauling(c: Colonist, w: World): Job | null {
  * 備蓄所の見立て（運搬の探索ごとに作る）。
  * need: そのマスの山を運ぶべき数（0 = 運ばない）。よりよい備蓄所に置けるもの、
  * または備蓄所の中で同じ物の大きい山（優先度が同じか上）にまとめられるもの。
- * dest: 置き先（優先度の高い備蓄所 → 同じ種類の山 → 近い順）
+ * dest: 置き先（優先度の高い備蓄所 → 同じ種類の大きい山 → 近い順）
  */
 export function storePlanner(w: World, cid: number) {
   const stores = [...w.zones.values()].filter((z) => z.kind === 'stockpile');
@@ -270,14 +270,16 @@ export function storePlanner(w: World, cid: number) {
   const dest = (from: number, def: string, q: number, exclude = -1): number => {
     const target = bestPri(def, q);
     if (target < 0) return -1;
-    let best = -1, bestScore = Infinity;
+    // 同じ物の山があればそこへ（大きい山から。小さい山へ戻すと、まとめ運搬が拾っては戻すのを繰り返す）→ 近い順
+    let best = -1, bestSame = -1, bestDist = Infinity;
     for (const z of stores) {
       if ((z.priority ?? 0) !== target) continue;
       for (const t of z.tiles) {
         if (t === exclude || !free(t) || w.stockpileRoom(t, def, q) <= 0) continue;
-        const same = w.items.get(t)?.def === def ? -1000 : 0;
-        const sc = octile(w, from, t) + same;
-        if (sc < bestScore) (bestScore = sc), (best = t);
+        const o = w.items.get(t);
+        const same = o?.def === def ? o.count : -1;
+        const d = octile(w, from, t);
+        if (same > bestSame || (same === bestSame && d < bestDist)) (bestSame = same), (bestDist = d), (best = t);
       }
     }
     return best;

@@ -9,7 +9,7 @@ import { spawnHerd } from '../src/sim/animals';
 import { BED_HEAL, activityLabel, activeThoughts, observeCorpses, orderPickup, releaseJob, setItemForbid, setThingForbid } from '../src/sim/colonist';
 import { invAdd, invDrop, invMass, kitCount } from '../src/sim/inventory';
 import { findPath } from '../src/sim/pathfind';
-import { lyingBedId, needsBedRest, assignBed, findBed, findFood, findJoy, findStoreHaul, ownedBed, productCount } from '../src/sim/jobs';
+import { lyingBedId, needsBedRest, assignBed, findBed, findFood, findJoy, findStoreHaul, storePlanner, ownedBed, productCount } from '../src/sim/jobs';
 import { bedHead, buildCat, THING_BY_KEY } from '../src/data/things';
 import { armMult, bleedRate, eyeMult, hpPct, legMult, pain } from '../src/sim/health';
 import type { Aim, Colonist, Thing } from '../src/sim/types';
@@ -7277,6 +7277,21 @@ describe('インベントリと運搬', () => {
     const piles = [...w.items.entries()].filter(([, s]) => s.def === 'wood');
     expect(piles).toHaveLength(1);
     expect(piles[0][1].count).toBe(42);
+  });
+
+  it('山をまとめるとき、拾った元の山へ戻して拾い直すのを繰り返さない', () => {
+    const { w, c } = setup(84);
+    const tiles = [0, 1, 2, 3].map((d) => w.idx(c.x - 4 + d, c.y - 4));
+    w.paintZone('stockpile', tiles);
+    w.addItemAt(tiles[0], 'hay', 500);
+    w.addItemAt(tiles[3], 'hay', 150);
+    // 小さい山から250拾ったところ（重さで残りを拾えなかった）。足元は元の山
+    [c.x, c.y] = w.xy(tiles[3]);
+    c.inv = [{ def: 'hay', count: 250 }];
+    expect(storePlanner(w, c.id).dest(tiles[3], 'hay', 0)).toBe(tiles[0]);
+    run(w, TICKS_PER_HOUR * 3);
+    const piles = [...w.items.values()].filter((s) => s.def === 'hay').map((s) => s.count).sort((a, b) => b - a);
+    expect(piles).toEqual([750, 150]);
   });
 
   it('作業台でできた物は作った住人が備蓄所へ運ぶ', () => {
