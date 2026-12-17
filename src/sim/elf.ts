@@ -42,6 +42,8 @@ export const FOREST_TREES = 8;
 export const FOREST_MOOD_HOURS = 3;
 /** 世界樹の段階（苗・若木・大樹）の境 */
 export const WORLDTREE_STAGES = [1 / 3, 1];
+/** 世界樹の耐久度（苗・若木・大樹）。ユーザー決定: 段階に応じてとても上がる */
+export const WORLDTREE_HP = [400, 4000, 30000];
 /** 世界樹の気分（苗・若木・大樹） */
 export const WORLDTREE_MOOD = [0.03, 0.05, 0.08];
 
@@ -118,6 +120,7 @@ export function growWorldTree(w: World, dt: number): void {
   const before = worldTreeStage(th);
   th.growth = Math.min(1, (th.growth ?? 0) + dt / (worldtreeEffect(th.p ?? 0).growDays * TICKS_PER_DAY));
   if (worldTreeStage(th) !== before) {
+    if (th.hp !== undefined) th.hp += WORLDTREE_HP[worldTreeStage(th)] - WORLDTREE_HP[before]; // 傷はそのまま、増えた耐久度ぶん上がる
     w.version++;
     w.onLog(worldTreeStage(th) === 2 ? '🌳 世界樹が大樹に育った' : '🌳 世界樹の苗が若木に育った');
   }

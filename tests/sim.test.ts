@@ -9704,7 +9704,7 @@ describe('種族職: 天魔の器（マギウス）', () => {
 });
 
 import { tickHealing } from '../src/sim/healing';
-import { FOREST_RANGE, FOREST_TREES, WORLDTREE_MOOD, blessingQuality, elfGrowMult, growWorldTree, elfHealMult, elfTend, elfWork, elfYield, inForest, tickElf, worldTree, worldTreeRadius, worldTreeStage } from '../src/sim/elf';
+import { FOREST_RANGE, FOREST_TREES, WORLDTREE_HP, WORLDTREE_MOOD, blessingQuality, elfGrowMult, growWorldTree, elfHealMult, elfTend, elfWork, elfYield, inForest, tickElf, worldTree, worldTreeRadius, worldTreeStage } from '../src/sim/elf';
 import { blessingEffect, earthshapeEffect, foresthealEffect, sproutEffect, worldtreeEffect } from '../src/data/spells';
 describe('種族職: 大地の智慧（エルフ）', () => {
   /** エルフの大地の智慧 Lv lv（更地・昼） */
@@ -9846,8 +9846,12 @@ describe('種族職: 大地の智慧（エルフ）', () => {
     envTick(w, c);
     expect(c.thoughts.find((t) => t.key === 'worldtree')?.mood).toBe(WORLDTREE_MOOD[0]);
     // 育つ
+    expect(w.thingMaxHp(th)).toBe(WORLDTREE_HP[0]);
+    w.damageThing(th, 100);
     growWorldTree(w, worldtreeEffect(0).growDays * TICKS_PER_DAY * 0.4);
     expect(worldTreeStage(th)).toBe(1);
+    expect(w.thingMaxHp(th)).toBe(WORLDTREE_HP[1]);
+    expect(w.thingHp(th)).toBe(WORLDTREE_HP[1] - 100);
     growWorldTree(w, worldtreeEffect(0).growDays * TICKS_PER_DAY);
     expect(worldTreeStage(th)).toBe(2);
     expect(worldTreeRadius(th)).toBe(worldtreeEffect(0).radius[1]);

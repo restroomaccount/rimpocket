@@ -1,6 +1,6 @@
 import { affinityTaken, familiarLights, overlordTaken } from './majin';
 import { pruneTide, type TideZone } from './moyo';
-import { elfGrowMult, findWorldTree, growWorldTree, pruneSprouts, worldTree, worldTreeGone, type Sprout } from './elf';
+import { WORLDTREE_HP, elfGrowMult, findWorldTree, growWorldTree, pruneSprouts, worldTree, worldTreeGone, worldTreeStage, type Sprout } from './elf';
 import { hoardSpoil, pruneHoards, type Hoard } from './nezumi';
 import { STAND_INTERVAL, unstackPawns } from './stand';
 import { indomitableReady, indomitableSave } from './human';
@@ -1997,6 +1997,7 @@ export class World implements PathGrid {
   /** 耐久度の最大（ステラタレットは置いたときの熟練度で決まる） */
   thingMaxHp(th: Thing): number {
     if (th.def === 'manawall') return fortressEffect(th.p ?? 0).hp;
+    if (th.def === 'worldtree') return WORLDTREE_HP[worldTreeStage(th)];
     return th.def === 'starturret' ? stellarEffect(th.p ?? 0).hp : maxHp(th.def, stuffOf(th));
   }
   /** 今の耐久度（耐久度のない物は 0） */

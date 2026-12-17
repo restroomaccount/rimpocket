@@ -816,7 +816,7 @@ function thingStatus(w: World, th: Thing): string {
     const mats = Object.entries(ing).map(([k, n]) => `${ingredientName(k)} ${w.deliveredAs(k, ing, th.craft!.delivered)}/${n}`).join('・');
     return energy + (`${ITEM_BY_KEY[productOf(r)] ? itemName(productOf(r), 0, th.craft.stuff) : recipeLabel(r)}を準備中（${mats}・${workLabel(craftWork(th))}）${th.craft.progress > 0 ? ` ${verb}${Math.round(th.craft.progress * 100)}%` : ''}`) + noOne;
   }
-  if (th.def === 'worldtree') return `${['世界樹の苗', '世界樹の若木', '世界樹の大樹'][worldTreeStage(th)]}（育ち${Math.round((th.growth ?? 0) * 100)}%${(th.growth ?? 0) < 1 ? `・大樹まであと約${Math.ceil((1 - (th.growth ?? 0)) * worldtreeEffect(th.p ?? 0).growDays)}日` : ''}）。半径${worldTreeRadius(th)}マスの植物がよく育ち、住人の傷の治りと気分が上がる。育つほど範囲が広がる`;
+  if (th.def === 'worldtree') return `${['世界樹の苗', '世界樹の若木', '世界樹の大樹'][worldTreeStage(th)]}（育ち${Math.round((th.growth ?? 0) * 100)}%${(th.growth ?? 0) < 1 ? `・大樹まであと約${Math.ceil((1 - (th.growth ?? 0)) * worldtreeEffect(th.p ?? 0).growDays)}日` : ''}・耐久度${Math.ceil(w.thingHp(th))}/${w.thingMaxHp(th)}）。半径${worldTreeRadius(th)}マスの植物がよく育ち、住人の傷の治りと気分が上がる。育つほど範囲が広がる`;
   if (d.grave) {
     if (!th.buried) return '空いているお墓（死体を選んで「埋葬する」か、下の一覧から選ぶ）';
     const left = Math.max(0, GRAVE_DAYS - (w.tick - th.buried.at) / TICKS_PER_DAY);

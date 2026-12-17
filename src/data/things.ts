@@ -131,7 +131,7 @@ export const THINGS: ThingDef[] = [
   // 魔法（フォートレス）で立てるマナの壁。建てられない・時間で消える。耐久は熟練度で変わる
   { key: 'manawall', name: 'マナの壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   // 魔法（世界樹の苗）で植える聖なる木。建てられない・コロニーに1本。Thing.growth で育つ（src/sim/elf.ts）
-  { key: 'worldtree', name: '世界樹', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 800, beauty: 20 },
+  { key: 'worldtree', name: '世界樹', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 400, beauty: 20 }, // 耐久度は育ちの段階で上がる（World.thingMaxHp・WORLDTREE_HP）
   { key: 'starturret', name: 'ステラタレット', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
   { key: 'door', name: '扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { '@solid': 10 }, stuff: 'wood', paint: 'path', onWall: true, hp: 150 },
   // ベッドは 1×2。向き = 足の向く方向（0=下なら枕は上のマス）
