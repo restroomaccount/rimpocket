@@ -9482,3 +9482,111 @@ describe('種族職: 齧歯奉公（ラットル）', () => {
     expect(cooldownOf(c.magic!, 'thousand', w.tick)).toBeGreaterThan(TICKS_PER_DAY * 6.9);
   });
 });
+
+import { NEREID_SWIM, TIDE_SLOW, inTide, isWet, nearWater, shallowStep, shoreAcc, shoreDmg, tickWet, tideHealMult, tideMove, wetGuard } from '../src/sim/moyo';
+import { jiuEffect, tidalEffect, tidezoneEffect, tsunamiEffect, whirlpoolEffect } from '../src/data/spells';
+describe('種族職: 暗海の闘士（ネレイド）', () => {
+  /** ネレイドの暗海の闘士 Lv lv（更地・昼・晴れ） */
+  const sea = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'moyo';
+    c.magic = { mana: 0, jobs: [], levels: { r_moyo: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_moyo');
+    c.magic.mana = 999;
+    for (const s of Object.values(c.magic.spells)) s.auto = false;
+    openGround(w, c, 10);
+    w.animals = [];
+    w.tick = Math.round(TICKS_PER_DAY * 0.5);
+    w.sky = { kind: 'clear', until: w.tick + 99999 };
+    return { w, c };
+  };
+
+  it('濡れ: 浅瀬と屋外の雨で濡れる。ネレイドは気分が上がり、ほかは少し下がる', () => {
+    const { w, c } = sea(1501, 1);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 1; o.y = o.fromY = c.y;
+    tickWet(c, w);
+    expect(isWet(c, w.tick)).toBe(false);
+    w.map.tiles[w.idx(c.x, c.y)] = 1; // 浅瀬
+    tickWet(c, w);
+    expect(c.thoughts.some((t) => t.key === 'wetNereid')).toBe(true);
+    w.sky = { kind: 'rain', until: w.tick + 99999 };
+    o.env = { temp: 20, indoor: false, dark: false };
+    tickWet(o, w);
+    expect(o.thoughts.some((t) => t.key === 'wet')).toBe(true);
+    w.tick += Math.round(TICKS_PER_DAY * 5 / 24);
+    expect(isWet(o, w.tick)).toBe(false);
+  });
+
+  it('浅瀬の歩き・水辺の常に効く力（傷の治り・与ダメと命中・濡れで被ダメ−）', () => {
+    const { w, c } = sea(1502, 25);
+    const next = w.idx(c.x + 1, c.y);
+    w.map.tiles[next] = 1;
+    expect(shallowStep(w, c, next)).toBeCloseTo(0.95 / (3 * NEREID_SWIM));
+    expect(shallowStep(w, w.colonists[1], next)).toBe(1);
+    w.map.tiles[next] = 3;
+    expect(nearWater(w, c.x, c.y)).toBe(false);
+    expect(tideHealMult(w, c)).toBe(1);
+    w.map.tiles[w.idx(c.x + 2, c.y)] = 0; // 2マス先に水
+    expect(nearWater(w, c.x, c.y)).toBe(true);
+    expect(tideHealMult(w, c)).toBe(1.5);
+    expect(shoreDmg(w, c)).toBeCloseTo(1.15);
+    expect(shoreAcc(w, c)).toBeCloseTo(1.1);
+    expect(wetGuard(w, c)).toBe(1);
+    c.thoughts.push({ key: 'wetNereid', until: w.tick + 999 });
+    expect(wetGuard(w, c)).toBeCloseTo(0.85);
+  });
+
+  it('潮の癒し（水辺で大きい）・水域化（中はだれでも濡れて鈍り、ネレイドは鈍らない）', () => {
+    const { w, c } = sea(1503, 20);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2; o.y = o.fromY = c.y;
+    w.hurtColonist(o, 10, 'cut');
+    const before = injSum(o.health);
+    expect(castSpell(c, w, 'tidal', { id: o.id, x: o.x, y: o.y })).toBe(true);
+    expect(before - injSum(o.health)).toBeCloseTo(Math.min(before, tidalEffect(0).amount), 1);
+    expect(castSpell(c, w, 'tidezone', { x: c.x + 1, y: c.y })).toBe(true);
+    expect(inTide(w, o.x, o.y)).toBe(true);
+    expect(tideMove(w, o)).toBe(TIDE_SLOW);
+    expect(tideMove(w, c)).toBeGreaterThan(1);
+    const f = placeFoe(w, c.x + 1, c.y + 1);
+    expect(tideMove(w, f)).toBe(TIDE_SLOW);
+    o.env = { temp: 20, indoor: true, dark: false };
+    tickWet(o, w);
+    expect(isWet(o, w.tick)).toBe(true);
+    expect(shoreDmg(w, c)).toBeCloseTo(1.15); // 水域の中は水辺
+    w.tick += Math.round(tidezoneEffect(0).secs * 60) + 120;
+    expect(inTide(w, o.x, o.y)).toBe(false);
+  });
+
+  it('渦潮: 敵を引き寄せて鈍らせる。慈雨: 火を消して仲間を濡らし、癒しの輪', () => {
+    const { w, c } = sea(1504, 40);
+    const f = placeFoe(w, c.x + 6, c.y + 2);
+    expect(castSpell(c, w, 'whirlpool', { x: c.x + 5, y: c.y })).toBe(true);
+    expect(Math.abs(f.y - c.y)).toBeLessThan(2);
+    expect((f.slowUntil ?? 0) > w.tick).toBe(true);
+    expect(injSum(f.health)).toBeGreaterThan(0);
+    const i = w.idx(c.x + 3, c.y + 3);
+    w.fires.map.set(i, { size: 0.5 });
+    expect(castSpell(c, w, 'jiu', { x: c.x + 3, y: c.y + 3 })).toBe(true);
+    expect(w.fires.map.has(i)).toBe(false);
+    expect(w.healZones.length).toBe(1);
+    expect(jiuEffect(0).radius).toBe(2);
+    expect(whirlpoolEffect(0).radius).toBe(2);
+  });
+
+  it('大海嘯: 敵を押し流して傷つけ、ひるませる。自動では敵が3人以上で', () => {
+    const { w, c } = sea(1505, 55);
+    const fs = [placeFoe(w, c.x + 5, c.y), placeFoe(w, c.x + 6, c.y + 1), placeFoe(w, c.x + 5, c.y - 1)];
+    const x0 = fs.map((f) => f.x);
+    c.magic!.spells.tsunami.auto = true;
+    expect(tryCombatSpell(c, w, fs[0])).toBe(true);
+    expect(c.magic!.cast?.key).toBe('tsunami');
+    c.magic!.cast = undefined;
+    expect(castSpell(c, w, 'tsunami', { x: c.x + 5, y: c.y })).toBe(true);
+    fs.forEach((f, k) => expect(f.x).toBeGreaterThan(x0[k]));
+    for (const f of fs) expect(f.buffs?.some((b) => b.key === 'stun')).toBe(true);
+    expect(tsunamiEffect(0).push).toBe(3);
+  });
+});

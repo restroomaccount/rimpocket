@@ -1,3 +1,4 @@
+import { tideMove, wetGuard } from './moyo';
 import { wildScaleFor } from '../data/mapSizes';
 import { wolfStrike } from './inu';
 import { BIOME_BY_KEY } from '../data/biomes';
@@ -446,7 +447,7 @@ export function animalAttack(w: World, a: Animal, t: Target): void {
     return;
   }
   const armor = atk.wound === 'burn' ? (st?.armor ?? 0) * 0.5 : st?.armor ?? 0;
-  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a) * powerMult(a) * wolfStrike(w, a, t.u, true); // パワー・アタックオーダー・群れ狩り
+  const mult = (a.summon ? summonDealt(a) : a.tame ? combatDealt(trainLv(a, 'combat')) : 1) * curseDmg(a) * powerMult(a) * wolfStrike(w, a, t.u, true) * (t.kind === 'animal' ? 1 : wetGuard(w, t.u)); // 濡れ（暗海の闘士）・ パワー・アタックオーダー・群れ狩り
   const dmg = Math.max(1, Math.round(atk.damage * mult * (1 - armor) * (0.8 + w.rng.next() * 0.4)));
   if (t.kind === 'animal') return hurtAnimal(w, t.u, dmg, a, atk.wound);
   if (parried(w, t.u, false)) return; // パリィ（聖騎士）
@@ -582,7 +583,7 @@ export function tickAnimal(a: Animal, w: World): void {
     a.heldBy = 0;
   }
   if (a.moveProgress < 1) {
-    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * quickMove(a) * curseMove(a) * blastMove(a)) / a.stepTicks);
+    a.moveProgress = Math.min(1, a.moveProgress + (def.moveSpeed * (a.tame && (a.rest ?? 1) <= 0 ? 0.7 : 1) * gravityMult(w, a.x, a.y) * tideMove(w, a) * quickMove(a) * curseMove(a) * blastMove(a)) / a.stepTicks);
     return;
   }
   if (!a.path.length) a.nudge = undefined;

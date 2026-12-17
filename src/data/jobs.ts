@@ -44,7 +44,9 @@ export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'qualit
   // 群狼: wolfMove 移動+（レベルで段階的に。量は wolfMoveAt）・wolfMelee 格闘のダメージ×・pack 群れ（近くの仲間1人ごとに与ダメ+。PACK_*）・nightFang 夜（暗い所）は格闘のダメージ×と移動×
   | 'wolfMove' | 'wolfMelee' | 'pack' | 'nightFang'
   // 齧歯奉公: haulFast 物を持って歩く速さ×・craftFast 製作の作業速度×・gnaw 採掘と伐採の作業速度×・gothic 芸術品と飾りの家具の品質（スキル+相当）・tidy 掃除の速さ×
-  | 'haulFast' | 'craftFast' | 'gnaw' | 'gothic' | 'tidy';
+  | 'haulFast' | 'craftFast' | 'gnaw' | 'gothic' | 'tidy'
+  // 暗海の闘士: tideHeal 水辺で傷の治り×・shoreFight 水辺で与ダメ×と命中×（SHORE_ACC）・wetGuard 濡れている間は受けるダメージ×
+  | 'tideHeal' | 'shoreFight' | 'wetGuard';
 /** 常に効く力の量 */
 export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
@@ -53,11 +55,14 @@ export const PERK = {
   rangeUp: 1, aimFast: 0.7, studyMed: 1.15, nightShot: 1,
   wolfMove: 1, wolfMelee: 1.15, pack: 0.05, nightFang: 1.15,
   haulFast: 1.15, craftFast: 1.15, gnaw: 1.2, gothic: 2, tidy: 1.5,
+  tideHeal: 1.5, shoreFight: 1.15, wetGuard: 0.85,
 } as const;
 /** 群狼の移動の上がり（Lv1で+5%、Lv10ごとに+2.5%、Lv60で+20%まで） */
 export function wolfMoveAt(level: number): number {
   return Math.min(0.2, 0.05 + 0.025 * Math.floor(level / 10));
 }
+/** 水辺で戦うときの命中の倍率（shoreFight） */
+export const SHORE_ACC = 1.1;
 /** 群れ: 数える距離（マス）・1人あたりの与ダメの上がり（PERK.pack）・上限の人数 */
 export const PACK_RANGE = 5;
 export const PACK_MAX = 5;
@@ -146,7 +151,16 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 40, key: 'tidy', text: '掃除の速さ+50%' },
     ],
   },
-  { key: 'r_moyo', race: 'moyo', name: '暗海の闘士', mark: '海', color: 0x2a6a9a, mana: 35, regen: 0.06, spells: {}, desc: 'ネレイドの種族職。水辺で強くなり、癒し、波で押し流す' },
+  {
+    key: 'r_moyo', race: 'moyo', name: '暗海の闘士', mark: '海', color: 0x2a6a9a, mana: 35, regen: 0.06,
+    spells: { 10: 'tidal', 20: 'tidezone', 30: 'whirlpool', 40: 'jiu', 55: 'tsunami' },
+    desc: 'ネレイドの種族職。水辺で強くなり、癒し、波で押し流す',
+    perks: [
+      { lv: 1, key: 'tideHeal', text: '水辺（水・浅瀬の2マス以内か水域の中）で傷の治り×1.5' },
+      { lv: 15, key: 'shoreFight', text: '水辺で与えるダメージ+15%・命中+10%' },
+      { lv: 25, key: 'wetGuard', text: '濡れている間は受けるダメージ−15%' },
+    ],
+  },
   { key: 'r_majin', race: 'majin', name: '天魔の器', mark: '天', color: 0x9a2a6a, mana: 50, regen: 0.08, spells: {}, desc: 'マギウスの種族職。大きなマナで魔物を従え、攻撃の魔法を放つ' },
   { key: 'r_elf', race: 'elf', name: '大地の智慧', mark: '地', color: 0x4a9a4a, mana: 35, regen: 0.06, spells: {}, desc: 'エルフの種族職。森と大地の力で、作物と生産を高め、仲間を癒す' },
   { key: 'r_ryujin', race: 'ryujin', name: '竜の血', mark: '竜', color: 0xc84a2a, mana: 20, regen: 0.04, spells: {}, desc: 'ドラリアの種族職。竜の体をさらに強め、炎の息と尾で薙ぎ払う' },

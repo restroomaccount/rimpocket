@@ -1,3 +1,4 @@
+import { shallowStep, tickWet, tideHealMult, tideMove } from './moyo';
 import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
 import { nightFangMove } from './inu';
 import { gothicQuality, haulMove, nezumiWork, thousandCarry } from './nezumi';
@@ -250,7 +251,7 @@ export function tickColonist(c: Colonist, w: World): void {
   if (!c.drafted && w.fires.map.size && w.tick % 60 === (c.id * 7) % 60) fireReaction(c, w);
 
   if (c.moveProgress < 1) {
-    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1) * (slowed(c, w.tick) ? SLOW_MULT : 1) * gravityMult(w, c.x, c.y) * nightFangMove(w, c) * haulMove(c); // 夜の牙・物を持って歩く（齧歯奉公）
+    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1) * (slowed(c, w.tick) ? SLOW_MULT : 1) * gravityMult(w, c.x, c.y) * nightFangMove(w, c) * haulMove(c) * tideMove(w, c); // 水域・夜の牙・物を持って歩く（齧歯奉公）
     c.moveProgress = Math.min(1, c.moveProgress + sp / c.stepTicks);
     return;
   }
@@ -265,7 +266,7 @@ export function tickColonist(c: Colonist, w: World): void {
       c.path.shift();
       const [nx, ny] = w.xy(next);
       const diag = nx !== c.x && ny !== c.y ? Math.SQRT2 : 1;
-      c.stepTicks = TICKS_PER_TILE * diag * w.cost(next);
+      c.stepTicks = TICKS_PER_TILE * diag * w.cost(next) * shallowStep(w, c, next); // ネレイドは浅瀬で遅くならない
       c.fromX = c.x;
       c.fromY = c.y;
       c.x = nx;
@@ -471,7 +472,7 @@ function tickDowned(c: Colonist, w: World): void {
 /** けがの治りやすさ（ベッドで寝ると早く、癒しの魔晶でさらに早い） */
 function healRate(c: Colonist, w: World): number {
   const inBed = inBedNow(c, w);
-  const regen = buffPower(c, 'regen', w.tick, 1) * deathlessHeal(c) * autorepairMult(c, w.tick); // リジェネレート・デスレスナイト・オートリペア
+  const regen = buffPower(c, 'regen', w.tick, 1) * deathlessHeal(c) * autorepairMult(c, w.tick) * tideHealMult(w, c); // 水辺（暗海の闘士）・ リジェネレート・デスレスナイト・オートリペア
   if (!inBed) return (c.asleep || c.downed ? 1.1 : 1) * regen;
   return (w.nearMagic('heal', c.x, c.y) ? BED_HEAL_MAGIC : BED_HEAL) * regen;
 }
@@ -738,6 +739,7 @@ export const SLEEP_COLD = 16, SLEEP_HOT = 26;
 function updateEnv(c: Colonist, w: World): void {
   const i = w.idx(c.x, c.y);
   c.env = { temp: w.tempAt(i), indoor: w.roomAt(i) !== 0, dark: w.lightAt(i) < DARK_LIGHT };
+  tickWet(c, w); // 濡れ
 }
 
 function updateNeeds(c: Colonist, w: World): void {

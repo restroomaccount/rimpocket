@@ -1816,6 +1816,51 @@ export class MapView {
           const ph = Math.min(1, (1 - left) * 1.6 - k * 0.25);
           if (ph > 0) fx.circle(x1, y1, R * ph).stroke({ width: 3, color: 0xffb060, alpha: 0.8 * (1 - ph) });
         }
+      } else if (f.kind === 'tide') {
+        // 潮の癒し・水域化: 広がる水色の波紋
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 50));
+        const R = ((f.r ?? 1) + 0.5) * TILE;
+        for (let k = 0; k < 3; k++) {
+          const ph = Math.min(1, (1 - left) * 1.5 - k * 0.2);
+          if (ph > 0) fx.ellipse(x1, y1, R * ph, R * ph * 0.7).stroke({ width: 2.5, color: 0x6ad0ff, alpha: 0.85 * (1 - ph) });
+        }
+      } else if (f.kind === 'whirl') {
+        // 渦潮: 回る渦の線
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 60));
+        const R = ((f.r ?? 1) + 0.5) * TILE;
+        const rot = (1 - left) * 8;
+        for (let k = 0; k < 3; k++) {
+          const pts: number[] = [];
+          for (let s = 0; s <= 20; s++) {
+            const a = rot + k * 2.094 + s * 0.3, rr = R * (1 - s / 22);
+            pts.push(x1 + Math.cos(a) * rr, y1 + Math.sin(a) * rr * 0.75);
+          }
+          fx.poly(pts, false).stroke({ width: 3, color: 0x3a9ae0, alpha: 0.8 * left + 0.1 });
+        }
+        fx.ellipse(x1, y1, R, R * 0.75).fill({ color: 0x2a6ab0, alpha: 0.18 * left });
+      } else if (f.kind === 'rain') {
+        // 慈雨: 範囲に落ちる雨の筋
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 120));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        fx.roundRect(x1 - half, y1 - half, half * 2, half * 2, TILE * 0.4).fill({ color: 0x8ab8e0, alpha: 0.15 * left });
+        const n = 6 + (f.r ?? 1) * 4;
+        for (let k = 0; k < n; k++) {
+          const ph = (world.tick * 0.05 + k * 0.37) % 1;
+          const rx = x1 - half + ((k * 0.618) % 1) * half * 2, ry = y1 - half + ph * half * 2;
+          fx.moveTo(rx, ry - TILE * 0.3).lineTo(rx - TILE * 0.06, ry).stroke({ width: 1.5, color: 0xd0e8ff, alpha: 0.8 * left });
+        }
+      } else if (f.kind === 'wave') {
+        // 大海嘯: 自分から押し寄せる白波の帯
+        const left = Math.max(0, Math.min(1, (f.until - world.tick) / 60));
+        const half = ((f.r ?? 1) + 0.5) * TILE;
+        const ang = Math.atan2(y2 - y1, x2 - x1), ph = 1 - left;
+        const cx = x2 + Math.cos(ang) * half * (ph - 0.5) * 1.6, cy = y2 + Math.sin(ang) * half * (ph - 0.5) * 1.6;
+        const px = -Math.sin(ang), py = Math.cos(ang);
+        const pts: number[] = [];
+        for (let s = -6; s <= 6; s++) pts.push(cx + px * half * s / 6 + Math.cos(ang) * Math.sin(s + ph * 9) * TILE * 0.2, cy + py * half * s / 6 + Math.sin(ang) * Math.sin(s + ph * 9) * TILE * 0.2);
+        fx.poly(pts, false).stroke({ width: TILE * 0.7, color: 0x2a7ac0, alpha: 0.55 * left + 0.1 });
+        fx.poly(pts, false).stroke({ width: TILE * 0.22, color: 0xf0f8ff, alpha: 0.9 * left });
+        fx.roundRect(x2 - half, y2 - half, half * 2, half * 2, TILE * 0.4).fill({ color: 0x4a9ae0, alpha: 0.12 * left });
       } else if (f.kind === 'hop') {
         // 跳躍: 跳んだ弧の銀色の軌跡
         const left = Math.max(0, Math.min(1, (f.until - world.tick) / 24));
@@ -2420,6 +2465,17 @@ export class MapView {
       for (let k = 0; k < 3; k++) {
         const ph = ((t * 0.6 + k / 3) % 1);
         og.circle(cx, cy, half * (1 - ph) + 2).stroke({ width: lw * 1.2, color: 0xc0a0ff, alpha: 0.5 * ph * (0.4 + 0.6 * left) });
+      }
+    }
+    // 水域: 範囲に揺れる浅い水
+    for (const z of world.tideZones) {
+      if (z.until <= world.tick) continue;
+      const left = Math.max(0, Math.min(1, (z.until - world.tick) / 600));
+      const cx = (z.x + 0.5) * TILE, cy = (z.y + 0.5) * TILE, half = (z.r + 0.5) * TILE;
+      og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.35).fill({ color: 0x4a9ad8, alpha: 0.22 + 0.12 * left }).stroke({ width: lw * 1.5, color: 0xa8e0ff, alpha: 0.6 });
+      for (let k = 0; k < z.r * 2 + 1; k++) {
+        const wy = cy - half + TILE * (0.5 + k), wx = cx - half + TILE * 0.3 + ((t * 0.4 + k * 0.37) % 1) * (half * 2 - TILE * 0.9);
+        og.moveTo(wx, wy).quadraticCurveTo(wx + TILE * 0.15, wy - TILE * 0.12, wx + TILE * 0.3, wy).quadraticCurveTo(wx + TILE * 0.45, wy + TILE * 0.12, wx + TILE * 0.6, wy).stroke({ width: lw * 1.2, color: 0xe0f4ff, alpha: 0.55 });
       }
     }
     // 蓄え: 範囲の床に麦わら色の囲みと、まん中のチーズ

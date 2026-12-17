@@ -64,6 +64,9 @@ export const THOUGHTS: ThoughtDef[] = [
   { key: 'lostPart', label: '体の一部を失った', mood: -0.12, days: 8 },
   { key: 'gotProsthetic', label: '義肢で動けるようになった', mood: 0.06, days: 3 },
   { key: 'cold', label: 'さむい', mood: -0.07 },
+  // 濡れ（src/sim/moyo.ts。浅瀬・水・水域・屋外の雨で、4時間）。ネレイドは心地いい
+  { key: 'wet', label: '体が濡れている', mood: -0.03, days: 4 / 24 },
+  { key: 'wetNereid', label: '濡れて心地いい', mood: 0.04, days: 4 / 24 },
   { key: 'dark', label: '暗い', mood: -0.05 },
   { key: 'freezing', label: 'こごえる', mood: -0.15 },
   { key: 'hot', label: 'あつい', mood: -0.07 },

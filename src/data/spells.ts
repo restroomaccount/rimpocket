@@ -598,6 +598,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。1日のあいだ、コロニーの住人全員の作業速度と運べる量が大きく上がる',
   },
+  // ---- 種族職: 暗海の闘士（ネレイド）。水辺 = 水・浅瀬の近くと水域の中 ----
+  {
+    key: 'tidal', name: '潮の癒し', icon: '🌊', cost: 12, kind: 'cast', target: 'ally', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MANY,
+    desc: '仲間（住人・家畜・捕虜）1人の傷を治す。かける側か相手が水辺にいると効果が大きい',
+  },
+  {
+    key: 'tidezone', name: '水域化', icon: '💧', cost: 20, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '選んだ範囲を、しばらく浅い水域にする（地形は変わらない）。中にいる者はだれでも濡れて動きが鈍り、ネレイドは水辺の力を得る（動きも鈍らない）。自動では、戦闘中に自分の足もとに',
+  },
+  {
+    key: 'whirlpool', name: '渦潮', icon: '🌀', cost: 25, kind: 'cast', target: 'tile', castSec: 3, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_MID,
+    desc: '範囲の敵を渦のまん中へ引き寄せ、少し傷つけて、しばらく動きを鈍らせる。自動では、範囲に敵が2人以上いるとき',
+  },
+  {
+    key: 'jiu', name: '慈雨', icon: '🌦', cost: 30, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '狭い範囲に雨を降らせる。火を消し、中の仲間（住人・家畜・捕虜）を濡らして、しばらく癒し続ける',
+  },
+  {
+    key: 'tsunami', name: '大海嘯', icon: '🌊', cost: 65, kind: 'cast', target: 'tile', castSec: 5, combat: true, autoAllowed: true, autoDefault: true,
+    profUses: PROF_FEW,
+    desc: '切り札。広い範囲を大波で押し流す。敵は大きく傷つき、自分から遠ざかる向きに流されて、少しのあいだひるむ。火も消える。自動では、範囲に敵が3人以上いるとき',
+  },
   // ---- 種族職: 月の叡智（ウサリア） ----
   {
     key: 'moonEye', name: '月光の眼', icon: '👁', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
@@ -1123,6 +1149,26 @@ export function nestEffect(p: number) {
 export function thousandEffect(p: number) {
   return { days: 1, work: 0.3 + 0.02 * p, carry: 1.5 + 0.05 * p, cdDays: 7 };
 }
+/** 潮の癒し: 治す量・血・射程・水辺の倍率・待ち（秒） */
+export function tidalEffect(p: number) {
+  return { amount: 8 + 0.8 * p, blood: 0.1 + 0.01 * p, range: 7 + 0.3 * p, water: 1.5, cdSec: 20 - p };
+}
+/** 水域化: 射程・範囲（半径マス）・続く秒数・待ち（秒） */
+export function tidezoneEffect(p: number) {
+  return { range: 8 + 0.4 * p, radius: 2 + Math.floor(p / 4), secs: 90 + 9 * p, cdSec: 120 - 6 * p };
+}
+/** 渦潮: 射程・範囲・ダメージ・鈍る秒数・待ち（秒） */
+export function whirlpoolEffect(p: number) {
+  return { range: 9 + 0.4 * p, radius: 2 + Math.floor(p / 5), dmg: 4 + 0.4 * p, slowSec: 6 + 0.6 * p, cdSec: 45 - 2 * p };
+}
+/** 慈雨: 射程・範囲・続く秒数・毎秒の回復・待ち（秒） */
+export function jiuEffect(p: number) {
+  return { range: 8 + 0.4 * p, radius: 2 + Math.floor(p / 4), secs: 30 + 3 * p, perSec: 0.4 + 0.04 * p, cdSec: 180 - 9 * p };
+}
+/** 大海嘯: 射程・範囲・ダメージ・流す距離・ひるむ秒数・待ち（時間） */
+export function tsunamiEffect(p: number) {
+  return { range: 12 + 0.5 * p, radius: 3 + Math.floor(p / 4), dmg: 20 + 2 * p, push: 3, stunSec: 2 + 0.2 * p, cdHours: 8 - 0.4 * p };
+}
 /** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
 export function moonEyeEffect(p: number) {
   return { acc: 1.15 + 0.015 * p, range: 1 + Math.floor(p / 4), manaPenalty: 15 - 0.7 * p };
@@ -1214,6 +1260,11 @@ export function spellRange(key: string, p: number): number {
     case 'iceflare': return iceflareEffect(p).range;
     case 'foxlamp': return foxlampEffect(p).range;
     case 'hoard': return hoardEffect(p).range;
+    case 'tidal': return tidalEffect(p).range;
+    case 'tidezone': return tidezoneEffect(p).range;
+    case 'whirlpool': return whirlpoolEffect(p).range;
+    case 'jiu': return jiuEffect(p).range;
+    case 'tsunami': return tsunamiEffect(p).range;
     case 'hop': return hopEffect(p).range;
     case 'pounce': return pounceEffect(p).range;
     case 'moonArrow': return moonArrowEffect(p).length;
@@ -1238,6 +1289,10 @@ export function spellRadius(key: string, p: number): number {
     case 'healcircle': return circleEffect(p).radius;
     case 'growup': return growEffect(p).radius;
     case 'hoard': return hoardEffect(p).radius;
+    case 'tidezone': return tidezoneEffect(p).radius;
+    case 'whirlpool': return whirlpoolEffect(p).radius;
+    case 'jiu': return jiuEffect(p).radius;
+    case 'tsunami': return tsunamiEffect(p).radius;
     case 'improve': return improveEffect(p).radius;
     case 'gravity': return gravityEffect(p).radius;
     case 'power': case 'guard': case 'quick': return auraEffect(p).radius;
@@ -1287,6 +1342,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'fukumaneki': return fukuEffect(p).cdDays * H * 24;
     case 'senkyaku': return senkyakuEffect(p).cdDays * H * 24;
     case 'hoard': return hoardEffect(p).cdHours * H;
+    case 'tidal': return tidalEffect(p).cdSec * S;
+    case 'tidezone': return tidezoneEffect(p).cdSec * S;
+    case 'whirlpool': return whirlpoolEffect(p).cdSec * S;
+    case 'jiu': return jiuEffect(p).cdSec * S;
+    case 'tsunami': return tsunamiEffect(p).cdHours * H;
     case 'allhands': return allhandsEffect(p).cdHours * H;
     case 'nest': return nestEffect(p).cdHours * H;
     case 'thousand': return thousandEffect(p).cdDays * H * 24;
@@ -1794,6 +1854,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'kyubi': {
       const e = kyubiEffect(p);
       return `${area(e.radius)}の敵にやけど${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒${r1(e.burnDps)}）・射程${r1(e.range)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'tidal': {
+      const e = tidalEffect(p);
+      return `仲間1人の傷を${r1(e.amount)}治す（水辺なら×${e.water}）・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'tidezone': {
+      const e = tidezoneEffect(p);
+      return `${area(e.radius)}を${r1(e.secs)}秒、浅い水域にする・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'whirlpool': {
+      const e = whirlpoolEffect(p);
+      return `${area(e.radius)}の敵を引き寄せて${r1(e.dmg)}・${r1(e.slowSec)}秒鈍らせる・射程${r1(e.range)}（待ち${r1(e.cdSec)}秒・${cast}）`;
+    }
+    case 'jiu': {
+      const e = jiuEffect(p);
+      return `${area(e.radius)}に雨。火を消し、仲間を濡らして${r1(e.secs)}秒 毎秒${r1(e.perSec)}癒す・射程${r1(e.range)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'tsunami': {
+      const e = tsunamiEffect(p);
+      return `${area(e.radius)}の敵に${r1(e.dmg)}、${e.push}マス押し流して${r1(e.stunSec)}秒ひるませる・射程${r1(e.range)}（間隔${r1(e.cdHours)}時間・${cast}）`;
     }
     case 'hoard': {
       const e = hoardEffect(p);

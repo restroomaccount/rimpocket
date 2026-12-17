@@ -1,3 +1,4 @@
+import { tideMove } from './moyo';
 import { boostOf, rollOutsiderMagic, tickCast, tickMagic, toggleSpell, cancelCast, type MagicState } from './magic';
 import { bewitched } from './kitsune';
 import { slowed, tryCombatSpell } from './spellcast';
@@ -303,7 +304,7 @@ function bewitchedStep(e: Enemy, w: World): void {
 
 function step(e: Enemy, w: World): boolean {
   if (e.moveProgress < 1) {
-    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * quickMove(e) * curseMove(e) * blastMove(e) * ((e.food ?? 1) <= STARVING ? STARVE_MOVE : 1)) / e.stepTicks);
+    e.moveProgress = Math.min(1, e.moveProgress + (ENEMY_BY_KEY[e.def].speed * (1 + (boostOf(e)?.move ?? 0)) * (slowed(e, w.tick) ? SLOW_MULT : 1) * gravityMult(w, e.x, e.y) * tideMove(w, e) * quickMove(e) * curseMove(e) * blastMove(e) * ((e.food ?? 1) <= STARVING ? STARVE_MOVE : 1)) / e.stepTicks);
     return true;
   }
   if (!e.path.length || (e.buffs && blastMove(e) === 0)) return false; // 念じるで動けない

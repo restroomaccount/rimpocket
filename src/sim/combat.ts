@@ -1,3 +1,4 @@
+import { shoreAcc, shoreDmg, wetGuard } from './moyo';
 import { speciesBody } from '../data/species';
 import { wolfMelee, wolfStrike } from './inu';
 import { aimMult, nightShot, usagiAcc, usagiCd, usagiRange, usagiSureHit } from './usagi';
@@ -218,7 +219,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
   const nimble = sa.role === 'melee' && isColonist(t) && hasTrait(t, 'nimble') ? 0.15 : 0; // 身軽
   const shade = sa.role === 'melee' ? 1 : shadeAcc(w, a, t); // シェイドスワンプ（潜影兵）
   // 暗さ（狙われる側のまわりの明るさ）・望月（ほぼ必中）
-  const hitP = sa.accuracy * rangedSky(w, sa.role) * darkAcc(w, a, t, sa.role) * shade * (1 - st.evasion) * (1 - nimble);
+  const hitP = sa.accuracy * shoreAcc(w, a) * rangedSky(w, sa.role) * darkAcc(w, a, t, sa.role) * shade * (1 - st.evasion) * (1 - nimble);
   if (w.rng.next() > (sa.role === 'ranged' ? Math.max(hitP, usagiSureHit(a, w.tick)) : hitP)) {
     t.emote = { text: 'ミス', until: w.tick + 40 };
     return;
@@ -226,7 +227,7 @@ export function attack(w: World, a: Unit, t: Unit): void {
   if (sa.role !== 'magic' && parried(w, t, sa.role === 'ranged')) return; // パリィ（聖騎士）
   const armor = sa.role === 'magic' ? st.armor * 0.5 : st.armor;
   const sens = sa.role === 'magic' && isColonist(t) ? traitMagicMult(t) : 1; // 魔力感受性
-  const dmg = Math.max(1, Math.round(sa.damage * wolfStrike(w, a, t, sa.role === 'melee') * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4))); // 群れ・夜の牙・群れ狩り
+  const dmg = Math.max(1, Math.round(sa.damage * wolfStrike(w, a, t, sa.role === 'melee') * shoreDmg(w, a) * wetGuard(w, t) * (1 - armor) * sens * (0.8 + w.rng.next() * 0.4))); // 群れ・夜の牙・群れ狩り
   t.emote = { text: `-${dmg}`, until: w.tick + 40 };
   if (isColonist(t)) {
     const r = w.hurtColonist(t, dmg, sa.wound);
@@ -245,12 +246,12 @@ export function attackAnimal(w: World, u: Unit, a: Animal, xp = 30): void {
   w.effects.push({ x1: u.x, y1: u.y, x2: a.x, y2: a.y, kind: s.role, until: w.tick + 14 });
   if (isColonist(u)) gainXp(u, w, ROLE_SKILL[s.role], xp);
   const small = ANIMAL_BY_KEY[a.def].size < 0.25 ? 0.8 : 1;
-  if (w.rng.next() > s.accuracy * rangedSky(w, s.role) * darkAcc(w, u, a, s.role) * small) {
+  if (w.rng.next() > s.accuracy * shoreAcc(w, u) * rangedSky(w, s.role) * darkAcc(w, u, a, s.role) * small) {
     a.emote = { text: 'ミス', until: w.tick + 40 };
     if (!a.tame && (a.angryUntil ?? 0) <= w.tick) a.fleeUntil = w.tick + 300;
     return;
   }
-  hurtAnimal(w, a, Math.max(1, Math.round(s.damage * wolfStrike(w, u, a, s.role === 'melee') * (0.8 + w.rng.next() * 0.4))), u, s.wound);
+  hurtAnimal(w, a, Math.max(1, Math.round(s.damage * wolfStrike(w, u, a, s.role === 'melee') * shoreDmg(w, u) * (0.8 + w.rng.next() * 0.4))), u, s.wound);
   imbueStrike(w, u, a, s); // エンチャント（魔剣士）
 }
 

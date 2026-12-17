@@ -2,6 +2,7 @@
  * 狙う魔法の効果（マナバレット・ブリンク・イグナイト・フリーズ・ライトニング・チェインボルト・プリズムランス）と、
  * 戦闘中の自動使用。ダメージは敵だけに当たる（住人の魔法なら襲撃者、襲撃者の魔法なら住人）。
  */
+import { MOYO_SPELLS, applyMoyoSpell, moyoAutoRange, tryMoyoInCombat } from './moyo';
 import { applyInuSpell, inuAutoRange, tryInuInCombat } from './inu';
 import { applyUsagiSpell, hopProblem, tryUsagiInCombat, usagiAutoRange } from './usagi';
 import { applyHoard } from './nezumi';
@@ -179,6 +180,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'hop' || key === 'moonArrow') return applyUsagiSpell(mage, w, key, p, t);
   if (key === 'pounce') return applyInuSpell(mage, w, key, p, t);
   if (key === 'hoard') return applyHoard(mage, w, p, t);
+  if (MOYO_SPELLS.includes(key)) return applyMoyoSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);
@@ -287,7 +289,7 @@ const AUTO_ORDER = ['hyper', 'prism', 'lightning', 'chain', 'manaslash', 'shadow
 export function autoSpellRange(u: Unit): number {
   const m = u.magic;
   if (!m || m.cast) return 0;
-  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u), shadowAutoRange(u), bladeArtAutoRange(u), foxAutoRange(u), usagiAutoRange(u), inuAutoRange(u));
+  let r = Math.max(necroAutoRange(u), blastAutoRange(u), astroAutoRange(u), swordAutoRange(u), heavyAutoRange(u), paladinAutoRange(u), shadowAutoRange(u), bladeArtAutoRange(u), foxAutoRange(u), usagiAutoRange(u), inuAutoRange(u), moyoAutoRange(u));
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (s?.auto && SPELL_BY_KEY[k].combat) r = Math.max(r, spellRange(k, profOf(m, k)));
@@ -317,6 +319,7 @@ export function tryCombatSpell(u: Unit, w: World, foe: Unit): boolean {
   if (tryFoxInCombat(u, w, foe)) return true;
   if (tryUsagiInCombat(u, w, foe)) return true;
   if (tryInuInCombat(u, w, foe)) return true;
+  if (tryMoyoInCombat(u, w, foe)) return true;
   for (const k of AUTO_ORDER) {
     const s = m.spells[k];
     if (!s?.auto || cannotCast(u, w, k)) continue;

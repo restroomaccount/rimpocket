@@ -6,6 +6,7 @@
  * - デビル・ドラゴン: 召喚士に付き従い、近くの敵と戦う（ドラゴンは炎の息も）
  * 召喚士が徴兵（命令モード）中は、フェアリーとゴーレムも仕事をやめて付き従い、近くの敵と戦う。
  */
+import { tideMove } from './moyo';
 import { ANIMAL_BY_KEY } from '../data/animals';
 import { ITEM_BY_KEY } from '../data/items';
 import { cargoIndex, dropAllInv } from './inventory';
@@ -215,7 +216,7 @@ export function tickSummon(a: Animal, w: World): void {
   if (a.cooldown) a.cooldown--;
   if (s.breath) s.breath--;
   if (a.moveProgress < 1) {
-    a.moveProgress = Math.min(1, a.moveProgress + (ANIMAL_BY_KEY[a.def].moveSpeed * gravityMult(w, a.x, a.y) * quickMove(a)) / a.stepTicks);
+    a.moveProgress = Math.min(1, a.moveProgress + (ANIMAL_BY_KEY[a.def].moveSpeed * gravityMult(w, a.x, a.y) * tideMove(w, a) * quickMove(a)) / a.stepTicks);
     return;
   }
   const fighting = s.undead ? undeadCombat(w, a) : summonCombat(w, a);

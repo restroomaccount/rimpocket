@@ -197,7 +197,7 @@ export const DRAFT_SPECIES: SpeciesDef[] = [
   {
     // 海の底に住む。深海のウミウシのイメージ。耳はヒレ、頭の上に触覚、青みがかった肌。尻尾なし（ユーザー決定）
     key: 'moyo', name: 'ネレイド', moveSpeed: 0.95, tail: 'none', comfort: [10, 30],
-    body: { text: '陸では移動−5%' },
+    body: { text: '陸では移動−5%・浅瀬で遅くならない（少し速い）・濡れると気分が上がる' },
     ears: [['fin', 1]],
     hairColors: [0x2a4a8a, 0x2a8a8a, 0x6ac8d8, 0x6a4aa8, 0x3a9a7a, 0xd8e8f0],
     // 触覚の先の色
