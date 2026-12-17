@@ -42,7 +42,9 @@ export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'qualit
   // 月の叡智: rangeUp 遠距離武器の射程+・aimFast 狙う時間×・studyMed 知識と医術の作業速度×・nightShot 暗い所での射撃の命中×
   | 'rangeUp' | 'aimFast' | 'studyMed' | 'nightShot'
   // 群狼: wolfMove 移動+（レベルで段階的に。量は wolfMoveAt）・wolfMelee 格闘のダメージ×・pack 群れ（近くの仲間1人ごとに与ダメ+。PACK_*）・nightFang 夜（暗い所）は格闘のダメージ×と移動×
-  | 'wolfMove' | 'wolfMelee' | 'pack' | 'nightFang';
+  | 'wolfMove' | 'wolfMelee' | 'pack' | 'nightFang'
+  // 齧歯奉公: haulFast 物を持って歩く速さ×・craftFast 製作の作業速度×・gnaw 採掘と伐採の作業速度×・gothic 芸術品と飾りの家具の品質（スキル+相当）・tidy 掃除の速さ×
+  | 'haulFast' | 'craftFast' | 'gnaw' | 'gothic' | 'tidy';
 /** 常に効く力の量 */
 export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
@@ -50,6 +52,7 @@ export const PERK = {
   foxMana: 1.15, tails: 1, foxBurn: 1.5,
   rangeUp: 1, aimFast: 0.7, studyMed: 1.15, nightShot: 1,
   wolfMove: 1, wolfMelee: 1.15, pack: 0.05, nightFang: 1.15,
+  haulFast: 1.15, craftFast: 1.15, gnaw: 1.2, gothic: 2, tidy: 1.5,
 } as const;
 /** 群狼の移動の上がり（Lv1で+5%、Lv10ごとに+2.5%、Lv60で+20%まで） */
 export function wolfMoveAt(level: number): number {
@@ -131,7 +134,18 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 35, key: 'nightFang', text: '夜（暗い所）は格闘のダメージ+15%・移動+10%' },
     ],
   },
-  { key: 'r_nezumi', race: 'nezumi', name: '齧歯奉公', mark: '齧', color: 0x9a8a9a, mana: 20, regen: 0.04, spells: {}, desc: 'ラットルの種族職。運び、作り、蓄える。生産の力' },
+  {
+    key: 'r_nezumi', race: 'nezumi', name: '齧歯奉公', mark: '齧', color: 0x9a8a9a, mana: 20, regen: 0.04,
+    spells: { 15: 'hoard', 25: 'allhands', 35: 'nest', 50: 'thousand' },
+    desc: 'ラットルの種族職。運び、作り、蓄える。生産の力',
+    perks: [
+      { lv: 1, key: 'haulFast', text: '物を持って歩く速さ+15%' },
+      { lv: 10, key: 'craftFast', text: '製作の作業速度+15%' },
+      { lv: 20, key: 'gnaw', text: '採掘と伐採の作業速度+20%（かじって削る）' },
+      { lv: 30, key: 'gothic', text: '芸術品と飾りの家具の品質が上がる（スキル+2相当）' },
+      { lv: 40, key: 'tidy', text: '掃除の速さ+50%' },
+    ],
+  },
   { key: 'r_moyo', race: 'moyo', name: '暗海の闘士', mark: '海', color: 0x2a6a9a, mana: 35, regen: 0.06, spells: {}, desc: 'ネレイドの種族職。水辺で強くなり、癒し、波で押し流す' },
   { key: 'r_majin', race: 'majin', name: '天魔の器', mark: '天', color: 0x9a2a6a, mana: 50, regen: 0.08, spells: {}, desc: 'マギウスの種族職。大きなマナで魔物を従え、攻撃の魔法を放つ' },
   { key: 'r_elf', race: 'elf', name: '大地の智慧', mark: '地', color: 0x4a9a4a, mana: 35, regen: 0.06, spells: {}, desc: 'エルフの種族職。森と大地の力で、作物と生産を高め、仲間を癒す' },

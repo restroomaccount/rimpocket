@@ -8,6 +8,7 @@ import { castInuSelf } from './inu';
 import { castUsagiSelf } from './usagi';
 import { moonEyeEffect } from '../data/spells';
 import { castOnibi } from './kitsune';
+import { NEZUMI_SELF, castNezumiSelf } from './nezumi';
 import { castMiaoSelf, miaoProblem, tryAutoCatpaw } from './miao';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
@@ -445,6 +446,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castIndomitable(u, w, p);
   } else if (key === 'sprint' || key === 'howl' || key === 'packhunt' || key === 'wolfform') {
     castInuSelf(u, w, key, p);
+  } else if (NEZUMI_SELF.includes(key)) {
+    castNezumiSelf(u, w, key, p);
   } else if (key === 'thinkAccel' || key === 'mochizuki') {
     castUsagiSelf(u, w, key, p);
   } else if (key === 'onibi') {

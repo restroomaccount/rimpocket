@@ -9399,3 +9399,86 @@ describe('種族職: 群狼（ガルフ）', () => {
     expect(wolfStrike(w, c, f, true) / pack).toBeCloseTo(1 + packhuntEffect(0).per);
   });
 });
+
+import { gothicQuality, haulMove, hoardSpoil, nezumiWork, thousandCarry } from '../src/sim/nezumi';
+import { allhandsEffect, hoardEffect, nestEffect, thousandEffect } from '../src/data/spells';
+describe('種族職: 齧歯奉公（ラットル）', () => {
+  /** ラットルの齧歯奉公 Lv lv（ほかの住人は遠くへ） */
+  const rat = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'nezumi';
+    c.magic = { mana: 0, jobs: [], levels: { r_nezumi: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_nezumi');
+    c.magic.mana = 999;
+    for (const o of w.colonists.slice(1)) (o.x = o.fromX = c.x + 30), (o.y = o.fromY = c.y);
+    w.tick = Math.round(TICKS_PER_DAY * 0.5);
+    return { w, c };
+  };
+
+  it('覚える魔法と、常に効く力（運搬・製作・採掘と伐採・ゴシック・掃除）', () => {
+    const { c } = rat(1401, 50);
+    for (const k of ['hoard', 'allhands', 'nest', 'thousand']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(haulMove(c)).toBe(1);
+    c.carry = { def: 'wood', count: 1 };
+    expect(haulMove(c)).toBeCloseTo(1.15);
+    c.carry = null;
+    expect(nezumiWork(c, 'crafting')).toBeCloseTo(1.15);
+    c.job = { kind: 'mine' } as never;
+    expect(nezumiWork(c, 'mining')).toBeCloseTo(1.2);
+    c.job = { kind: 'clean' } as never;
+    expect(nezumiWork(c, null)).toBeCloseTo(1.5);
+    c.job = null;
+    expect(gothicQuality(c, true)).toBe(2);
+    expect(gothicQuality(c, false, 'bed')).toBe(2);
+    expect(gothicQuality(c, false, 'wall')).toBe(0);
+    expect(gothicQuality(c, false)).toBe(0);
+    c.magic!.levels.r_nezumi.level = 20;
+    expect(gothicQuality(c, true)).toBe(0);
+    expect(nezumiWork(c, 'cooking')).toBe(1);
+  });
+
+  it('蓄え: 範囲の床の食べ物が腐りにくい。セーブに入り、数に上限', () => {
+    const { w, c } = rat(1402, 15);
+    const x = c.x + 3, y = c.y;
+    const i = w.idx(x, y);
+    const base = w.spoilRate(i);
+    expect(castSpell(c, w, 'hoard', { x, y })).toBe(true);
+    expect(w.hoards.length).toBe(1);
+    expect(w.spoilRate(i)).toBeCloseTo(base * hoardEffect(0).spoil);
+    expect(hoardSpoil(w, x + hoardEffect(0).radius + 1, y)).toBe(1);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.hoards.length).toBe(1);
+    for (let k = 0; k < 4; k++) (c.magic!.spells.hoard.ready = 0), castSpell(c, w, 'hoard', { x: x, y: y + k });
+    expect(w.hoards.length).toBe(hoardEffect(0).max);
+    w.tick += Math.round(hoardEffect(0).days * TICKS_PER_DAY) + 100;
+    expect(hoardSpoil(w, x, y)).toBe(1);
+  });
+
+  it('総出: ラットルは大きく、ほかの種族は少し。巣作り: 建設だけ速い', () => {
+    const { w, c } = rat(1403, 35);
+    const o = w.colonists[1];
+    o.species = 'kitsune';
+    o.x = o.fromX = c.x + 2; o.y = o.fromY = c.y;
+    const far = w.colonists[2];
+    expect(castSpell(c, w, 'allhands')).toBe(true);
+    expect(nezumiWork(c, 'cooking')).toBeCloseTo(1 + allhandsEffect(0).rat);
+    expect(nezumiWork(o, 'cooking')).toBeCloseTo(1 + allhandsEffect(0).other);
+    expect(nezumiWork(far, 'cooking')).toBe(1);
+    o.buffs = [];
+    expect(castSpell(c, w, 'nest')).toBe(true);
+    expect(nezumiWork(o, 'construction')).toBeCloseTo(1 + nestEffect(0).build);
+    expect(nezumiWork(o, 'cooking')).toBe(1);
+  });
+
+  it('千の手: 住人全員の作業速度と運べる量。間隔は7日', () => {
+    const { w, c } = rat(1404, 50);
+    const far = w.colonists[2];
+    const kg = carryKg(far);
+    expect(castSpell(c, w, 'thousand')).toBe(true);
+    expect(nezumiWork(far, 'cooking')).toBeCloseTo(1 + thousandEffect(0).work);
+    expect(thousandCarry(far)).toBeCloseTo(thousandEffect(0).carry);
+    expect(carryKg(far)).toBeGreaterThan(kg * 1.4);
+    expect(cooldownOf(c.magic!, 'thousand', w.tick)).toBeGreaterThan(TICKS_PER_DAY * 6.9);
+  });
+});

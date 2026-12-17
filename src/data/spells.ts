@@ -577,6 +577,27 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。しばらく獣の力を宿し、格闘のダメージ・攻撃の速さ・移動が大きく上がる。自動では、戦闘中に敵が近いとき',
   },
+  // ---- 種族職: 齧歯奉公（ラットル）。生産の魔法 ----
+  {
+    key: 'hoard', name: '蓄え', icon: '🧀', cost: 15, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MANY,
+    desc: '選んだ場所のまわりの床に、数日のあいだ食べ物が腐りにくくなる「蓄え」をかける。1人がかけられる数には上限があり、超えると古いものから消える',
+  },
+  {
+    key: 'allhands', name: '総出', icon: '📣', cost: 20, kind: 'cast', target: 'self', castSec: 2, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: 'まわりの住人（自分も）の作業速度をしばらく上げる。ラットルは大きく、ほかの種族は少し上がる',
+  },
+  {
+    key: 'nest', name: '巣作り', icon: '🪺', cost: 25, kind: 'cast', target: 'self', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: 'まわりの住人（自分も）の建設の速さを、しばらく大きく上げる。かかった人はどこで建てても速い',
+  },
+  {
+    key: 'thousand', name: '千の手', icon: '🐭', cost: 60, kind: 'cast', target: 'self', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '切り札。1日のあいだ、コロニーの住人全員の作業速度と運べる量が大きく上がる',
+  },
   // ---- 種族職: 月の叡智（ウサリア） ----
   {
     key: 'moonEye', name: '月光の眼', icon: '👁', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
@@ -1086,6 +1107,22 @@ export function packhuntEffect(p: number) {
 export function wolfformEffect(p: number) {
   return { secs: 60 + 6 * p, melee: 0.6 + 0.04 * p, move: 0.4 + 0.02 * p, cd: 0.75, cdHours: 12 - 0.6 * p };
 }
+/** 蓄え: 射程・範囲（半径マス）・続く日数・腐る速さの倍率・1人がかけられる数・待ち（時間） */
+export function hoardEffect(p: number) {
+  return { range: 6 + 0.4 * p, radius: 3 + Math.floor(p / 4), days: 3 + 0.3 * p, spoil: 0.35 - 0.015 * p, max: 2 + Math.floor(p / 4), cdHours: 6 - 0.3 * p };
+}
+/** 総出: 範囲（半径マス）・続く時間・ラットルの作業速度の上がり・ほかの種族の上がり・待ち（時間） */
+export function allhandsEffect(p: number) {
+  return { radius: 7 + 0.3 * p, hours: 3 + 0.3 * p, rat: 0.4 + 0.03 * p, other: 0.1 + 0.01 * p, cdHours: 12 - 0.6 * p };
+}
+/** 巣作り: 範囲（半径マス）・続く時間・建設の速さの上がり・待ち（時間） */
+export function nestEffect(p: number) {
+  return { radius: 7 + 0.3 * p, hours: 4 + 0.4 * p, build: 0.5 + 0.05 * p, cdHours: 12 - 0.6 * p };
+}
+/** 千の手: 続く日数・作業速度の上がり・運べる量の倍率・間隔（日） */
+export function thousandEffect(p: number) {
+  return { days: 1, work: 0.3 + 0.02 * p, carry: 1.5 + 0.05 * p, cdDays: 7 };
+}
 /** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
 export function moonEyeEffect(p: number) {
   return { acc: 1.15 + 0.015 * p, range: 1 + Math.floor(p / 4), manaPenalty: 15 - 0.7 * p };
@@ -1176,6 +1213,7 @@ export function spellRange(key: string, p: number): number {
     case 'raythrust': return rayEffect(p).length;
     case 'iceflare': return iceflareEffect(p).range;
     case 'foxlamp': return foxlampEffect(p).range;
+    case 'hoard': return hoardEffect(p).range;
     case 'hop': return hopEffect(p).range;
     case 'pounce': return pounceEffect(p).range;
     case 'moonArrow': return moonArrowEffect(p).length;
@@ -1199,6 +1237,7 @@ export function spellRadius(key: string, p: number): number {
     case 'freeze': return freezeEffect(p).radius;
     case 'healcircle': return circleEffect(p).radius;
     case 'growup': return growEffect(p).radius;
+    case 'hoard': return hoardEffect(p).radius;
     case 'improve': return improveEffect(p).radius;
     case 'gravity': return gravityEffect(p).radius;
     case 'power': case 'guard': case 'quick': return auraEffect(p).radius;
@@ -1247,6 +1286,10 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'beckon': return beckonEffect(p).cdDays * H * 24;
     case 'fukumaneki': return fukuEffect(p).cdDays * H * 24;
     case 'senkyaku': return senkyakuEffect(p).cdDays * H * 24;
+    case 'hoard': return hoardEffect(p).cdHours * H;
+    case 'allhands': return allhandsEffect(p).cdHours * H;
+    case 'nest': return nestEffect(p).cdHours * H;
+    case 'thousand': return thousandEffect(p).cdDays * H * 24;
     case 'medify': return medifyEffect(p).interval * H;
     case 'healcircle': return circleEffect(p).cdSec * S;
     case 'regen': return regenEffect(p).interval * H;
@@ -1751,6 +1794,22 @@ export function spellEffectText(key: string, p: number): string {
     case 'kyubi': {
       const e = kyubiEffect(p);
       return `${area(e.radius)}の敵にやけど${r1(e.dmg)}＋${r1(e.burnSec)}秒燃える（毎秒${r1(e.burnDps)}）・射程${r1(e.range)}（待ち${r1(e.cdSec / 60)}分・${cast}）`;
+    }
+    case 'hoard': {
+      const e = hoardEffect(p);
+      return `${area(e.radius)}の床の食べ物が${r1(e.days)}日、腐る速さ×${r1(e.spoil)}・${e.max}か所まで・射程${r1(e.range)}（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'allhands': {
+      const e = allhandsEffect(p);
+      return `半径${r1(e.radius)}の住人に${r1(e.hours)}時間、作業速度+（ラットル+${Math.round(e.rat * 100)}%・ほかの種族+${Math.round(e.other * 100)}%）（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'nest': {
+      const e = nestEffect(p);
+      return `半径${r1(e.radius)}の住人に${r1(e.hours)}時間、建設の速さ+${Math.round(e.build * 100)}%（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'thousand': {
+      const e = thousandEffect(p);
+      return `${e.days}日のあいだ住人全員の作業速度+${Math.round(e.work * 100)}%・運べる量×${r1(e.carry)}（間隔${e.cdDays}日・${cast}）`;
     }
     case 'senkyaku': {
       const e = senkyakuEffect(p);

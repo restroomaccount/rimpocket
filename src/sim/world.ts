@@ -1,3 +1,4 @@
+import { hoardSpoil, pruneHoards, type Hoard } from './nezumi';
 import { STAND_INTERVAL, unstackPawns } from './stand';
 import { indomitableReady, indomitableSave } from './human';
 import { boostOf, cancelCast, migrateRaceJobs, normalizeMagic, type MagicState } from './magic';
@@ -70,7 +71,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 56;
+export const SAVE_VERSION = 57;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -190,6 +191,8 @@ export interface SaveData {
   fuku?: Fuku;
   /** 狐火灯（v56〜） */
   foxLamps?: FoxLamp[];
+  /** 蓄え（v57〜） */
+  hoards?: Hoard[];
 }
 
 export interface FactionState {
@@ -292,6 +295,8 @@ export class World implements PathGrid {
   fuku?: Fuku;
   /** 狐火灯（狐火。燃料のいらない明かり。src/sim/kitsune.ts） */
   foxLamps: FoxLamp[] = [];
+  /** 蓄え（齧歯奉公。src/sim/nezumi.ts） */
+  hoards: Hoard[] = [];
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
   // ---- 外交・イベント（M4b） ----
@@ -385,7 +390,8 @@ export class World implements PathGrid {
   /** 食べ物が傷む。0℃以下では止まり、寒いと遅く、屋根の下は少し遅い。age が1で腐ってなくなる */
   spoilRate(i: number): number {
     const t = this.tempAt(i);
-    return t <= FREEZE_TEMP ? 0 : t <= CHILL_TEMP ? 0.5 : 1;
+    const k = this.hoards.length ? hoardSpoil(this, i % this.map.width, Math.floor(i / this.map.width)) : 1; // 蓄え
+    return (t <= FREEZE_TEMP ? 0 : t <= CHILL_TEMP ? 0.5 : 1) * k;
   }
   private spoilFood(): void {
     const rotten: Record<string, number> = {};
@@ -1032,7 +1038,7 @@ export class World implements PathGrid {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
     }
-    if (this.tick % 60 === 20) (tickAblaze(this), tickFoxfire(this), tickHealing(this)); // アイスフレア・狐火で燃えている者 → 鬼火の輪・狐火灯 → 回復の輪・状態効果の掃除
+    if (this.tick % 60 === 20) (tickAblaze(this), tickFoxfire(this), tickHealing(this), pruneHoards(this)); // アイスフレア・狐火で燃えている者 → 鬼火の輪・狐火灯 → 回復の輪・状態効果の掃除
     if (this.tick % 60 === 40) tickNature(this);
     if (this.tick % 60 === 0) {
       this.checkRaids();
@@ -2232,6 +2238,7 @@ export class World implements PathGrid {
       distortion: this.distortion && this.distortion.until > this.tick ? { ...this.distortion } : undefined,
       fuku: this.fuku && this.fuku.until > this.tick ? { ...this.fuku } : undefined,
       foxLamps: this.foxLamps.length ? this.foxLamps.map((l) => ({ ...l })) : undefined,
+      hoards: this.hoards.length ? this.hoards.map((h) => ({ ...h })) : undefined,
     };
   }
 
@@ -2454,6 +2461,7 @@ export class World implements PathGrid {
     w.distortion = d.distortion && d.distortion.until > w.tick ? { ...d.distortion } : null; // v41以前はなし
     if (d.fuku && d.fuku.until > w.tick) w.fuku = { ...d.fuku }; // v54以前はなし
     w.foxLamps = (d.foxLamps ?? []).filter((l) => l.until > w.tick).map((l) => ({ ...l })); // v55以前はなし
+    w.hoards = (d.hoards ?? []).filter((h) => h.until > w.tick).map((h) => ({ ...h })); // v56以前はなし
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

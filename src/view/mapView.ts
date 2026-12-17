@@ -2422,6 +2422,14 @@ export class MapView {
         og.circle(cx, cy, half * (1 - ph) + 2).stroke({ width: lw * 1.2, color: 0xc0a0ff, alpha: 0.5 * ph * (0.4 + 0.6 * left) });
       }
     }
+    // 蓄え: 範囲の床に麦わら色の囲みと、まん中のチーズ
+    for (const h of world.hoards) {
+      if (h.until <= world.tick) continue;
+      const cx = (h.x + 0.5) * TILE, cy = (h.y + 0.5) * TILE, half = (h.r + 0.5) * TILE;
+      og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.3).fill({ color: 0xf0d080, alpha: 0.08 }).stroke({ width: lw * 1.5, color: 0xe8c060, alpha: 0.45 });
+      og.poly([cx - TILE * 0.22, cy + TILE * 0.12, cx + TILE * 0.22, cy + TILE * 0.12, cx + TILE * 0.22, cy - TILE * 0.02, cx - TILE * 0.22, cy - TILE * 0.16]).fill({ color: 0xffd860, alpha: 0.8 }).stroke({ width: lw, color: 0xb08a30, alpha: 0.8 });
+      og.circle(cx - TILE * 0.06, cy + TILE * 0.03, TILE * 0.04).circle(cx + TILE * 0.1, cy + TILE * 0.06, TILE * 0.03).fill({ color: 0xc8a040, alpha: 0.9 });
+    }
     // 狐火灯: ゆらめく青い火の玉
     for (const l of world.foxLamps) {
       if (l.until <= world.tick) continue;
@@ -2501,6 +2509,27 @@ export class MapView {
         const hx = px + TILE * 0.42, hy = py - TILE * 0.85;
         og.circle(hx, hy + TILE * 0.05, TILE * 0.08).fill({ color: 0xc87a4a });
         for (let k = 0; k < 3; k++) og.circle(hx + (k - 1) * TILE * 0.08, hy - TILE * 0.08, TILE * 0.035).fill({ color: 0xc87a4a });
+      }
+      // 総出: 頭の上の小さな旗・巣作り: 足もとの小枝の輪・千の手: まわりを回る小さな手
+      if (u.buffs.some((b) => b.key === 'allhands' && b.until > world.tick)) {
+        const hx = px - TILE * 0.62, hy = py - TILE * 1.05;
+        og.moveTo(hx, hy + TILE * 0.3).lineTo(hx, hy).stroke({ width: lw * 1.2, color: 0x6a5040 });
+        og.poly([hx, hy, hx + TILE * (0.22 + 0.03 * Math.sin(t * 8 + u.id)), hy + TILE * 0.07, hx, hy + TILE * 0.14]).fill({ color: 0xe05050, alpha: 0.9 });
+      }
+      if (u.buffs.some((b) => b.key === 'nest' && b.until > world.tick)) {
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + 0.3;
+          const x1 = px + Math.cos(a) * TILE * 0.42, y1 = py + TILE * 0.3 + Math.sin(a) * TILE * 0.15;
+          og.moveTo(x1 - TILE * 0.1, y1 - TILE * 0.02).lineTo(x1 + TILE * 0.1, y1 + TILE * 0.02).stroke({ width: lw * 1.3, color: 0x9a7040, alpha: 0.8 });
+        }
+      }
+      if (u.buffs.some((b) => b.key === 'thousand' && b.until > world.tick)) {
+        for (let k = 0; k < 3; k++) {
+          const a = t * 2.5 + (k * Math.PI * 2) / 3 + u.id;
+          const hx = px + Math.cos(a) * TILE * 0.55, hy = py - TILE * 0.3 + Math.sin(a) * TILE * 0.3;
+          og.circle(hx, hy, TILE * 0.1).fill({ color: 0xffd0d8, alpha: 0.9 }).stroke({ width: lw, color: 0xb06070, alpha: 0.7 });
+          for (let f = 0; f < 3; f++) og.circle(hx + (f - 1) * TILE * 0.07, hy - TILE * 0.11, TILE * 0.035).fill({ color: 0xffd0d8, alpha: 0.9 }).stroke({ width: lw * 0.7, color: 0xb06070, alpha: 0.7 });
+        }
       }
       // 望月: 背中の満月の輪・思考加速: 頭のまわりの小さな光の点
       if (u.buffs.some((b) => b.key === 'mochizuki' && b.until > world.tick)) og.circle(px, py - TILE * 0.35, TILE * 0.7).fill({ color: 0xfff4c0, alpha: 0.12 }).stroke({ width: lw * 2, color: 0xfff0a0, alpha: 0.55 + 0.25 * Math.sin(t * 3 + u.id) });

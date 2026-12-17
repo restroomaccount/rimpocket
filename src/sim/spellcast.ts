@@ -4,6 +4,7 @@
  */
 import { applyInuSpell, inuAutoRange, tryInuInCombat } from './inu';
 import { applyUsagiSpell, hopProblem, tryUsagiInCombat, usagiAutoRange } from './usagi';
+import { applyHoard } from './nezumi';
 import { FOX_SPELLS, applyFoxSpell, foxAutoRange, foxSpotProblem, tryFoxInCombat } from './kitsune';
 import { gearOf } from '../data/gear';
 import {
@@ -177,6 +178,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (FOX_SPELLS.includes(key)) return applyFoxSpell(mage, w, key, p, t);
   if (key === 'hop' || key === 'moonArrow') return applyUsagiSpell(mage, w, key, p, t);
   if (key === 'pounce') return applyInuSpell(mage, w, key, p, t);
+  if (key === 'hoard') return applyHoard(mage, w, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
   if (NATURE_SPELLS.has(key)) return applyNatureSpell(mage, w, key, p, t);
   if (key === 'summon' || SUMMON_SPELLS[key]) return applySummonSpell(mage, w, key, p, t);

@@ -1,5 +1,6 @@
 import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
 import { nightFangMove } from './inu';
+import { gothicQuality, haulMove, nezumiWork, thousandCarry } from './nezumi';
 import { usagiWork } from './usagi';
 import { qualityBonus, rallyUp } from './human';
 import { inspCraft, inspLearn, inspWork, tickInspiration } from './inspiration';
@@ -153,7 +154,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const dark = c.env?.dark && !speciesBody(c).nightVision ? 0.85 : 1; // 夜に明かりがないと少し遅い（夜目の種族は落ちない）
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
   const trait = traitWorkMult(c) * (speciesBody(c).work ?? 1) * (skill === 'magic' ? traitMagicMult(c) : 1);
-  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * usagiWork(c, skill) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * usagiWork(c, skill) * nezumiWork(c, skill) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 /** 品質のある物を作る・建てるときのスキルの上乗せ（霊長者・工夫・福招き・創作のひらめき）。use なら創作のひらめきを使う */
@@ -249,7 +250,7 @@ export function tickColonist(c: Colonist, w: World): void {
   if (!c.drafted && w.fires.map.size && w.tick % 60 === (c.id * 7) % 60) fireReaction(c, w);
 
   if (c.moveProgress < 1) {
-    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1) * (slowed(c, w.tick) ? SLOW_MULT : 1) * gravityMult(w, c.x, c.y) * nightFangMove(w, c); // 夜の牙
+    const sp = (SPECIES_BY_KEY[c.species]?.moveSpeed ?? 1) * statsOf(c).moveMult * (c.poisonUntil ? 0.8 : 1) * (slowed(c, w.tick) ? SLOW_MULT : 1) * gravityMult(w, c.x, c.y) * nightFangMove(w, c) * haulMove(c); // 夜の牙・物を持って歩く（齧歯奉公）
     c.moveProgress = Math.min(1, c.moveProgress + sp / c.stepTicks);
     return;
   }
@@ -1237,7 +1238,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
         th.bp.progress = job.work / need;
         return 'continue';
       }
-      w.finishBlueprint(th, c.skills.construction.level + qualitySkillBonus(c, w, !!THING_BY_KEY[th.def]?.quality)); // 霊長者・工夫・福招き・創作のひらめき
+      w.finishBlueprint(th, c.skills.construction.level + qualitySkillBonus(c, w, !!THING_BY_KEY[th.def]?.quality) + gothicQuality(c, false, th.def)); // ゴシックの職人・ 霊長者・工夫・福招き・創作のひらめき
       return 'done';
     }
 
@@ -1292,7 +1293,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const product = human ? humanVariant(productOf(r)) ?? productOf(r) : productOf(r);
       // 料理には品質なし。装備などは製作スキルで7段階の品質
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
-      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus + qualitySkillBonus(c, w, true)) : 0; // 霊長者・工夫・福招き・創作のひらめき
+      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus + qualitySkillBonus(c, w, true) + gothicQuality(c, skill === 'art')) : 0; // ゴシックの職人・ 霊長者・工夫・福招き・創作のひらめき
       const stuff = th.craft.stuff;
       billFinished(w, th.craft.bill);
       th.craft = undefined;
@@ -1869,7 +1870,7 @@ export function colonistBuild(c: Colonist): number {
   return traitBuildMult(c);
 }
 export function carryKg(c: Colonist): number {
-  return Math.round((CARRY_KG * colonistBuild(c) * (speciesBody(c).carry ?? 1) + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * armMult(c.health) * 10) / 10;
+  return Math.round((CARRY_KG * colonistBuild(c) * (speciesBody(c).carry ?? 1) + (boostOf(c)?.carry ?? 0) + powerCarry(c)) * thousandCarry(c) * armMult(c.health) * 10) / 10;
 }
 /** その品物を一度に運べる個数 */
 function canCarry(c: Colonist, def: string): number {
