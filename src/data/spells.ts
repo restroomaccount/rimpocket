@@ -1,3 +1,4 @@
+import { DAYS_PER_YEAR } from '../core/time';
 /**
  * 魔法。熟練度（Lv0〜10）は累計の使用回数 profUses で上がり、1段ごとに効果がはっきり伸びる。
  * 時間はゲーム内の時間（1時間 = 2500 tick）。戦闘の魔法の待ち時間と詠唱は「秒」（1倍速の実時間 = 60 tick）。
@@ -674,7 +675,7 @@ export const SPELLS: SpellDef[] = [
   {
     key: 'worldtree', name: '世界樹の苗', icon: '🌳', cost: 80, kind: 'cast', target: 'tile', castSec: 6, autoAllowed: false, autoDefault: false,
     profUses: PROF_FEW,
-    desc: '切り札。聖なる木の苗を1本植える（コロニーに1本まで）。苗は数日かけて若木・大樹へと育ち、育つほど広い範囲の植物の育ち・住人の傷の治り・気分をずっと上げる。壊されたら植え直せる',
+    desc: '切り札。聖なる木の苗を1本植える（コロニーに1本まで）。苗は数年かけて若木・大樹へと育ち、育つほど広い範囲の植物の育ち・住人の傷の治り・気分をずっと上げる。壊されたら植え直せる',
   },
   // ---- 種族職: 月の叡智（ウサリア） ----
   {
@@ -1259,9 +1260,9 @@ export function earthshapeEffect(p: number) {
 export function blessingEffect(p: number) {
   return { radius: 6 + 0.3 * p, hours: 6 + 0.6 * p, quality: 3 + Math.floor(p / 3), cdHours: 24 - 1.2 * p };
 }
-/** 世界樹の苗: 射程・大樹まで育つ日数・範囲（苗→大樹）・植物の育ちの倍率・傷の治りの倍率（大樹のとき）・植え直せるまで（日） */
+/** 世界樹の苗: 射程・大樹まで育つ日数（ユーザー決定: 数年。3年→2年）・範囲（苗→大樹）・植物の育ちの倍率・傷の治りの倍率（大樹のとき）・植え直せるまで（日） */
 export function worldtreeEffect(p: number) {
-  return { range: 5 + 0.3 * p, growDays: 6 - 0.3 * p, radius: [4, 12] as [number, number], grow: 1.6 + 0.04 * p, heal: 1.4 + 0.03 * p, cdDays: 10 - 0.5 * p };
+  return { range: 5 + 0.3 * p, growDays: (3 - 0.1 * p) * DAYS_PER_YEAR, radius: [4, 12] as [number, number], grow: 1.6 + 0.04 * p, heal: 1.4 + 0.03 * p, cdDays: 10 - 0.5 * p };
 }
 /** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
 export function moonEyeEffect(p: number) {
@@ -2008,7 +2009,7 @@ export function spellEffectText(key: string, p: number): string {
     }
     case 'worldtree': {
       const e = worldtreeEffect(p);
-      return `世界樹の苗を植える（${r1(e.growDays)}日で大樹。範囲 半径${e.radius[0]}→${e.radius[1]}・植物の育ち最大×${r1(e.grow)}・傷の治り最大×${r1(e.heal)}・気分+）・射程${r1(e.range)}（植え直しは${r1(e.cdDays)}日後・${cast}）`;
+      return `世界樹の苗を植える（${r1(e.growDays / DAYS_PER_YEAR)}年で大樹。範囲 半径${e.radius[0]}→${e.radius[1]}・植物の育ち最大×${r1(e.grow)}・傷の治り最大×${r1(e.heal)}・気分+）・射程${r1(e.range)}（植え直しは${r1(e.cdDays)}日後・${cast}）`;
     }
     case 'tidal': {
       const e = tidalEffect(p);
