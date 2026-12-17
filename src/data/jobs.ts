@@ -48,7 +48,9 @@ export type PerkKey = 'genericCost' | 'xpAll' | 'scrollSpeed' | 'work' | 'qualit
   // 暗海の闘士: tideHeal 水辺で傷の治り×・shoreFight 水辺で与ダメ×と命中×（SHORE_ACC）・wetGuard 濡れている間は受けるダメージ×
   | 'tideHeal' | 'shoreFight' | 'wetGuard'
   // 天魔の器: demonMana 最大マナ×・spellUp 攻撃魔法の威力×・moreBound 使役できる魔物の数+（BOUND_BASE に足す）
-  | 'demonMana' | 'spellUp' | 'moreBound';
+  | 'demonMana' | 'spellUp' | 'moreBound'
+  // 大地の智慧: greenHand 植物の作業速度×・bounty 作物の収穫量×・herbalist 手当ての質+（薬の品質）・forestHeal 森の中で傷の治り×
+  | 'greenHand' | 'bounty' | 'herbalist' | 'forestHeal';
 /** 常に効く力の量 */
 export const PERK = {
   genericCost: 0.8, xpAll: 1.05, scrollSpeed: 2, work: 1.05, quality: 1, genericProf: 1.5, callingXp: 1.25,
@@ -59,6 +61,7 @@ export const PERK = {
   haulFast: 1.15, craftFast: 1.15, gnaw: 1.2, gothic: 2, tidy: 1.5,
   tideHeal: 1.5, shoreFight: 1.15, wetGuard: 0.85,
   demonMana: 1.3, spellUp: 1.2, moreBound: 2,
+  greenHand: 1.2, bounty: 1.2, herbalist: 0.15, forestHeal: 1.5,
 } as const;
 /** 群狼の移動の上がり（Lv1で+5%、Lv10ごとに+2.5%、Lv60で+20%まで） */
 export function wolfMoveAt(level: number): number {
@@ -176,7 +179,17 @@ export const RACE_JOBS: JobDef[] = [
       { lv: 35, key: 'moreBound', text: '使役できる魔物+2体（2体→4体）' },
     ],
   },
-  { key: 'r_elf', race: 'elf', name: '大地の智慧', mark: '地', color: 0x4a9a4a, mana: 35, regen: 0.06, spells: {}, desc: 'エルフの種族職。森と大地の力で、作物と生産を高め、仲間を癒す' },
+  {
+    key: 'r_elf', race: 'elf', name: '大地の智慧', mark: '地', color: 0x4a9a4a, mana: 35, regen: 0.06,
+    spells: { 10: 'sprout', 20: 'forestheal', 30: 'earthshape', 40: 'blessing', 60: 'worldtree' },
+    desc: 'エルフの種族職。森と大地の力で、作物と生産を高め、仲間を癒す',
+    perks: [
+      { lv: 1, key: 'greenHand', text: '植物の作業速度+20%' },
+      { lv: 15, key: 'bounty', text: '作物の収穫量+20%' },
+      { lv: 25, key: 'herbalist', text: '手当ての質+15%（薬草の知恵）' },
+      { lv: 35, key: 'forestHeal', text: '森の中（まわりに木が多い所）で傷の治り×1.5' },
+    ],
+  },
   { key: 'r_ryujin', race: 'ryujin', name: '竜の血', mark: '竜', color: 0xc84a2a, mana: 20, regen: 0.04, spells: {}, desc: 'ドラリアの種族職。竜の体をさらに強め、炎の息と尾で薙ぎ払う' },
 ];
 /** 種族 → 種族職 */

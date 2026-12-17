@@ -1,3 +1,4 @@
+import { worldTree, worldTreeRadius, worldTreeStage } from '../sim/elf';
 import { syncAura, syncJobMarks, syncLeafAura, syncOrderAura } from './magicMarks';
 import { orderOn } from '../sim/command';
 import { dryadOn } from '../sim/nature';
@@ -846,6 +847,8 @@ export class MapView {
         return footprint(th.def, th.rot)[0] >= 2 ? `b:${th.def}` : `b:${th.def}_v`;
       case 'grave':
         return th.buried ? 'b:grave_full' : 'b:grave_empty';
+      case 'worldtree':
+        return `b:worldtree_${worldTreeStage(th)}`;
       case 'wall':
       case 'earthwall': {
         // 隣の壁とつなげ、手前に壁がなければ側面と影を描く
@@ -938,7 +941,14 @@ export class MapView {
       e.s.texture = tex;
       e.s.width = TILE;
       e.s.height = (TILE * tex.height) / tex.width;
-      if (key.startsWith('tree:')) {
+      if (key.startsWith('b:worldtree_')) {
+        // 世界樹: 根元をマスに置いて、上へ大きく伸ばす（段階で大きさが変わる）
+        const sc = [0.8, 1.6, 2.6][worldTreeStage(th)];
+        e.s.width = TILE * sc;
+        e.s.height = ((TILE * tex.height) / tex.width) * sc;
+        e.s.anchor.set(0.5, 1);
+        e.s.position.set((th.x + 0.5) * TILE, (th.y + 1) * TILE);
+      } else if (key.startsWith('tree:')) {
         // 木はタイルより背が高い（根元をタイルの下寄りに）
         // 木は位置と大きさを少しずらして、並木っぽさを消す
         const jx = (tileNoise(th.x + 17, th.y) - 0.5) * 0.3, jy = (tileNoise(th.x, th.y + 23) - 0.5) * 0.2;
@@ -2466,7 +2476,7 @@ export class MapView {
     for (const z of world.healZones) {
       const left = Math.max(0, Math.min(1, (z.until - world.tick) / 600));
       const cx = (z.x + 0.5) * TILE, cy = (z.y + 0.5) * TILE, half = (z.r + 0.5) * TILE;
-      const col = z.side === 'colony' ? 0x9affd0 : 0xffc080;
+      const col = z.forest ? 0x7ad070 : z.side === 'colony' ? 0x9affd0 : 0xffc080;
       og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.4).fill({ color: col, alpha: 0.16 + 0.12 * left }).stroke({ width: lw * 2.5, color: 0xffffff, alpha: 0.35 + 0.45 * left });
       og.roundRect(cx - half + TILE * 0.15, cy - half + TILE * 0.15, half * 2 - TILE * 0.3, half * 2 - TILE * 0.3, TILE * 0.3).stroke({ width: lw * 1.2, color: col, alpha: 0.5 + 0.4 * left });
       const pr = TILE * (0.4 + 0.15 * Math.sin(t * 3));
@@ -2502,6 +2512,29 @@ export class MapView {
       for (let k = 0; k < z.r * 2 + 1; k++) {
         const wy = cy - half + TILE * (0.5 + k), wx = cx - half + TILE * 0.3 + ((t * 0.4 + k * 0.37) % 1) * (half * 2 - TILE * 0.9);
         og.moveTo(wx, wy).quadraticCurveTo(wx + TILE * 0.15, wy - TILE * 0.12, wx + TILE * 0.3, wy).quadraticCurveTo(wx + TILE * 0.45, wy + TILE * 0.12, wx + TILE * 0.6, wy).stroke({ width: lw * 1.2, color: 0xe0f4ff, alpha: 0.55 });
+      }
+    }
+    // 芽吹きの地: 淡い緑の囲みと、ところどころの双葉
+    for (const z of world.sprouts) {
+      if (z.until <= world.tick) continue;
+      const cx = (z.x + 0.5) * TILE, cy = (z.y + 0.5) * TILE, half = (z.r + 0.5) * TILE;
+      og.roundRect(cx - half, cy - half, half * 2, half * 2, TILE * 0.3).fill({ color: 0x9ae070, alpha: 0.08 }).stroke({ width: lw * 1.5, color: 0x8ad060, alpha: 0.5 });
+      for (let dy = -z.r; dy <= z.r; dy += 2) {
+        for (let dx = -z.r; dx <= z.r; dx += 2) {
+          const sx = cx + dx * TILE, sy = cy + dy * TILE + TILE * 0.15, sw = 1 + 0.15 * Math.sin(t * 1.5 + dx + dy);
+          og.moveTo(sx, sy).lineTo(sx, sy - TILE * 0.16).stroke({ width: lw, color: 0x4a8a30, alpha: 0.7 });
+          og.ellipse(sx - TILE * 0.08 * sw, sy - TILE * 0.18, TILE * 0.08, TILE * 0.045).ellipse(sx + TILE * 0.08 * sw, sy - TILE * 0.18, TILE * 0.08, TILE * 0.045).fill({ color: 0x8ae05a, alpha: 0.75 });
+        }
+      }
+    }
+    // 世界樹の範囲: 大樹のまわりのやわらかな光の輪
+    const wt = worldTree(world);
+    if (wt) {
+      const cx = (wt.x + 0.5) * TILE, cy = (wt.y + 0.5) * TILE, r = (worldTreeRadius(wt) + 0.5) * TILE;
+      og.circle(cx, cy, r).stroke({ width: lw * 1.5, color: 0xc8f0a0, alpha: 0.25 + 0.1 * Math.sin(t * 1.2) });
+      for (let k = 0; k < 5; k++) {
+        const a = t * 0.25 + (k * Math.PI * 2) / 5, ph = (t * 0.3 + k / 5) % 1;
+        og.circle(cx + Math.cos(a) * r * (0.3 + 0.6 * ph), cy + Math.sin(a) * r * (0.3 + 0.6 * ph) - ph * TILE * 0.6, TILE * 0.06).fill({ color: 0xe8ffc8, alpha: 0.7 * (1 - ph) });
       }
     }
     // 蓄え: 範囲の床に麦わら色の囲みと、まん中のチーズ
@@ -2603,6 +2636,14 @@ export class MapView {
         const hx = px - TILE * 0.62, hy = py - TILE * 1.05;
         og.moveTo(hx, hy + TILE * 0.3).lineTo(hx, hy).stroke({ width: lw * 1.2, color: 0x6a5040 });
         og.poly([hx, hy, hx + TILE * (0.22 + 0.03 * Math.sin(t * 8 + u.id)), hy + TILE * 0.07, hx, hy + TILE * 0.14]).fill({ color: 0xe05050, alpha: 0.9 });
+      }
+      // 恵みの祝福: 頭の上できらめく金の葉
+      if (u.buffs.some((b) => b.key === 'blessing' && b.until > world.tick)) {
+        const hx = px + TILE * 0.5, hy = py - TILE * 1.0 + Math.sin(t * 2 + u.id) * TILE * 0.05;
+        og.ellipse(hx, hy, TILE * 0.09, TILE * 0.16).fill({ color: 0xf0d050, alpha: 0.95 }).stroke({ width: lw, color: 0x8a7020, alpha: 0.8 });
+        og.moveTo(hx, hy - TILE * 0.13).lineTo(hx, hy + TILE * 0.2).stroke({ width: lw * 0.8, color: 0x8a7020, alpha: 0.8 });
+        const sp = (Math.sin(t * 5 + u.id) + 1) / 2;
+        og.circle(hx + TILE * 0.16, hy - TILE * 0.12, TILE * 0.03 + TILE * 0.03 * sp).fill({ color: 0xfffbe0, alpha: 0.5 + 0.5 * sp });
       }
       if (u.buffs.some((b) => b.key === 'nest' && b.until > world.tick)) {
         for (let k = 0; k < 6; k++) {

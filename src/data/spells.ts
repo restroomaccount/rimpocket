@@ -650,6 +650,32 @@ export const SPELLS: SpellDef[] = [
     profUses: PROF_FEW,
     desc: '切り札。しばらくのあいだ、自分と使い魔・使役している魔物すべての与えるダメージと移動が大きく上がり、受けるダメージが減る。自動では、戦闘中に敵が近いとき',
   },
+  // ---- 種族職: 大地の智慧（エルフ）。森と生産で、効果がずっと残る（src/sim/elf.ts） ----
+  {
+    key: 'sprout', name: '芽吹き', icon: '🌱', cost: 15, kind: 'cast', target: 'tile', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MANY,
+    desc: '選んだ範囲に数日のあいだ「芽吹きの地」をつくり、中の作物と木の育つ速さを大きく上げる。一度に育てるグロウアップと違い、時間をかけて合計でより多く育つ。1人がかけられる数には上限があり、超えると古いものから消える',
+  },
+  {
+    key: 'forestheal', name: '森の癒し', icon: '🍃', cost: 20, kind: 'cast', target: 'tile', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '選んだ範囲を長いあいだ森の気で満たし、中の仲間（住人・家畜・捕虜）の傷を少しずつ治し続ける。森の中なら効果が大きい',
+  },
+  {
+    key: 'earthshape', name: '大地の形', icon: '⛰', cost: 25, kind: 'cast', target: 'tile', castSec: 4, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: '範囲の岩の地面と砂地を、草の生える地面（草地）に変える',
+  },
+  {
+    key: 'blessing', name: '恵みの祝福', icon: '✨', cost: 30, kind: 'cast', target: 'self', castSec: 3, autoAllowed: false, autoDefault: false,
+    profUses: PROF_MID,
+    desc: 'まわりの住人（自分も）に祝福をかける。しばらくのあいだ、作業台で作る物の品質が上がる',
+  },
+  {
+    key: 'worldtree', name: '世界樹の苗', icon: '🌳', cost: 80, kind: 'cast', target: 'tile', castSec: 6, autoAllowed: false, autoDefault: false,
+    profUses: PROF_FEW,
+    desc: '切り札。聖なる木の苗を1本植える（コロニーに1本まで）。苗は数日かけて若木・大樹へと育ち、育つほど広い範囲の植物の育ち・住人の傷の治り・気分をずっと上げる。壊されたら植え直せる',
+  },
   // ---- 種族職: 月の叡智（ウサリア） ----
   {
     key: 'moonEye', name: '月光の眼', icon: '👁', cost: 0, kind: 'toggle', target: 'self', castSec: 1, autoAllowed: false, autoDefault: false,
@@ -1217,6 +1243,26 @@ export function demonfireEffect(p: number) {
 export function overlordEffect(p: number) {
   return { secs: 60 + 6 * p, dmg: 1.5 + 0.05 * p, taken: 0.7 - 0.02 * p, move: 1.2, cdHours: 12 - 0.6 * p };
 }
+/** 芽吹き: 射程・範囲（半径マス）・続く日数・育つ速さの倍率・1人がかけられる数・待ち（時間） */
+export function sproutEffect(p: number) {
+  return { range: 7 + 0.4 * p, radius: 2 + Math.floor(p / 4), days: 3 + 0.2 * p, mult: 2 + 0.1 * p, max: 2 + Math.floor(p / 4), cdHours: 12 - 0.6 * p };
+}
+/** 森の癒し: 射程・範囲・続く時間・毎秒の回復・森の中の倍率・待ち（時間） */
+export function foresthealEffect(p: number) {
+  return { range: 8 + 0.4 * p, radius: 2 + Math.floor(p / 4), hours: 3 + 0.3 * p, perSec: 0.2 + 0.02 * p, forest: 1.5, cdHours: 4 - 0.2 * p };
+}
+/** 大地の形: 射程・範囲・待ち（時間） */
+export function earthshapeEffect(p: number) {
+  return { range: 6 + 0.3 * p, radius: 2 + Math.floor(p / 3), cdHours: 6 - 0.3 * p };
+}
+/** 恵みの祝福: 範囲・続く時間・品質（製作スキル+相当）・待ち（時間） */
+export function blessingEffect(p: number) {
+  return { radius: 6 + 0.3 * p, hours: 6 + 0.6 * p, quality: 3 + Math.floor(p / 3), cdHours: 24 - 1.2 * p };
+}
+/** 世界樹の苗: 射程・大樹まで育つ日数・範囲（苗→大樹）・植物の育ちの倍率・傷の治りの倍率（大樹のとき）・植え直せるまで（日） */
+export function worldtreeEffect(p: number) {
+  return { range: 5 + 0.3 * p, growDays: 6 - 0.3 * p, radius: [4, 12] as [number, number], grow: 1.6 + 0.04 * p, heal: 1.4 + 0.03 * p, cdDays: 10 - 0.5 * p };
+}
 /** 月光の眼: 遠距離武器の命中の倍率・射程の上乗せ（マス）・最大マナの減り */
 export function moonEyeEffect(p: number) {
   return { acc: 1.15 + 0.015 * p, range: 1 + Math.floor(p / 4), manaPenalty: 15 - 0.7 * p };
@@ -1309,6 +1355,10 @@ export function spellRange(key: string, p: number): number {
     case 'foxlamp': return foxlampEffect(p).range;
     case 'hoard': return hoardEffect(p).range;
     case 'tidal': return tidalEffect(p).range;
+    case 'sprout': return sproutEffect(p).range;
+    case 'forestheal': return foresthealEffect(p).range;
+    case 'earthshape': return earthshapeEffect(p).range;
+    case 'worldtree': return worldtreeEffect(p).range;
     case 'demonbolt': return demonboltEffect(p).range;
     case 'enslave': return enslaveEffect(p).range;
     case 'demonfire': return demonfireEffect(p).range;
@@ -1341,6 +1391,9 @@ export function spellRadius(key: string, p: number): number {
     case 'growup': return growEffect(p).radius;
     case 'hoard': return hoardEffect(p).radius;
     case 'tidezone': return tidezoneEffect(p).radius;
+    case 'sprout': return sproutEffect(p).radius;
+    case 'forestheal': return foresthealEffect(p).radius;
+    case 'earthshape': return earthshapeEffect(p).radius;
     case 'demonfire': return demonfireEffect(p).radius;
     case 'whirlpool': return whirlpoolEffect(p).radius;
     case 'jiu': return jiuEffect(p).radius;
@@ -1395,6 +1448,11 @@ export function spellCooldownTicks(key: string, p: number): number {
     case 'senkyaku': return senkyakuEffect(p).cdDays * H * 24;
     case 'hoard': return hoardEffect(p).cdHours * H;
     case 'tidal': return tidalEffect(p).cdSec * S;
+    case 'sprout': return sproutEffect(p).cdHours * H;
+    case 'forestheal': return foresthealEffect(p).cdHours * H;
+    case 'earthshape': return earthshapeEffect(p).cdHours * H;
+    case 'blessing': return blessingEffect(p).cdHours * H;
+    case 'worldtree': return worldtreeEffect(p).cdDays * H * 24;
     case 'familiar': return familiarEffect(p).cdHours * H;
     case 'demonbolt': return demonboltEffect(p).cdSec * S;
     case 'enslave': return enslaveEffect(p).cdHours * H;
@@ -1931,6 +1989,26 @@ export function spellEffectText(key: string, p: number): string {
     case 'overlord': {
       const e = overlordEffect(p);
       return `${r1(e.secs)}秒のあいだ自分と使い魔・使役した魔物の与ダメ×${r1(e.dmg)}・受けるダメージ×${r1(e.taken)}・移動×${e.move}（間隔${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'sprout': {
+      const e = sproutEffect(p);
+      return `${area(e.radius)}の作物と木が${r1(e.days)}日、育つ速さ×${r1(e.mult)}・${e.max}か所まで・射程${r1(e.range)}（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'forestheal': {
+      const e = foresthealEffect(p);
+      return `${area(e.radius)}の仲間を${r1(e.hours)}時間、毎秒${r1(e.perSec)}癒す（森の中なら×${e.forest}）・射程${r1(e.range)}（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'earthshape': {
+      const e = earthshapeEffect(p);
+      return `${area(e.radius)}の岩の地面と砂地を草地にする・射程${r1(e.range)}（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'blessing': {
+      const e = blessingEffect(p);
+      return `半径${r1(e.radius)}の住人が${r1(e.hours)}時間、作業台で作る物の品質+（スキル+${e.quality}相当）（待ち${r1(e.cdHours)}時間・${cast}）`;
+    }
+    case 'worldtree': {
+      const e = worldtreeEffect(p);
+      return `世界樹の苗を植える（${r1(e.growDays)}日で大樹。範囲 半径${e.radius[0]}→${e.radius[1]}・植物の育ち最大×${r1(e.grow)}・傷の治り最大×${r1(e.heal)}・気分+）・射程${r1(e.range)}（植え直しは${r1(e.cdDays)}日後・${cast}）`;
     }
     case 'tidal': {
       const e = tidalEffect(p);

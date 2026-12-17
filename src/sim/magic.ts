@@ -10,6 +10,7 @@ import { castUsagiSelf } from './usagi';
 import { moonEyeEffect } from '../data/spells';
 import { castOnibi } from './kitsune';
 import { NEZUMI_SELF, castNezumiSelf } from './nezumi';
+import { ELF_SELF, castElfSelf } from './elf';
 import { castMiaoSelf, miaoProblem, tryAutoCatpaw } from './miao';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { Rng } from '../core/rng';
@@ -454,6 +455,8 @@ export function castSpell(u: Mage, w: World, key: string, target?: SpellTarget):
     castMajinSelf(u, w, key, p);
   } else if (NEZUMI_SELF.includes(key)) {
     castNezumiSelf(u, w, key, p);
+  } else if (ELF_SELF.includes(key)) {
+    castElfSelf(u, w, key, p);
   } else if (key === 'thinkAccel' || key === 'mochizuki') {
     castUsagiSelf(u, w, key, p);
   } else if (key === 'onibi') {

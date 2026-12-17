@@ -67,6 +67,9 @@ export const THOUGHTS: ThoughtDef[] = [
   // 濡れ（src/sim/moyo.ts。浅瀬・水・水域・屋外の雨で、4時間）。ネレイドは心地いい
   { key: 'wet', label: '体が濡れている', mood: -0.03, days: 4 / 24 },
   { key: 'wetNereid', label: '濡れて心地いい', mood: 0.04, days: 4 / 24 },
+  { key: 'elfForest', label: '森の空気', mood: 0.05, days: 3 / 24 },
+  // 世界樹の加護: 気分と見出しは段階で決まる（src/sim/elf.ts の WORLDTREE_MOOD）
+  { key: 'worldtree', label: '世界樹の加護', mood: 0.05, days: 2 / 24 },
   { key: 'dark', label: '暗い', mood: -0.05 },
   { key: 'freezing', label: 'こごえる', mood: -0.15 },
   { key: 'hot', label: 'あつい', mood: -0.07 },

@@ -1,5 +1,6 @@
 import { affinityTaken, familiarLights, overlordTaken } from './majin';
 import { pruneTide, type TideZone } from './moyo';
+import { elfGrowMult, findWorldTree, growWorldTree, pruneSprouts, worldTree, worldTreeGone, type Sprout } from './elf';
 import { hoardSpoil, pruneHoards, type Hoard } from './nezumi';
 import { STAND_INTERVAL, unstackPawns } from './stand';
 import { indomitableReady, indomitableSave } from './human';
@@ -73,7 +74,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 59;
+export const SAVE_VERSION = 60;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -197,6 +198,8 @@ export interface SaveData {
   hoards?: Hoard[];
   /** 水域（v58〜） */
   tideZones?: TideZone[];
+  /** 芽吹きの地（v60〜） */
+  sprouts?: Sprout[];
 }
 
 export interface FactionState {
@@ -303,6 +306,10 @@ export class World implements PathGrid {
   hoards: Hoard[] = [];
   /** 水域（暗海の闘士。src/sim/moyo.ts） */
   tideZones: TideZone[] = [];
+  /** 芽吹きの地（大地の智慧。src/sim/elf.ts） */
+  sprouts: Sprout[] = [];
+  /** 世界樹の Thing の id（セーブには入れず、読み込みで探し直す） */
+  worldTreeId?: number;
   /** 襲撃開始の通知（ゲーム速度を落とすなど） */
   onRaid: (msg: string) => void = () => {};
   // ---- 外交・イベント（M4b） ----
@@ -788,6 +795,7 @@ export class World implements PathGrid {
       if (des && designationHits(des, d.layer)) this.designations.delete(i);
     }
     this.things.delete(id);
+    if (th.def === 'worldtree') worldTreeGone(this, th);
     this.touchAether(d);
     this.decorVersion++;
     if (!th.bp && d.category === 'structure') this.structureVersion++;
@@ -1044,7 +1052,7 @@ export class World implements PathGrid {
       this.enemies = this.enemies.filter((e) => !e.gone);
       this.version++;
     }
-    if (this.tick % 60 === 20) (tickAblaze(this), tickFoxfire(this), tickHealing(this), pruneHoards(this), pruneTide(this)); // アイスフレア・狐火で燃えている者 → 鬼火の輪・狐火灯 → 回復の輪・状態効果の掃除
+    if (this.tick % 60 === 20) (tickAblaze(this), tickFoxfire(this), tickHealing(this), pruneHoards(this), pruneTide(this), pruneSprouts(this)); // アイスフレア・狐火で燃えている者 → 鬼火の輪・狐火灯 → 回復の輪・状態効果の掃除
     if (this.tick % 60 === 40) tickNature(this);
     if (this.tick % 60 === 0) {
       this.checkRaids();
@@ -1649,12 +1657,15 @@ export class World implements PathGrid {
   }
 
   private growPlants(): void {
+    const tree = worldTree(this);
+    const elf = !!tree || this.sprouts.length > 0; // 芽吹きの地・世界樹（大地の智慧）
+    if (tree) growWorldTree(this, PLANT_INTERVAL);
     for (const th of this.things.values()) {
       const d = THING_BY_KEY[th.def];
       if (d.crop) {
         const before = th.growth ?? 0;
         if (before >= 1) continue;
-        const boost = this.nearMagic('growth', th.x, th.y) ? 1.5 : 1;
+        const boost = (this.nearMagic('growth', th.x, th.y) ? 1.5 : 1) * (elf ? elfGrowMult(this, tree, th.x, th.y) : 1);
         const crop = CROP_BY_KEY[d.crop];
         const i = this.idx(th.x, th.y);
         const rate = cropGrowthMult(crop, cropFertility(crop, TERRAINS[this.map.tiles[i]])) * boost * growthTempFactor(this.tempAt(i));
@@ -1667,7 +1678,7 @@ export class World implements PathGrid {
       if (th.mature !== undefined) {
         const before = th.mature;
         const i = this.idx(th.x, th.y);
-        const boost = this.nearMagic('growth', th.x, th.y) ? 1.5 : 1;
+        const boost = (this.nearMagic('growth', th.x, th.y) ? 1.5 : 1) * (elf ? elfGrowMult(this, tree, th.x, th.y) : 1);
         const fert = Math.max(0.3, TERRAINS[this.map.tiles[i]].fertility ?? 0.3);
         th.mature = Math.min(1, before + (PLANT_INTERVAL * fert * boost * growthTempFactor(this.tempAt(i))) / ((d.matureDays ?? 5) * TICKS_PER_DAY));
         if (th.mature >= 1) th.mature = undefined;
@@ -2251,6 +2262,7 @@ export class World implements PathGrid {
       foxLamps: this.foxLamps.length ? this.foxLamps.map((l) => ({ ...l })) : undefined,
       hoards: this.hoards.length ? this.hoards.map((h) => ({ ...h })) : undefined,
       tideZones: this.tideZones.length ? this.tideZones.map((z) => ({ ...z })) : undefined,
+      sprouts: this.sprouts.length ? this.sprouts.map((z) => ({ ...z })) : undefined,
     };
   }
 
@@ -2475,6 +2487,8 @@ export class World implements PathGrid {
     w.foxLamps = (d.foxLamps ?? []).filter((l) => l.until > w.tick).map((l) => ({ ...l })); // v55以前はなし
     w.hoards = (d.hoards ?? []).filter((h) => h.until > w.tick).map((h) => ({ ...h })); // v56以前はなし
     w.tideZones = (d.tideZones ?? []).filter((z) => z.until > w.tick).map((z) => ({ ...z })); // v57以前はなし
+    w.sprouts = (d.sprouts ?? []).filter((z) => z.until > w.tick).map((z) => ({ ...z })); // v59以前はなし
+    findWorldTree(w);
     if (d.version < 6) {
       const [hx, hy] = w.home();
       w.dropItem(hx, hy, 'silver', 150); // M4b: 取引用の銀貨

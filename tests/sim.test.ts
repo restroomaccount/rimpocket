@@ -9702,3 +9702,163 @@ describe('種族職: 天魔の器（マギウス）', () => {
     expect(overlordDmg(boundOf(w, c.id)[0])).toBeCloseTo(overlordEffect(0).dmg);
   });
 });
+
+import { tickHealing } from '../src/sim/healing';
+import { FOREST_RANGE, FOREST_TREES, WORLDTREE_MOOD, blessingQuality, elfGrowMult, growWorldTree, elfHealMult, elfTend, elfWork, elfYield, inForest, tickElf, worldTree, worldTreeRadius, worldTreeStage } from '../src/sim/elf';
+import { blessingEffect, earthshapeEffect, foresthealEffect, sproutEffect, worldtreeEffect } from '../src/data/spells';
+describe('種族職: 大地の智慧（エルフ）', () => {
+  /** エルフの大地の智慧 Lv lv（更地・昼） */
+  const elf = (seed: number, lv: number) => {
+    const w = noTraits(World.create(seed));
+    const c = w.colonists[0];
+    c.species = 'elf';
+    c.magic = { mana: 0, jobs: [], levels: { r_elf: { level: lv, xp: 0 } }, spells: {} };
+    takeJob(c, w, 'r_elf');
+    c.magic.mana = 999;
+    openGround(w, c, 10);
+    w.tick = Math.round(TICKS_PER_DAY * 0.5);
+    return { w, c };
+  };
+  /** (x, y) のまわりに木を n 本植える */
+  const plantTrees = (w: World, x: number, y: number, n: number) => {
+    let k = 0;
+    for (let dy = -FOREST_RANGE; dy <= FOREST_RANGE && k < n; dy++) for (let dx = -FOREST_RANGE; dx <= FOREST_RANGE && k < n; dx += 2) {
+      if (!dx && !dy) continue;
+      w.addThing('tree', x + dx, y + dy);
+      k++;
+    }
+  };
+  /** 10秒ごとの心情の確かめを1回 */
+  const envTick = (w: World, c: Colonist) => {
+    w.tick = Math.ceil(w.tick / 600) * 600 + (c.id % 600);
+    tickElf(c, w);
+  };
+
+  it('覚える魔法と、常に効く力（植物の作業・収穫量・手当て・森の中の治り）', () => {
+    const { w, c } = elf(1701, 60);
+    for (const k of ['sprout', 'forestheal', 'earthshape', 'blessing', 'worldtree']) expect(c.magic!.spells[k]).toBeDefined();
+    expect(elfWork(c, 'plants')).toBeCloseTo(1.2);
+    expect(elfWork(c, 'cooking')).toBe(1);
+    expect(elfYield(c)).toBeCloseTo(1.2);
+    expect(elfTend(c)).toBeCloseTo(0.15);
+    expect(elfHealMult(w, c)).toBe(1);
+    plantTrees(w, c.x, c.y, FOREST_TREES);
+    expect(elfHealMult(w, c)).toBeCloseTo(1.5);
+    c.magic!.levels.r_elf.level = 10;
+    expect(elfYield(c)).toBe(1);
+    expect(elfTend(c)).toBe(0);
+    expect(elfHealMult(w, c)).toBe(1);
+  });
+
+  it('森の中: まわりに木が多い所。エルフは森の空気で気分が上がる', () => {
+    const { w, c } = elf(1702, 1);
+    const o = w.colonists[1];
+    o.species = 'human';
+    o.x = o.fromX = c.x + 1; o.y = o.fromY = c.y;
+    expect(inForest(w, c.x, c.y)).toBe(false);
+    plantTrees(w, c.x, c.y, FOREST_TREES - 1);
+    expect(inForest(w, c.x, c.y)).toBe(false);
+    w.addThing('tree', c.x, c.y - 1);
+    expect(inForest(w, c.x, c.y)).toBe(true);
+    envTick(w, c);
+    envTick(w, o);
+    expect(c.thoughts.some((t) => t.key === 'elfForest')).toBe(true);
+    expect(o.thoughts.some((t) => t.key === 'elfForest')).toBe(false);
+  });
+
+  it('芽吹き: 範囲に数日残り、中の作物が速く育つ。合計はグロウアップより多い。セーブに入り、数に上限', () => {
+    const { w, c } = elf(1703, 10);
+    const x = c.x + 3, y = c.y;
+    const inside = w.addThing('crop_potato', x, y, { growth: 0 });
+    const outside = w.addThing('crop_potato', c.x - 8, c.y, { growth: 0 });
+    expect(castSpell(c, w, 'sprout', { x, y })).toBe(true);
+    expect(w.sprouts.length).toBe(1);
+    expect(elfGrowMult(w, undefined, x, y)).toBeCloseTo(sproutEffect(0).mult);
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(b.sprouts.length).toBe(1);
+    for (let k = 0; k < 20; k++) (w as unknown as { growPlants(): void }).growPlants();
+    expect(inside.growth! / outside.growth!).toBeCloseTo(sproutEffect(0).mult, 1);
+    // 3日ぶんの上乗せ（じゃがいも10日）はグロウアップの一度ぶんより多い
+    expect(((sproutEffect(0).mult - 1) * sproutEffect(0).days) / 10).toBeGreaterThan(growEffect(0).amount);
+    for (let k = 0; k < 4; k++) (c.magic!.spells.sprout.ready = 0), castSpell(c, w, 'sprout', { x, y: y + k });
+    expect(w.sprouts.length).toBe(sproutEffect(0).max);
+    w.tick += Math.round(sproutEffect(0).days * TICKS_PER_DAY) + 100;
+    expect(elfGrowMult(w, undefined, x, y)).toBe(1);
+  });
+
+  it('森の癒し: 範囲の仲間を長く癒し続け、森の中ではよく効く', () => {
+    const { w, c } = elf(1704, 20);
+    w.hurtColonist(c, 10, 'bruise', 'torso');
+    expect(castSpell(c, w, 'forestheal', { x: c.x, y: c.y })).toBe(true);
+    expect(w.healZones.length).toBe(1);
+    expect(w.healZones[0].forest).toBe(foresthealEffect(0).forest);
+    expect(w.healZones[0].until - w.tick).toBe(Math.round(foresthealEffect(0).hours * TICKS_PER_HOUR));
+    const before = injSum(c.health);
+    for (let k = 0; k < 5; k++) (w.tick += 60), tickHealing(w);
+    const plain = before - injSum(c.health);
+    expect(plain).toBeCloseTo(foresthealEffect(0).perSec * 5, 1);
+    plantTrees(w, c.x, c.y, FOREST_TREES);
+    const mid = injSum(c.health);
+    for (let k = 0; k < 5; k++) (w.tick += 60), tickHealing(w);
+    expect(mid - injSum(c.health)).toBeCloseTo(plain * foresthealEffect(0).forest, 1);
+  });
+
+  it('大地の形: 岩の地面と砂地を草地に変える（ほかの地形はそのまま）', () => {
+    const { w, c } = elf(1705, 30);
+    const x = c.x + 3, y = c.y;
+    const T = TERRAIN_BY_KEY;
+    w.map.tiles[w.idx(x, y)] = T.rockfloor.id;
+    w.map.tiles[w.idx(x + 1, y)] = T.sand.id;
+    w.map.tiles[w.idx(x - 1, y)] = T.soil.id;
+    w.map.tiles[w.idx(x + earthshapeEffect(0).radius + 1, y)] = T.sand.id;
+    expect(castSpell(c, w, 'earthshape', { x, y })).toBe(true);
+    expect(w.map.tiles[w.idx(x, y)]).toBe(T.grass.id);
+    expect(w.map.tiles[w.idx(x + 1, y)]).toBe(T.grass.id);
+    expect(w.map.tiles[w.idx(x - 1, y)]).toBe(T.soil.id);
+    expect(w.map.tiles[w.idx(x + earthshapeEffect(0).radius + 1, y)]).toBe(T.sand.id);
+  });
+
+  it('恵みの祝福: まわりの住人に、作業台で作る物の品質のバフ', () => {
+    const { w, c } = elf(1706, 40);
+    const o = w.colonists[1];
+    o.x = o.fromX = c.x + 2; o.y = o.fromY = c.y;
+    const far = w.colonists[2];
+    far.x = far.fromX = c.x + 30;
+    expect(castSpell(c, w, 'blessing')).toBe(true);
+    expect(blessingQuality(c)).toBe(blessingEffect(0).quality);
+    expect(blessingQuality(o)).toBe(blessingEffect(0).quality);
+    expect(blessingQuality(far)).toBe(0);
+  });
+
+  it('世界樹の苗: コロニーに1本。育つほど範囲が広がり、植物・傷の治り・気分を上げる。壊されたら植え直せる', () => {
+    const { w, c } = elf(1707, 60);
+    const x = c.x + 2, y = c.y;
+    expect(castSpell(c, w, 'worldtree', { x, y })).toBe(true);
+    const th = worldTree(w)!;
+    expect(th).toBeDefined();
+    expect(worldTreeStage(th)).toBe(0);
+    const r0 = worldTreeRadius(th);
+    expect(r0).toBe(worldtreeEffect(0).radius[0]);
+    c.magic!.spells.worldtree.ready = 0;
+    expect(targetProblem(w, c, 'worldtree', { x: c.x, y: c.y + 3 })).toBe('世界樹はもう植えてある');
+    expect(elfGrowMult(w, th, c.x, c.y)).toBeGreaterThan(1);
+    expect(elfHealMult(w, c)).toBeGreaterThan(1);
+    envTick(w, c);
+    expect(c.thoughts.find((t) => t.key === 'worldtree')?.mood).toBe(WORLDTREE_MOOD[0]);
+    // 育つ
+    growWorldTree(w, worldtreeEffect(0).growDays * TICKS_PER_DAY * 0.4);
+    expect(worldTreeStage(th)).toBe(1);
+    growWorldTree(w, worldtreeEffect(0).growDays * TICKS_PER_DAY);
+    expect(worldTreeStage(th)).toBe(2);
+    expect(worldTreeRadius(th)).toBe(worldtreeEffect(0).radius[1]);
+    envTick(w, c);
+    expect(c.thoughts.find((t) => t.key === 'worldtree')?.mood).toBe(WORLDTREE_MOOD[2]);
+    // セーブ・ロードで見つけ直す
+    const b = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(worldTree(b)?.id).toBe(th.id);
+    // 壊されたら植え直せる
+    w.removeThing(th.id);
+    expect(worldTree(w)).toBeUndefined();
+    expect(targetProblem(w, c, 'worldtree', { x: c.x, y: c.y + 3 })).toBeNull();
+  });
+});

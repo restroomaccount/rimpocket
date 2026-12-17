@@ -1,3 +1,4 @@
+import { inForest } from './elf';
 /**
  * 癒術士の魔法の中身（ヒール・メディファイ・ヒーリングサークル・リジェネレート）と、ヒールの自動使用。
  * - ヒール・メディファイ・リジェネレートは誰にでもかけられる（住人・敵・動物）
@@ -30,6 +31,8 @@ export interface HealZone {
   perSec: number;
   /** 治す側（colony = 住人・家畜・捕虜 / raid = 襲撃者） */
   side: 'colony' | 'raid';
+  /** 森の癒し（大地の智慧）: 森の中の相手への倍率 */
+  forest?: number;
 }
 
 const isCol = (u: HealPawn): u is Colonist => 'needs' in u;
@@ -134,7 +137,7 @@ export function tickHealing(w: World): void {
       const inside = (u: HealPawn) => Math.abs(u.x - z.x) <= z.r && Math.abs(u.y - z.y) <= z.r && hurt(u.health) && zoneAlly(z, u);
       for (const u of [...w.colonists, ...w.enemies, ...w.animals] as HealPawn[]) {
         if ((u as { gone?: boolean }).gone || !inside(u)) continue;
-        healPawn(u, z.perSec, 0.01, 0.2);
+        healPawn(u, z.perSec * (z.forest && inForest(w, u.x, u.y) ? z.forest : 1), 0.01, 0.2);
       }
     }
   }

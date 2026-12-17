@@ -1,4 +1,5 @@
 import { affinityWork, tickAffinity } from './majin';
+import { blessingQuality, elfHealMult, elfTend, elfWork, elfYield, tickElf } from './elf';
 import { shallowStep, tickWet, tideHealMult, tideMove } from './moyo';
 import { addJobXp, boostOf, cancelCast, cannotUseMagicItem, isMagicItem, perkMult, tickCast, tickMagic, useMagicItem } from './magic';
 import { nightFangMove } from './inu';
@@ -156,7 +157,7 @@ export function workSpeed(c: Colonist, skill: SkillKey | null): number {
   const dark = c.env?.dark && !speciesBody(c).nightVision ? 0.85 : 1; // 夜に明かりがないと少し遅い（夜目の種族は落ちない）
   const sick = c.poisonUntil ? 0.6 : 1; // 食中毒
   const trait = traitWorkMult(c) * (speciesBody(c).work ?? 1) * (skill === 'magic' ? traitMagicMult(c) : 1);
-  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * usagiWork(c, skill) * nezumiWork(c, skill) * affinityWork(c) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
+  return mood * food * dark * sick * trait * exhaustWork(c) * fortuneWork(c) * orderWork(c) * rallyUp(c) * perkMult(c.magic, 'work') * inspWork(c) * catpawWork(c) * usagiWork(c, skill) * nezumiWork(c, skill) * elfWork(c, skill) * affinityWork(c) * armMult(c.health) * (skill ? skillSpeed(c.skills[skill].level, skill) : 1);
 }
 
 /** 品質のある物を作る・建てるときのスキルの上乗せ（霊長者・工夫・福招き・創作のひらめき）。use なら創作のひらめきを使う */
@@ -473,7 +474,7 @@ function tickDowned(c: Colonist, w: World): void {
 /** けがの治りやすさ（ベッドで寝ると早く、癒しの魔晶でさらに早い） */
 function healRate(c: Colonist, w: World): number {
   const inBed = inBedNow(c, w);
-  const regen = buffPower(c, 'regen', w.tick, 1) * deathlessHeal(c) * autorepairMult(c, w.tick) * tideHealMult(w, c); // 水辺（暗海の闘士）・ リジェネレート・デスレスナイト・オートリペア
+  const regen = buffPower(c, 'regen', w.tick, 1) * deathlessHeal(c) * autorepairMult(c, w.tick) * tideHealMult(w, c) * elfHealMult(w, c); // 森の中・世界樹（大地の智慧）・ 水辺（暗海の闘士）・ リジェネレート・デスレスナイト・オートリペア
   if (!inBed) return (c.asleep || c.downed ? 1.1 : 1) * regen;
   return (w.nearMagic('heal', c.x, c.y) ? BED_HEAL_MAGIC : BED_HEAL) * regen;
 }
@@ -741,6 +742,7 @@ function updateEnv(c: Colonist, w: World): void {
   const i = w.idx(c.x, c.y);
   c.env = { temp: w.tempAt(i), indoor: w.roomAt(i) !== 0, dark: w.lightAt(i) < DARK_LIGHT };
   tickWet(c, w); // 濡れ
+  tickElf(c, w); // 森の空気・世界樹の加護
 }
 
 function updateNeeds(c: Colonist, w: World): void {
@@ -1124,6 +1126,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       let bonus = cut || crop?.wood ? 0.8 + lv * 0.03 : harvestYieldMult(lv);
       // 肥沃度が収穫量に効く作物（米）
       if (crop) bonus *= cropYieldMult(crop, w.cropFertilityAt(crop.key, w.idx(th.x, th.y)));
+      if (!cut) bonus *= elfYield(c); // 実り（大地の智慧）
       for (const [k, n] of Object.entries(d.yields ?? {})) {
         // 木は伐採で木材。茂み・作物を伐採した場合は何も出ない（収穫は採集で）
         if (cut && (d.regrowDays || (isCrop && !crop?.wood))) continue;
@@ -1297,7 +1300,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       const product = human ? humanVariant(productOf(r)) ?? productOf(r) : productOf(r);
       // 料理には品質なし。装備などは製作スキルで7段階の品質
       const artBonus = skill === 'art' && hasTrait(c, 'torturedArtist') ? 3 : 0; // 苦悩する芸術家
-      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus + qualitySkillBonus(c, w, true) + gothicQuality(c, skill === 'art')) : 0; // ゴシックの職人・ 霊長者・工夫・福招き・創作のひらめき
+      const q = hasQuality(product) ? rollQuality(w.rng, c.skills[skill].level + artBonus + qualitySkillBonus(c, w, true) + gothicQuality(c, skill === 'art') + blessingQuality(c)) : 0; // ゴシックの職人・ 霊長者・工夫・福招き・創作のひらめき
       const stuff = th.craft.stuff;
       billFinished(w, th.craft.bill);
       th.craft = undefined;
@@ -1383,7 +1386,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       if ('needs' in u) {
         // 薬草軟膏があれば使う（備蓄所の外にあるものも可）。自分での手当ては質が落ちる
         const salve = w.removeFree('salve', 1, undefined, false) > 0;
-        const tq = Math.min(1, (0.3 + c.skills.medicine.level * 0.035 + (salve ? SALVE_TQ : 0)) * (self ? 0.7 : 1));
+        const tq = Math.min(1, (0.3 + c.skills.medicine.level * 0.035 + (salve ? SALVE_TQ : 0) + elfTend(c)) * (self ? 0.7 : 1)); // 薬草の知恵（大地の智慧）
         tendAll(u, tq);
         if (salve) emote(c, w, '軟膏で手当て');
         if (!self) {
@@ -1391,7 +1394,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
           addOpinion(u, c.id, 10);
         }
       } else {
-        tendHealth(u.health, Math.min(1, 0.3 + c.skills.medicine.level * 0.035));
+        tendHealth(u.health, Math.min(1, 0.3 + c.skills.medicine.level * 0.035 + elfTend(c)));
       }
       if (!c.emote || c.emote.until <= w.tick) emote(c, w, '手当てした');
       return 'done';

@@ -7,6 +7,7 @@ import { MOYO_SPELLS, applyMoyoSpell, moyoAutoRange, tryMoyoInCombat } from './m
 import { applyInuSpell, inuAutoRange, tryInuInCombat } from './inu';
 import { applyUsagiSpell, hopProblem, tryUsagiInCombat, usagiAutoRange } from './usagi';
 import { applyHoard } from './nezumi';
+import { ELF_TARGETED, applyElfSpell, elfSpotProblem } from './elf';
 import { FOX_SPELLS, applyFoxSpell, foxAutoRange, foxSpotProblem, tryFoxInCombat } from './kitsune';
 import { gearOf } from '../data/gear';
 import {
@@ -157,7 +158,7 @@ export function targetProblem(w: World, u: Unit, key: string, t: SpellTarget, sl
     if (t.x2 === undefined || t.y2 === undefined) return '送り先を指定してください';
     return warpDestProblem(w, u, p, t.x2, t.y2);
   }
-  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y) ?? chronoSpotProblem(w, u, key, t) ?? astroSpotProblem(w, key, t.x, t.y) ?? foxSpotProblem(w, key, t.x, t.y) ?? hopProblem(w, key, t.x, t.y);
+  return summonSpotProblem(w, key, t.x, t.y) ?? necroSpotProblem(w, u, key, t.x, t.y) ?? chronoSpotProblem(w, u, key, t) ?? astroSpotProblem(w, key, t.x, t.y) ?? foxSpotProblem(w, key, t.x, t.y) ?? hopProblem(w, key, t.x, t.y) ?? elfSpotProblem(w, key, t.x, t.y);
 }
 
 /** 狙う魔法の効果を出す（詠唱の終わり）。相手がいない・届かないなら false（マナは減らない） */
@@ -181,6 +182,7 @@ export function applySpell(mage: Mage, w: World, key: string, p: number, t: Spel
   if (key === 'hop' || key === 'moonArrow') return applyUsagiSpell(mage, w, key, p, t);
   if (key === 'pounce') return applyInuSpell(mage, w, key, p, t);
   if (key === 'hoard') return applyHoard(mage, w, p, t);
+  if (ELF_TARGETED.includes(key)) return applyElfSpell(mage, w, key, p, t);
   if (MOYO_SPELLS.includes(key)) return applyMoyoSpell(mage, w, key, p, t);
   if (MAJIN_TARGETED.includes(key)) return applyMajinSpell(mage, w, key, p, t);
   if (tg === 'ally' || key === 'healcircle') return applyHealSpell(mage, w, key, p, t);
