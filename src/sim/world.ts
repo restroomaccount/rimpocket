@@ -2489,6 +2489,21 @@ export class World implements PathGrid {
     w.adaptation = d.adaptation ?? 0;
     if (nextThreat !== undefined) w.nextThreatAt = nextThreat;
     else w.nextThreatAt = Math.max(w.nextThreatAt, w.tick + 2 * TICKS_PER_DAY); // 古いセーブはすぐ襲われないように
+    // 屋根は部屋の判定（室温の読み込み）より先に入れる
+    // 屋根（v60以前: 岩山に岩盤の屋根、壁で囲まれた所に屋根を張った状態にする）
+    const roof = d.roof ? decodeTiles(d.roof) : null;
+    if (roof && roof.length === w.roof.length) w.roof.set(roof);
+    else {
+      initRockRoofs(w);
+      const { enclosed } = computeRooms(w);
+      const inside: number[] = [];
+      for (let i = 0; i < enclosed.length; i++) if (enclosed[i]) inside.push(i);
+      for (const i of withWalls(w, inside)) if (!w.roof[i]) w.roof[i] = 1;
+    }
+    const roofArea = d.roofArea ? decodeTiles(d.roofArea) : null;
+    if (roofArea && roofArea.length === w.roofArea.length) w.roofArea.set(roofArea);
+    w.roofVersion++; // 部屋の判定を屋根を入れたあとで作り直す
+    rebuildRoofTodo(w);
     for (const [i, t] of d.roomTemps ?? []) {
       const r = w.roomAt(i);
       if (r) w.roomTemps.set(r, t);
@@ -2522,19 +2537,6 @@ export class World implements PathGrid {
       if (h.length === w.homeArea.length) w.homeArea.set(h);
     } else buildInitialHome(w);
     w.autoHome = d.autoHome ?? true;
-    // 屋根（v60以前: 岩山に岩盤の屋根、壁で囲まれた所に屋根を張った状態にする）
-    const roof = d.roof ? decodeTiles(d.roof) : null;
-    if (roof && roof.length === w.roof.length) w.roof.set(roof);
-    else {
-      initRockRoofs(w);
-      const { enclosed } = computeRooms(w);
-      const inside: number[] = [];
-      for (let i = 0; i < enclosed.length; i++) if (enclosed[i]) inside.push(i);
-      for (const i of withWalls(w, inside)) if (!w.roof[i]) w.roof[i] = 1;
-    }
-    const roofArea = d.roofArea ? decodeTiles(d.roofArea) : null;
-    if (roofArea && roofArea.length === w.roofArea.length) w.roofArea.set(roofArea);
-    rebuildRoofTodo(w);
     for (const [i, hp] of d.rockHp ?? []) if (TERRAINS[map.tiles[i]]?.hp) w.rockHp.set(i, hp);
     // v30以前: 天気なし（晴れから。乱数は使わない）
     if (d.sky && SKY_BY_KEY[d.sky.kind]) w.sky = { ...d.sky };

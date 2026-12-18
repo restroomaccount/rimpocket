@@ -10012,7 +10012,7 @@ describe('種族職: 竜の血（ドラリア）', () => {
 
 import { snowable, tickSky } from '../src/sim/weather';
 import { isBoundary } from '../src/sim/rooms';
-import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_THICK, ROOF_THIN, ROOF_SUPPORT_RANGE, collapseRoofs, roofSafeToRemove, roofSupported, roofSupportLost, setRoof, setRoofArea } from '../src/sim/roof';
+import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_THICK, ROOF_THIN, ROOF_SUPPORT_RANGE, collapseRoofs, roofSafeToRemove, roofSupported, roofSupportLost, setRoof, setRoofArea, withWalls } from '../src/sim/roof';
 
 describe('屋根', () => {
   const setup = (seed: number) => {
@@ -10229,5 +10229,21 @@ describe('屋根', () => {
     expect(tiles.every((i) => w3.roof[i] === ROOF_BUILT)).toBe(true);
     expect(w3.roof[w.idx(x0, y0)]).toBe(ROOF_BUILT); // 壁の上も
     expect(w3.roomAt(tiles[0])).not.toBe(0);
+  });
+
+  it('屋根を張った部屋はロードしても屋内のままで、室温も残る', () => {
+    const { w, c } = setup(909);
+    const [x0, y0] = [c.x + 2, c.y - 2];
+    walls(w, x0, y0, 2, 2);
+    w.step();
+    const tiles = inner(w, x0, y0, 2, 2);
+    for (const i of withWalls(w, tiles)) setRoof(w, i, ROOF_BUILT);
+    const r = w.roomAt(tiles[0]);
+    expect(r).not.toBe(0);
+    w.roomTemps.set(r, 31);
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    const r2 = w2.roomAt(tiles[0]);
+    expect(r2).not.toBe(0);
+    expect(w2.roomTemps.get(r2)).toBe(31);
   });
 });
