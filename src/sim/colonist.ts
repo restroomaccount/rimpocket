@@ -1,3 +1,4 @@
+import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_NONE, ROOF_THIN, ROOF_WORK, THIN_UNROOF_WORK, UNROOF_WORK, roofSupported, setRoof } from './roof';
 import { ryujinCarry } from './ryujin';
 import { affinityWork, tickAffinity } from './majin';
 import { blessingQuality, elfHealMult, elfTend, elfWork, elfYield, tickElf } from './elf';
@@ -1162,6 +1163,23 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       return 'done';
     }
 
+    case 'roof':
+    case 'unroof': {
+      const build = job.kind === 'roof';
+      if (!w.roofTodo.has(job.target) || w.roofArea[job.target] !== (build ? AREA_BUILD : AREA_REMOVE)) return 'fail';
+      if (job.stage === 0) {
+        const g = goto(c, w, job, job.target, true);
+        if (g === 'fail') return 'fail';
+        if (!g) return 'continue';
+        job.stage = 1;
+      }
+      const amount = (build ? ROOF_WORK : w.roof[job.target] === ROOF_THIN ? THIN_UNROOF_WORK : UNROOF_WORK) * WORK_UNIT;
+      if (!work(c, w, job, amount, 'construction')) return 'continue';
+      if (build && !roofSupported(w, job.target)) return 'fail';
+      setRoof(w, job.target, build ? ROOF_BUILT : ROOF_NONE);
+      return 'done';
+    }
+
     case 'deliver': {
       const th = w.things.get(job.targetId!);
       const box = th?.bp?.delivered ?? th?.craft?.delivered;
@@ -2100,7 +2118,7 @@ export function activityLabel(c: Colonist, w?: World): string {
     research: '研究中', refuel: '燃料補充中', tame: '手なずけ中', gather: '家畜の世話中', pet: 'もふもふ中',
     fillTrough: '餌やり中', train: '調教中', fight: '戦闘中', flee: '避難中', rescue: '救助中', tend: '手当て中', capture: '捕縛中',
     equip: '装備を取りに行く', feedPrisoner: '捕虜に食事を運ぶ', recruit: '捕虜と話す', trade: '行商人と取引', relax: '娯楽中', prosthetic: '義肢の取り付け', awaken: '魔法のアイテムを使う（瞑想中）', claimBed: '自分のベッドを決めに行く', bedrest: c.job.stage >= 1 ? 'ベッドで休息中' : 'ベッドへ休みに行く', pickup: '拾いに行く', unload: '荷物を備蓄所へ下ろす', reinstall: '', uninstall: '撤去中（梱包）',
-    hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中' }[c.job.kind];
+    hunt: '狩猟中', finish: 'トドメを刺しに行く', extinguish: '消火中', bury: c.job.stage === 2 ? '埋葬中' : '死体を運んでいる', cremate: c.job.stage === 2 ? '火葬中' : '死体を運んでいる', repair: '修理中', roof: '屋根を張っている', unroof: '屋根を外している' }[c.job.kind];
   if (c.job.kind === 'relax' && w) {
     const th = c.job.targetId ? w.things.get(c.job.targetId) : undefined;
     const j = th ? joyOf(th.def, w.isSeat(th)) : undefined;

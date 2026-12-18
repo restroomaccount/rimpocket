@@ -102,7 +102,7 @@ export type JobKind =
   | 'sow' | 'cook' | 'research' | 'refuel' | 'tame' | 'gather' | 'pet' | 'fillTrough'
   | 'fight' | 'flee' | 'rescue' | 'tend' | 'capture' | 'equip'
   | 'feedPrisoner' | 'recruit' | 'trade' | 'relax' | 'prosthetic' | 'reinstall' | 'uninstall'
-  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish' | 'awaken' | 'claimBed' | 'pickup' | 'unload' | 'bedrest';
+  | 'hunt' | 'bury' | 'cremate' | 'finish' | 'train' | 'repair' | 'extinguish' | 'awaken' | 'claimBed' | 'pickup' | 'unload' | 'bedrest' | 'roof' | 'unroof';
 
 /** 実行中の仕事（セーブ可能なプレーンデータ） */
 export interface Job {

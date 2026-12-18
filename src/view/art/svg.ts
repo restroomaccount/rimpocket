@@ -461,6 +461,8 @@ for (const [rw, rh] of RUG_SIZES) {
   for (let x = 6; x <= W - 6; x += 4) b += `<path d="M${x} 3 v-2.4 M${x} ${H - 3} v2.4" stroke="#c87890" stroke-width="0.9"/>`;
   BUILD[`rug${rw}x${rh}`] = svg(W, H, b);
 }
+// 柱: 台座と柱頭のある四角い柱（屋根を支える。通れる）
+BUILD.pillar = svg(32, 32, `<ellipse cx="16" cy="28" rx="9" ry="2.5" fill="#000" opacity="0.22"/><rect x="8" y="23" width="16" height="5" rx="1" fill="${woodDark}"/><rect x="11" y="6" width="10" height="18" fill="${wood}" stroke="${woodDark}" stroke-width="0.8"/><rect x="12.5" y="7" width="2.5" height="16" fill="${woodLight}" opacity="0.8"/><path d="M18.5 7 V23" stroke="${woodDark}" stroke-width="0.6" opacity="0.7"/><rect x="8" y="3" width="16" height="4" rx="1" fill="${woodDark}"/><rect x="9" y="3.6" width="14" height="1.4" fill="${woodLight}" opacity="0.7"/>`);
 BUILD.chair = svg(32, 32, `<rect x="9" y="4" width="14" height="10" rx="2" fill="${woodDark}"/><rect x="11" y="6" width="10" height="2" fill="${wood}"/><rect x="8" y="14" width="16" height="9" rx="2" fill="${wood}" stroke="${woodDark}"/><rect x="9" y="23" width="2.5" height="6" fill="${woodDark}"/><rect x="20.5" y="23" width="2.5" height="6" fill="${woodDark}"/>`);
 BUILD.spiketrap_ready = trapSvg(false);
 BUILD.spiketrap_sprung = trapSvg(true);

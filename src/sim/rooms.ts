@@ -1,5 +1,6 @@
 import { ROCKY } from '../data/terrain';
 import { THING_BY_KEY } from '../data/things';
+import { ROOM_ROOF_SHARE } from './roof';
 import type { World } from './world';
 
 const MAX_ROOM = 400;
@@ -12,12 +13,14 @@ export function isBoundary(w: World, i: number): boolean {
 }
 
 /**
- * 壁で囲まれた領域を部屋として番号付け（0 = 屋外）。
- * マップ端に触れる・広すぎる領域は屋外扱い。屋根は自動（囲めば屋内）。
+ * 壁で囲まれた領域を番号付け（enclosed。0 = 囲まれていない）。マップ端に触れる・広すぎる領域は囲まれていない扱い。
+ * そのうち屋根が ROOM_ROOF_SHARE 以上ある領域が部屋（roomOf。0 = 屋外）。
  */
-export function computeRooms(w: World): { roomOf: Int32Array; sizes: Map<number, number> } {
+export function computeRooms(w: World): { roomOf: Int32Array; sizes: Map<number, number>; enclosed: Int32Array } {
   const W = w.width, H = w.height, N = W * H;
   const roomOf = new Int32Array(N);
+  const enclosed = new Int32Array(N);
+  const roof = w.roof;
   // 境界のマスは先に1回だけ調べておく（広いマップでも速く）。調べ終えたマスは seen=1、境界は seen=2
   const seen = new Uint8Array(N);
   const tiles = w.map.tiles;
@@ -50,8 +53,14 @@ export function computeRooms(w: World): { roomOf: Int32Array; sizes: Map<number,
     }
     if (edge || room.length > MAX_ROOM) continue;
     const id = next++;
+    let roofed = 0;
+    for (const i of room) {
+      enclosed[i] = id;
+      if (roof[i]) roofed++;
+    }
+    if (roofed < room.length * ROOM_ROOF_SHARE) continue;
     for (const i of room) roomOf[i] = id;
     sizes.set(id, room.length);
   }
-  return { roomOf, sizes };
+  return { roomOf, sizes, enclosed };
 }

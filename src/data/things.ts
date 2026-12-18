@@ -91,6 +91,8 @@ export interface ThingDef {
   crematorium?: boolean;
   /** 最大耐久度（省略時は工数から決める。植物・作物・床は耐久度なし） */
   hp?: number;
+  /** 屋根の支え（まわり ROOF_SUPPORT_RANGE マスまでの屋根を支える。壁・扉・柱。岩山も支える） */
+  holdsRoof?: boolean;
 }
 
 /** 埋葬した死体が土に還るまでの日数（1年） */
@@ -123,7 +125,7 @@ export const THINGS: ThingDef[] = [
     key: 'bush', name: 'ベリーの茂み', layer: 'main', category: 'plant', blocks: false, passCost: 1.3,
     cutTicks: 90, yields: { berry: 8 }, regrowDays: 3, matureDays: 4,
   },
-  { key: 'wall', name: '壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { '@solid': 5 }, stuff: 'wood', stuffResearch: { stone: 'masonry', jade: 'masonry' }, paint: 'path', hp: 200 },
+  { key: 'wall', name: '壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, cost: { '@solid': 5 }, stuff: 'wood', stuffResearch: { stone: 'masonry', jade: 'masonry' }, paint: 'path', hp: 200, holdsRoof: true },
   // 魔法（バンプサンド）で作る土の壁。建てられない・時間で崩れる（Thing.expireAt）
   { key: 'airwall', name: '見えない壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 300 },
   { key: 'earthwall', name: '土の壁', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
@@ -133,7 +135,9 @@ export const THINGS: ThingDef[] = [
   // 魔法（世界樹の苗）で植える聖なる木。建てられない・コロニーに1本。Thing.growth で育つ（src/sim/elf.ts）
   { key: 'worldtree', name: '世界樹', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 400, beauty: 20 }, // 耐久度は育ちの段階で上がる（World.thingMaxHp・WORLDTREE_HP）
   { key: 'starturret', name: 'ステラタレット', layer: 'main', category: 'structure', blocks: true, passCost: 1, hp: 200 },
-  { key: 'door', name: '扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { '@solid': 10 }, stuff: 'wood', paint: 'path', onWall: true, hp: 150 },
+  { key: 'door', name: '扉', layer: 'main', category: 'structure', blocks: false, passCost: 1.5, cost: { '@solid': 10 }, stuff: 'wood', paint: 'path', onWall: true, hp: 150, holdsRoof: true },
+  // 柱: 屋根を支える。壁と違って通れて、視線もさえぎらない（部屋の境界にもならない）
+  { key: 'pillar', name: '柱', layer: 'main', category: 'furniture', blocks: false, passCost: 1, cost: { '@solid': 30 }, stuff: 'wood', stuffResearch: { stone: 'masonry', jade: 'masonry' }, work: 15, paint: 'single', hp: 200, holdsRoof: true, fixed: true },
   // ベッドは 1×2。向き = 足の向く方向（0=下なら枕は上のマス）
   { key: 'bed', name: 'ベッド', layer: 'main', category: 'furniture', blocks: false, passCost: 1.6, cost: { '@solid': 25 }, stuff: 'wood', work: 50, paint: 'single', size: [1, 2], rotatable: true, beauty: 1, quality: true },
   {
@@ -456,6 +460,7 @@ export function buildCat(d: ThingDef): BuildCat {
   if (d.magic && !d.benchSpeed) return d.magic.fuel ? 'furniture' : 'magic';
   if (d.antenna || d.reactor || d.spring || d.layer === 'conduit') return 'magic';
   if (d.joy) return 'joy';
+  if (d.holdsRoof) return 'structure';
   if (d.workbench || d.researchBench || d.crematorium) return 'production';
   if (d.crafted) return 'joy';
   if (d.category === 'structure' || d.category === 'floor' || d.category === 'defense') return d.category;

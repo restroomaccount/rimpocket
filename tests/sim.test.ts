@@ -226,7 +226,13 @@ describe('M3a 農業・料理', () => {
 import { outdoorTemp } from '../src/sim/climate';
 import { spawnStray } from '../src/sim/animals';
 
-/** (cx,cy) を中心に完成済みの壁で囲った部屋を作る（内寸 size×size） */
+/** 壁で囲まれた所にすべて屋根を張る（部屋＝屋内にする） */
+function roofEnclosed(w: World) {
+  for (let i = 0; i < w.roof.length; i++) if (w.enclosedAt(i) && !w.roof[i]) w.roof[i] = 1;
+  w.roofVersion++;
+}
+
+/** (cx,cy) を中心に完成済みの壁で囲った部屋を作る（内寸 size×size。屋根も張る） */
 function buildRoom(w: World, cx: number, cy: number, size = 3) {
   const h = Math.floor(size / 2) + 1;
   for (let y = cy - h; y <= cy + h; y++)
@@ -238,6 +244,7 @@ function buildRoom(w: World, cx: number, cy: number, size = 3) {
       if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) === h) w.addThing('wall', x, y);
     }
   w.structureVersion++;
+  roofEnclosed(w);
 }
 
 describe('M3b 気温・部屋・魔法設備', () => {
@@ -1834,6 +1841,7 @@ describe('明るさ・たいまつ', () => {
   /** (x,y) を左上にした 5×5 の木の壁の部屋（中は3×3） */
   const room = (w: World, x: number, y: number) => {
     for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (i === 0 || j === 0 || i === 4 || j === 4) w.addThing('wall', x + i, y + j);
+    roofEnclosed(w);
   };
   const spot = (w: World): [number, number] => {
     const [hx, hy] = w.home();
@@ -2078,6 +2086,7 @@ function rectRoom(w: World, x0: number, y0: number, iw: number, ih: number) {
       if (x === x0 || y === y0 || x === x0 + iw + 1 || y === y0 + ih + 1) w.addThing('wall', x, y);
     }
   w.terrainVersion++;
+  roofEnclosed(w);
   return w.idx(x0 + 1, y0 + 1);
 }
 
@@ -7020,6 +7029,7 @@ describe('魔法とジョブ（その17: 閃刀鬼）', () => {
     const [rx, ry] = [c.x - 5, c.y];
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dy) === 2) w.addThing('wall', rx + dx, ry + dy);
     w.structureVersion++;
+    roofEnclosed(w);
     c.magic!.spells.lightskip.ready = 0;
     expect(w.roomAt(w.idx(rx, ry))).not.toBe(0);
     expect(castSpell(c, w, 'lightskip', { x: rx, y: ry })).toBe(false);
@@ -9997,5 +10007,177 @@ describe('種族職: 竜の血（ドラリア）', () => {
     expect(w.things.has(tree.id)).toBe(false);
     expect(w.map.tiles[ri]).toBe(TERRAIN_BY_KEY.rockfloor.id);
     expect(Math.max(Math.abs(c.x - tx), Math.abs(c.y - ty))).toBeLessThanOrEqual(1);
+  });
+});
+
+import { snowable } from '../src/sim/weather';
+import { isBoundary } from '../src/sim/rooms';
+import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_THICK, ROOF_THIN, ROOF_SUPPORT_RANGE, collapseRoofs, roofSupported, setRoof, setRoofArea } from '../src/sim/roof';
+
+describe('屋根', () => {
+  const setup = (seed: number) => {
+    const w = World.create(seed);
+    const c = w.colonists[0];
+    openGround(w, c, 14);
+    w.items.clear();
+    for (const o of w.colonists) {
+      o.needs.food = o.needs.rest = o.needs.joy = 1;
+      for (const k of Object.keys(o.priorities)) o.priorities[k as keyof typeof o.priorities] = 0;
+    }
+    w.colonists = [c];
+    c.priorities.construct = 1;
+    for (let i = 0; i < w.roof.length; i++) if (!ROCKY[w.map.tiles[i]]) w.roof[i] = 0;
+    w.roofVersion++;
+    return { w, c };
+  };
+  /** (x0,y0) から内寸 iw×ih の壁の部屋（屋根なし） */
+  const walls = (w: World, x0: number, y0: number, iw: number, ih: number) => {
+    for (let y = y0; y <= y0 + ih + 1; y++)
+      for (let x = x0; x <= x0 + iw + 1; x++) if (x === x0 || y === y0 || x === x0 + iw + 1 || y === y0 + ih + 1) w.addThing(x === x0 && y === y0 + 1 ? 'door' : 'wall', x, y);
+  };
+  const inner = (w: World, x0: number, y0: number, iw: number, ih: number) => {
+    const out: number[] = [];
+    for (let y = y0 + 1; y <= y0 + ih; y++) for (let x = x0 + 1; x <= x0 + iw; x++) out.push(w.idx(x, y));
+    return out;
+  };
+
+  it('岩山には最初から岩盤の屋根があり、奥は厚い岩盤', () => {
+    const w = World.create(5, undefined, 150);
+    let thin = 0, thick = 0, open = 0;
+    for (let i = 0; i < w.roof.length; i++) {
+      if (ROCKY[w.map.tiles[i]]) {
+        if (w.roof[i] === ROOF_THIN) thin++;
+        if (w.roof[i] === ROOF_THICK) thick++;
+      } else if (w.roof[i]) open++;
+    }
+    expect(thin).toBeGreaterThan(0);
+    expect(thick).toBeGreaterThan(0);
+    expect(open).toBe(0);
+  });
+
+  it('壁で囲むと屋根ゾーンが自動で置かれ、住人が屋根を張ると屋内になる', () => {
+    const { w, c } = setup(901);
+    const [x0, y0] = [c.x + 2, c.y - 2];
+    walls(w, x0, y0, 3, 3);
+    w.step();
+    const tiles = inner(w, x0, y0, 3, 3);
+    expect(tiles.every((i) => w.roofArea[i] === AREA_BUILD)).toBe(true);
+    expect(w.roomAt(tiles[0])).toBe(0); // 屋根がないので屋外
+    expect(w.enclosedAt(tiles[0])).not.toBe(0);
+    run(w, TICKS_PER_HOUR * 3);
+    expect(tiles.every((i) => w.roof[i] === ROOF_BUILT)).toBe(true);
+    expect(w.roomAt(tiles[0])).not.toBe(0);
+    expect(w.roofTodo.size).toBe(0);
+  });
+
+  it('屋根が75%以上で屋内。屋根のないマスは屋内の部屋でも雪が積もり日が差す', () => {
+    const { w } = setup(902);
+    const [hx, hy] = w.home();
+    const [x0, y0] = [hx + 3, hy + 3];
+    walls(w, x0, y0, 2, 2); // 4マス
+    w.step();
+    const tiles = inner(w, x0, y0, 2, 2);
+    setRoofArea(w, tiles, AREA_BUILD, false);
+    for (const i of tiles.slice(0, 2)) setRoof(w, i, ROOF_BUILT);
+    expect(w.roomAt(tiles[0])).toBe(0); // 50%
+    setRoof(w, tiles[2], ROOF_BUILT);
+    expect(w.roomAt(tiles[0])).not.toBe(0); // 75%
+    expect(w.roofed(tiles[3])).toBe(false);
+    expect(snowable(w, tiles[3])).toBe(true);
+    expect(snowable(w, tiles[0])).toBe(false);
+  });
+
+  it('支えから5マスより遠くには屋根を張らない。柱を立てると張れる（柱は通れて、部屋の境界にならない）', () => {
+    const { w, c } = setup(903);
+    const [cx, cy] = [c.x, c.y];
+    const t = w.idx(cx + 8, cy);
+    w.addThing('wall', cx, cy - 3);
+    expect(roofSupported(w, t)).toBe(false);
+    setRoofArea(w, [t], AREA_BUILD, true);
+    run(w, TICKS_PER_HOUR);
+    expect(w.roof[t]).toBe(0);
+    const p = w.addThing('pillar', cx + 8 + ROOF_SUPPORT_RANGE - 1, cy + 2);
+    expect(THING_BY_KEY.pillar.blocks).toBe(false);
+    expect(w.walkable(w.idx(p.x, p.y))).toBe(true);
+    run(w, TICKS_PER_HOUR);
+    expect(w.roof[t]).toBe(ROOF_BUILT);
+    expect(isBoundary(w, w.idx(p.x, p.y))).toBe(false);
+  });
+
+  it('支えがなくなると屋根が崩れ落ち、下にいる者がけがをする', () => {
+    const { w, c } = setup(904);
+    c.priorities.construct = 0;
+    const p = w.addThing('pillar', c.x + 2, c.y);
+    const t = w.idx(c.x, c.y);
+    setRoof(w, t, ROOF_BUILT);
+    w.step();
+    expect(w.roof[t]).toBe(ROOF_BUILT);
+    w.removeThing(p.id);
+    w.step();
+    expect(w.roof[t]).toBe(0);
+    expect(c.health.injuries.length).toBeGreaterThan(0);
+  });
+
+  it('厚い岩盤が崩れると岩山になり、下にいた者は押し潰されるか弾き出される', () => {
+    const { w, c } = setup(905);
+    const t = w.idx(c.x, c.y);
+    w.roof[t] = ROOF_THICK;
+    collapseRoofs(w, [t]);
+    expect(ROCKY[w.map.tiles[t]]).toBe(true);
+    expect(w.colonists.includes(c) ? w.idx(c.x, c.y) !== t : true).toBe(true);
+  });
+
+  it('岩山を広く掘ると支えのない岩盤が落ちてくる', () => {
+    const { w, c } = setup(906);
+    // 15×15 の岩山（屋根つき）を作り、真ん中を 13×13 掘る
+    const [x0, y0] = [c.x - 7, c.y - 7];
+    for (let y = y0; y < y0 + 15; y++) for (let x = x0; x < x0 + 15; x++) {
+      const i = w.idx(x, y);
+      w.map.tiles[i] = TERRAIN_BY_KEY.rock.id;
+      w.roof[i] = ROOF_THIN;
+    }
+    c.x = c.fromX = 1;
+    c.y = c.fromY = 1;
+    for (let y = y0 + 1; y < y0 + 14; y++) for (let x = x0 + 1; x < x0 + 14; x++) w.mineTile(w.idx(x, y));
+    w.step();
+    const mid = w.idx(x0 + 7, y0 + 7);
+    expect(w.roof[mid]).toBe(0); // 真ん中は崩れた
+    expect(w.roof[w.idx(x0 + 1, y0 + 1)]).toBe(ROOF_THIN); // 端は岩が支える
+  });
+
+  it('屋根取り外しゾーンでは屋根を外す。厚い岩盤は外せない', () => {
+    const { w, c } = setup(907);
+    const a = w.idx(c.x + 1, c.y), b = w.idx(c.x + 2, c.y), k = w.idx(c.x + 3, c.y);
+    w.addThing('wall', c.x + 2, c.y + 2);
+    setRoof(w, a, ROOF_BUILT);
+    setRoof(w, b, ROOF_THIN);
+    w.roof[k] = ROOF_THICK;
+    setRoofArea(w, [a, b, k], AREA_REMOVE, true);
+    expect(w.roofTodo.has(k)).toBe(false);
+    run(w, TICKS_PER_HOUR * 2);
+    expect(w.roof[a]).toBe(0);
+    expect(w.roof[b]).toBe(0);
+    expect(w.roof[k]).toBe(ROOF_THICK);
+  });
+
+  it('屋根と屋根ゾーンはセーブに残り、古いセーブは囲まれた所に屋根を張った状態になる', () => {
+    const { w, c } = setup(908);
+    const [x0, y0] = [c.x + 2, c.y - 2];
+    walls(w, x0, y0, 2, 2);
+    w.step();
+    const tiles = inner(w, x0, y0, 2, 2);
+    setRoof(w, tiles[0], ROOF_BUILT);
+    const d = w.serialize();
+    const w2 = World.deserialize(JSON.parse(JSON.stringify(d)));
+    expect(w2.roof[tiles[0]]).toBe(ROOF_BUILT);
+    expect(w2.roofArea[tiles[1]]).toBe(AREA_BUILD);
+    expect(w2.roofTodo.has(tiles[1])).toBe(true);
+    const old = JSON.parse(JSON.stringify(d));
+    delete old.roof;
+    delete old.roofArea;
+    old.version = 60;
+    const w3 = World.deserialize(old);
+    expect(tiles.every((i) => w3.roof[i] === ROOF_BUILT)).toBe(true);
+    expect(w3.roomAt(tiles[0])).not.toBe(0);
   });
 });

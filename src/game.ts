@@ -4,6 +4,7 @@ import { storage } from './core/storage';
 import { formatDate, minuteStamp, toCalendar, TICKS_PER_SECOND, type Speed } from './core/time';
 import { THING_BY_KEY, isEtDevice, isGridPart, thingName } from './data/things';
 import { World } from './sim/world';
+import { setRoofArea } from './sim/roof';
 import { BIOME_BY_KEY } from './data/biomes';
 import type { Designation } from './sim/types';
 import type { ZoneKind } from './sim/zones';
@@ -25,7 +26,9 @@ export type Tool =
   | { kind: 'zone'; zone: ZoneKind | 'clear'; /** 拡張: このゾーンにつながるマスはここへ合流させる */ extend?: number }
   | { kind: 'template'; key: string }
   /** コロニーゾーンを塗る（on）/ 消す */
-  | { kind: 'home'; on: boolean };
+  | { kind: 'home'; on: boolean }
+  /** 屋根ゾーン（area 1 = 屋根を張る・2 = 屋根を外す）を塗る（on）/ 消す */
+  | { kind: 'roof'; area: 1 | 2; on: boolean };
 
 export function toolShape(t: Tool): 'path' | 'rect' | 'single' {
   if (t.kind === 'template') return 'single';
@@ -95,6 +98,10 @@ export class Game {
   /** 今マップにコロニーゾーンを出すか */
   homeVisible(): boolean {
     return this.showHome || this.tool?.kind === 'home';
+  }
+  /** 今マップに屋根ゾーンを出すか（屋根ゾーンを塗る / 消す道具を選んでいる間だけ） */
+  roofVisible(): boolean {
+    return this.tool?.kind === 'roof';
   }
   /** 今マップにエーテル網の届く範囲を出すか（魔力炉・魔導線・エーテル設備を置く/選んでいる・魔導線解体の指定中） */
   aetherVisible(): boolean {
@@ -319,7 +326,8 @@ export class Game {
         case 'designate': n += +w.designate(t.type, x, y); break;
         case 'cancel': n += +w.cancelAt(x, y); break;
         case 'zone':
-        case 'home': break; // まとめて下で
+        case 'home':
+        case 'roof': break; // まとめて下で
         case 'template': n += w.placeTemplate(t.key, x, y); break;
       }
     }
@@ -328,6 +336,10 @@ export class Game {
       n = t.zone === 'clear' ? w.clearZones(idx) : w.paintZone(t.zone, idx, t.extend);
     }
     if (t.kind === 'home') n = w.setHome(tiles.filter(([x, y]) => w.inBounds(x, y)).map(([x, y]) => w.idx(x, y)), t.on);
+    if (t.kind === 'roof') {
+      const idx = tiles.filter(([x, y]) => w.inBounds(x, y)).map(([x, y]) => w.idx(x, y));
+      n = setRoofArea(w, idx, t.area, t.on); // 塗ると、もう一方のゾーンはそのマスから消える
+    }
     this.changed.emit();
     return n;
   }

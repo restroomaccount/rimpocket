@@ -312,6 +312,11 @@ export class MapView {
   private aetherCanvas = document.createElement('canvas');
   private aetherTex: Texture | null = null;
   private drawnAether = -1;
+  /** 屋根ゾーン（濃い黄）・屋根取り外しゾーン（濃いオレンジ）と、今ある屋根（屋根ゾーンの道具を選んでいる間だけ） */
+  private roofLayer = new Sprite();
+  private roofCanvas = document.createElement('canvas');
+  private roofTex: Texture | null = null;
+  private drawnRoof = '';
   private homeCanvas = document.createElement('canvas');
   private homeTex: Texture | null = null;
   private drawnHome = -1;
@@ -357,7 +362,7 @@ export class MapView {
     });
     this.root.addChild(
       this.overview, this.terrain, this.decor, this.floors, this.rugs, this.conduits, this.filthLayer, this.weather.snowLayer, this.zones, this.thingLayer, this.itemLayer, this.homeLayer, this.aetherLayer, this.marks, this.labels,
-      this.units, this.night, this.weather.fireLayer, this.fx, this.weather.boltLayer, this.markers, this.ghost, this.overlay,
+      this.units, this.night, this.roofLayer, this.weather.fireLayer, this.fx, this.weather.boltLayer, this.markers, this.ghost, this.overlay,
     );
     this.ghost.alpha = 0.6;
     this.ghost.visible = false;
@@ -459,6 +464,7 @@ export class MapView {
     this.drawnVersion = -1;
     this.drawnTerrain = -1;
     this.drawnHome = -1;
+    this.drawnRoof = '';
     this.drawnAether = -1;
     const w = this.game.world;
     this.cam.boundsW = w.width * TILE;
@@ -1154,6 +1160,45 @@ export class MapView {
     this.homeTex.source.update();
   }
 
+  /** 屋根ゾーン・屋根取り外しゾーン（と今ある屋根を薄く）を重ねる。ふだんは隠す */
+  private drawRoof(): void {
+    const w = this.game.world;
+    const vis = this.game.roofVisible();
+    this.roofLayer.visible = vis;
+    const key = `${w.roofVersion}:${w.roofAreaVersion}:${w.terrainVersion}`;
+    if (!vis || this.drawnRoof === key) return;
+    this.drawnRoof = key;
+    const cv = this.roofCanvas;
+    if (cv.width !== w.width || cv.height !== w.height || !this.roofTex) {
+      cv.width = w.width;
+      cv.height = w.height;
+      this.roofTex?.destroy(true);
+      this.roofTex = Texture.from(cv);
+      this.roofTex.source.scaleMode = 'nearest';
+      this.roofLayer.texture = this.roofTex;
+      this.roofLayer.width = w.width * TILE;
+      this.roofLayer.height = w.height * TILE;
+    }
+    const ctx = cv.getContext('2d')!;
+    const img = ctx.createImageData(w.width, w.height);
+    const d = img.data;
+    const put = (k: number, r: number, g: number, b: number, a: number) => ((d[k] = r), (d[k + 1] = g), (d[k + 2] = b), (d[k + 3] = a));
+    for (let i = 0; i < w.roof.length; i++) {
+      const k = i * 4;
+      const area = w.roofArea[i];
+      if (area === 1) put(k, 200, 160, 0, 130); // 屋根ゾーン: 濃い黄
+      else if (area === 2) put(k, 208, 96, 26, 140); // 屋根取り外しゾーン: 濃いオレンジ
+      else if (w.roof[i] && !ROCKY[w.map.tiles[i]]) {
+        // 今ある屋根（岩山そのものの上は描かない）: 屋根は白・薄い岩盤は灰・厚い岩盤は濃い灰
+        if (w.roof[i] === 1) put(k, 255, 255, 255, 60);
+        else if (w.roof[i] === 2) put(k, 120, 120, 130, 90);
+        else put(k, 50, 50, 60, 120);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    this.roofTex.source.update();
+  }
+
   /** エーテル網: 網のマスは濃い青、届く範囲は薄い水色（網が足りていなければ橙） */
   private drawAether(): void {
     const w = this.game.world;
@@ -1658,6 +1703,7 @@ export class MapView {
       this.drawObjects();
     }
     this.drawHome();
+    this.drawRoof();
     this.drawAether();
     this.updateDoors();
 

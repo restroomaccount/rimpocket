@@ -106,7 +106,7 @@ export function strikeLightning(w: World, i: number): void {
   else if (w.inHome(i)) w.notice(`⚡ 拠点に雷が落ちた${hit ? `（${hit}）` : ''}`);
 }
 
-/** 雪が積もるマス: 屋根のない（部屋の外の）通れる地面。浅瀬・水と壁の上には積もらない */
+/** 雪が積もるマス: 屋根のない通れる地面。浅瀬・水と壁の上には積もらない */
 export function snowable(w: World, i: number): boolean {
   const t = TERRAINS[w.map.tiles[i]];
   if (!t.passable || t.key === 'shallow') return false;
@@ -115,7 +115,7 @@ export function snowable(w: World, i: number): boolean {
     const th = w.things.get(m)!;
     if (!th.bp && THING_BY_KEY[th.def].blocks) return false;
   }
-  return w.roomAt(i) === 0;
+  return !w.roofed(i);
 }
 
 /** 積雪の更新（SNOW_STEP ごと）: 雪の日は積もり、0℃を超えると解ける（雨だと早い） */

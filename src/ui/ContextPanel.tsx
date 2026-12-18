@@ -1,3 +1,4 @@
+import { roofName } from '../sim/roof';
 import { worldTreeRadius, worldTreeStage } from '../sim/elf';
 import { MagicSummary, MagicView, SpellBar } from './MagicPanel';
 import { useState } from 'preact/hooks';
@@ -920,7 +921,7 @@ function TileInfo({ game, x, y }: { game: Game; x: number; y: number }) {
     <>
       <h2>{title}</h2>
       <p class="muted small">
-        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''}{t.hp ? `（耐久度${Math.ceil(w.rockHpAt(i))}/${t.hp}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''}{w.inHome(i) ? ' ・ コロニーゾーン' : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'} {Math.round(w.tempAt(i))}℃ ・ {lightLabel(w.lightAt(i))}
+        {t.name}{t.fertility ? `（肥沃度${t.fertility}）` : ''}{t.hp ? `（耐久度${Math.ceil(w.rockHpAt(i))}/${t.hp}）` : ''} ・ ({x}, {y}){zone ? ` ・ ${zone.name}` : ''}{w.inHome(i) ? ' ・ コロニーゾーン' : ''}{w.roofArea[i] === 1 ? ' ・ 屋根ゾーン' : w.roofArea[i] === 2 ? ' ・ 屋根取り外しゾーン' : ''} ・ {w.roomAt(i) ? '屋内' : '屋外'}{w.roof[i] ? `（${roofName(w, i)}）` : ''} {Math.round(w.tempAt(i))}℃ ・ {lightLabel(w.lightAt(i))}
       </p>
       {[main, rug, conduit, floor].filter(Boolean).map((th) => {
         const s = thingStatus(w, th!);

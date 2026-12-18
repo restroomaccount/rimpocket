@@ -10,7 +10,7 @@ import { Rng } from '../core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, darkness, darknessAt } from '../core/time';
 import { GIVEN_NAMES, SPECIES, speciesBody } from '../data/species';
 import { fixLook, rollLook } from './looks';
-import { TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
+import { ROCKY, TERRAINS, TERRAIN_BY_KEY } from '../data/terrain';
 import { DIRS, GRAVE_DAYS, THING_BY_KEY, bedHead, buildCat, footprint, fuelSpec, hasStuff, isEtDevice, isGridPart, maxHp, stuffOf, thingCost, thingName, thingPassCost, type ThingDef } from '../data/things';
 import { AetherState, updateAether } from './aether';
 import { STUFF_GROUP_BY_KEY, inStuffGroup, isStuffGroup, resolveCost, stuffGroupOf } from '../data/stuff';
@@ -30,6 +30,7 @@ import type { Colonist, CorpseInfo, Designation, ItemStack, Thing, ThingKeep } f
 import { dropAllInv, invAdd } from './inventory';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
+import { autoRoofArea, initRockRoofs, rebuildRoofTodo, roofSupportLost, tickRoofChecks } from './roof';
 import { buildBeautyGrid, computeRoomStats, FILTH_MAX, FILTHS, OUTDOOR_FILTH_DAYS, type Filth, type FilthKind, type RoomStats } from './roomStats';
 import { rollQuality } from '../data/quality';
 import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
@@ -75,7 +76,7 @@ export const FREEZE_TEMP = 0;
 export const RESEARCH_PER_TICK = 1 / 70;
 /** 始めの住人のうち、いちばん高い建設スキルの最低ライン（壁・床の必要スキル） */
 export const START_CONSTRUCTION = 2;
-export const SAVE_VERSION = 60;
+export const SAVE_VERSION = 61;
 /** この明るさ未満だと「暗い」（作業が少し遅く、気分が下がる） */
 export const DARK_LIGHT = 0.3;
 /** 屋外で明かりが灯り始める暗さ */
@@ -179,6 +180,9 @@ export interface SaveData {
   /** コロニーゾーン（1マス1バイトの base64）・自動拡張（v30〜） */
   homeArea?: string;
   autoHome?: boolean;
+  /** 屋根（0なし・1屋根・2薄い岩盤・3厚い岩盤）と屋根ゾーン（1張る・2外す）。1マス1バイトの base64（v61〜） */
+  roof?: string;
+  roofArea?: string;
   /** 傷ついた自然の壁の耐久度 [タイル, 耐久度]（v30〜） */
   rockHp?: [number, number][];
   /** v31: 天気・積雪（0..100 を1マス1バイト、base64）・火事 [マス, 勢い, 燃え尽きの蓄積] */
@@ -263,6 +267,20 @@ export class World implements PathGrid {
   homeVersion = 0;
   /** 建築・ゾーンを置いたときにコロニーゾーンを自動で広げる */
   autoHome = true;
+  /** 屋根（マスごと。src/sim/roof.ts の ROOF_*）。roofVersion は変わると上がる（部屋の計算し直し） */
+  roof: Uint8Array;
+  roofVersion = 0;
+  /** 屋根ゾーン（1 = 屋根を張る・2 = 屋根を外す）。ふだんは見えない */
+  roofArea: Uint8Array;
+  roofAreaVersion = 0;
+  /** 屋根の仕事があるマス（屋根ゾーン・取り外しゾーンから作り直せるので保存しない） */
+  roofTodo = new Set<number>();
+  /** 屋根の支えがなくなったかもしれない場所（step で調べる） */
+  roofChecks: number[] = [];
+  /** 壁で囲まれた領域（部屋の計算と一緒に作る）と、自動の屋根ゾーンを置いたときの囲まれ方 */
+  private enclosedOf: Int32Array = new Int32Array(0);
+  private prevEnclosed: Int32Array | null = null;
+  private autoRoofAt = -1;
   /** 傷ついた自然の壁（岩山・鉱脈）の耐久度。満タンのマスは持たない */
   rockHp = new Map<number, number>();
   /** 生産管理: 注文のキュー（上から順に作る。src/sim/bills.ts） */
@@ -367,6 +385,8 @@ export class World implements PathGrid {
     this.aether = new AetherState(n);
     this.zoneGrid = new Int32Array(n);
     this.homeArea = new Uint8Array(n);
+    this.roof = new Uint8Array(n);
+    this.roofArea = new Uint8Array(n);
     this.snow = new Float32Array(n);
     this.fires = new FireState(n);
   }
@@ -375,6 +395,8 @@ export class World implements PathGrid {
   static create(seed: number, biome = DEFAULT_BIOME, size = 100): World {
     const w = new World(seed, generateMap(seed, size, size, biome), new Rng(seed ^ 0x9e3779b9));
     w.biome = biome;
+    initRockRoofs(w);
+    w.prevEnclosed = new Int32Array(w.width * w.height);
     const cx = Math.floor(w.width / 2), cy = Math.floor(w.height / 2);
     w.populatePlants(cx, cy);
     const names = [...GIVEN_NAMES];
@@ -568,7 +590,7 @@ export class World implements PathGrid {
   }
   private canSprout(i: number, maxNear: number): boolean {
     if (this.mainGrid[i] || this.floorGrid[i] || this.rugGrid[i] || this.conduitGrid[i] || this.items.has(i) || this.zoneGrid[i]) return false;
-    if (this.designations.has(i) || this.roomAt(i) || growthTempFactor(this.tempAt(i)) <= 0) return false;
+    if (this.designations.has(i) || this.roomAt(i) || this.roof[i] || growthTempFactor(this.tempAt(i)) <= 0) return false;
     if (this.colonists.some((c) => this.idx(c.x, c.y) === i)) return false;
     const [x, y] = this.xy(i);
     let near = 0;
@@ -753,7 +775,7 @@ export class World implements PathGrid {
     this.things.set(th.id, th);
     const g = this.grid(d);
     for (const i of this.tilesOf(th)) g[i] = th.id;
-    if (!th.bp && d.category === 'structure') this.structureVersion++;
+    if (!th.bp && (d.category === 'structure' || d.holdsRoof)) this.structureVersion++;
     this.touchAether(d);
     this.decorVersion++;
     this.version++;
@@ -799,7 +821,8 @@ export class World implements PathGrid {
     if (th.def === 'worldtree') worldTreeGone(this, th);
     this.touchAether(d);
     this.decorVersion++;
-    if (!th.bp && d.category === 'structure') this.structureVersion++;
+    if (!th.bp && (d.category === 'structure' || d.holdsRoof)) this.structureVersion++;
+    if (!th.bp && d.holdsRoof) roofSupportLost(this, this.idx(th.x, th.y));
     // 再設置の予定があった家具がなくなったら、行き先の設計図も消す
     if (!th.bp) {
       const r = this.reinstallOf(id);
@@ -1012,6 +1035,8 @@ export class World implements PathGrid {
   // ---------- 進行 ----------
   step(): void {
     this.tick++;
+    tickRoofChecks(this);
+    this.checkAutoRoof();
     if (this.tick % PLANT_INTERVAL === 0) {
       this.updateMagic();
       this.growPlants();
@@ -1329,9 +1354,11 @@ export class World implements PathGrid {
 
   // ---------- 部屋と気温 ----------
   private ensureRooms(): void {
-    if (this.roomsVersion === this.structureVersion && this.roomOf.length) return;
+    const key = this.structureVersion * 1000003 + this.roofVersion;
+    if (this.roomsVersion === key && this.roomOf.length) return;
     const old = this.roomOf, oldTemps = this.roomTemps;
-    const { roomOf, sizes } = computeRooms(this);
+    const { roomOf, sizes, enclosed } = computeRooms(this);
+    this.enclosedOf = enclosed;
     const temps = new Map<number, number>();
     const out = this.outdoor();
     for (const id of sizes.keys()) temps.set(id, out);
@@ -1352,20 +1379,37 @@ export class World implements PathGrid {
     this.roomOf = roomOf;
     this.roomSizes = sizes;
     this.roomTemps = temps;
-    this.roomsVersion = this.structureVersion;
+    this.roomsVersion = key;
   }
   roomAt(i: number): number {
     this.ensureRooms();
     return this.roomOf[i];
+  }
+  /** 壁で囲まれた領域の番号（屋根がなくても。0 = 囲まれていない） */
+  enclosedAt(i: number): number {
+    this.ensureRooms();
+    return this.enclosedOf[i];
+  }
+  /** 屋根の下か（雨・雪・日差しをさえぎる） */
+  roofed(i: number): boolean {
+    return this.roof[i] !== 0;
+  }
+  /** 壁が変わったら、新しく囲まれた所に屋根ゾーンを置く（step から） */
+  private checkAutoRoof(): void {
+    if (this.autoRoofAt === this.structureVersion) return;
+    this.autoRoofAt = this.structureVersion;
+    this.ensureRooms();
+    if (this.prevEnclosed && this.prevEnclosed.length === this.enclosedOf.length) autoRoofArea(this, this.enclosedOf, this.prevEnclosed);
+    this.prevEnclosed = this.enclosedOf;
   }
 
   // ---------- 部屋の評価・美しさ・汚れ ----------
   /** 美しさのマップと部屋の評価を必要なら計算し直す（変化があっても最短60tickおき） */
   private ensureStats(): void {
     this.ensureRooms();
-    const key = `${this.structureVersion}:${this.decorVersion}:${this.terrainVersion}`;
+    const key = `${this.structureVersion}.${this.roofVersion}:${this.decorVersion}:${this.terrainVersion}`;
     if (key === this.statsKey && this.beautyCache.length) return;
-    if (this.beautyCache.length && this.statsKey.split(':')[0] === String(this.structureVersion) && this.tick - this.statsAt < 60) return;
+    if (this.beautyCache.length && this.statsKey.split(':')[0] === `${this.structureVersion}.${this.roofVersion}` && this.tick - this.statsAt < 60) return;
     this.beautyCache = buildBeautyGrid(this);
     this.roomStatsCache = computeRoomStats(this, this.beautyCache);
     this.statsKey = key;
@@ -1447,7 +1491,7 @@ export class World implements PathGrid {
   lightAt(i: number): number {
     if (this.gravityZones.length && inShade(this, i % this.width, Math.floor(i / this.width))) return 0; // シェイドスワンプ
     const room = this.roomAt(i);
-    let l = room ? 0 : this.sunlight();
+    let l = room || this.roof[i] ? 0 : this.sunlight();
     if (l >= 1) return 1;
     const x = i % this.width, y = (i - x) / this.width;
     for (const th of this.activeMagic.light) {
@@ -1475,7 +1519,7 @@ export class World implements PathGrid {
     const sun = this.sunlight();
     const X0 = Math.max(0, area?.x0 ?? 0), Y0 = Math.max(0, area?.y0 ?? 0);
     const X1 = Math.min(this.width, area?.x1 ?? this.width), Y1 = Math.min(this.height, area?.y1 ?? this.height);
-    for (let y = Y0; y < Y1; y++) for (let i = y * this.width + X0, e = y * this.width + X1; i < e; i++) g[i] = this.roomOf[i] ? 0 : sun;
+    for (let y = Y0; y < Y1; y++) for (let i = y * this.width + X0, e = y * this.width + X1; i < e; i++) g[i] = this.roomOf[i] || (this.roof[i] && !ROCKY[this.map.tiles[i]]) ? 0 : sun; // 屋根の下は日が差さない（岩山そのものは明るく描く）
     const lamps = [...this.activeMagic.light.map((th) => ({ x: th.x, y: th.y, r: THING_BY_KEY[th.def].magic!.radius })), ...this.foxLamps.filter((f) => f.until > this.tick), ...familiarLights(this)]; // 狐火灯・使い魔も
     for (const th of lamps) {
       const r = th.r;
@@ -1930,7 +1974,7 @@ export class World implements PathGrid {
     this.things.set(th.id, th);
     const g = this.grid(THING_BY_KEY[th.def]);
     for (const i of this.tilesOf(th)) g[i] = th.id;
-    if (THING_BY_KEY[th.def].category === 'structure') this.structureVersion++;
+    if (THING_BY_KEY[th.def].category === 'structure' || THING_BY_KEY[th.def].holdsRoof) this.structureVersion++;
     this.touchAether(THING_BY_KEY[th.def]);
     this.decorVersion++;
     this.version++;
@@ -2067,6 +2111,7 @@ export class World implements PathGrid {
     const [x, y] = this.xy(i);
     this.map.tiles[i] = TERRAIN_BY_KEY.rockfloor.id;
     this.designations.delete(i);
+    roofSupportLost(this, i);
     this.structureVersion++;
     this.terrainVersion++;
     for (const [k, n] of Object.entries(t.minable ?? {})) {
@@ -2140,7 +2185,7 @@ export class World implements PathGrid {
     }
     th.bp = undefined;
     const d = THING_BY_KEY[th.def];
-    if (d.category === 'structure') this.structureVersion++;
+    if (d.category === 'structure' || d.holdsRoof) this.structureVersion++;
     this.touchAether(d);
     if (fuelSpec(d)) th.fuel = 0;
     // 梱包品から設置: 品質・魔石の残り・餌箱の中身を戻す
@@ -2212,6 +2257,7 @@ export class World implements PathGrid {
     this.map.tiles[i] = TERRAIN_BY_KEY.rockfloor.id;
     this.designations.delete(i);
     this.rockHp.delete(i);
+    roofSupportLost(this, i);
     this.structureVersion++;
     this.terrainVersion++;
     this.version++;
@@ -2255,6 +2301,8 @@ export class World implements PathGrid {
       wildDay: this.wildDay,
       homeArea: encodeTiles(this.homeArea),
       autoHome: this.autoHome,
+      roof: encodeTiles(this.roof),
+      roofArea: encodeTiles(this.roofArea),
       rockHp: [...this.rockHp.entries()],
       sky: { ...this.sky },
       snow: this.snowAny ? encodeTiles(Uint8Array.from(this.snow, (v) => Math.round(v))) : undefined,
@@ -2474,6 +2522,17 @@ export class World implements PathGrid {
       if (h.length === w.homeArea.length) w.homeArea.set(h);
     } else buildInitialHome(w);
     w.autoHome = d.autoHome ?? true;
+    // 屋根（v60以前: 岩山に岩盤の屋根、壁で囲まれた所に屋根を張った状態にする）
+    const roof = d.roof ? decodeTiles(d.roof) : null;
+    if (roof && roof.length === w.roof.length) w.roof.set(roof);
+    else {
+      initRockRoofs(w);
+      const { enclosed } = computeRooms(w);
+      for (let i = 0; i < enclosed.length; i++) if (enclosed[i] && !w.roof[i]) w.roof[i] = 1;
+    }
+    const roofArea = d.roofArea ? decodeTiles(d.roofArea) : null;
+    if (roofArea && roofArea.length === w.roofArea.length) w.roofArea.set(roofArea);
+    rebuildRoofTodo(w);
     for (const [i, hp] of d.rockHp ?? []) if (TERRAINS[map.tiles[i]]?.hp) w.rockHp.set(i, hp);
     // v30以前: 天気なし（晴れから。乱数は使わない）
     if (d.sky && SKY_BY_KEY[d.sky.kind]) w.sky = { ...d.sky };

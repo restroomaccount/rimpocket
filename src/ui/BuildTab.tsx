@@ -24,6 +24,7 @@ import { ITEMS, ITEM_BY_KEY, unpackDef } from '../data/items';
 import { TEMPLATES } from '../data/templates';
 import { ZONE_KIND_NAME } from '../sim/zones';
 import { RESEARCH_BY_KEY } from '../data/research';
+import { ROOF_SUPPORT_RANGE } from '../sim/roof';
 
 function toolName(t: Tool): string {
   switch (t.kind) {
@@ -33,6 +34,7 @@ function toolName(t: Tool): string {
     case 'zone': return t.zone === 'clear' ? 'ゾーン削除' : `${ZONE_KIND_NAME[t.zone]}${t.extend ? 'の拡張' : ''}`;
     case 'template': return TEMPLATES.find((x) => x.key === t.key)?.name ?? '';
     case 'home': return t.on ? 'コロニーゾーンの拡張' : 'コロニーゾーンの縮小';
+    case 'roof': return `${t.area === 1 ? '屋根ゾーン' : '屋根取り外しゾーン'}の${t.on ? '拡張' : '削除'}`;
   }
 }
 
@@ -89,6 +91,10 @@ const CATEGORIES: { key: string; name: string; cards: (w: World) => Card[] }[] =
       { t: { kind: 'zone', zone: 'clear' }, label: 'ゾーン削除', icon: miscIcon('clear') },
       { t: { kind: 'home', on: true }, label: 'コロニーゾーン', icon: miscIcon('home'), sub: '掃除・修理の範囲' },
       { t: { kind: 'home', on: false }, label: 'コロニーゾーン縮小', icon: miscIcon('homeClear'), sub: '範囲から外す' },
+      { t: { kind: 'roof', area: 1, on: true }, label: '屋根ゾーン', icon: miscIcon('roof'), sub: '屋根を張る' },
+      { t: { kind: 'roof', area: 1, on: false }, label: '屋根ゾーン削除', icon: miscIcon('roofClear') },
+      { t: { kind: 'roof', area: 2, on: true }, label: '屋根取り外しゾーン', icon: miscIcon('unroof'), sub: '屋根を外す' },
+      { t: { kind: 'roof', area: 2, on: false }, label: '屋根取り外しゾーン削除', icon: miscIcon('unroofClear') },
     ],
   },
   {
@@ -216,6 +222,10 @@ export function ToolBanner({ game }: { game: Game }) {
                   ? 'マップをタップで配置'
                 : tool.kind === 'home'
                   ? `なぞって${tool.on ? '広げる' : '外す'}（中は掃除・修理する。建築やゾーンを置くと自動で広がる）`
+                : tool.kind === 'roof'
+                  ? tool.area === 1
+                    ? tool.on ? `なぞって広げる（住人が屋根を張る。壁・扉・柱・岩山から${ROOF_SUPPORT_RANGE}マス以内だけ。壁で囲むと自動で置かれる）` : 'なぞって屋根ゾーンを消す（張った屋根はそのまま）'
+                    : tool.on ? 'なぞって広げる（住人が屋根を外す。厚い岩盤は外せない）' : 'なぞって屋根取り外しゾーンを消す'
                   : tool.kind === 'build' && tool.pack
                     ? 'タップで置く場所を確認（住人がしまってある家具を運んで据え付けます）'
                   : tool.kind === 'build' && tool.moveId

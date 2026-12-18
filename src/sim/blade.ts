@@ -1,6 +1,6 @@
 /**
  * 閃刀鬼の魔法（ライトスキップ・フラッシュエッジ・ルミナスブレイク・レイスラスト・ライトポゼッション）。
- * - ライトスキップ: 光になって空を飛ぶ長い瞬間移動。壁も越え、見えなくてよいが、屋根のない場所（部屋の外。roomAt=0）から
+ * - ライトスキップ: 光になって空を飛ぶ長い瞬間移動。壁も越え、見えなくてよいが、屋根のない場所（w.roofed が false）から
  *   屋根のない場所へだけ（ユーザー決定）。自動では少し離れた敵のとなりへ（近接で戦う者だけ）
  * - フラッシュエッジ: となりの敵へ物理の連撃（土台G の連撃）
  * - ルミナスブレイク: まわりの敵にやけど（魔法）。ひるみ（状態効果 'stun'）はまわりの全員に（ユーザー決定: 味方も）
@@ -40,10 +40,10 @@ function pawnAt(w: World, x: number, y: number, skip: unknown): boolean {
 
 /** ライトスキップで飛べるか（飛べるなら null） */
 export function skipProblem(w: World, u: { x: number; y: number }, x: number, y: number): string | null {
-  if (w.roomAt(w.idx(u.x, u.y)) !== 0) return '屋根の下からは飛べません';
+  if (w.roofed(w.idx(u.x, u.y))) return '屋根の下からは飛べません';
   const i = w.idx(x, y);
   if (!w.walkable(i)) return '降りられない場所です';
-  if (w.roomAt(i) !== 0) return '屋根の下には降りられません';
+  if (w.roofed(i)) return '屋根の下には降りられません';
   if (pawnAt(w, x, y, u)) return '人がいます';
   return null;
 }

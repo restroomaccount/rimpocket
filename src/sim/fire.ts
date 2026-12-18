@@ -179,9 +179,10 @@ export function tickFires(w: World): void {
   let inHome = false;
   for (const [i, f] of fires) {
     const fuel = hasFuel(w, i);
-    if (fuel && !rainy) f.size = Math.min(1, f.size + FIRE_GROW);
+    const wet = rainy && !w.roofed(i); // 屋根の下は雨が当たらない
+    if (fuel && !wet) f.size = Math.min(1, f.size + FIRE_GROW);
     if (!fuel) f.size -= FIRE_FADE;
-    if (rainy) f.size -= sky.douse;
+    if (wet) f.size -= sky.douse;
     if (f.size <= 0) {
       fires.delete(i);
       w.fires.version++;

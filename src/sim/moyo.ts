@@ -67,7 +67,7 @@ export function nearWater(w: World, x: number, y: number): boolean {
 /** 濡れる場所か（水・浅瀬・水域の中、屋外の雨） */
 function wetSpot(w: World, c: Colonist): boolean {
   const i = w.idx(c.x, c.y);
-  return WATER_IDS.has(w.map.tiles[i]) || (w.tideZones.length > 0 && inTide(w, c.x, c.y)) || (RAINY.has(w.sky.kind) && !c.env?.indoor);
+  return WATER_IDS.has(w.map.tiles[i]) || (w.tideZones.length > 0 && inTide(w, c.x, c.y)) || (RAINY.has(w.sky.kind) && !w.roofed(w.idx(c.x, c.y)));
 }
 
 /** 濡らす（ネレイドは心地いい、ほかは濡れた体） */

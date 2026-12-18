@@ -96,6 +96,9 @@ export function buildIcon(def: string, stuff?: string): string {
 
 const cross = svg(32, 32, '<path d="M9 9 L23 23 M23 9 L9 23" stroke="#b84a3a" stroke-width="4" stroke-linecap="round"/>');
 const homeIcon = (clear: boolean) => svg(32, 32, `<rect x="3" y="3" width="26" height="26" rx="3" fill="#3f7fe0" fill-opacity="0.35" stroke="#3f7fe0" stroke-width="2"/><path d="M8 16 L16 9 L24 16 V24 H8 Z" fill="#f4efe4" stroke="#5a4a3a" stroke-width="1.5" stroke-linejoin="round"/><rect x="14" y="18" width="4" height="6" fill="#a0703c"/>${clear ? '<path d="M7 7 L25 25" stroke="#b84a3a" stroke-width="3.5" stroke-linecap="round"/>' : ''}`);
+/** 屋根ゾーン（濃い黄）・屋根取り外しゾーン（濃いオレンジ）。clear: 削除（赤い斜線） */
+const roofIcon = (color: string, remove: boolean, clear: boolean) => svg(32, 32, `<rect x="3" y="3" width="26" height="26" rx="3" fill="${color}" fill-opacity="0.35" stroke="${color}" stroke-width="2"/><path d="M5 17 L16 8 L27 17" fill="none" stroke="#6a3c22" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M9 15 V25 H23 V15" fill="#f4efe4" stroke="#5a4a3a" stroke-width="1.2"/>${remove ? '<path d="M16 3 V10 M13 6.5 L16 3 L19 6.5" stroke="#5a3a20" stroke-width="2" fill="none" stroke-linecap="round"/>' : ''}${clear ? '<path d="M7 7 L25 25" stroke="#b84a3a" stroke-width="3.5" stroke-linecap="round"/>' : ''}`);
+export const ROOF_AREA_COLOR = { build: '#c8a000', remove: '#d0601a' };
 const crate = svg(32, 32, '<rect x="3" y="3" width="26" height="26" rx="3" fill="#ffe9a8" stroke="#c9a040" stroke-width="2" stroke-dasharray="4 3"/><rect x="9" y="11" width="14" height="12" rx="1.5" fill="#b98b56" stroke="#7a5530"/><path d="M9 15 H23" stroke="#7a5530"/>');
 
 /** 建築タブの指定・ゾーンなどのアイコン */
@@ -115,6 +118,10 @@ export function miscIcon(key: string): string {
       case 'pasture': return ANIMAL_ART.cloudsheep;
       case 'home': return homeIcon(false);
       case 'homeClear': return homeIcon(true);
+      case 'roof': return roofIcon(ROOF_AREA_COLOR.build, false, false);
+      case 'roofClear': return roofIcon(ROOF_AREA_COLOR.build, false, true);
+      case 'unroof': return roofIcon(ROOF_AREA_COLOR.remove, true, false);
+      case 'unroofClear': return roofIcon(ROOF_AREA_COLOR.remove, true, true);
       default: return BUILD[key];
     }
   });

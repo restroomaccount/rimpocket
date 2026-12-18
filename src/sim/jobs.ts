@@ -11,6 +11,7 @@ import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './typ
 import { DECON_DESIGNATIONS } from './types';
 import type { Animal } from './animals';
 import type { World } from './world';
+import { AREA_BUILD, roofSupportedCached } from './roof';
 import { FOOD_KIT, cargoIndex, invOf, isKitFood, kitCount, type HasInv } from './inventory';
 import { FILTHS } from './roomStats';
 import { RESEARCH_BY_KEY } from '../data/research';
@@ -22,7 +23,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
   research: '研究', refuel: '燃料補充', tame: '手なずけ', gather: '家畜の世話', pet: 'もふもふ', fillTrough: '餌やり', train: '調教',
   fight: '戦闘', flee: '避難', rescue: '救助', tend: '手当て', capture: '捕縛', equip: '装備',
   feedPrisoner: '捕虜に食事', recruit: '捕虜の勧誘', trade: '取引', relax: '娯楽', prosthetic: '義肢の取り付け', awaken: '魔法のアイテム', claimBed: 'ベッドを決める', bedrest: '休息', pickup: '拾う', unload: '荷下ろし', reinstall: '再設置', uninstall: '撤去',
-  hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理', extinguish: '消火',
+  hunt: '狩猟', bury: '埋葬', cremate: '火葬', finish: 'トドメ', repair: '修理', extinguish: '消火', roof: '屋根を張る', unroof: '屋根を外す',
 };
 
 export function makeJob(kind: JobKind, target: number, extra: Partial<Job> = {}): Job {
@@ -137,6 +138,13 @@ function findConstruct(c: Colonist, w: World): Job | null {
     const th = layers.find((t) => t && t.x === dx && t.y === dy) ?? layers.find((t) => t);
     if (!th || th.bp) continue;
     cands.push({ i, adjacent: true, make: () => makeJob(t === 'uninstall' ? 'uninstall' : 'deconstruct', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
+  }
+  // 屋根ゾーンに屋根を張る（支えのあるマスだけ）・取り外しゾーンの屋根を外す
+  for (const i of w.roofTodo) {
+    if (w.isReserved(`roof:${i}`, c.id)) continue;
+    const build = w.roofArea[i] === AREA_BUILD;
+    if (build && !roofSupportedCached(w, i)) continue;
+    cands.push({ i, adjacent: true, make: () => makeJob(build ? 'roof' : 'unroof', i, { reserve: [`roof:${i}`] }) });
   }
   return pickReachable(c, w, cands);
 }
