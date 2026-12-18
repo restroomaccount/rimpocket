@@ -1,4 +1,4 @@
-import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_NONE, ROOF_THIN, ROOF_WORK, THIN_UNROOF_WORK, UNROOF_WORK, roofSupported, setRoof } from './roof';
+import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_NONE, ROOF_THIN, ROOF_WORK, THIN_UNROOF_WORK, UNROOF_WORK, roofSafeToRemove, roofSupported, setRoof } from './roof';
 import { ryujinCarry } from './ryujin';
 import { affinityWork, tickAffinity } from './majin';
 import { blessingQuality, elfHealMult, elfTend, elfWork, elfYield, tickElf } from './elf';
@@ -1175,7 +1175,7 @@ function runJob(c: Colonist, w: World, job: Job): Status {
       }
       const amount = (build ? ROOF_WORK : w.roof[job.target] === ROOF_THIN ? THIN_UNROOF_WORK : UNROOF_WORK) * WORK_UNIT;
       if (!work(c, w, job, amount, 'construction')) return 'continue';
-      if (build && !roofSupported(w, job.target)) return 'fail';
+      if (build ? !roofSupported(w, job.target) : !roofSafeToRemove(w, job.target)) return 'fail';
       setRoof(w, job.target, build ? ROOF_BUILT : ROOF_NONE);
       return 'done';
     }

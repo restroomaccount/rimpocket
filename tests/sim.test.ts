@@ -10012,7 +10012,7 @@ describe('種族職: 竜の血（ドラリア）', () => {
 
 import { snowable, tickSky } from '../src/sim/weather';
 import { isBoundary } from '../src/sim/rooms';
-import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_THICK, ROOF_THIN, ROOF_SUPPORT_RANGE, collapseRoofs, roofSupported, setRoof, setRoofArea } from '../src/sim/roof';
+import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_THICK, ROOF_THIN, ROOF_SUPPORT_RANGE, collapseRoofs, roofSafeToRemove, roofSupported, roofSupportLost, setRoof, setRoofArea } from '../src/sim/roof';
 
 describe('屋根', () => {
   const setup = (seed: number) => {
@@ -10091,21 +10091,55 @@ describe('屋根', () => {
     expect(snowable(w, tiles[0])).toBe(false);
   });
 
-  it('支えから5マスより遠くには屋根を張らない。柱を立てると張れる（柱は通れて、部屋の境界にならない）', () => {
+  it('屋根は支えから屋根をたどって5マス（斜めも1マス）まで。浮いた屋根は張らない（柱は通れて、部屋の境界にならない）', () => {
     const { w, c } = setup(903);
     const [cx, cy] = [c.x, c.y];
-    const t = w.idx(cx + 8, cy);
-    w.addThing('wall', cx, cy - 3);
-    expect(roofSupported(w, t)).toBe(false);
-    setRoofArea(w, [t], AREA_BUILD, true);
-    run(w, TICKS_PER_HOUR);
-    expect(w.roof[t]).toBe(0);
-    const p = w.addThing('pillar', cx + 8 + ROOF_SUPPORT_RANGE - 1, cy + 2);
+    const p = w.addThing('pillar', cx + 11, cy);
     expect(THING_BY_KEY.pillar.blocks).toBe(false);
     expect(w.walkable(w.idx(p.x, p.y))).toBe(true);
-    run(w, TICKS_PER_HOUR);
-    expect(w.roof[t]).toBe(ROOF_BUILT);
     expect(isBoundary(w, w.idx(p.x, p.y))).toBe(false);
+    const line = [4, 5, 6, 7, 8, 9, 10].map((d) => w.idx(cx + d, cy));
+    const floating = w.idx(cx + 8, cy + 2); // 柱からチェビシェフ3だが、間に屋根がない
+    expect(roofSupported(w, floating)).toBe(false);
+    setRoofArea(w, [...line, floating], AREA_BUILD, true);
+    run(w, TICKS_PER_HOUR * 2);
+    expect(line.map((i) => w.roof[i])).toEqual([0, 0, 1, 1, 1, 1, 1]); // 柱から1〜5マス
+    expect(w.roof[floating]).toBe(0);
+    expect(roofSupported(w, w.idx(cx + 7, cy + 1))).toBe(true); // 屋根のとなりなら斜めでも張れる
+  });
+
+  it('屋根の途中が切れると、支えから切り離された屋根は崩れる', () => {
+    const { w, c } = setup(910);
+    c.priorities.construct = 0;
+    const [cx, cy] = [c.x, c.y];
+    w.addThing('pillar', cx + 6, cy);
+    const line = [1, 2, 3, 4, 5].map((d) => w.idx(cx + d, cy));
+    for (const i of line) setRoof(w, i, ROOF_BUILT);
+    setRoof(w, line[4], 0); // 柱のとなりを外す
+    roofSupportLost(w, line[4]);
+    w.step();
+    expect(line.map((i) => w.roof[i])).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('取り外しゾーン: 崩落が起きないよう外側から外し、崩れるマスの屋根は外さない', () => {
+    const { w, c } = setup(911);
+    const [cx, cy] = [c.x, c.y];
+    w.addThing('pillar', cx + 6, cy);
+    const line = [1, 2, 3, 4, 5].map((d) => w.idx(cx + d, cy));
+    for (const i of line) setRoof(w, i, ROOF_BUILT);
+    // 真ん中だけ: 外すと先が崩れるので外さない
+    expect(roofSafeToRemove(w, line[2])).toBe(false);
+    expect(roofSafeToRemove(w, line[0])).toBe(true);
+    setRoofArea(w, [line[2]], AREA_REMOVE, true);
+    run(w, TICKS_PER_HOUR);
+    expect(w.roof[line[2]]).toBe(ROOF_BUILT);
+    // 全部: 端から外して、崩落なしで全部なくなる
+    setRoofArea(w, line, AREA_REMOVE, true);
+    const notes: string[] = [];
+    w.onNotice = (t) => notes.push(t);
+    run(w, TICKS_PER_HOUR * 2);
+    expect(line.map((i) => w.roof[i])).toEqual([0, 0, 0, 0, 0]);
+    expect(notes.filter((t) => t.includes('崩れ'))).toEqual([]);
   });
 
   it('支えがなくなると屋根が崩れ落ち、下にいる者がけがをする', () => {

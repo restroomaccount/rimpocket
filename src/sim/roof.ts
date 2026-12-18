@@ -8,7 +8,8 @@ import type { World } from './world';
  * 屋根（RimWorld の屋根）。マスごとに 0=なし・1=屋根（住人が張る）・2=薄い岩盤・3=厚い岩盤（岩山に最初からある）。
  * - 部屋は、囲まれたマスの ROOM_ROOF_SHARE 以上に屋根があると屋内（src/sim/rooms.ts）。雨・雪・日差しはマスごとの屋根で決まる。
  * - 屋根ゾーン（roofArea=1）のマスには住人が屋根を張り、屋根取り外しゾーン（roofArea=2）では外す（厚い岩盤は外せない）。
- * - 屋根には支えがいる: ROOF_SUPPORT_RANGE マス以内に壁・扉・柱か岩山。支えがなくなると崩れ落ちる（厚い岩盤は岩山になる）。
+ * - 屋根には支えがいる: 壁・扉・柱か岩山から、屋根をたどって ROOF_SUPPORT_RANGE マス以内（チェビシェフ距離）。
+ *   支えから切り離されると崩れ落ちる（厚い岩盤は岩山になる）。取り外しゾーンでは、崩落が起きるマスの屋根は外さない。
  * - 壁で囲んで部屋になった所は、屋根のないマスに自動で屋根ゾーンを置く。
  */
 export const ROOF_NONE = 0;
@@ -17,7 +18,7 @@ export const ROOF_THIN = 2;
 export const ROOF_THICK = 3;
 export const ROOF_NAME = ['', '屋根', '薄い岩盤', '厚い岩盤'] as const;
 
-/** 屋根を支えられる距離（マス。円形） */
+/** 屋根を支えられる距離（支えから屋根をたどったマス数。斜めも1） */
 export const ROOF_SUPPORT_RANGE = 5;
 /** 部屋が屋内になる屋根の割合 */
 export const ROOM_ROOF_SHARE = 0.75;
@@ -48,27 +49,108 @@ export function isRoofSupport(w: World, i: number): boolean {
   return !!m && !m.bp && !!THING_BY_KEY[m.def].holdsRoof;
 }
 
-/** このマスの屋根を支えるものが ROOF_SUPPORT_RANGE マス以内にあるか */
-export function roofSupported(w: World, i: number): boolean {
-  const [x, y] = w.xy(i);
-  const r = ROOF_SUPPORT_RANGE;
-  for (let dy = -r; dy <= r; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
-      if (dx * dx + dy * dy > r * r) continue;
-      const nx = x + dx, ny = y + dy;
-      if (w.inBounds(nx, ny) && isRoofSupport(w, w.idx(nx, ny))) return true;
+/**
+ * このマスの屋根が支えとつながっているか: 支え（壁・扉・柱・岩山）から、屋根のあるマスをたどって
+ * ROOF_SUPPORT_RANGE マス以内（斜めも1マス = チェビシェフ距離。ユーザー決定）。
+ * i 自身は屋根がなくてよい（これから張るマスの判定にも使う）。removed は屋根がないものとして扱うマス
+ */
+export function roofSupported(w: World, i: number, removed = -1): boolean {
+  if (isRoofSupport(w, i)) return true;
+  const W = w.width, H = w.height;
+  const seen = new Set<number>([i]);
+  let q = [i];
+  for (let d = 0; d < ROOF_SUPPORT_RANGE && q.length; d++) {
+    const next: number[] = [];
+    for (const c of q) {
+      const x = c % W, y = (c / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const n = ny * W + nx;
+        if (seen.has(n)) continue;
+        seen.add(n);
+        if (isRoofSupport(w, n)) return true;
+        if (w.roof[n] && n !== removed) next.push(n);
+      }
     }
+    q = next;
   }
   return false;
 }
 
-/** 支えの有無のキャッシュ（壁・柱・岩山が変わる = structureVersion が変わると捨てる。仕事探し用） */
-const supportCache = new WeakMap<World, { ver: number; map: Map<number, boolean> }>();
-export function roofSupportedCached(w: World, i: number): boolean {
+/**
+ * (cx,cy) のまわり R マスの四角の中で、支えから屋根をたどった距離（チェビシェフ）。支えは0、届かないマスは 255。
+ * removed は屋根がないものとして扱う。中心から R−ROOF_SUPPORT_RANGE マス以内なら正しい
+ */
+function heldField(w: World, cx: number, cy: number, R: number, removed = -1): { x0: number; y0: number; n: number; dist: Uint8Array } {
+  const x0 = Math.max(0, cx - R), y0 = Math.max(0, cy - R);
+  const x1 = Math.min(w.width - 1, cx + R), y1 = Math.min(w.height - 1, cy + R);
+  const n = x1 - x0 + 1, m = y1 - y0 + 1;
+  const dist = new Uint8Array(n * m).fill(255);
+  let q: number[] = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!isRoofSupport(w, w.idx(x, y))) continue;
+    const k = (y - y0) * n + (x - x0);
+    dist[k] = 0;
+    q.push(k);
+  }
+  for (let d = 0; d < ROOF_SUPPORT_RANGE && q.length; d++) {
+    const next: number[] = [];
+    for (const k of q) {
+      const lx = k % n, ly = (k / n) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = lx + dx, ny = ly + dy;
+        if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= n || ny >= m) continue;
+        const nk = ny * n + nx;
+        if (dist[nk] !== 255) continue;
+        const i = w.idx(x0 + nx, y0 + ny);
+        if (!w.roof[i] || i === removed) continue;
+        dist[nk] = d + 1;
+        next.push(nk);
+      }
+    }
+    q = next;
+  }
+  return { x0, y0, n, dist };
+}
+const heldAt = (f: ReturnType<typeof heldField>, w: World, i: number) => {
+  const [x, y] = w.xy(i);
+  return f.dist[(y - f.y0) * f.n + (x - f.x0)] !== 255;
+};
+
+/** このマスの屋根を外しても、まわりの屋根が崩れないか（取り外しゾーンの仕事はこれが true のときだけ） */
+export function roofSafeToRemove(w: World, i: number): boolean {
+  const [cx, cy] = w.xy(i);
+  const r = ROOF_SUPPORT_RANGE, R = r * 2;
+  const before = heldField(w, cx, cy, R);
+  const after = heldField(w, cx, cy, R, i);
+  for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+    if (!w.inBounds(x, y)) continue;
+    const t = w.idx(x, y);
+    if (t === i || !w.roof[t]) continue;
+    if (heldAt(before, w, t) && !heldAt(after, w, t)) return false;
+  }
+  return true;
+}
+
+/** 支え・取り外しの判定のキャッシュ（壁・柱・岩山・屋根が変わると捨てる。仕事探し用） */
+const supportCache = new WeakMap<World, { ver: string; held: Map<number, boolean>; safe: Map<number, boolean> }>();
+function cacheOf(w: World) {
+  const ver = `${w.structureVersion}:${w.roofVersion}`;
   let c = supportCache.get(w);
-  if (!c || c.ver !== w.structureVersion) supportCache.set(w, (c = { ver: w.structureVersion, map: new Map() }));
-  let v = c.map.get(i);
-  if (v === undefined) c.map.set(i, (v = roofSupported(w, i)));
+  if (!c || c.ver !== ver) supportCache.set(w, (c = { ver, held: new Map(), safe: new Map() }));
+  return c;
+}
+export function roofSupportedCached(w: World, i: number): boolean {
+  const c = cacheOf(w);
+  let v = c.held.get(i);
+  if (v === undefined) c.held.set(i, (v = roofSupported(w, i)));
+  return v;
+}
+export function roofSafeToRemoveCached(w: World, i: number): boolean {
+  const c = cacheOf(w);
+  let v = c.safe.get(i);
+  if (v === undefined) c.safe.set(i, (v = roofSafeToRemove(w, i)));
   return v;
 }
 
@@ -156,17 +238,18 @@ export function tickRoofChecks(w: World): void {
   const seen = new Set<number>();
   const fall: number[] = [];
   const r = ROOF_SUPPORT_RANGE;
+  // 支えから屋根をたどって届かなくなった屋根を集める（崩れる前の状態で判定する。届く屋根の道は届く屋根だけを通るので1回でよい）
   for (const c of centers) {
     const [cx, cy] = w.xy(c);
+    const f = heldField(w, cx, cy, r * 2);
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
-        if (dx * dx + dy * dy > r * r) continue;
         const x = cx + dx, y = cy + dy;
         if (!w.inBounds(x, y)) continue;
         const i = w.idx(x, y);
         if (seen.has(i)) continue;
         seen.add(i);
-        if (w.roof[i] && !roofSupported(w, i)) fall.push(i);
+        if (w.roof[i] && !heldAt(f, w, i)) fall.push(i);
       }
     }
   }

@@ -11,7 +11,7 @@ import type { Colonist, CorpseInfo, ItemStack, Job, JobKind, Thing } from './typ
 import { DECON_DESIGNATIONS } from './types';
 import type { Animal } from './animals';
 import type { World } from './world';
-import { AREA_BUILD, roofSupportedCached } from './roof';
+import { AREA_BUILD, roofSafeToRemoveCached, roofSupportedCached } from './roof';
 import { FOOD_KIT, cargoIndex, invOf, isKitFood, kitCount, type HasInv } from './inventory';
 import { FILTHS } from './roomStats';
 import { RESEARCH_BY_KEY } from '../data/research';
@@ -139,11 +139,11 @@ function findConstruct(c: Colonist, w: World): Job | null {
     if (!th || th.bp) continue;
     cands.push({ i, adjacent: true, make: () => makeJob(t === 'uninstall' ? 'uninstall' : 'deconstruct', i, { targetId: th.id, reserve: [`tile:${i}`] }) });
   }
-  // 屋根ゾーンに屋根を張る（支えのあるマスだけ）・取り外しゾーンの屋根を外す
+  // 屋根ゾーンに屋根を張る（支えとつながるマスだけ）・取り外しゾーンの屋根を外す（崩落が起きないマスだけ）
   for (const i of w.roofTodo) {
     if (w.isReserved(`roof:${i}`, c.id)) continue;
     const build = w.roofArea[i] === AREA_BUILD;
-    if (build && !roofSupportedCached(w, i)) continue;
+    if (build ? !roofSupportedCached(w, i) : !roofSafeToRemoveCached(w, i)) continue; // 支えとつながったマスだけ張る・崩落が起きるなら外さない
     cands.push({ i, adjacent: true, make: () => makeJob(build ? 'roof' : 'unroof', i, { reserve: [`roof:${i}`] }) });
   }
   return pickReachable(c, w, cands);
