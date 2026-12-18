@@ -30,7 +30,7 @@ import type { Colonist, CorpseInfo, Designation, ItemStack, Thing, ThingKeep } f
 import { dropAllInv, invAdd } from './inventory';
 import { RESEARCH_BY_KEY } from '../data/research';
 import { computeRooms } from './rooms';
-import { autoRoofArea, initRockRoofs, rebuildRoofTodo, roofSupportLost, tickRoofChecks } from './roof';
+import { autoRoofArea, withWalls, initRockRoofs, rebuildRoofTodo, roofSupportLost, tickRoofChecks } from './roof';
 import { buildBeautyGrid, computeRoomStats, FILTH_MAX, FILTHS, OUTDOOR_FILTH_DAYS, type Filth, type FilthKind, type RoomStats } from './roomStats';
 import { rollQuality } from '../data/quality';
 import { artLevelFromId, bioFromId, fixPartnerGenders, hashGender, rollBio, tickBirthdays } from './bio';
@@ -2528,7 +2528,9 @@ export class World implements PathGrid {
     else {
       initRockRoofs(w);
       const { enclosed } = computeRooms(w);
-      for (let i = 0; i < enclosed.length; i++) if (enclosed[i] && !w.roof[i]) w.roof[i] = 1;
+      const inside: number[] = [];
+      for (let i = 0; i < enclosed.length; i++) if (enclosed[i]) inside.push(i);
+      for (const i of withWalls(w, inside)) if (!w.roof[i]) w.roof[i] = 1;
     }
     const roofArea = d.roofArea ? decodeTiles(d.roofArea) : null;
     if (roofArea && roofArea.length === w.roofArea.length) w.roofArea.set(roofArea);

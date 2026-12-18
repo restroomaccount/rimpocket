@@ -263,12 +263,26 @@ export function autoRoofArea(w: World, enclosed: Int32Array, prev: Int32Array): 
   const fresh = new Set<number>();
   for (let i = 0; i < enclosed.length; i++) if (enclosed[i] && !prev[i]) fresh.add(enclosed[i]);
   if (!fresh.size) return;
-  const tiles: number[] = [];
-  for (let i = 0; i < enclosed.length; i++) {
-    if (!fresh.has(enclosed[i]) || w.roof[i] || w.roofArea[i] === AREA_REMOVE) continue;
-    tiles.push(i);
-  }
+  const inside: number[] = [];
+  for (let i = 0; i < enclosed.length; i++) if (fresh.has(enclosed[i])) inside.push(i);
+  const tiles = withWalls(w, inside).filter((i) => !w.roof[i] && w.roofArea[i] !== AREA_REMOVE);
   if (tiles.length) setRoofArea(w, tiles, AREA_BUILD, true);
+}
+
+/** 囲まれたマスと、それを囲む壁・扉のマス（斜めのとなりも。屋根は壁の上にも張る） */
+export function withWalls(w: World, inside: number[]): number[] {
+  const out = new Set(inside);
+  const W = w.width;
+  for (const i of inside) {
+    const x = i % W, y = (i / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!w.inBounds(x + dx, y + dy)) continue;
+      const n = i + dy * W + dx;
+      const m = w.mainAt(n);
+      if (m && !m.bp && THING_BY_KEY[m.def].category === 'structure') out.add(n);
+    }
+  }
+  return [...out];
 }
 
 /** 屋根の名前（なければ空文字） */

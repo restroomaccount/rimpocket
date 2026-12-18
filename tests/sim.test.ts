@@ -10010,7 +10010,7 @@ describe('種族職: 竜の血（ドラリア）', () => {
   });
 });
 
-import { snowable } from '../src/sim/weather';
+import { snowable, tickSky } from '../src/sim/weather';
 import { isBoundary } from '../src/sim/rooms';
 import { AREA_BUILD, AREA_REMOVE, ROOF_BUILT, ROOF_THICK, ROOF_THIN, ROOF_SUPPORT_RANGE, collapseRoofs, roofSupported, setRoof, setRoofArea } from '../src/sim/roof';
 
@@ -10062,10 +10062,14 @@ describe('屋根', () => {
     w.step();
     const tiles = inner(w, x0, y0, 3, 3);
     expect(tiles.every((i) => w.roofArea[i] === AREA_BUILD)).toBe(true);
+    const wall = w.idx(x0 + 4, y0 + 4), door = w.idx(x0, y0 + 1);
+    expect(w.roofArea[wall]).toBe(AREA_BUILD); // 壁（角も）と扉の上にも張る
+    expect(w.roofArea[door]).toBe(AREA_BUILD);
     expect(w.roomAt(tiles[0])).toBe(0); // 屋根がないので屋外
     expect(w.enclosedAt(tiles[0])).not.toBe(0);
     run(w, TICKS_PER_HOUR * 3);
     expect(tiles.every((i) => w.roof[i] === ROOF_BUILT)).toBe(true);
+    expect(w.roof[wall]).toBe(ROOF_BUILT);
     expect(w.roomAt(tiles[0])).not.toBe(0);
     expect(w.roofTodo.size).toBe(0);
   });
@@ -10160,6 +10164,17 @@ describe('屋根', () => {
     expect(w.roof[k]).toBe(ROOF_THICK);
   });
 
+  it('落雷は屋根の下には落ちない', () => {
+    const { w } = setup(909);
+    w.roof.fill(1);
+    w.sky = { kind: 'thunder', until: w.tick + TICKS_PER_DAY };
+    for (let k = 0; k < 3000; k++) tickSky(w);
+    expect(w.strikes.length).toBe(0);
+    w.roof.fill(0);
+    for (let k = 0; k < 3000 && !w.strikes.length; k++) tickSky(w);
+    expect(w.strikes.length).toBeGreaterThan(0);
+  });
+
   it('屋根と屋根ゾーンはセーブに残り、古いセーブは囲まれた所に屋根を張った状態になる', () => {
     const { w, c } = setup(908);
     const [x0, y0] = [c.x + 2, c.y - 2];
@@ -10178,6 +10193,7 @@ describe('屋根', () => {
     old.version = 60;
     const w3 = World.deserialize(old);
     expect(tiles.every((i) => w3.roof[i] === ROOF_BUILT)).toBe(true);
+    expect(w3.roof[w.idx(x0, y0)]).toBe(ROOF_BUILT); // 壁の上も
     expect(w3.roomAt(tiles[0])).not.toBe(0);
   });
 });

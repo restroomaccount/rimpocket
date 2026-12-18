@@ -76,7 +76,7 @@ export function tickSky(w: World): void {
   const per = SKY_BY_KEY[w.sky.kind].lightning;
   if (per > 0 && w.rng.next() < (per * SKY_STEP) / TICKS_PER_HOUR) {
     const i = w.rng.int(w.width * w.height);
-    strikeLightning(w, i);
+    if (!w.roofed(i)) strikeLightning(w, i); // 屋根の下には落ちない
   }
   if (w.strikes.length && w.strikes[0].at + STRIKE_SHOW < w.tick) w.strikes = w.strikes.filter((s) => s.at + STRIKE_SHOW >= w.tick);
 }
