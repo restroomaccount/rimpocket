@@ -1854,7 +1854,7 @@ export function pawn2Svg(a: Pawn2Art, o: Pawn2Opt = {}): string {
   HAIR_STYLE = HAIR_DONE.has(a.look.hair) ? a.look.hair : 'long';
   SLEEP = !!o.sleep;
   setGeo(a.look);
-  const outline = o.outline ?? 2.4;
+  const outline = o.outline ?? 1.4; // 前は2.4（太すぎたので細く。ユーザー判断）
   const shade = o.shade ?? 2;
   const dir = o.dir ?? 'front';
   // 素体の上に服を重ねる（基準絵の服の部品は使わない）

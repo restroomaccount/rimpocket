@@ -89,20 +89,45 @@ export function loadArt(): Promise<void> {
   return loading;
 }
 
-/** 人型キャラの解像度（拡大しても粗くならないように高め） */
-export const CHAR_RES = 4;
+/** 人型キャラの解像度（拡大しても粗くならないように高め。縮めたときのちらつきはミップマップで抑える） */
+export const CHAR_RES = 6;
 const charTex = new Map<string, Texture | null>();
+/** 最後に使った時刻（ms）。しばらく使われていない絵は捨てる（襲撃のたびに増え続けないように） */
+const charUsed = new Map<string, number>();
+const CHAR_KEEP_MS = 30_000;
+let charPruneAt = 0;
 
 /**
  * 人型キャラのテクスチャ（見た目ごとに必要になったときに作ってキャッシュ）。
- * できるまでは空のテクスチャを返す（次のフレーム以降に差し替わる）。
+ * できるまでは空のテクスチャを返す（次のフレーム以降に差し替わる）。毎フレーム呼ばれる前提で、
+ * CHAR_KEEP_MS 使われなかった絵は捨てる（また要るようになれば作り直す）。
  */
 export function charT(key: string, make: () => string): Texture {
+  const now = performance.now();
+  charUsed.set(key, now);
+  if (now > charPruneAt) pruneCharT(now);
   const t = charTex.get(key);
   if (t) return t;
   if (t === undefined) {
     charTex.set(key, null);
-    load(make(), CHAR_RES).then((tx) => charTex.set(key, tx), () => charTex.set(key, Texture.WHITE));
+    load(make(), CHAR_RES).then(
+      (tx) => {
+        tx.source.autoGenerateMipmaps = true;
+        if (charTex.get(key) === null) charTex.set(key, tx);
+        else tx.destroy(true); // 待っている間に捨てられた
+      },
+      () => charTex.set(key, Texture.WHITE),
+    );
   }
   return Texture.EMPTY;
+}
+function pruneCharT(now: number): void {
+  charPruneAt = now + 10_000;
+  for (const [k, at] of charUsed) {
+    if (now - at < CHAR_KEEP_MS) continue;
+    const t = charTex.get(k);
+    if (t && t !== Texture.WHITE) t.destroy(true);
+    charTex.delete(k);
+    charUsed.delete(k);
+  }
 }
